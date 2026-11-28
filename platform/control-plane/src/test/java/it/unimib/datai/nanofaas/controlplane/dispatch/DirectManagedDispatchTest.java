@@ -97,6 +97,45 @@ class DirectManagedDispatchTest {
         assertThat(result.result().error().code()).isEqualTo("RUNTIME_HANDLER_SATURATED");
         awaitClosed(target); assertThat(target.sent.get()).isZero();
     }
+    /** A replica that stopped being admissible just before the send is the same 503 as no replica. */
+    @Test void aReplicaThatStopsBeingAdmissibleBeforeTheSendIsTheSame503() throws Exception {
+        try (var server = new MockWebServer()) {
+            server.start();
+            var target = new Target(server.url("/invoke").toString());
+            target.admissible = false;
+
+            var result = new ExternalDispatcher(WebClient.create()).dispatch(task(5000), target).get(2, TimeUnit.SECONDS);
+
+            assertThat(result.result().statusCode()).isEqualTo(503);
+            assertThat(result.result().error().code()).isEqualTo("RUNTIME_HANDLER_SATURATED");
+            assertThat(server.getRequestCount()).isZero();
+            awaitClosed(target);
+        }
+    }
+
+    /**
+     * The function answered inside its timeout. Checking whether its handler ran comes after that
+     * answer, and must not turn it into a timeout that loses what the function said.
+     */
+    @Test void anAnswerReceivedInTimeIsNotLostToTheExecutionCheck() throws Exception {
+        try (var server = new MockWebServer()) {
+            server.enqueue(new MockResponse().setResponseCode(500).setBody("handler failed")
+                    .setHeadersDelay(150, TimeUnit.MILLISECONDS));
+            server.start();
+            var target = new Target(server.url("/invoke").toString());
+            target.evidence = true;
+            target.evidenceDelayMs = 330;
+
+            var result = new ExternalDispatcher(WebClient.create()).dispatch(task(400), target).get(3, TimeUnit.SECONDS);
+
+            assertThat(result.result().statusCode()).isEqualTo(502);
+            assertThat(result.result().error().code()).isEqualTo("EXTERNAL_ERROR");
+            assertThat(result.result().error().message()).isEqualTo("handler failed");
+            assertThat(result.handlerExecuted()).isTrue();
+            awaitClosed(target);
+        }
+    }
+
     private static void awaitClosed(Target target) throws Exception {
         assertThat(target.closed.await(1, TimeUnit.SECONDS)).isTrue(); assertThat(target.closes.get()).isEqualTo(1);
     }
@@ -107,14 +146,17 @@ class DirectManagedDispatchTest {
     }
     private static final class Target implements ManagedInvocationTarget {
         final String endpoint; final AtomicInteger sent = new AtomicInteger(); final AtomicInteger closes = new AtomicInteger();
-        final CountDownLatch closed = new CountDownLatch(1); boolean evidence;
+        final CountDownLatch closed = new CountDownLatch(1); boolean evidence; boolean admissible = true; long evidenceDelayMs;
         CompletionStage<Void> ready = CompletableFuture.completedFuture(null);
         Target(String endpoint) { this.endpoint = endpoint; }
         public CompletionStage<Void> ready() { return ready; }
         public String endpointUrl() { return endpoint; }
         public String replicaId() { return "replica"; }
-        public boolean markDispatched() { sent.incrementAndGet(); return true; }
-        public CompletionStage<Boolean> executionEvidence() { return CompletableFuture.completedFuture(evidence); }
+        public boolean markDispatched() { sent.incrementAndGet(); return admissible; }
+        public CompletionStage<Boolean> executionEvidence() {
+            return CompletableFuture.supplyAsync(() -> evidence,
+                    CompletableFuture.delayedExecutor(evidenceDelayMs, TimeUnit.MILLISECONDS));
+        }
         public void close() { closes.incrementAndGet(); closed.countDown(); }
     }
 }

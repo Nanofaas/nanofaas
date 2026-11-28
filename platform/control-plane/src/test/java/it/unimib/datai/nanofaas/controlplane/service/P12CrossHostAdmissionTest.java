@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchFixtures;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
@@ -58,7 +59,7 @@ class P12CrossHostAdmissionTest {
             ExternalDispatcher external = new ExternalDispatcher(new HttpClientConfig().webClient(
                     WebClient.builder(), properties(), pool.provider()));
             ExecutionCompletionHandler completion = ServiceFixtures.completionHandler(
-                    store, null, new DispatcherRouter(new LocalDispatcher(), external),
+                    store, null, DispatchFixtures.router(new LocalDispatcher(), external),
                     metrics, null, generations);
 
             FunctionSpec first = spec("host-a", firstHost.url("/invoke").toString());
@@ -110,7 +111,7 @@ class P12CrossHostAdmissionTest {
 
     private static HttpClientProperties properties() {
         return new HttpClientProperties(
-                1_000, 10_000, 1, 1, 2, 45_000,
+                1_000, 1, 1, 2, 45_000,
                 5_000, 0, 50, 50, 5_000);
     }
 

@@ -687,6 +687,14 @@ The CLI backend propagates failed managed-container discovery instead of treatin
 
 External invocation failures use meaningful HTTP statuses: unmarked upstream429 and503 retain those statuses; an upstream timeout uses504; other upstream protocol or transport failures use502. Canonical SDK saturation/stopping errors retain RUNTIME_HANDLER_SATURATED, RUNTIME_CALLBACK_SATURATED or RUNTIME_STOPPING and their messages. Valid Retry-After hints survive terminal publication and idempotent replay, as well as peer forwarding. These error envelopes have status error and never carry X-NanoFaaS-Function-Status; handler-selected responses still carry that marker. Configured retries occur before the terminal response. A504 does not establish the physical outcome.
 
+A dispatch the control plane itself cannot send, because no managed replica is admissible or its
+own connection pool has no room left, is a `503 RUNTIME_HANDLER_SATURATED`, never a 502 that
+blames the function. Each call is bounded by its function's `timeoutMs`: the dispatch client has no
+read timeout of its own, so an offloaded function with a longer timeout is not cut short. A plain
+2xx answer whose body is neither JSON nor `text/plain` (an image, a PDF, a body without
+`Content-Type`) is the function's output: it arrives base64-encoded, with `encoding: "base64"` and
+the original `Content-Type` in `headers`, as a binary handler result does.
+
 ### Completion latency by invocation path
 
 With the `advanced` or `soak` metrics profile,

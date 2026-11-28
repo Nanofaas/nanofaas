@@ -22,7 +22,7 @@ class HttpClientPoolTest {
     void theConfiguredConnectionBudgetReachesTheProvider() {
         HttpClientConfig config = new HttpClientConfig();
         HttpClientProperties properties = new HttpClientProperties(
-                null, null, null, 42, null, null, null, null, null, null, null);
+                null, null, 42, null, null, null, null, null, null, null);
 
         try (DispatchConnectionPool owner = new DispatchConnectionPool(properties, new SimpleMeterRegistry())) {
             ConnectionProvider provider = config.dispatchConnectionProvider(owner);

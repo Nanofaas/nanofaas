@@ -1,33 +1,42 @@
 package it.unimib.datai.nanofaas.controlplane.dispatch;
 
+import io.netty.handler.timeout.ReadTimeoutException;
+import it.unimib.datai.nanofaas.common.model.ErrorInfo;
 import it.unimib.datai.nanofaas.common.model.InvocationResult;
 import it.unimib.datai.nanofaas.common.runtime.ResponseHeaderPolicy;
+import it.unimib.datai.nanofaas.controlplane.deployment.ManagedInvocationTarget;
 import it.unimib.datai.nanofaas.controlplane.json.RawJsonReader;
 import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
-import it.unimib.datai.nanofaas.controlplane.deployment.ManagedInvocationTarget;
-import io.netty.handler.timeout.ReadTimeoutException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
+import reactor.netty.http.client.HttpClientRequest;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
-import java.time.Duration;
 import java.time.Clock;
+import java.time.DateTimeException;
+import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
+import java.util.Base64;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @Component
 public class ExternalDispatcher implements Dispatcher {
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(ExternalDispatcher.class);
+    private static final Logger LOG = LoggerFactory.getLogger(ExternalDispatcher.class);
     // ponytail: plain JsonMapper (not the app's configured Spring ObjectMapper bean) — this
     // is a narrow re-decode of a response body whose Content-Type label lied about its actual
     // JSON encoding; not worth widening the constructor for. Revisit if a custom Jackson
@@ -55,12 +64,17 @@ public class ExternalDispatcher implements Dispatcher {
     public CompletableFuture<DispatchResult> dispatch(InvocationTask task, ManagedInvocationTarget target) {
         InvocationLogs.event(LOG, task, "dispatch-external-started");
         long timeoutMs = task.functionSpec().timeoutMs();
-        java.util.concurrent.atomic.AtomicBoolean released = new java.util.concurrent.atomic.AtomicBoolean();
+        Duration timeout = Duration.ofMillis(timeoutMs);
+        AtomicBoolean released = new AtomicBoolean();
         Runnable release = () -> { if (target != null && released.compareAndSet(false, true)) target.close(); };
         return Mono.defer(() -> target == null ? send(task, null)
                         : Mono.fromCompletionStage(target.ready()).then(Mono.defer(() -> send(task, target))))
+                // The function's timeout bounds the wait for a replica and for its answer, not the
+                // execution check after an answer: what the function said is never lost to it.
+                .timeout(timeout)
                 .flatMap(result -> target == null || result.result().success() ? Mono.just(result)
-                        : Mono.fromCompletionStage(target.executionEvidence())
+                        : Mono.defer(() -> Mono.fromCompletionStage(target.executionEvidence()))
+                            .timeout(timeout)
                             .onErrorReturn(false)
                             .map(executed -> new DispatchResult(result.result(), result.coldStart(),
                                     result.initDurationMs(), result.retryNotBefore(), executed)))
@@ -71,10 +85,9 @@ public class ExternalDispatcher implements Dispatcher {
                 // which was refused with a 503. doFinally still covers every path that ends
                 // without an answer.
                 .doOnNext(ignored -> release.run())
-                .timeout(Duration.ofMillis(timeoutMs))
-                // A reservation that waited for a replica and got none is the same refusal as a
-                // reservation the pool could not make at once (DispatcherRouter): no replica.
-                .onErrorResume(java.util.concurrent.RejectedExecutionException.class, ex -> Mono.just(
+                // No replica to send to, or no connection to send on: the same refusal as a
+                // reservation the pool could not make at once (DispatcherRouter).
+                .onErrorResume(ExternalDispatcher::isRefusal, ex -> Mono.just(
                         DispatchResult.warm(platformFailure(503, "RUNTIME_HANDLER_SATURATED", ex.getMessage(), null))))
                 .onErrorResume(ExternalDispatcher::isTimeout, ex -> Mono.just(
                         DispatchResult.warm(platformFailure(504, "EXTERNAL_TIMEOUT", "External request timed out after " + timeoutMs + "ms", null))))
@@ -107,8 +120,10 @@ public class ExternalDispatcher implements Dispatcher {
         }
 
         request.httpRequest(clientHttpRequest -> {
-            if (target != null && !target.markDispatched()) throw new IllegalStateException("Managed target no longer admissible");
-            reactor.netty.http.client.HttpClientRequest reactorRequest = clientHttpRequest.getNativeRequest();
+            if (target != null && !target.markDispatched()) {
+                throw new RejectedExecutionException("Managed target no longer admissible");
+            }
+            HttpClientRequest reactorRequest = clientHttpRequest.getNativeRequest();
             reactorRequest.responseTimeout(Duration.ofMillis(timeoutMs));
         });
 
@@ -116,7 +131,7 @@ public class ExternalDispatcher implements Dispatcher {
                 .exchangeToMono(response -> {
                     // One adapter for the whole response: asHttpHeaders() was called six
                     // times over the same headers, on every dispatch.
-                    org.springframework.http.HttpHeaders responseHeaders = response.headers().asHttpHeaders();
+                    HttpHeaders responseHeaders = response.headers().asHttpHeaders();
                     boolean handlerExecuted = false;
                     boolean isCold = "true".equalsIgnoreCase(responseHeaders.getFirst("X-Cold-Start"));
                     Long initMs = parseInitDuration(responseHeaders.getFirst("X-Init-Duration-Ms"));
@@ -128,7 +143,7 @@ public class ExternalDispatcher implements Dispatcher {
                         if (ResponseHeaderPolicy.isStatusCodeValid(statusCode)) {
                             Map<String, String> headers = extractAllowedHeaders(responseHeaders);
                             String encoding = responseHeaders.getFirst("X-NanoFaaS-Encoding");
-                            return decodeBody(response, true)
+                            return decodeEnvelopeBody(response)
                                     .map(body -> new DispatchResult(
                                             InvocationResult.successWithEnvelope(body, statusCode, headers, encoding),
                                             isCold, initMs))
@@ -145,8 +160,8 @@ public class ExternalDispatcher implements Dispatcher {
                     }
 
                     if (response.statusCode().is2xxSuccessful()) {
-                        return decodeBody(response, false)
-                                .map(body -> new DispatchResult(InvocationResult.success(body), isCold, initMs))
+                        return decodeAnswer(response)
+                                .map(result -> new DispatchResult(result, isCold, initMs))
                                 .defaultIfEmpty(new DispatchResult(InvocationResult.success(null), isCold, initMs));
                     }
                     int status = response.statusCode().value();
@@ -163,8 +178,7 @@ public class ExternalDispatcher implements Dispatcher {
     }
 
     private static InvocationResult platformFailure(int status, String code, String message, Map<String, String> headers) {
-        return new InvocationResult(false, null,
-                new it.unimib.datai.nanofaas.common.model.ErrorInfo(code, message), status, headers, null);
+        return new InvocationResult(false, null, new ErrorInfo(code, message), status, headers, null);
     }
 
     private static InvocationResult externalFailure(int upstreamStatus, String body, HttpHeaders headers, Instant retryAt) {
@@ -202,6 +216,16 @@ public class ExternalDispatcher implements Dispatcher {
         return false;
     }
 
+    /** WebClient wraps what the connector throws, so the refusal is looked for along the causes. */
+    private static boolean isRefusal(Throwable error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (cause instanceof RejectedExecutionException) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     static Instant parseRetryAfter(List<String> values, Instant receivedAt) {
         if (values == null || values.isEmpty()) {
             return null;
@@ -218,7 +242,7 @@ public class ExternalDispatcher implements Dispatcher {
         if (value.chars().allMatch(c -> c >= '0' && c <= '9')) {
             try {
                 return receivedAt.plusSeconds(Long.parseLong(value));
-            } catch (NumberFormatException | java.time.DateTimeException | ArithmeticException overflow) {
+            } catch (NumberFormatException | DateTimeException | ArithmeticException overflow) {
                 return Instant.MAX;
             }
         }
@@ -227,7 +251,7 @@ public class ExternalDispatcher implements Dispatcher {
         try {
             long epochMillis = date.getFirstDate("Retry-After");
             return epochMillis < 0 ? null : Instant.ofEpochMilli(epochMillis);
-        } catch (IllegalArgumentException | java.time.DateTimeException invalid) {
+        } catch (IllegalArgumentException | DateTimeException invalid) {
             return null;
         }
     }
@@ -244,38 +268,37 @@ public class ExternalDispatcher implements Dispatcher {
     }
 
     /**
-     * Decodes a response body, treating {@code text/plain} as a raw string (Spring has no
-     * {@code Object.class} decoder for it — see the class-level history of this method).
-     *
-     * <p>{@code lenientJsonFallback} controls what happens for any other content type:
-     * <ul>
-     *   <li>{@code false} (today's non-marker path, unchanged): delegate to Spring's
-     *       Content-Type-gated {@code bodyToMono(Object.class)}. An unrecognized content type
-     *       (e.g. {@code application/pdf}) throws {@code UnsupportedMediaTypeException}, which
-     *       the caller lets bubble up to the outer {@code onErrorResume} → {@code EXTERNAL_ERROR}
-     *       — exactly today's behavior.</li>
-     *   <li>{@code true} (function-decided/marker path): a handler's {@code Content-Type} is a
-     *       caller-chosen label, decoupled from the actual wire encoding — InvokeController
-     *       always serializes the body as JSON regardless of it. So instead of gating on that
-     *       label, read the body once as a string and parse it as JSON ourselves. This also
-     *       sidesteps a hard constraint: the Reactor Netty inbound receiver only allows a single
-     *       body subscription, so a "try Object.class, then retry on failure" strategy is not
-     *       viable here — the retry throws "Rejecting additional inbound receiver".</li>
-     * </ul>
+     * The body of a function-decided answer. A handler's {@code Content-Type} is a caller-chosen
+     * label, decoupled from the wire encoding: InvokeController always serializes the body as JSON,
+     * so it is read once as bytes and parsed as JSON whatever it says. Reading once matters: the
+     * Reactor Netty receiver allows a single subscription, so "try one decoder, then another" fails
+     * with "Rejecting additional inbound receiver".
      */
-    private static Mono<Object> decodeBody(ClientResponse response, boolean lenientJsonFallback) {
-        java.util.Optional<MediaType> declared = response.headers().contentType();
-        if (lenientJsonFallback || declared.filter(ExternalDispatcher::isJson).isPresent()) {
-            // Read the body once, as bytes: the Reactor Netty receiver allows one subscription,
-            // and a malformed body must surface as an error (the outer onErrorResume turns it
-            // into EXTERNAL_ERROR) - never as success=true with output=null.
+    private static Mono<Object> decodeEnvelopeBody(ClientResponse response) {
+        return response.bodyToMono(byte[].class)
+                .flatMap(body -> Mono.justOrEmpty(decodeJson(body, true)));
+    }
+
+    /**
+     * A plain 2xx answer. JSON is decoded, and a malformed body is an error (the outer
+     * onErrorResume makes it EXTERNAL_ERROR), never success with no output. Plain text stays a
+     * string. Anything else is the function's answer all the same: its bytes travel as base64
+     * with the Content-Type they came with, as a binary handler result does.
+     */
+    private static Mono<InvocationResult> decodeAnswer(ClientResponse response) {
+        Optional<MediaType> declared = response.headers().contentType();
+        if (declared.filter(ExternalDispatcher::isJson).isPresent()) {
             return response.bodyToMono(byte[].class)
-                    .flatMap(body -> Mono.justOrEmpty(decodeJson(body, lenientJsonFallback)));
+                    .flatMap(body -> Mono.justOrEmpty(decodeJson(body, false)))
+                    .map(InvocationResult::success);
         }
-        if (MediaType.TEXT_PLAIN.isCompatibleWith(declared.orElse(MediaType.APPLICATION_JSON))) {
-            return response.bodyToMono(String.class).cast(Object.class);
+        if (declared.filter(MediaType.TEXT_PLAIN::isCompatibleWith).isPresent()) {
+            return response.bodyToMono(String.class).map(InvocationResult::success);
         }
-        return response.bodyToMono(Object.class);
+        Map<String, String> headers = declared.map(type -> Map.of(HttpHeaders.CONTENT_TYPE, type.toString())).orElse(null);
+        return response.bodyToMono(byte[].class)
+                .map(body -> InvocationResult.successWithEnvelope(
+                        Base64.getEncoder().encodeToString(body), null, headers, "base64"));
     }
 
     private static boolean isJson(MediaType type) {

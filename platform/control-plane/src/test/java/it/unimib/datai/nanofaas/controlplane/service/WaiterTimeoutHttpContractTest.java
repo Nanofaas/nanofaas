@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchFixtures;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import it.unimib.datai.nanofaas.common.model.*;
@@ -37,7 +38,7 @@ class WaiterTimeoutHttpContractTest {
         var started=new CountDownLatch(1);
         var backend=new CompletableFuture<DispatchResult>();
         var remote=Sinks.<InvocationResult>one();
-        var handler=ServiceFixtures.completionHandler(store,null,new DispatcherRouter(new LocalDispatcher() {
+        var handler=ServiceFixtures.completionHandler(store,null,DispatchFixtures.router(new LocalDispatcher() {
             @Override public CompletableFuture<DispatchResult> dispatch(InvocationTask task) {
                 started.countDown();return backend;
             }

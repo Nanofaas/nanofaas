@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchFixtures;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
@@ -77,7 +78,7 @@ class P05WaiterTimeoutSharedOutcomeTest {
         TestWaiterCapacity.Runtime runtime = TestWaiterCapacity.runtime(store, keys, metrics, "fn");
         InvocationExecutionFactory factory = runtime.factory();
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(store, (queued, due, rejected) -> enqueuer.enqueue(queued),
-                new DispatcherRouter(new LocalDispatcher() {
+                DispatchFixtures.router(new LocalDispatcher() {
                     @Override
                     public CompletableFuture<DispatchResult> dispatch(InvocationTask task) {
                         return backend;
@@ -206,7 +207,7 @@ class P05WaiterTimeoutSharedOutcomeTest {
         TestWaiterCapacity.Runtime runtime = TestWaiterCapacity.runtime(store, keys, metrics, "fn");
         InvocationExecutionFactory factory = runtime.factory();
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(store, null,
-                new DispatcherRouter(new LocalDispatcher(), null), metrics);
+                DispatchFixtures.router(new LocalDispatcher(), null), metrics);
         ReactiveInvocationCoordinator coordinator =
                 new ReactiveInvocationCoordinator(null, metrics, null, gateway, handler,
                         new InvocationResponseMapper(), runtime.waiters());
@@ -245,7 +246,7 @@ class P05WaiterTimeoutSharedOutcomeTest {
         AtomicInteger attempts = new AtomicInteger();
         CompletableFuture<DispatchResult> attempt1 = new CompletableFuture<>();
         CompletableFuture<DispatchResult> attempt2 = new CompletableFuture<>();
-        DispatcherRouter router = new DispatcherRouter(new LocalDispatcher() {
+        DispatcherRouter router = DispatchFixtures.router(new LocalDispatcher() {
             @Override
             public CompletableFuture<DispatchResult> dispatch(InvocationTask task) {
                 return attempts.getAndIncrement() == 0 ? attempt1 : attempt2;
