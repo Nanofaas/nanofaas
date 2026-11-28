@@ -73,13 +73,13 @@ class FunctionServiceManagedDeploymentTest {
         org.mockito.Mockito.doAnswer(call -> { scaling.countDown(); release.await(); return null; })
                 .when(provider).setReplicas("fn", 3);
         // A real refresh pool: the default test wiring owns none and rejects every fresh read.
-        var registry = new FunctionRegistry();
+        var registry = RegistryFixtures.registry();
         var locks = new FunctionOperationLocks();
         var resolver = new DeploymentProviderResolver(List.of(provider), new DeploymentProperties(null));
         try (var snapshot = it.unimib.datai.nanofaas.controlplane.deployment.ReplicaStatusSnapshot
-                     .withDefaults(java.time.InstantSource.system());
-             var coordinator = new ManagedDeploymentCoordinator(resolver, registry, locks,
-                     new it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry(), snapshot)) {
+                     .withDefaults(java.time.InstantSource.system())) {
+            var coordinator = new ManagedDeploymentCoordinator(resolver, registry, locks,
+                    new it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry(), snapshot);
             FunctionService service = RegistryFixtures.functionService(registry, defaults, ImageValidator.noOp(), List.of(),
                     resolver, locks, coordinator);
             service.register(deploymentSpec("fn", null));
@@ -149,7 +149,7 @@ class FunctionServiceManagedDeploymentTest {
         doThrow(new IllegalStateException("listener failure")).when(listener).onRegister(any());
 
         FunctionService service = RegistryFixtures.functionService(
-                new FunctionRegistry(),
+                RegistryFixtures.registry(),
                 defaults,
                 ImageValidator.noOp(),
                 List.of(listener),
@@ -231,7 +231,7 @@ class FunctionServiceManagedDeploymentTest {
 
     private FunctionService serviceWithProviders(ManagedDeploymentProvider... providers) {
         return RegistryFixtures.functionService(
-                new FunctionRegistry(),
+                RegistryFixtures.registry(),
                 defaults,
                 ImageValidator.noOp(),
                 List.of(),

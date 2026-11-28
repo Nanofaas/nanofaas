@@ -173,7 +173,7 @@ class FunctionServicePartialDeprovisionTest {
     private FunctionService service(ManagedDeploymentProvider provider,
                                     FunctionRegistrationListener... listeners) {
         return RegistryFixtures.functionService(
-                new FunctionRegistry(),
+                RegistryFixtures.registry(),
                 defaults,
                 ImageValidator.noOp(),
                 List.of(listeners),

@@ -38,7 +38,7 @@ class FunctionServiceConcurrencyTest {
 
     @BeforeEach
     void setUp() {
-        registry = new FunctionRegistry();
+        registry = RegistryFixtures.registry();
         FunctionDefaults defaults = new FunctionDefaults(30000, 4, 100, 3);
         functionService = RegistryFixtures.functionService(
                 registry,
@@ -128,7 +128,7 @@ class FunctionServiceConcurrencyTest {
 
         // ALL should succeed
         assertThat(successCount.get()).isEqualTo(numThreads);
-        assertThat(functionService.list()).hasSize(numThreads);
+        assertThat(functionService.listRegistered()).hasSize(numThreads);
     }
 
     @Test
@@ -154,7 +154,7 @@ class FunctionServiceConcurrencyTest {
 
     @Test
     void registerAndRemove_sameName_areSerialized() throws Exception {
-        FunctionRegistry localRegistry = new FunctionRegistry();
+        FunctionRegistry localRegistry = RegistryFixtures.registry();
         FunctionDefaults defaults = new FunctionDefaults(30000, 4, 100, 3);
         ManagedDeploymentProvider localProvider = provider();
         FunctionService localService = RegistryFixtures.functionService(
@@ -207,7 +207,7 @@ class FunctionServiceConcurrencyTest {
 
     @Test
     void register_deploymentNotVisibleUntilProvisioningProducesFinalSpec() throws Exception {
-        FunctionRegistry localRegistry = new FunctionRegistry();
+        FunctionRegistry localRegistry = RegistryFixtures.registry();
         FunctionDefaults defaults = new FunctionDefaults(30000, 4, 100, 3);
         ManagedDeploymentProvider localProvider = provider();
         FunctionService localService = RegistryFixtures.functionService(
@@ -242,7 +242,7 @@ class FunctionServiceConcurrencyTest {
             // the function must stay invisible while provisioning is blocked on the latch
             await().atMost(2, TimeUnit.SECONDS).untilAsserted(() -> {
                 assertThat(localService.get("deploy-fn")).isEmpty();
-                assertThat(localService.list()).isEmpty();
+                assertThat(localService.listRegistered()).isEmpty();
                 assertThat(localRegistry.get("deploy-fn")).isEmpty();
             });
 
@@ -260,7 +260,7 @@ class FunctionServiceConcurrencyTest {
 
     @Test
     void remove_hidesFunctionWhileTeardownIsInProgress() throws Exception {
-        FunctionRegistry localRegistry = new FunctionRegistry();
+        FunctionRegistry localRegistry = RegistryFixtures.registry();
         FunctionDefaults defaults = new FunctionDefaults(30000, 4, 100, 3);
         ManagedDeploymentProvider localProvider = provider();
         FunctionRegistrationListener listener = mock(FunctionRegistrationListener.class);
@@ -298,7 +298,7 @@ class FunctionServiceConcurrencyTest {
             // the function must stay hidden while teardown is blocked on the latch
             await().atMost(2, TimeUnit.SECONDS).untilAsserted(() -> {
                 assertThat(localService.get("tear-fn")).isEmpty();
-                assertThat(localService.list()).isEmpty();
+                assertThat(localService.listRegistered()).isEmpty();
                 assertThat(localRegistry.get("tear-fn")).isEmpty();
             });
 
@@ -317,7 +317,7 @@ class FunctionServiceConcurrencyTest {
     void remove_persistsDeleteOnlyAfterTeardownCompletes() throws Exception {
         FunctionDefaults defaults = new FunctionDefaults(30000, 4, 100, 3);
         FunctionCatalog catalog = new FunctionCatalog(
-                new FunctionCatalogProperties(tempDir.resolve("functions.json")),
+                RegistryFixtures.catalogProperties(tempDir.resolve("functions.json")),
                 new ObjectMapper(),
                 Validation.buildDefaultValidatorFactory().getValidator());
         FunctionRegistry localRegistry = new FunctionRegistry(catalog);
@@ -378,7 +378,7 @@ class FunctionServiceConcurrencyTest {
 
     @Test
     void setReplicas_doesNotScaleFunctionWhileTeardownIsInProgress() throws Exception {
-        FunctionRegistry localRegistry = new FunctionRegistry();
+        FunctionRegistry localRegistry = RegistryFixtures.registry();
         FunctionDefaults defaults = new FunctionDefaults(30000, 4, 100, 3);
         ManagedDeploymentProvider localProvider = provider();
         FunctionRegistrationListener listener = mock(FunctionRegistrationListener.class);
@@ -435,7 +435,7 @@ class FunctionServiceConcurrencyTest {
     @Test
     void failedRemovalWithUnrelatedCommitKeepsDurableCatalog() {
         FunctionCatalog catalog = new FunctionCatalog(
-                new FunctionCatalogProperties(tempDir.resolve("functions.json")),
+                RegistryFixtures.catalogProperties(tempDir.resolve("functions.json")),
                 new ObjectMapper(), Validation.buildDefaultValidatorFactory().getValidator());
         FunctionRegistry localRegistry = new FunctionRegistry(catalog);
         FunctionSpec a = new FunctionSpec("a", "img:latest", null, null, null, null, null,
@@ -448,7 +448,7 @@ class FunctionServiceConcurrencyTest {
 
             @Override
             public void onRemove(String name) {
-                localRegistry.put(b);
+                localRegistry.put(RegisteredFunction.nonManaged(b));
                 assertThat(new FunctionRegistry(catalog).get("a")).isPresent();
                 throw new IllegalStateException("teardown failed");
             }

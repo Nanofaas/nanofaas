@@ -6,8 +6,8 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -16,26 +16,14 @@ public class FunctionRegistry implements FunctionCatalogView {
     private volatile RegistrySnapshot functions; // NOSONAR: replaced wholesale with an immutable snapshot, never mutated in place
     private final FunctionApplicationState applicationState;
 
-    public FunctionRegistry() {
-        this.catalog = null;
-        this.functions = RegistrySnapshot.EMPTY;
-        this.applicationState = new FunctionApplicationState(functions.recovery().keySet());
-    }
-
-    @Autowired
     public FunctionRegistry(FunctionCatalog catalog) {
-        this.catalog = catalog;
+        this.catalog = Objects.requireNonNull(catalog, "catalog");
         Map<String, RegisteredFunction> recovered = immutableByName(catalog.load());
         this.functions = new RegistrySnapshot(recovered, startupPublicView(recovered));
         this.applicationState = new FunctionApplicationState(recovered.keySet());
     }
 
-    public Collection<FunctionSpec> list() {
-        return functions.publicView().values().stream()
-                .map(RegisteredFunction::spec)
-                .toList();
-    }
-
+    @Override
     public Collection<RegisteredFunction> listRegistered() {
         return functions.publicView().values().stream().toList();
     }
@@ -46,11 +34,6 @@ public class FunctionRegistry implements FunctionCatalogView {
 
     public Optional<RegisteredFunction> getRegistered(String name) {
         return Optional.ofNullable(functions.publicView().get(name));
-    }
-
-    public FunctionSpec put(FunctionSpec spec) {
-        RegisteredFunction previous = put(RegisteredFunction.nonManaged(spec));
-        return previous == null ? null : previous.spec();
     }
 
     public synchronized RegisteredFunction put(RegisteredFunction function) {
@@ -65,11 +48,6 @@ public class FunctionRegistry implements FunctionCatalogView {
         publicNext.put(function.name(), function);
         saveAndPublish(next, publicNext);
         return previous;
-    }
-
-    public FunctionSpec remove(String name) {
-        RegisteredFunction previous = removeRegistered(name);
-        return previous == null ? null : previous.spec();
     }
 
     public synchronized RegisteredFunction removeRegistered(String name) {
@@ -125,20 +103,27 @@ public class FunctionRegistry implements FunctionCatalogView {
         restoreDetachedForRecovery(function);
     }
 
-    synchronized void persistCurrentSnapshot() {
+    /**
+     * Publishes a function whose restore had failed, now reconciled: the refreshed record is saved,
+     * becomes public, and its unavailable marker goes. A failed save changes nothing.
+     */
+    synchronized void publishRestored(RegisteredFunction function) {
         RegistrySnapshot currentSnapshot = functions;
-        if (catalog != null) {
-            catalog.save(currentSnapshot.recovery().values());
+        if (!currentSnapshot.recovery().containsKey(function.name())) {
+            throw new IllegalStateException("Function '" + function.name() + "' has no recovery record");
         }
-        publishDurable(currentSnapshot.recovery(), currentSnapshot.publicView());
+        Map<String, RegisteredFunction> next = new HashMap<>(currentSnapshot.recovery());
+        next.put(function.name(), function);
+        Map<String, RegisteredFunction> publicNext = new HashMap<>(currentSnapshot.publicView());
+        publicNext.put(function.name(), function);
+        saveAndPublish(next, publicNext);
+        applicationState.clearFunction(function.name());
     }
 
-    synchronized void replaceAllDurably(Collection<RegisteredFunction> replacement) {
-        Map<String, RegisteredFunction> next = immutableByName(replacement);
-        if (catalog != null) {
-            catalog.save(next.values());
-        }
-        publishDurable(next, next);
+    synchronized void persistCurrentSnapshot() {
+        RegistrySnapshot currentSnapshot = functions;
+        catalog.save(currentSnapshot.recovery().values());
+        publishDurable(currentSnapshot.recovery(), currentSnapshot.publicView());
     }
 
     synchronized void replaceAllAfterRestore(Collection<RegisteredFunction> replacement,
@@ -148,9 +133,7 @@ public class FunctionRegistry implements FunctionCatalogView {
         if (!next.entrySet().containsAll(publicNext.entrySet())) {
             throw new IllegalArgumentException("Available restored functions must be recovery records");
         }
-        if (catalog != null) {
-            catalog.save(next.values());
-        }
+        catalog.save(next.values());
         publishDurable(next, publicNext);
     }
 
@@ -160,9 +143,7 @@ public class FunctionRegistry implements FunctionCatalogView {
 
     private void saveAndPublish(Map<String, RegisteredFunction> next,
                                 Map<String, RegisteredFunction> publicNext) {
-        if (catalog != null) {
-            catalog.save(next.values());
-        }
+        catalog.save(next.values());
         publishDurable(next, publicNext);
     }
 
@@ -213,6 +194,5 @@ public class FunctionRegistry implements FunctionCatalogView {
 
     private record RegistrySnapshot(Map<String, RegisteredFunction> recovery,
                                     Map<String, RegisteredFunction> publicView) {
-        private static final RegistrySnapshot EMPTY = new RegistrySnapshot(Map.of(), Map.of());
     }
 }

@@ -46,7 +46,7 @@ class FunctionServiceTest {
 
     @BeforeEach
     void setUp() {
-        registry = new FunctionRegistry();
+        registry = RegistryFixtures.registry();
         defaults = new FunctionDefaults(30000, 4, 100, 3);
         provider = provider();
         listener = mock(FunctionRegistrationListener.class);
@@ -132,7 +132,7 @@ class FunctionServiceTest {
 
         assertEquals("listener failure", thrown.getMessage());
         assertTrue(service.get("fn").isEmpty());
-        assertTrue(service.list().isEmpty());
+        assertTrue(service.listRegistered().isEmpty());
         verify(provider).provision(any());
         verify(provider).deprovision("fn");
     }
@@ -228,7 +228,7 @@ class FunctionServiceTest {
 
         assertEquals("listener failure", thrown.getMessage());
         assertTrue(service.get("fn").isPresent());
-        assertEquals(1, service.list().size());
+        assertEquals(1, service.listRegistered().size());
         verify(provider, never()).deprovision("fn");
     }
 
@@ -340,7 +340,7 @@ class FunctionServiceTest {
                 null, null, null, null, null, ExecutionMode.LOCAL, null, null, null);
         service.register(spec);
 
-        assertEquals(1, service.list().size());
+        assertEquals(1, service.listRegistered().size());
     }
 
     @Test
@@ -543,7 +543,7 @@ class FunctionServiceTest {
 
         // Startup re-reads the catalog and finds nothing: an orphaned backend resource from an
         // interrupted registration is never fabricated into the catalog (no intent journal in the MVP).
-        assertTrue(new FunctionRegistry(catalog).list().isEmpty());
+        assertTrue(new FunctionRegistry(catalog).listRegistered().isEmpty());
     }
 
     private static ManagedDeploymentProvider provider() {
@@ -566,7 +566,7 @@ class FunctionServiceTest {
         private volatile boolean failSaves;
 
         ControllableCatalog(Path path) {
-            super(new FunctionCatalogProperties(path),
+            super(RegistryFixtures.catalogProperties(path),
                     new ObjectMapper(),
                     Validation.buildDefaultValidatorFactory().getValidator());
         }

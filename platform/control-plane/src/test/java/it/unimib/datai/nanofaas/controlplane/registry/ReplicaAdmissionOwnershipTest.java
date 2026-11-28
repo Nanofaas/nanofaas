@@ -100,7 +100,7 @@ class ReplicaAdmissionOwnershipTest {
             when(provider.supportsEpochReplicaControl("f")).thenReturn(true);
             when(provider.pauseReplicaAdmission("f")).thenReturn(java.util.Optional.of(admission));
             when(provider.resumeRetainedReplicas("f", admission, "issued")).thenReturn(true);
-            var registry = new FunctionRegistry();
+            var registry = RegistryFixtures.registry();
             capacities.register("f", 4);
             var spec = new FunctionSpec("f", "image", null, null, null, null, null, null, null,
                     null, ExecutionMode.DEPLOYMENT, null, null, null);
@@ -113,6 +113,6 @@ class ReplicaAdmissionOwnershipTest {
         ReplicaControlLease acquire() {
             return control.acquireReplicaLease(capacities.activeGeneration("f"), "one-shot", Duration.ofSeconds(1)).orElseThrow();
         }
-        @Override public void close() { control.close(); snapshot.close(); }
+        @Override public void close() { snapshot.close(); }
     }
 }

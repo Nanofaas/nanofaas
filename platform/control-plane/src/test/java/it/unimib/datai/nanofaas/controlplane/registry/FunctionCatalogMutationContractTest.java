@@ -125,7 +125,7 @@ class FunctionCatalogMutationContractTest {
 
     @Test
     void providerFailureInvalidatesTheVolatileObservation() {
-        FunctionRegistry registry = new FunctionRegistry();
+        FunctionRegistry registry = RegistryFixtures.registry();
         registry.put(managedFunction("fn", 1));
         ManagedDeploymentProvider provider = provider();
         doThrow(new IllegalStateException("provider unavailable")).when(provider).setReplicas("fn", 3);
@@ -193,7 +193,7 @@ class FunctionCatalogMutationContractTest {
             second.get(5, TimeUnit.SECONDS);
         }
 
-        assertThat(new FunctionRegistry(catalog).list().stream().map(FunctionSpec::name))
+        assertThat(new FunctionRegistry(catalog).listRegistered().stream().map(RegisteredFunction::name))
                 .containsExactlyInAnyOrder("first", "second");
         assertThat(catalog.writes()).isEqualTo(2);
     }
@@ -261,7 +261,7 @@ class FunctionCatalogMutationContractTest {
         private boolean failNextSave;
 
         CountingCatalog(Path path) {
-            super(new FunctionCatalogProperties(path), new ObjectMapper(),
+            super(RegistryFixtures.catalogProperties(path), new ObjectMapper(),
                     Validation.buildDefaultValidatorFactory().getValidator());
         }
 

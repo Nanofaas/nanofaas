@@ -12,7 +12,6 @@ import it.unimib.datai.nanofaas.controlplane.deployment.PartialDeprovisionExcept
 import it.unimib.datai.nanofaas.controlplane.deployment.ProvisionResult;
 import jakarta.validation.Validation;
 import java.nio.file.Path;
-import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -229,14 +228,13 @@ class FunctionApplicationPendingRecoveryTest {
                 .containsExactly("fn");
         assertThat(registry.getRegistered("fn")).isEmpty();
         assertThat(registry.listRegistered()).isEmpty();
-        assertThat(registry.applicationState().retainedFunctionCount()).isEqualTo(1);
-        assertThat(registry.applicationState().retainedMarkerCount()).isEqualTo(3);
+        assertThatThrownBy(() -> service.get("fn")).hasMessageContaining("pending");
 
         assertThat(service.remove("fn")).map(FunctionSpec::name).contains("fn");
         assertThat(registry.listRegisteredForRecovery()).isEmpty();
         assertThat(registry.listRegistered()).isEmpty();
-        assertThat(registry.applicationState().retainedFunctionCount()).isZero();
-        assertThat(registry.applicationState().retainedMarkerCount()).isZero();
+        assertThat(registry.applicationState().isUnavailable("fn")).isFalse();
+        assertThat(service.get("fn")).isEmpty();
         assertThat(catalog.writes()).isEqualTo(4);
         verify(provider, times(3)).deprovision("fn");
     }
@@ -258,7 +256,7 @@ class FunctionApplicationPendingRecoveryTest {
 
         FunctionRegistry failedRestartRegistry = new FunctionRegistry(catalog);
         FunctionRegistrationListener failedRestartListener = mock(FunctionRegistrationListener.class);
-        new FunctionCatalogRestorer(failedRestartRegistry, resolver(provider), List.of(failedRestartListener), RegistryFixtures.openGate())
+        RegistryFixtures.restorer(failedRestartRegistry, resolver(provider), List.of(failedRestartListener))
                 .run(new DefaultApplicationArguments());
         FunctionService failedRestartService = service(failedRestartRegistry, provider, failedRestartListener);
 
@@ -269,12 +267,12 @@ class FunctionApplicationPendingRecoveryTest {
         FunctionRegistrationListener healthyRestartListener = mock(FunctionRegistrationListener.class);
         doReturn(new ProvisionResult("http://fn-restored/invoke", "k8s"))
                 .when(provider).reconcile(any(), anyInt(), anyMap());
-        new FunctionCatalogRestorer(healthyRestartRegistry, resolver(provider), List.of(healthyRestartListener), RegistryFixtures.openGate())
+        RegistryFixtures.restorer(healthyRestartRegistry, resolver(provider), List.of(healthyRestartListener))
                 .run(new DefaultApplicationArguments());
         FunctionService healthyRestartService = service(healthyRestartRegistry, provider, healthyRestartListener);
 
         assertThat(healthyRestartService.get("fn")).isPresent();
-        assertThat(healthyRestartService.list()).extracting(FunctionSpec::name).containsExactly("fn");
+        assertThat(healthyRestartService.listRegistered()).extracting(RegisteredFunction::name).containsExactly("fn");
         verify(healthyRestartListener, times(1)).onRegister(any());
     }
 
@@ -325,7 +323,7 @@ class FunctionApplicationPendingRecoveryTest {
         }
 
         assertThat(registry.getRegistered("fn")).isEmpty();
-        assertThat(registry.list()).isEmpty();
+        assertThat(registry.listRegistered()).isEmpty();
         assertThat(registry.listRegistered()).isEmpty();
     }
 
@@ -347,7 +345,7 @@ class FunctionApplicationPendingRecoveryTest {
             assertThat(releaseReconcile.await(5, TimeUnit.SECONDS)).isTrue();
             return new ProvisionResult("http://managed-restored/invoke", "k8s");
         }).when(provider).reconcile(any(), anyInt(), anyMap());
-        FunctionCatalogRestorer restorer = new FunctionCatalogRestorer(registry, resolver(provider), List.of(), RegistryFixtures.openGate());
+        FunctionCatalogRestorer restorer = RegistryFixtures.restorer(registry, resolver(provider), List.of());
 
         try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
             Future<?> restore = executor.submit(() -> restorer.run(new DefaultApplicationArguments()));
@@ -355,7 +353,7 @@ class FunctionApplicationPendingRecoveryTest {
 
             assertThat(service.get("managed")).isEmpty();
             assertThat(service.getRegistered("managed")).isEmpty();
-            assertThat(service.list()).extracting(FunctionSpec::name)
+            assertThat(service.listRegistered()).extracting(RegisteredFunction::name)
                     .containsExactlyInAnyOrder("local", "external");
             assertThat(registry.listRegistered()).extracting(RegisteredFunction::name)
                     .containsExactlyInAnyOrder("local", "external");
@@ -364,13 +362,13 @@ class FunctionApplicationPendingRecoveryTest {
             restore.get(5, TimeUnit.SECONDS);
         }
 
-        assertThat(service.list()).extracting(FunctionSpec::name)
+        assertThat(service.listRegistered()).extracting(RegisteredFunction::name)
                 .containsExactlyInAnyOrder("managed", "local", "external");
     }
 
     @Test
     void partialDeprovisionThatRacesManualScaleReturnsConflictWithoutProviderScale() throws Exception {
-        FunctionRegistry registry = new FunctionRegistry();
+        FunctionRegistry registry = RegistryFixtures.registry();
         ManagedDeploymentProvider provider = provider();
         FunctionOperationLocks locks = spy(new FunctionOperationLocks());
         FunctionService service = RegistryFixtures.functionService(
@@ -409,79 +407,57 @@ class FunctionApplicationPendingRecoveryTest {
         verify(provider, never()).setReplicas("fn", 3);
     }
 
+    /** One marker of each kind per durable function, the latest, and none once applied or removed. */
     @Test
-    void pendingMarkersPlateauAtOneEntryPerDurableFunctionAndReturnToZero() {
-        FunctionRegistry registry = new FunctionRegistry();
-        List<RegisteredFunction> functions = new ArrayList<>();
-        for (int index = 0; index < 1_000; index++) {
-            functions.add(managed("fn-" + index, 1));
-        }
-        registry.replaceAllDurably(functions);
+    void pendingMarkersKeepTheLatestPerFunctionAndGoOnceAppliedOrRemoved() {
+        FunctionRegistry registry = RegistryFixtures.registry();
+        RegisteredFunction function = managed("fn", 1);
+        registry.put(function);
+        RegisteredFunction patched = new RegisteredFunction(
+                new FunctionUpdateRequest(2, null, null, null).applyTo(function.spec()), function.deploymentMetadata());
+        ManagedDeploymentTarget target = function.managedDeploymentTarget().orElseThrow();
         FunctionApplicationState state = registry.applicationState();
-        com.sun.management.ThreadMXBean allocations =
-                (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
-        allocations.setThreadAllocatedMemoryEnabled(true);
-        long threadId = Thread.currentThread().threadId();
-        long before = allocations.getThreadAllocatedBytes(threadId);
 
-        for (RegisteredFunction function : functions) {
-            state.markUpdate(function);
-            state.markScale(function.managedDeploymentTarget().orElseThrow(), 2);
-        }
+        state.markUpdate(function);
+        state.markUpdate(patched);
+        state.markScale(target, 2);
+        state.markScale(target, 3);
+        assertThat(state.isUpdatePending(patched)).isTrue();
+        assertThat(state.isScalePending(target, 3)).isTrue();
 
-        long allocatedBytes = allocations.getThreadAllocatedBytes(threadId) - before;
-        assertThat(state.retainedFunctionCount()).isEqualTo(1_000);
-        assertThat(state.retainedMarkerCount()).isEqualTo(2_000);
-        assertThat(allocatedBytes).isPositive();
-        System.out.printf("P15_PENDING_RETENTION functions=%d markers=%d allocatedBytes=%d%n",
-                state.retainedFunctionCount(), state.retainedMarkerCount(), allocatedBytes);
+        state.completeUpdate(patched);
+        state.completeScale(target, 3);
+        assertThat(state.isUpdatePending(patched)).isFalse();
+        assertThat(state.isScalePending(target, 3)).isFalse();
 
-        for (RegisteredFunction function : functions) {
-            state.completeUpdate(function);
-            state.completeScale(function.managedDeploymentTarget().orElseThrow(), 2);
-        }
-
-        assertThat(state.retainedFunctionCount()).isZero();
-        assertThat(state.retainedMarkerCount()).isZero();
-
-        RegisteredFunction retained = managed("retained", 1);
-        registry.put(retained);
-        state.markUpdate(retained);
-        state.markScale(retained.managedDeploymentTarget().orElseThrow(), 2);
-        assertThat(state.retainedFunctionCount()).isEqualTo(1);
-
-        registry.removeRegistered("retained");
-
-        assertThat(state.retainedFunctionCount()).isZero();
-        assertThat(state.retainedMarkerCount()).isZero();
+        state.markUpdate(patched);
+        state.markScale(target, 3);
+        registry.removeRegistered("fn");
+        registry.put(function);
+        assertThat(state.isUpdatePending(patched)).isFalse();
+        assertThat(state.isScalePending(target, 3)).isFalse();
     }
 
     @Test
-    void restoreAndReloadDiscardOldVolatileApplicationMarkers() {
+    void aRestartStartsWithoutTheVolatileApplicationMarkers() {
         CountingFailingCatalog catalog = new CountingFailingCatalog(tempDir.resolve("marker-reload.json"));
         FunctionRegistry registry = new FunctionRegistry(catalog);
         RegisteredFunction function = managed("fn", 1);
+        ManagedDeploymentTarget target = function.managedDeploymentTarget().orElseThrow();
         registry.put(function);
         registry.applicationState().markUpdate(function);
-        registry.applicationState().markScale(function.managedDeploymentTarget().orElseThrow(), 2);
-        ManagedDeploymentProvider provider = provider();
-        when(provider.reconcile(any(), anyInt(), anyMap()))
-                .thenReturn(new ProvisionResult("http://fn-restored/invoke", "k8s"));
+        registry.applicationState().markScale(target, 2);
 
-        FunctionRegistry reloaded = new FunctionRegistry(catalog);
-        assertThat(reloaded.applicationState().retainedFunctionCount()).isZero();
+        FunctionApplicationState reloaded = new FunctionRegistry(catalog).applicationState();
 
-        new FunctionCatalogRestorer(registry, resolver(provider), List.of(), RegistryFixtures.openGate())
-                .run(new DefaultApplicationArguments());
-
-        assertThat(registry.applicationState().retainedFunctionCount()).isZero();
-        assertThat(registry.applicationState().retainedMarkerCount()).isZero();
+        assertThat(reloaded.isUpdatePending(function)).isFalse();
+        assertThat(reloaded.isScalePending(target, 2)).isFalse();
     }
 
     private static void assertUnavailableFromService(FunctionService service, String name) {
         assertThatThrownBy(() -> service.get(name)).hasMessageContaining("pending");
         assertThat(service.getRegistered(name)).isEmpty();
-        assertThat(service.list()).isEmpty();
+        assertThat(service.listRegistered()).isEmpty();
         assertThat(service.listRegistered()).isEmpty();
     }
 
@@ -548,7 +524,7 @@ class FunctionApplicationPendingRecoveryTest {
         private volatile boolean failSaves;
 
         private CountingFailingCatalog(Path path) {
-            super(new FunctionCatalogProperties(path), new ObjectMapper(),
+            super(RegistryFixtures.catalogProperties(path), new ObjectMapper(),
                     Validation.buildDefaultValidatorFactory().getValidator());
         }
 

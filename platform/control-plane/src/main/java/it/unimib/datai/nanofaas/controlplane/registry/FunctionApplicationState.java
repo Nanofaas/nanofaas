@@ -81,12 +81,31 @@ final class FunctionApplicationState {
                 .limit(MAX_REPORTED_RESOURCES)
                 .map(FunctionApplicationState::boundedText)
                 .toList();
-        mutateDurable(functionName, current -> current.withUnavailable(new Unavailable(bounded, null)));
+        mutateDurable(functionName, current -> current.withUnavailable(new Unavailable(bounded, null, false)));
     }
 
+    /** Unavailable until an operator acts: a delete that could not rebuild what it tore down. */
     synchronized void markUnavailable(String functionName, String reason) {
         mutateDurable(functionName,
-                current -> current.withUnavailable(new Unavailable(null, boundedText(reason))));
+                current -> current.withUnavailable(new Unavailable(null, boundedText(reason), false)));
+    }
+
+    /** Unavailable because its startup reconcile failed: the restorer retries it until it succeeds. */
+    synchronized void markRestorePending(String functionName, String reason) {
+        mutateDurable(functionName,
+                current -> current.withUnavailable(new Unavailable(null, boundedText(reason), true)));
+    }
+
+    synchronized boolean isRestorePending(String functionName) {
+        Applications current = byFunction.get(functionName);
+        return current != null && current.unavailable() != null && current.unavailable().restorePending();
+    }
+
+    synchronized List<String> restorePendingNames() {
+        return byFunction.entrySet().stream()
+                .filter(entry -> entry.getValue().unavailable() != null && entry.getValue().unavailable().restorePending())
+                .map(Map.Entry::getKey)
+                .toList();
     }
 
     synchronized void requireAvailable(String functionName) {
@@ -110,15 +129,6 @@ final class FunctionApplicationState {
         byFunction.remove(functionName);
     }
 
-    synchronized void clearScaleApplications() {
-        byFunction.replaceAll((ignored, current) -> current.withScale(null));
-        byFunction.entrySet().removeIf(entry -> entry.getValue().isEmpty());
-    }
-
-    synchronized void clearAll() {
-        byFunction.clear();
-    }
-
     synchronized void retainOnly(Set<String> names) {
         retainedNames = Set.copyOf(names);
         byFunction.keySet().retainAll(names);
@@ -128,14 +138,6 @@ final class FunctionApplicationState {
         java.util.HashSet<String> next = new java.util.HashSet<>(retainedNames);
         next.add(name);
         retainedNames = Set.copyOf(next);
-    }
-
-    synchronized int retainedFunctionCount() {
-        return byFunction.size();
-    }
-
-    synchronized int retainedMarkerCount() {
-        return byFunction.values().stream().mapToInt(Applications::markerCount).sum();
     }
 
     private void mutateDurable(String functionName,
@@ -164,7 +166,7 @@ final class FunctionApplicationState {
     private record Scale(ManagedDeploymentTarget target, int replicas) {
     }
 
-    private record Unavailable(List<String> remainingResources, String reason) {
+    private record Unavailable(List<String> remainingResources, String reason, boolean restorePending) {
     }
 
     private record Applications(RegisteredFunction update, Scale scale, Unavailable unavailable) {
@@ -185,10 +187,5 @@ final class FunctionApplicationState {
         boolean isEmpty() {
             return update == null && scale == null && unavailable == null;
         }
-
-        int markerCount() {
-            return (update == null ? 0 : 1) + (scale == null ? 0 : 1) + (unavailable == null ? 0 : 1);
-        }
-
     }
 }

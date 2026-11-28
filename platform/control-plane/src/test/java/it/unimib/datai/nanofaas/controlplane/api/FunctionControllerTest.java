@@ -156,6 +156,27 @@ class FunctionControllerTest {
                 .expectStatus().isNoContent();
     }
 
+    /**
+     * While the catalog is restored, or when it cannot be written, every lifecycle call is refused
+     * the same way: POST and PUT replicas answered 503, PATCH and DELETE fell through to a 500.
+     */
+    @Test
+    void patchAndDelete_illegalState_return503LikeTheOtherLifecycleCalls() {
+        IllegalStateException restoring = new IllegalStateException("Control plane is still restoring the function catalog");
+        when(functionService.update(eq("echo"), any())).thenThrow(restoring);
+        when(functionService.remove("echo")).thenThrow(restoring);
+
+        webClient.patch().uri("/v1/functions/echo").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"concurrency\":2}").exchange()
+                .expectStatus().isEqualTo(503)
+                .expectBody().jsonPath("$.error").isEqualTo("SERVICE_UNAVAILABLE")
+                .jsonPath("$.message").isEqualTo(restoring.getMessage());
+        webClient.delete().uri("/v1/functions/echo").exchange()
+                .expectStatus().isEqualTo(503)
+                .expectBody().jsonPath("$.error").isEqualTo("SERVICE_UNAVAILABLE")
+                .jsonPath("$.message").isEqualTo(restoring.getMessage());
+    }
+
     @Test
     void setReplicas_illegalState_returns503WithMessage() {
         when(functionService.setReplicas("echo", 3))

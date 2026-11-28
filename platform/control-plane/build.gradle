@@ -33,6 +33,8 @@ dependencies {
     // shape as the Caffeine/Micrometer fix already applied in execution-runtime's own build.gradle.
     api project(':execution-runtime')
     testFixturesApi(testFixtures(project(':execution-runtime')))
+    // RegistryFixtures builds the production FunctionCatalog, which takes an ObjectMapper.
+    testFixturesImplementation 'tools.jackson.core:jackson-databind'
     implementation project(':workload-metrics')
     implementation 'com.github.ben-manes.caffeine:caffeine'
     selectedOptionalControlPlaneModuleProjects.each { moduleProject ->

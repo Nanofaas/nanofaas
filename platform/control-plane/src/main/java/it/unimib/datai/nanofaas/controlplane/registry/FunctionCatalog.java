@@ -15,7 +15,6 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
@@ -30,20 +29,11 @@ public class FunctionCatalog {
     private final Path path;
     private final ObjectMapper objectMapper;
     private final Validator validator;
-    private final MoveOperation moveOperation;
 
-    @Autowired
     public FunctionCatalog(FunctionCatalogProperties properties, ObjectMapper objectMapper, Validator validator) {
-        this(properties, objectMapper, validator,
-                (source, target) -> Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING));
-    }
-
-    FunctionCatalog(FunctionCatalogProperties properties, ObjectMapper objectMapper, Validator validator,
-                    MoveOperation moveOperation) {
         this.path = properties.path();
         this.objectMapper = objectMapper;
         this.validator = validator;
-        this.moveOperation = moveOperation;
     }
 
     public List<RegisteredFunction> load() {
@@ -83,7 +73,7 @@ public class FunctionCatalog {
                 }
                 channel.force(true);
             }
-            moveOperation.move(temporary, path);
+            Files.move(temporary, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             forceDirectory(parent);
         } catch (IOException | RuntimeException exception) {
             throw new IllegalStateException("Cannot save function catalog: " + path, exception);

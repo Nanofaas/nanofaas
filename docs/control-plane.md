@@ -589,9 +589,14 @@ it at startup. The path is configured with `nanofaas.registry.path`
 registry starts empty. A file that is unreadable, corrupt, or whose schema
 version is unsupported aborts startup — the control plane refuses to serve a
 partially restored catalog. Restoration replays each managed function against
-the exact backend recorded in the catalog (`requireBackend`), so a function
-that was persisted for a backend no longer available fails startup rather
-than silently degrading to a different backend or to an unmanaged state.
+the exact backend recorded in the catalog (`requireBackend`), never against a
+different backend or as an unmanaged function. A function whose reconcile
+fails there, because its backend is gone or did not answer, does not block
+startup: it keeps its catalog entry, stays out of `GET /v1/functions`, and
+answers `409 FUNCTION_APPLICATION_PENDING` to invocations, updates and scaling.
+The control plane retries its reconcile every
+`nanofaas.registry.restore-retry-interval` (default `30s`) and publishes the
+function as soon as one succeeds. Deleting it meanwhile ends the retries.
 
 Resource requests and limits survive catalog round trips. The derived validation
 property `resources.requestWithinLimit` is not written. Catalogs from earlier

@@ -15,6 +15,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionOperationLocks;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionRegistry;
+import it.unimib.datai.nanofaas.controlplane.registry.RegistryFixtures;
 import it.unimib.datai.nanofaas.controlplane.registry.ManagedDeploymentCoordinator;
 
 import java.util.List;
@@ -30,7 +31,7 @@ class UnmanagedProviderOrderingTest {
                         ManagedDeploymentOrchestrationAutoConfiguration.class,
                         UnmanagedDeploymentDefaultsAutoConfiguration.class,
                         ProviderAutoConfiguration.class))
-                .withBean(FunctionRegistry.class, FunctionRegistry::new)
+                .withBean(FunctionRegistry.class, RegistryFixtures::registry)
                 .withBean(FunctionOperationLocks.class, FunctionOperationLocks::new)
                 .withBean(FunctionCapacityRegistry.class, FunctionCapacityRegistry::new)
                 .withBean(DeploymentWakeUpProperties.class, DeploymentWakeUpProperties::new)
