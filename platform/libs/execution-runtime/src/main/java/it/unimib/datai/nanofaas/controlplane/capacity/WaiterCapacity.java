@@ -29,29 +29,23 @@ public final class WaiterCapacity implements AutoCloseable {
     }
 
     /** Reserves against the currently active generation, used for archived replay delivery. */
-    public Waiter reserve(String functionName, String executionId) {
+    public Waiter reserve(String functionName) {
         FunctionGeneration generation = generations.activeGeneration(functionName);
         if (generation == null) {
             throw quotaExceeded();
         }
-        return reserve(generation, executionId);
+        return reserve(generation);
     }
 
     /** Reserves and publishes one waiter, or fails without retaining any waiter state. */
-    public Waiter reserve(FunctionGeneration generation, String executionId) {
+    public Waiter reserve(FunctionGeneration generation) {
         Objects.requireNonNull(generation, "generation");
-        if (executionId == null || executionId.isBlank()) {
-            throw new IllegalArgumentException("executionId must not be blank");
-        }
         synchronized (lock) {
             if (closed) {
                 throw quotaExceeded();
             }
             long id = nextId.incrementAndGet();
-            ResourceQuota.Reservation reservation = quota.tryReserve(
-                            generation,
-                            new ResourceOwner(ResourceOwner.Scope.WAITER, executionId + "/waiter-" + id),
-                            1)
+            ResourceQuota.Reservation reservation = quota.tryReserve(generation, 1)
                     .orElseThrow(WaiterCapacity::quotaExceeded);
             Waiter waiter = new Waiter(id, reservation);
             retained.put(id, waiter);

@@ -28,12 +28,10 @@ class ResourceQuotaTest {
         FunctionCapacityRegistry registry = new FunctionCapacityRegistry();
         FunctionGeneration generation = register(registry, "echo");
         ResourceQuota quota = new ResourceQuota(registry, 10, 6);
-        ResourceOwner owner = new ResourceOwner(ResourceOwner.Scope.LOGICAL_EXECUTION, "exec-1");
 
-        ResourceQuota.Reservation reservation = quota.tryReserve(generation, owner, 4).orElseThrow();
+        ResourceQuota.Reservation reservation = quota.tryReserve(generation, 4).orElseThrow();
 
         assertThat(reservation.generation()).isEqualTo(generation);
-        assertThat(reservation.owner()).isEqualTo(owner);
         assertThat(reservation.units()).isEqualTo(4);
         assertThat(quota.reservedGlobally()).isEqualTo(4);
         assertThat(quota.reservedForFunction("echo")).isEqualTo(4);
@@ -49,10 +47,10 @@ class ResourceQuotaTest {
         FunctionGeneration other = register(registry, "other");
         FunctionGeneration third = register(registry, "third");
         ResourceQuota quota = new ResourceQuota(registry, 5, 5);
-        assertThat(quota.tryReserve(echo, owner("exec-1"), 3)).isPresent();
-        assertThat(quota.tryReserve(other, owner("exec-2"), 2)).isPresent();
+        assertThat(quota.tryReserve(echo, 3)).isPresent();
+        assertThat(quota.tryReserve(other, 2)).isPresent();
 
-        assertThat(quota.tryReserve(third, owner("exec-3"), 1))
+        assertThat(quota.tryReserve(third, 1))
                 .isEmpty();
         assertThat(quota.reservedGlobally()).isEqualTo(5);
         assertThat(quota.reservedForFunction("third")).isZero();
@@ -65,12 +63,12 @@ class ResourceQuotaTest {
         FunctionCapacityRegistry registry = new FunctionCapacityRegistry();
         FunctionGeneration oldGeneration = register(registry, "echo");
         ResourceQuota quota = new ResourceQuota(registry, 20, 5);
-        assertThat(quota.tryReserve(oldGeneration, owner("old"), 3)).isPresent();
+        assertThat(quota.tryReserve(oldGeneration, 3)).isPresent();
         registry.remove("echo");
         FunctionGeneration newGeneration = register(registry, "echo");
-        assertThat(quota.tryReserve(newGeneration, owner("new"), 2)).isPresent();
+        assertThat(quota.tryReserve(newGeneration, 2)).isPresent();
 
-        assertThat(quota.tryReserve(newGeneration, owner("too-many"), 1)).isEmpty();
+        assertThat(quota.tryReserve(newGeneration, 1)).isEmpty();
         assertThat(quota.reservedForFunction("echo")).isEqualTo(5);
         assertThat(quota.reservedForGeneration(oldGeneration)).isEqualTo(3);
         assertThat(quota.reservedForGeneration(newGeneration)).isEqualTo(2);
@@ -84,7 +82,7 @@ class ResourceQuotaTest {
         FunctionGeneration generation = register(registry, "echo");
         ResourceQuota quota = new ResourceQuota(registry, 10, 10);
         ResourceQuota.Reservation reservation =
-                quota.tryReserve(generation, owner("exec-1"), 7).orElseThrow();
+                quota.tryReserve(generation, 7).orElseThrow();
 
         reservation.close();
         reservation.close();
@@ -103,11 +101,11 @@ class ResourceQuotaTest {
         FunctionGeneration oldGeneration = register(registry, "echo");
         ResourceQuota quota = new ResourceQuota(registry, 10, 10);
         ResourceQuota.Reservation oldReservation =
-                quota.tryReserve(oldGeneration, owner("old"), 4).orElseThrow();
+                quota.tryReserve(oldGeneration, 4).orElseThrow();
         registry.remove("echo");
         FunctionGeneration newGeneration = register(registry, "echo");
         ResourceQuota.Reservation newReservation =
-                quota.tryReserve(newGeneration, owner("new"), 3).orElseThrow();
+                quota.tryReserve(newGeneration, 3).orElseThrow();
 
         oldReservation.close();
         oldReservation.close();
@@ -128,18 +126,18 @@ class ResourceQuotaTest {
         assertThat(drainingCapacity).isNotNull();
         ResourceQuota quota = new ResourceQuota(registry, 4, 4);
         ResourceQuota.Reservation original =
-                quota.tryReserve(retired, owner("original"), 4).orElseThrow();
+                quota.tryReserve(retired, 4).orElseThrow();
 
         registry.remove("echo");
         original.close();
 
         assertThat(registry.activeGeneration("echo")).isNull();
         assertThat(quota.reservedForGeneration(retired)).isZero();
-        assertThat(quota.tryReserve(retired, owner("late-callback"), 1)).isEmpty();
+        assertThat(quota.tryReserve(retired, 1)).isEmpty();
         assertThat(quota.reservedGlobally()).isZero();
 
         drainingCapacity.release();
-        assertThat(quota.tryReserve(retired, owner("post-drain-callback"), 1)).isEmpty();
+        assertThat(quota.tryReserve(retired, 1)).isEmpty();
         assertThat(quota.reservedGlobally()).isZero();
     }
 
@@ -152,15 +150,14 @@ class ResourceQuotaTest {
         ResourceQuota executionQuota = new ResourceQuota(registry, 1, 1);
         ResourceQuota inputQuota = new ResourceQuota(registry, 1, 1);
         ResourceQuota.Reservation existingInput =
-                inputQuota.tryReserve(generation, new ResourceOwner(ResourceOwner.Scope.PHYSICAL_ATTEMPT, "held"), 1)
+                inputQuota.tryReserve(generation, 1)
                         .orElseThrow();
 
         try (ReservationBatch batch = new ReservationBatch()) {
-            assertThat(batch.tryReserve(executionQuota, generation, owner("exec-1"), 1)).isPresent();
+            assertThat(batch.tryReserve(executionQuota, generation, 1)).isPresent();
             assertThat(batch.tryReserve(
                     inputQuota,
                     generation,
-                    new ResourceOwner(ResourceOwner.Scope.PHYSICAL_ATTEMPT, "exec-1/input"),
                     1)).isEmpty();
         }
 
@@ -178,7 +175,7 @@ class ResourceQuotaTest {
         ResourceQuota quota = new ResourceQuota(registry, 1, 1);
         ResourceQuota.Reservation reservation;
         try (ReservationBatch batch = new ReservationBatch()) {
-            reservation = batch.tryReserve(quota, generation, owner("exec-1"), 1).orElseThrow();
+            reservation = batch.tryReserve(quota, generation, 1).orElseThrow();
             batch.commit();
         }
 
@@ -208,7 +205,7 @@ class ResourceQuotaTest {
                     start.await(5, TimeUnit.SECONDS);
                     FunctionGeneration generation = index % 2 == 0 ? echo : other;
                     Optional<ResourceQuota.Reservation> reservation =
-                            quota.tryReserve(generation, owner("owner-" + index), 1);
+                            quota.tryReserve(generation, 1);
                     attempted.countDown();
                     if (reservation.isPresent()) {
                         release.await(5, TimeUnit.SECONDS);
@@ -238,10 +235,6 @@ class ResourceQuotaTest {
             release.countDown();
             workers.shutdownNow();
         }
-    }
-
-    private static ResourceOwner owner(String identity) {
-        return new ResourceOwner(ResourceOwner.Scope.LOGICAL_EXECUTION, identity);
     }
 
     private static FunctionGeneration register(

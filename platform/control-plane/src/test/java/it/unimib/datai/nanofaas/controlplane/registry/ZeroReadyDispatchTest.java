@@ -31,17 +31,17 @@ class ZeroReadyDispatchTest {
                      new DeploymentProperties(null)), registry, new FunctionOperationLocks(), capacity, snapshot)) {
             var generation = capacity.activeGeneration("f");
             var owner = control.acquireReplicaLease(generation, "one-shot", Duration.ofMinutes(1)).orElseThrow();
-            var running = capacity.tryAcquireLease(generation, ignored -> { });
+            var running = capacity.tryAcquireLease(generation, () -> { });
             assertThat(running).isNotNull();
             assertThat(control.setReadyConcurrency(owner, 0)).isTrue();
             assertThat(capacity.inFlight("f")).isEqualTo(1);
-            assertThat(capacity.tryAcquireLease(generation, ignored -> { })).isNull();
+            assertThat(capacity.tryAcquireLease(generation, () -> { })).isNull();
             running.release();
             assertThat(capacity.inFlight("f")).isZero();
-            assertThat(capacity.tryAcquireLease(generation, ignored -> { })).isNull();
+            assertThat(capacity.tryAcquireLease(generation, () -> { })).isNull();
             assertThat(control.setReadyConcurrency(owner, 1)).isTrue();
             assertThat(wakeups).hasValue(1);
-            var resumed = capacity.tryAcquireLease(generation, ignored -> { });
+            var resumed = capacity.tryAcquireLease(generation, () -> { });
             assertThat(resumed).isNotNull();
             resumed.release();
         }

@@ -95,7 +95,7 @@ class ReviewLifecycleGateTest {
         var oldLease = capacity.tryAcquireLease("fn", 1);
         capacity.remove("fn");
         var freshState = capacity.register("fn", 1);
-        var freshLease = capacity.tryAcquireLease(freshState.generation(), ignored -> { });
+        var freshLease = capacity.tryAcquireLease(freshState.generation(), () -> { });
         assertThat(freshLease).isNotNull();
         freshLease.release(); // new queue attempt finishes first
         System.out.println("GENERATION_RELEASE oldActive=" + oldState.inFlight()

@@ -258,8 +258,8 @@ class InternalScalerTargetAwareScalingTest {
         var otherAcquired = new java.util.concurrent.atomic.AtomicBoolean();
         when(deploymentCoordinator.setReplicas(any(FunctionGeneration.class), eq(target), eq(0)))
                 .thenAnswer(invocation -> {
-                    acquired.set(capacity.tryAcquireLease(wakeUpResources.generation("echo"), _ -> { }));
-                    var lease = capacity.tryAcquireLease(other, _ -> { });
+                    acquired.set(capacity.tryAcquireLease(wakeUpResources.generation("echo"), () -> { }));
+                    var lease = capacity.tryAcquireLease(other, () -> { });
                     otherAcquired.set(lease != null);
                     if (lease != null) lease.release();
                     return true;
@@ -273,7 +273,7 @@ class InternalScalerTargetAwareScalingTest {
         if (accidentalLease != null) accidentalLease.release();
         org.assertj.core.api.Assertions.assertThat(accidentalLease).isNull();
         org.assertj.core.api.Assertions.assertThat(otherAcquired).isTrue();
-        var resumed = capacity.tryAcquireLease(wakeUpResources.generation("echo"), _ -> { });
+        var resumed = capacity.tryAcquireLease(wakeUpResources.generation("echo"), () -> { });
         org.assertj.core.api.Assertions.assertThat(resumed).isNotNull();
         resumed.release();
     }
@@ -291,7 +291,7 @@ class InternalScalerTargetAwareScalingTest {
         scaler.scalingLoop();
         clock.advanceMillis(60_000);
         var lease = wakeUpResources.generations().tryAcquireLease(
-                wakeUpResources.generation("echo"), _ -> { });
+                wakeUpResources.generation("echo"), () -> { });
         org.assertj.core.api.Assertions.assertThat(lease).isNotNull();
         try {
             // A stale empty metric reading cannot override actual dispatch ownership.

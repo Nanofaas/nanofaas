@@ -78,7 +78,7 @@ class CapacitySignalWakesTheEngineTest {
         EngineDispatch dispatch = mock(EngineDispatch.class);
         AtomicReference<SchedulerEngine> self = new AtomicReference<>();
         when(dispatch.tryAcquire(any())).thenAnswer(invocation -> registry.tryAcquireLease(
-                ((SchedulingTicket) invocation.getArgument(0)).generation(), held -> self.get().signal()));
+                ((SchedulingTicket) invocation.getArgument(0)).generation(), () -> self.get().signal()));
         doAnswer(invocation -> {
             dispatched.countDown();
             return null;

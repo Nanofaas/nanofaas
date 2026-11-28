@@ -4,7 +4,6 @@ import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.service.HotAdmissionLimits;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionGeneration;
 import it.unimib.datai.nanofaas.controlplane.capacity.InvocationCapacity;
-import it.unimib.datai.nanofaas.controlplane.capacity.ResourceOwner;
 import it.unimib.datai.nanofaas.controlplane.capacity.ResourceQuota;
 import it.unimib.datai.nanofaas.controlplane.capacity.WaiterCapacity;
 import it.unimib.datai.nanofaas.controlplane.service.RateLimiter;
@@ -47,10 +46,10 @@ class ControlPlaneRuntimeConfigExtensionTest {
         Fixture fixture = fixture(new RateLimiter());
         fixture.generations.register("fn", 1);
         FunctionGeneration generation = fixture.generations.activeGeneration("fn");
-        InvocationCapacity.Admission admission = fixture.invocations.reserve("fn", "e1", 8);
+        InvocationCapacity.Admission admission = fixture.invocations.reserve("fn", 8);
         admission.publish();
-        WaiterCapacity.Waiter firstWaiter = fixture.waiters.reserve(generation, "e1/first");
-        WaiterCapacity.Waiter secondWaiter = fixture.waiters.reserve(generation, "e1/second");
+        WaiterCapacity.Waiter firstWaiter = fixture.waiters.reserve(generation);
+        WaiterCapacity.Waiter secondWaiter = fixture.waiters.reserve(generation);
 
         Map<String, Object> reduction = Map.of(
                 "maxExecutionsGlobal", 1,
@@ -65,17 +64,17 @@ class ControlPlaneRuntimeConfigExtensionTest {
         assertThat(fixture.invocations.executionReservedGlobally()).isOne();
         assertThat(fixture.invocations.inputReservedGlobally()).isEqualTo(8);
         assertThat(fixture.waiters.reservedGlobally()).isEqualTo(2);
-        assertThatThrownBy(() -> fixture.invocations.reserve("fn", "e2", 1))
+        assertThatThrownBy(() -> fixture.invocations.reserve("fn", 1))
                 .isInstanceOf(RuntimeException.class);
-        assertThatThrownBy(() -> fixture.waiters.reserve(generation, "e2"))
+        assertThatThrownBy(() -> fixture.waiters.reserve(generation))
                 .isInstanceOf(RuntimeException.class);
 
         firstWaiter.close();
         secondWaiter.close();
         admission.logicalExecution().close();
         admission.canonicalInput().close();
-        InvocationCapacity.Admission resumed = fixture.invocations.reserve("fn", "e3", 4);
-        WaiterCapacity.Waiter resumedWaiter = fixture.waiters.reserve(generation, "e3");
+        InvocationCapacity.Admission resumed = fixture.invocations.reserve("fn", 4);
+        WaiterCapacity.Waiter resumedWaiter = fixture.waiters.reserve(generation);
         resumedWaiter.close();
         resumed.rollback();
     }

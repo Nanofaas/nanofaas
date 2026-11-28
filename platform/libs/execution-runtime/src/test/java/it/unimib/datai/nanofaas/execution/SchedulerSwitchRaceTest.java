@@ -735,7 +735,7 @@ class SchedulerSwitchRaceTest {
         public DispatchOwnership tryAcquire(SchedulingTicket ticket) {
             beforeAcquire.run();
             DispatchOwnership lease = capacity.tryAcquireLease(ticket.generation(),
-                    releasedNanos -> engineSignal.run());
+                    engineSignal);
             afterAcquire.accept(lease);
             lastAcquired = lease;
             return lease;

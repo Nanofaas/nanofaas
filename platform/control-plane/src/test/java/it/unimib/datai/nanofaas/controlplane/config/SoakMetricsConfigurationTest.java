@@ -4,7 +4,6 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.capacity.InvocationCapacity;
-import it.unimib.datai.nanofaas.controlplane.capacity.ResourceOwner;
 import it.unimib.datai.nanofaas.controlplane.capacity.WaiterCapacity;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -40,9 +39,9 @@ class SoakMetricsConfigurationTest {
                     "executionExpiryExecutor", ScheduledThreadPoolExecutor.class);
 
             functions.register("fn", 2);
-            var admission = invocations.reserve("fn", "execution", 11);
+            var admission = invocations.reserve("fn", 11);
             admission.publish();
-            var waiter = waiters.reserve("fn", "execution");
+            var waiter = waiters.reserve("fn");
             var lease = functions.tryAcquireLease("fn", 2);
             functions.remove("fn");
             var expiryTask = expiry.schedule(() -> { }, 1, TimeUnit.DAYS);

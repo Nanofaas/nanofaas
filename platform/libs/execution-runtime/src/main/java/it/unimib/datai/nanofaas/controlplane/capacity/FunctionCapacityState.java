@@ -1,8 +1,5 @@
 package it.unimib.datai.nanofaas.controlplane.capacity;
 
-import java.util.ArrayDeque;
-import java.util.Deque;
-import java.util.function.LongSupplier;
 
 /**
  * The mutable per-generation capacity of one function incarnation.
@@ -21,18 +18,15 @@ import java.util.function.LongSupplier;
  */
 public final class FunctionCapacityState implements CapacityView {
     private final FunctionGeneration generation;
-    private final LongSupplier nanoTime;
     private final Runnable onDrained;
-    private final Deque<Long> acquiredAt = new ArrayDeque<>();
     private final GenerationLifecycle lifecycle = new GenerationLifecycle();
     private volatile int configuredConcurrency;
     private volatile int effectiveConcurrency;
     private volatile boolean dispatchPaused;
     private volatile boolean replicaDispatchPaused;
 
-    FunctionCapacityState(FunctionGeneration generation, int concurrency, LongSupplier nanoTime, Runnable onDrained) {
+    FunctionCapacityState(FunctionGeneration generation, int concurrency, Runnable onDrained) {
         this.generation = generation;
-        this.nanoTime = nanoTime;
         this.onDrained = onDrained;
         configuredConcurrency = Math.max(1, concurrency);
         effectiveConcurrency = configuredConcurrency;
@@ -42,11 +36,7 @@ public final class FunctionCapacityState implements CapacityView {
     public FunctionGeneration generation() { return generation; }
 
     synchronized boolean tryAcquireSlot() {
-        if (dispatchPaused || replicaDispatchPaused || !lifecycle.retainIfBelow(effectiveConcurrency)) {
-            return false;
-        }
-        acquiredAt.addLast(nanoTime.getAsLong());
-        return true;
+        return !dispatchPaused && !replicaDispatchPaused && lifecycle.retainIfBelow(effectiveConcurrency);
     }
 
     synchronized boolean tryPauseDispatchIfIdle() {
@@ -63,26 +53,16 @@ public final class FunctionCapacityState implements CapacityView {
         replicaDispatchPaused = paused;
     }
 
-    long releaseSlotAndGetHoldNanos() {
-        long holdNanos;
+    /** Gives one slot back; a release with nothing held is a no-op. */
+    void releaseSlot() {
         boolean drained;
         synchronized (this) {
-            if (lifecycle.retained() == 0) {
-                return -1;
-            }
             drained = lifecycle.release();
-            Long started = acquiredAt.pollFirst();
-            holdNanos = started == null ? -1 : nanoTime.getAsLong() - started;
         }
         // Outside the monitor: the drain callback reaches back into the registry's lock.
         if (drained && onDrained != null) {
             onDrained.run();
         }
-        return holdNanos;
-    }
-
-    void releaseSlot() {
-        releaseSlotAndGetHoldNanos();
     }
 
     synchronized void concurrency(int concurrency) {

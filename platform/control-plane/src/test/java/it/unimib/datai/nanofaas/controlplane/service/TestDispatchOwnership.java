@@ -22,7 +22,7 @@ final class TestDispatchOwnership {
         return task.withDispatchLease(attempts.computeIfAbsent(task.executionId() + ":" + task.attempt(), ignored -> {
             registry.register(task.functionName(), task.functionSpec().concurrency());
             var lease = registry.tryAcquireLease(registry.activeGeneration(task.functionName()),
-                    held -> releases.computeIfAbsent(task.functionName(), key -> new AtomicInteger()).incrementAndGet());
+                    () -> releases.computeIfAbsent(task.functionName(), key -> new AtomicInteger()).incrementAndGet());
             if (lease == null) throw new AssertionError("Fixture exhausted actual dispatch capacity");
             return lease;
         }));

@@ -447,7 +447,7 @@ class AsyncQueueConfigurationTest {
         EngineDispatch dispatch = new EngineDispatch() {
             @Override
             public DispatchOwnership tryAcquire(SchedulingTicket ticket) {
-                return capacityRegistry.tryAcquireLease(ticket.generation(), ignored -> { });
+                return capacityRegistry.tryAcquireLease(ticket.generation(), () -> { });
             }
 
             @Override

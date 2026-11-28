@@ -26,7 +26,7 @@ class ManagedTargetResolutionTest {
         for (String backend : List.of("k8s", "container-local", "containerd")) {
             try (var f = new Fixture(backend)) {
                 var generation = f.capacity.register("fn", 2);
-                var ownership = f.capacity.tryAcquireLease(generation.generation(), ignored -> {});
+                var ownership = f.capacity.tryAcquireLease(generation.generation(), () -> {});
                 when(f.provider.acquireInvocationTarget(anyString(), anyMap(), anyString(), anyString()))
                         .thenReturn(ManagedTargetResolution.UNSUPPORTED);
                 assertThat(f.coordinator.acquireInvocationTarget(f.task(ExecutionMode.DEPLOYMENT, ownership)))
@@ -44,7 +44,7 @@ class ManagedTargetResolutionTest {
     void recreatedFunctionCannotReceiveAnOldGenerationsAttempt() {
         try (var f = new Fixture("container-local")) {
             var generation = f.capacity.register("fn", 2);
-            var ownership = f.capacity.tryAcquireLease(generation.generation(), ignored -> {});
+            var ownership = f.capacity.tryAcquireLease(generation.generation(), () -> {});
             f.capacity.remove("fn");
             f.capacity.register("fn", 2);
             assertThat(f.coordinator.acquireInvocationTarget(f.task(ExecutionMode.DEPLOYMENT, ownership)))
@@ -58,7 +58,7 @@ class ManagedTargetResolutionTest {
     void generationIsCheckedAgainImmediatelyBeforeSendingAReservedTarget() {
         try (var f = new Fixture("container-local")) {
             var generation = f.capacity.register("fn", 2).generation();
-            var ownership = f.capacity.tryAcquireLease(generation, ignored -> {});
+            var ownership = f.capacity.tryAcquireLease(generation, () -> {});
             var target = mock(ManagedInvocationTarget.class);
             when(target.markDispatched()).thenReturn(true);
             when(f.provider.acquireInvocationTarget(anyString(), anyMap(), anyString(), anyString()))
@@ -74,7 +74,7 @@ class ManagedTargetResolutionTest {
     void dispatchDoesNotWaitForAProviderScaleInProgress() throws Exception {
         try (var f = new Fixture("container-local")) {
             var generation = f.capacity.register("fn", 2).generation();
-            var ownership = f.capacity.tryAcquireLease(generation, ignored -> {});
+            var ownership = f.capacity.tryAcquireLease(generation, () -> {});
             var target = mock(ManagedInvocationTarget.class);
             when(target.markDispatched()).thenReturn(true);
             when(f.provider.acquireInvocationTarget(anyString(), anyMap(), anyString(), anyString()))

@@ -36,7 +36,7 @@ public final class InvocationCapacity {
         this.maxInputReferences = maxInputReferences;
     }
 
-    public Admission reserve(String functionName, String executionId, long inputBytes) {
+    public Admission reserve(String functionName, long inputBytes) {
         FunctionGeneration generation = generations.activeGeneration(functionName);
         if (generation == null) {
             throw new InvocationQuotaExceededException(
@@ -47,14 +47,12 @@ public final class InvocationCapacity {
             ResourceQuota.Reservation logical = batch.tryReserve(
                             executions,
                             generation,
-                            new ResourceOwner(ResourceOwner.Scope.LOGICAL_EXECUTION, executionId),
                             1)
                     .orElseThrow(() -> new InvocationQuotaExceededException(
                             InvocationQuotaExceededException.Resource.EXECUTION));
             ResourceQuota.Reservation input = batch.tryReserve(
                             canonicalInputs,
                             generation,
-                            new ResourceOwner(ResourceOwner.Scope.CANONICAL_INPUT, executionId + "/canonical"),
                             inputBytes)
                     .orElseThrow(() -> new InvocationQuotaExceededException(
                             InvocationQuotaExceededException.Resource.INPUT));

@@ -242,7 +242,7 @@ public final class ExecutionFixtures {
     static ExecutionInputResources admit(String executionId, InvocationTask task, FunctionCapacityRegistry generations) {
         InvocationCapacity.Admission admission = new InvocationCapacity(generations,
                 Long.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE, Integer.MAX_VALUE)
-                .reserve(task.functionName(), executionId, 1);
+                .reserve(task.functionName(), 1);
         admission.publish();
         return new ExecutionInputResources(admission);
     }

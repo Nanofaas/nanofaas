@@ -7,7 +7,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
-import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 import java.util.function.BooleanSupplier;
 import org.slf4j.Logger;
@@ -33,7 +32,6 @@ import org.slf4j.LoggerFactory;
 public final class FunctionCapacityRegistry implements DispatchCapacity {
     private static final Logger log = LoggerFactory.getLogger(FunctionCapacityRegistry.class);
 
-    private final LongSupplier nanoTime;
     /**
      * Process-wide, not per registry: a generation is compared by value, so one minted by another
      * registry must never equal one of this registry's, or a fence comparing them would hold by
@@ -42,14 +40,6 @@ public final class FunctionCapacityRegistry implements DispatchCapacity {
     private static final AtomicLong NEXT_GENERATION = new AtomicLong(1);
     private final ConcurrentHashMap<String, Entry> entries = new ConcurrentHashMap<>();
     private final Set<Consumer<String>> capacityListeners = ConcurrentHashMap.newKeySet();
-
-    public FunctionCapacityRegistry() {
-        this(System::nanoTime);
-    }
-
-    public FunctionCapacityRegistry(LongSupplier nanoTime) {
-        this.nanoTime = nanoTime;
-    }
 
     /**
      * Registers a listener invoked (after the registry lock is released) when a function
@@ -90,7 +80,7 @@ public final class FunctionCapacityRegistry implements DispatchCapacity {
                     }
                     FunctionGeneration newGeneration =
                             new FunctionGeneration(functionName, NEXT_GENERATION.getAndIncrement());
-                    registered = new FunctionCapacityState(newGeneration, configuredConcurrency, nanoTime,
+                    registered = new FunctionCapacityState(newGeneration, configuredConcurrency,
                             () -> onStateDrained(functionName, entry, newGeneration));
                     entry.state = registered;
                     entry.generation = newGeneration;
@@ -160,13 +150,16 @@ public final class FunctionCapacityRegistry implements DispatchCapacity {
 
     @Override
     public DispatchOwnership tryAcquireLease(FunctionGeneration generation,
-                                               java.util.function.LongConsumer onReleased) {
+                                               Runnable onReleased) {
         if (generation == null) return null;
         return withActiveGeneration(generation, () -> {
             Entry entry = entries.get(generation.functionName());
             FunctionCapacityState current = entry.state;
             if (!current.tryAcquireSlot()) return null;
-            return new DispatchLease(generation, () -> onReleased.accept(releaseSlot(generation)));
+            return new DispatchLease(generation, () -> {
+                releaseSlot(generation);
+                onReleased.run();
+            });
         });
     }
 
@@ -366,15 +359,15 @@ public final class FunctionCapacityRegistry implements DispatchCapacity {
     }
 
     /** Release for a lease carrying its generation: never crosses into another generation. */
-    private long releaseSlot(FunctionGeneration generation) {
+    private void releaseSlot(FunctionGeneration generation) {
         Entry entry = entries.get(generation.functionName());
-        if (entry == null) return -1L;
+        if (entry == null) return;
         entry.lock.lock();
         try {
             FunctionCapacityState acquired = generation.equals(entry.generation)
                     ? entry.state : entry.draining.get(generation);
-            if (acquired == null) return -1L;
-            return acquired.releaseSlotAndGetHoldNanos();
+            if (acquired == null) return;
+            acquired.releaseSlot();
         } finally {
             entry.lock.unlock();
         }
@@ -400,7 +393,7 @@ public final class FunctionCapacityRegistry implements DispatchCapacity {
                     ? entry.state : entry.draining.get(generation);
             if (acquired == null) return;
             boolean wasDispatchable = acquired.canDispatch();
-            acquired.releaseSlotAndGetHoldNanos();
+            acquired.releaseSlot();
             // A retired generation's slot is no capacity the active one can use.
             opened = acquired == entry.state && !wasDispatchable && acquired.canDispatch();
         } finally {

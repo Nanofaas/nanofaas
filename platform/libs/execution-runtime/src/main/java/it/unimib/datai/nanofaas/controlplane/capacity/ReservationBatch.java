@@ -21,11 +21,10 @@ public final class ReservationBatch implements AutoCloseable {
     public Optional<ResourceQuota.Reservation> tryReserve(
             ResourceQuota quota,
             FunctionGeneration generation,
-            ResourceOwner owner,
             long units) {
         requireOpen();
         Optional<ResourceQuota.Reservation> reservation =
-                Objects.requireNonNull(quota, "quota").tryReserve(generation, owner, units);
+                Objects.requireNonNull(quota, "quota").tryReserve(generation, units);
         reservation.ifPresent(reservations::add);
         return reservation;
     }

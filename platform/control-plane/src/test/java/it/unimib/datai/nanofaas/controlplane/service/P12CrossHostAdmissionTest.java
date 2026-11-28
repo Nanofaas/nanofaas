@@ -89,17 +89,17 @@ class P12CrossHostAdmissionTest {
 
             InvocationCapacity inputCapacity = new InvocationCapacity(
                     generations, 10, 10, 100, 100, 16);
-            InvocationCapacity.Admission inputOwner = inputCapacity.reserve("host-a", "input-a", 80);
+            InvocationCapacity.Admission inputOwner = inputCapacity.reserve("host-a", 80);
             inputOwner.publish();
-            assertThatThrownBy(() -> inputCapacity.reserve("host-b", "input-b", 30))
+            assertThatThrownBy(() -> inputCapacity.reserve("host-b", 30))
                     .isInstanceOf(InvocationQuotaExceededException.class)
                     .extracting("resource")
                     .isEqualTo(InvocationQuotaExceededException.Resource.INPUT);
             inputOwner.rollback();
 
             WaiterCapacity waiters = new WaiterCapacity(generations, 1, 1);
-            try (var _ = waiters.reserve("host-a", "waiter-a")) {
-                assertThatThrownBy(() -> waiters.reserve("host-b", "waiter-b"))
+            try (var _ = waiters.reserve("host-a")) {
+                assertThatThrownBy(() -> waiters.reserve("host-b"))
                         .isInstanceOf(InvocationQuotaExceededException.class)
                         .extracting("resource")
                         .isEqualTo(InvocationQuotaExceededException.Resource.WAITER);

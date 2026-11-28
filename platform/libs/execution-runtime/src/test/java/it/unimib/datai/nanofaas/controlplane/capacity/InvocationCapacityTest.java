@@ -24,11 +24,11 @@ class InvocationCapacityTest {
         FunctionCapacityRegistry registry = registry("fn");
         ResourceQuota executions = new ResourceQuota(registry, 4, 4);
         ResourceQuota inputs = mock(ResourceQuota.class);
-        when(inputs.tryReserve(any(), any(), anyLong()))
+        when(inputs.tryReserve(any(), anyLong()))
                 .thenThrow(new AssertionError("input allocator failed"));
         InvocationCapacity capacity = new InvocationCapacity(registry, executions, inputs, 16);
 
-        assertThatThrownBy(() -> capacity.reserve("fn", "e1", 10))
+        assertThatThrownBy(() -> capacity.reserve("fn", 10))
                 .isInstanceOf(AssertionError.class)
                 .hasMessage("input allocator failed");
         assertThat(executions.reservedGlobally()).isZero();
@@ -38,10 +38,10 @@ class InvocationCapacityTest {
     void globalExecutionLimitAggregatesAcrossFunctionNames() {
         FunctionCapacityRegistry registry = registry("a", "b", "c");
         InvocationCapacity capacity = new InvocationCapacity(registry, 2, 2, 10_000, 10_000, 16);
-        InvocationCapacity.Admission first = capacity.reserve("a", "e1", 10);
-        InvocationCapacity.Admission second = capacity.reserve("b", "e2", 10);
+        InvocationCapacity.Admission first = capacity.reserve("a", 10);
+        InvocationCapacity.Admission second = capacity.reserve("b", 10);
 
-        assertThatThrownBy(() -> capacity.reserve("c", "e3", 10))
+        assertThatThrownBy(() -> capacity.reserve("c", 10))
                 .isInstanceOf(InvocationQuotaExceededException.class)
                 .extracting("resource")
                 .isEqualTo(InvocationQuotaExceededException.Resource.EXECUTION);
@@ -55,14 +55,14 @@ class InvocationCapacityTest {
     void perFunctionLimitIncludesOldAndNewGenerations() {
         FunctionCapacityRegistry registry = registry("fn");
         InvocationCapacity capacity = new InvocationCapacity(registry, 10, 2, 10_000, 10_000, 16);
-        InvocationCapacity.Admission old = capacity.reserve("fn", "old", 10);
+        InvocationCapacity.Admission old = capacity.reserve("fn", 10);
         old.publish();
         registry.remove("fn");
         registry.register("fn", 1);
-        InvocationCapacity.Admission current = capacity.reserve("fn", "new", 10);
+        InvocationCapacity.Admission current = capacity.reserve("fn", 10);
         current.publish();
 
-        assertThatThrownBy(() -> capacity.reserve("fn", "too-many", 10))
+        assertThatThrownBy(() -> capacity.reserve("fn", 10))
                 .isInstanceOf(InvocationQuotaExceededException.class);
         assertThat(capacity.executionReservedForFunction("fn")).isEqualTo(2);
 
@@ -77,10 +77,10 @@ class InvocationCapacityTest {
     void inputSaturationRollsBackTheDistinctExecutionReservation() {
         FunctionCapacityRegistry registry = registry("fn");
         InvocationCapacity capacity = new InvocationCapacity(registry, 4, 4, 100, 100, 16);
-        InvocationCapacity.Admission first = capacity.reserve("fn", "e1", 80);
+        InvocationCapacity.Admission first = capacity.reserve("fn", 80);
         first.publish();
 
-        assertThatThrownBy(() -> capacity.reserve("fn", "e2", 30))
+        assertThatThrownBy(() -> capacity.reserve("fn", 30))
                 .isInstanceOf(InvocationQuotaExceededException.class)
                 .extracting("resource")
                 .isEqualTo(InvocationQuotaExceededException.Resource.INPUT);
@@ -95,12 +95,10 @@ class InvocationCapacityTest {
     void canonicalInputDrainsOnlyAfterBaseAndEveryPhysicalReaderClose() {
         FunctionCapacityRegistry registry = registry("fn");
         InvocationCapacity capacity = new InvocationCapacity(registry, 4, 4, 100, 100, 16);
-        InvocationCapacity.Admission admission = capacity.reserve("fn", "e1", 80);
+        InvocationCapacity.Admission admission = capacity.reserve("fn", 80);
         admission.publish();
-        RetainedInputLease.Reference local = admission.canonicalInput().retain(
-                new ResourceOwner(ResourceOwner.Scope.PHYSICAL_ATTEMPT, "e1/attempt-1/local"));
-        RetainedInputLease.Reference callback = admission.canonicalInput().retain(
-                new ResourceOwner(ResourceOwner.Scope.PHYSICAL_ATTEMPT, "e1/attempt-1/callback"));
+        RetainedInputLease.Reference local = admission.canonicalInput().retain();
+        RetainedInputLease.Reference callback = admission.canonicalInput().retain();
 
         admission.logicalExecution().close();
         admission.canonicalInput().close();
@@ -116,12 +114,12 @@ class InvocationCapacityTest {
     void retryReadersShareOneCanonicalReservationWithoutDoubleCharging() {
         FunctionCapacityRegistry registry = registry("fn");
         InvocationCapacity capacity = new InvocationCapacity(registry, 4, 4, 100, 100, 16);
-        InvocationCapacity.Admission admission = capacity.reserve("fn", "e1", 60);
+        InvocationCapacity.Admission admission = capacity.reserve("fn", 60);
         admission.publish();
 
-        RetainedInputLease.Reference first = admission.canonicalInput().retain(owner("attempt-1"));
+        RetainedInputLease.Reference first = admission.canonicalInput().retain();
         first.close();
-        RetainedInputLease.Reference retry = admission.canonicalInput().retain(owner("attempt-2"));
+        RetainedInputLease.Reference retry = admission.canonicalInput().retain();
 
         assertThat(capacity.inputReservedGlobally()).isEqualTo(60);
         retry.close();
@@ -134,13 +132,12 @@ class InvocationCapacityTest {
     void inputReferenceCountHasAnExplicitBoundAndNeverChangesQuotaOnRefusal() {
         FunctionCapacityRegistry registry = registry("fn");
         InvocationCapacity capacity = new InvocationCapacity(registry, 4, 4, 100, 100, 2);
-        InvocationCapacity.Admission admission = capacity.reserve("fn", "e1", 60);
+        InvocationCapacity.Admission admission = capacity.reserve("fn", 60);
         admission.publish();
-        RetainedInputLease.Reference onlyPhysical = admission.canonicalInput().retain(owner("one"));
+        RetainedInputLease.Reference onlyPhysical = admission.canonicalInput().retain();
 
         var canonicalInput = admission.canonicalInput();
-        var overflow = owner("overflow");
-        assertThatThrownBy(() -> canonicalInput.retain(overflow))
+        assertThatThrownBy(() -> canonicalInput.retain())
                 .isInstanceOf(IllegalStateException.class);
         assertThat(capacity.inputReservedGlobally()).isEqualTo(60);
 
@@ -162,7 +159,7 @@ class InvocationCapacityTest {
                 futures.add(executor.submit(() -> {
                     barrier.await(2, TimeUnit.SECONDS);
                     try {
-                        InvocationCapacity.Admission admission = capacity.reserve("fn", "e" + id, 1);
+                        InvocationCapacity.Admission admission = capacity.reserve("fn", 1);
                         admission.publish();
                         return admission;
                     } catch (InvocationQuotaExceededException _) {
@@ -186,10 +183,6 @@ class InvocationCapacityTest {
         } finally {
             executor.shutdownNow();
         }
-    }
-
-    private static ResourceOwner owner(String identity) {
-        return new ResourceOwner(ResourceOwner.Scope.PHYSICAL_ATTEMPT, identity);
     }
 
     private static FunctionCapacityRegistry registry(String... names) {

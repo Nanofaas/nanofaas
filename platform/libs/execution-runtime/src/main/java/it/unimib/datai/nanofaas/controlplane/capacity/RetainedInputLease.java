@@ -19,8 +19,7 @@ public final class RetainedInputLease implements AutoCloseable {
         this.maxReferences = maxReferences;
     }
 
-    public synchronized Reference retain(ResourceOwner owner) {
-        Objects.requireNonNull(owner, "owner");
+    public synchronized Reference retain() {
         if (baseReleased) {
             throw new IllegalStateException("canonical input no longer accepts readers");
         }
