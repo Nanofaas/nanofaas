@@ -106,7 +106,7 @@ class ManagedTargetResolutionTest {
         final FunctionCapacityRegistry capacity = new FunctionCapacityRegistry();
         final ReplicaStatusSnapshot snapshot = ReplicaStatusSnapshot.withDefaults(InstantSource.system());
         final ManagedDeploymentCoordinator coordinator;
-        final FunctionRegistry registry = new FunctionRegistry();
+        final FunctionRegistry registry = RegistryFixtures.registry();
         Fixture(String backend) {
             when(provider.backendId()).thenReturn(backend);
             registry.put(new RegisteredFunction(spec(ExecutionMode.DEPLOYMENT),
@@ -119,7 +119,7 @@ class ManagedTargetResolutionTest {
             return new InvocationTask("execution", "fn", spec(mode), new InvocationRequest("hello", null),
                     null, null, Instant.now(), 1, InvocationKind.SYNC, ownership);
         }
-        @Override public void close() { coordinator.close(); snapshot.close(); }
+        @Override public void close() { snapshot.close(); }
     }
     private static FunctionSpec spec(ExecutionMode mode) {
         return new FunctionSpec("fn", "image", null, null, null, 1000, 2, 10,

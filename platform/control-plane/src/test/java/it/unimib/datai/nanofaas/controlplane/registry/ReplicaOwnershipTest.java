@@ -11,12 +11,13 @@ import static org.mockito.Mockito.*;
 class ReplicaOwnershipTest {
     @Test void ownershipBlocksOtherWritersAndSurvivesExpiryUntilPositiveDrain() {
         var provider=mock(ManagedDeploymentProvider.class); when(provider.backendId()).thenReturn("local");
-        var registry=new FunctionRegistry();var capacities=new FunctionCapacityRegistry(); capacities.register("f",4);
+        var registry=RegistryFixtures.registry();var capacities=new FunctionCapacityRegistry(); capacities.register("f",4);
         var generation=capacities.activeGeneration("f");var target=new ManagedDeploymentTarget("f","local");
         var spec=new FunctionSpec("f","image",null,null,null,null,null,null,null,null,ExecutionMode.DEPLOYMENT,null,null,null);
         registry.put(new RegisteredFunction(spec,new DeploymentMetadata(ExecutionMode.DEPLOYMENT,ExecutionMode.DEPLOYMENT,"local",null).withDesiredReplicas(1)));
         var nano=new AtomicLong(100);
-        try(var snapshot=ReplicaStatusSnapshot.withDefaults(InstantSource.system()); var coordinator=new ManagedDeploymentCoordinator(new DeploymentProviderResolver(List.of(provider),new DeploymentProperties(null)),registry,new FunctionOperationLocks(),capacities,snapshot,nano::get)) {
+        try(var snapshot=ReplicaStatusSnapshot.withDefaults(InstantSource.system())) {
+            var coordinator=new ManagedDeploymentCoordinator(new DeploymentProviderResolver(List.of(provider),new DeploymentProperties(null)),registry,new FunctionOperationLocks(),capacities,snapshot,nano::get);
             var lease=coordinator.acquireReplicaLease(generation,"one-shot",Duration.ofSeconds(1)).orElseThrow();
             assertThat(coordinator.acquireReplicaLease(generation,"other",Duration.ofSeconds(1))).isEmpty();
             assertThatThrownBy(()->coordinator.setReplicas(generation,target,2)).isInstanceOf(ReplicaOwnershipException.class);

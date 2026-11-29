@@ -44,7 +44,7 @@ import static org.mockito.Mockito.when;
 class ManagedDeploymentCoordinatorTest {
 
     private final ManagedDeploymentProvider provider = mock(ManagedDeploymentProvider.class);
-    private final FunctionRegistry registry = spy(new FunctionRegistry());
+    private final FunctionRegistry registry = spy(RegistryFixtures.registry());
     private final FunctionOperationLocks locks = new FunctionOperationLocks();
     private final ManagedDeploymentCoordinator coordinator = RegistryFixtures.coordinator(
             new DeploymentProviderResolver(List.of(provider), new DeploymentProperties(null)),
@@ -109,7 +109,7 @@ class ManagedDeploymentCoordinatorTest {
 
     @Test
     void setReplicasSerializesWithRemovalSoItNeverScalesARemovedFunction() throws Exception {
-        FunctionRegistry sharedRegistry = new FunctionRegistry();
+        FunctionRegistry sharedRegistry = RegistryFixtures.registry();
         FunctionOperationLocks sharedLocks = new FunctionOperationLocks();
         DeploymentProviderResolver resolver =
                 new DeploymentProviderResolver(List.of(provider), new DeploymentProperties(null));
@@ -162,7 +162,7 @@ class ManagedDeploymentCoordinatorTest {
 
     @Test
     void generationAwareSetReplicasCannotMutateAReplacementRegistration() throws Exception {
-        FunctionRegistry sharedRegistry = new FunctionRegistry();
+        FunctionRegistry sharedRegistry = RegistryFixtures.registry();
         FunctionOperationLocks sharedLocks = new FunctionOperationLocks();
         FunctionCapacityRegistry generations = new FunctionCapacityRegistry();
         DeploymentProviderResolver resolver =
@@ -181,7 +181,7 @@ class ManagedDeploymentCoordinatorTest {
         try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
             Future<?> replacement = executor.submit(() -> sharedLocks.withLock("fn", () -> {
                 generations.remove("fn");
-                sharedRegistry.remove("fn");
+                sharedRegistry.removeRegistered("fn");
                 generations.register("fn", 1);
                 sharedRegistry.put(managedFunction("fn", 7));
                 replacementInstalled.countDown();

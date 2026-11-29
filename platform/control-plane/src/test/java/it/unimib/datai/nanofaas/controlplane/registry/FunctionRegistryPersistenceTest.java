@@ -6,7 +6,6 @@ import it.unimib.datai.nanofaas.common.model.ScalingConfig;
 import it.unimib.datai.nanofaas.common.model.ScalingStrategy;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
-import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -32,11 +31,12 @@ class FunctionRegistryPersistenceTest {
 
     @Test
     void failedSaveDoesNotPublishMutation() {
-        FunctionCatalog failingCatalog = new FunctionCatalog(new FunctionCatalogProperties(tempDir.resolve("functions.json")),
-                objectMapper, validator, (source, target) -> { throw new IOException("move failed"); });
+        FunctionServiceTest.ControllableCatalog failingCatalog =
+                new FunctionServiceTest.ControllableCatalog(tempDir.resolve("functions.json"));
+        failingCatalog.failSaves(true);
         FunctionRegistry registry = new FunctionRegistry(failingCatalog);
 
-        FunctionSpec lost = spec("lost", ExecutionMode.LOCAL, null);
+        RegisteredFunction lost = RegisteredFunction.nonManaged(spec("lost", ExecutionMode.LOCAL, null));
         assertThrows(IllegalStateException.class, () -> registry.put(lost));
         assertTrue(registry.get("lost").isEmpty());
     }
@@ -45,14 +45,14 @@ class FunctionRegistryPersistenceTest {
     void mutationsSurviveRestartIncludingReplacementAndRemoval() {
         FunctionCatalog catalog = catalog("functions.json");
         FunctionRegistry registry = new FunctionRegistry(catalog);
-        FunctionSpec first = spec("fn", ExecutionMode.LOCAL, null);
-        FunctionSpec replacement = new FunctionSpec("fn", "other:latest", List.of(), java.util.Map.of(), null,
-                1000, 1, 1, 0, null, ExecutionMode.LOCAL, null, null, null);
+        RegisteredFunction first = RegisteredFunction.nonManaged(spec("fn", ExecutionMode.LOCAL, null));
+        RegisteredFunction replacement = RegisteredFunction.nonManaged(new FunctionSpec("fn", "other:latest", List.of(),
+                java.util.Map.of(), null, 1000, 1, 1, 0, null, ExecutionMode.LOCAL, null, null, null));
 
         assertNull(registry.put(first));
         assertEquals(first, registry.put(replacement));
-        assertEquals(replacement, new FunctionRegistry(catalog).get("fn").orElseThrow());
-        assertEquals(replacement, registry.remove("fn"));
+        assertEquals(replacement, new FunctionRegistry(catalog).getRegistered("fn").orElseThrow());
+        assertEquals(replacement, registry.removeRegistered("fn"));
         assertTrue(new FunctionRegistry(catalog).get("fn").isEmpty());
     }
 
@@ -75,11 +75,11 @@ class FunctionRegistryPersistenceTest {
     void unrelatedCommitRetainsDetachedFunctionForRecoveryAndRollback() {
         FunctionCatalog catalog = catalog("functions.json");
         FunctionRegistry registry = new FunctionRegistry(catalog);
-        registry.put(spec("a", ExecutionMode.LOCAL, null));
+        registry.put(RegisteredFunction.nonManaged(spec("a", ExecutionMode.LOCAL, null)));
         RegisteredFunction detached = registry.detach("a");
         assertTrue(registry.get("a").isEmpty());
 
-        registry.put(spec("b", ExecutionMode.LOCAL, null));
+        registry.put(RegisteredFunction.nonManaged(spec("b", ExecutionMode.LOCAL, null)));
         assertEquals(java.util.Set.of("a", "b"), new FunctionRegistry(catalog).listRegisteredForRecovery()
                 .stream().map(RegisteredFunction::name).collect(java.util.stream.Collectors.toSet()));
 
@@ -92,8 +92,8 @@ class FunctionRegistryPersistenceTest {
     void committingOneRemovalRetainsOtherDetachedRecoveryRecords() {
         FunctionCatalog catalog = catalog("functions.json");
         FunctionRegistry registry = new FunctionRegistry(catalog);
-        registry.put(spec("a", ExecutionMode.LOCAL, null));
-        registry.put(spec("b", ExecutionMode.LOCAL, null));
+        registry.put(RegisteredFunction.nonManaged(spec("a", ExecutionMode.LOCAL, null)));
+        registry.put(RegisteredFunction.nonManaged(spec("b", ExecutionMode.LOCAL, null)));
         registry.detach("a");
         RegisteredFunction b = registry.detach("b");
 
@@ -109,28 +109,23 @@ class FunctionRegistryPersistenceTest {
 
     @Test
     void failedRemovalCommitRetainsRecoveryAndAllowsMemoryRollback() {
-        java.util.concurrent.atomic.AtomicBoolean fail = new java.util.concurrent.atomic.AtomicBoolean();
-        FunctionCatalog catalog = new FunctionCatalog(new FunctionCatalogProperties(tempDir.resolve("functions.json")),
-                objectMapper, validator, (source, target) -> {
-                    if (fail.get()) {
-                        throw new IOException("move failed");
-                    }
-                    java.nio.file.Files.move(source, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                });
+        FunctionServiceTest.ControllableCatalog catalog =
+                new FunctionServiceTest.ControllableCatalog(tempDir.resolve("functions.json"));
         FunctionRegistry registry = new FunctionRegistry(catalog);
-        registry.put(spec("a", ExecutionMode.LOCAL, null));
+        registry.put(RegisteredFunction.nonManaged(spec("a", ExecutionMode.LOCAL, null)));
         RegisteredFunction a = registry.detach("a");
-        fail.set(true);
+        catalog.failSaves(true);
 
         assertThrows(IllegalStateException.class, () -> registry.removeRegistered("a"));
         assertEquals(List.of("a"), registry.listRegisteredForRecovery().stream().map(RegisteredFunction::name).toList());
         registry.restoreDetached(a);
+        catalog.failSaves(false);
         assertTrue(registry.get("a").isPresent());
         assertTrue(new FunctionRegistry(catalog).get("a").isPresent());
     }
 
     private FunctionCatalog catalog(String name) {
-        return new FunctionCatalog(new FunctionCatalogProperties(tempDir.resolve(name)), objectMapper, validator);
+        return new FunctionCatalog(RegistryFixtures.catalogProperties(tempDir.resolve(name)), objectMapper, validator);
     }
 
     private static FunctionSpec spec(String name, ExecutionMode mode, ScalingConfig scaling) {

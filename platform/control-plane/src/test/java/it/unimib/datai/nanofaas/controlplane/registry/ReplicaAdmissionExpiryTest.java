@@ -20,7 +20,7 @@ class ReplicaAdmissionExpiryTest {
         var provider = mock(ManagedDeploymentProvider.class);
         when(provider.backendId()).thenReturn("local");
         when(provider.supportsEpochReplicaControl("f")).thenReturn(true);
-        var registry = new FunctionRegistry();
+        var registry = RegistryFixtures.registry();
         var capacities = new FunctionCapacityRegistry();
         capacities.register("f", 4);
         var spec = new FunctionSpec("f", "image", null, null, null, null, null, null, null,
@@ -36,9 +36,9 @@ class ReplicaAdmissionExpiryTest {
             return true;
         };
         when(provider.resumeRetainedReplicas("f", admission, "issued")).thenAnswer(expire);
-        try (var snapshot = ReplicaStatusSnapshot.withDefaults(InstantSource.system());
-             var control = new ManagedDeploymentCoordinator(new DeploymentProviderResolver(List.of(provider), new DeploymentProperties(null)),
-                     registry, new FunctionOperationLocks(), capacities, snapshot, nano::get)) {
+        try (var snapshot = ReplicaStatusSnapshot.withDefaults(InstantSource.system())) {
+            var control = new ManagedDeploymentCoordinator(new DeploymentProviderResolver(List.of(provider), new DeploymentProperties(null)),
+                    registry, new FunctionOperationLocks(), capacities, snapshot, nano::get);
             var lease = control.acquireReplicaLease(capacities.activeGeneration("f"), "one-shot", Duration.ofSeconds(1)).orElseThrow();
             var token = new ReplicaQuiesceToken(lease, target, admission);
             boolean resumed = control.resumeRetainedReplicas(lease, target, token, "issued");

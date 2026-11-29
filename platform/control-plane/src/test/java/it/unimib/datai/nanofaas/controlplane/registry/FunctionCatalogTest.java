@@ -56,7 +56,7 @@ class FunctionCatalogTest {
                 new ResourceQuantity(BigDecimal.ONE, 256));
         FunctionSpec spec = new FunctionSpec("resources", "example:latest", List.of(), java.util.Map.of(), resources,
                 1000, 1, 1, 0, null, ExecutionMode.LOCAL, null, null, null);
-        new FunctionRegistry(catalog(path)).put(spec);
+        new FunctionRegistry(catalog(path)).put(RegisteredFunction.nonManaged(spec));
 
         assertEquals(spec, new FunctionRegistry(catalog(path)).get("resources").orElseThrow());
         assertFalse(objectMapper.readTree(Files.readAllBytes(path)).get("functions").get(0)
@@ -146,16 +146,17 @@ class FunctionCatalogTest {
         assertThrows(IllegalStateException.class, catalog::load);
     }
 
+    /** A save whose final rename fails leaves what was there, and no temporary file behind. */
     @Test
     void moveFailureCleansTempFileAndPreservesOldCatalog() throws IOException {
         Path path = tempDir.resolve("functions.json");
-        Files.writeString(path, "old catalog");
-        FunctionCatalog catalog = new FunctionCatalog(new FunctionCatalogProperties(path), objectMapper, validator,
-                (source, target) -> { throw new IOException("move failed"); });
+        // A rename cannot replace a non-empty directory: the real filesystem refuses the move.
+        Path kept = Files.writeString(Files.createDirectories(path).resolve("kept"), "old catalog");
+        FunctionCatalog catalog = catalog(path);
 
         List<RegisteredFunction> functions = List.of(function("fn"));
         assertThrows(IllegalStateException.class, () -> catalog.save(functions));
-        assertEquals("old catalog", Files.readString(path));
+        assertEquals("old catalog", Files.readString(kept));
         try (var files = Files.list(tempDir)) {
             assertEquals(List.of(path), files.toList());
         }
@@ -176,7 +177,7 @@ class FunctionCatalogTest {
     }
 
     private FunctionCatalog catalog(Path path) {
-        return new FunctionCatalog(new FunctionCatalogProperties(path), objectMapper, validator);
+        return new FunctionCatalog(RegistryFixtures.catalogProperties(path), objectMapper, validator);
     }
 
     private static RegisteredFunction function(String name) {

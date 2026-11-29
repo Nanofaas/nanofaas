@@ -45,7 +45,7 @@ class DeploymentWakeUpRemovalRollbackTest {
 
     @Test
     void failedRemovalBeforeCapacityListenerKeepsOriginalGenerationServiceableAndBounded() {
-        FunctionRegistry registry = new FunctionRegistry();
+        FunctionRegistry registry = RegistryFixtures.registry();
         FunctionCapacityRegistry generations = new FunctionCapacityRegistry();
         generations.register("echo", 1);
         FunctionGeneration originalGeneration = generations.activeGeneration("echo");

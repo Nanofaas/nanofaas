@@ -70,13 +70,6 @@ public class FunctionService {
         applicationState.requireAvailable(name);
     }
 
-    public Collection<FunctionSpec> list() {
-        return registry.listRegistered().stream()
-                .filter(function -> !applicationState.isUnavailable(function.name()))
-                .map(RegisteredFunction::spec)
-                .toList();
-    }
-
     public Collection<RegisteredFunction> listRegistered() {
         return registry.listRegistered().stream()
                 .filter(function -> !applicationState.isUnavailable(function.name()))

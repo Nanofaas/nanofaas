@@ -17,7 +17,7 @@ class ZeroReadyDispatchTest {
     void zeroReadyClosesDispatchAfterRunningWorkFinishesAndReopeningNotifiesTheScheduler() {
         var provider = mock(ManagedDeploymentProvider.class);
         when(provider.backendId()).thenReturn("local");
-        var registry = new FunctionRegistry();
+        var registry = RegistryFixtures.registry();
         var capacity = new FunctionCapacityRegistry();
         capacity.register("f", 2);
         var spec = new FunctionSpec("f", "image", null, null, null, null, null, null, null,
@@ -26,9 +26,9 @@ class ZeroReadyDispatchTest {
                 ExecutionMode.DEPLOYMENT, ExecutionMode.DEPLOYMENT, "local", null).withDesiredReplicas(2)));
         var wakeups = new AtomicInteger();
         capacity.addCapacityListener(name -> wakeups.incrementAndGet());
-        try (var snapshot = ReplicaStatusSnapshot.withDefaults(InstantSource.system());
-             var control = new ManagedDeploymentCoordinator(new DeploymentProviderResolver(List.of(provider),
-                     new DeploymentProperties(null)), registry, new FunctionOperationLocks(), capacity, snapshot)) {
+        try (var snapshot = ReplicaStatusSnapshot.withDefaults(InstantSource.system())) {
+            var control = new ManagedDeploymentCoordinator(new DeploymentProviderResolver(List.of(provider),
+                    new DeploymentProperties(null)), registry, new FunctionOperationLocks(), capacity, snapshot);
             var generation = capacity.activeGeneration("f");
             var owner = control.acquireReplicaLease(generation, "one-shot", Duration.ofMinutes(1)).orElseThrow();
             var running = capacity.tryAcquireLease(generation, () -> { });

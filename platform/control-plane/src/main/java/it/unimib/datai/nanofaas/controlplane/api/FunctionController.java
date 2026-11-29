@@ -1,10 +1,9 @@
 package it.unimib.datai.nanofaas.controlplane.api;
 
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
-import it.unimib.datai.nanofaas.controlplane.deployment.ReplicaStatus;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionService;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionUpdateRequest;
-import it.unimib.datai.nanofaas.controlplane.registry.RegisteredFunction;
+import it.unimib.datai.nanofaas.controlplane.registry.ReplicaOwnershipException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
@@ -16,7 +15,7 @@ import reactor.core.scheduler.Schedulers;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Collection;
-import java.util.Optional;
+import java.util.concurrent.Callable;
 
 @RestController
 @RequestMapping("/v1/functions")
@@ -42,21 +41,10 @@ public class FunctionController {
 
     @PostMapping
     public Mono<ResponseEntity<Object>> register(@Valid @RequestBody FunctionSpec spec) {
-        return blocking(() -> {
-            try {
-                return functionService.register(spec)
-                        .map(registered -> ResponseEntity.status(HttpStatus.CREATED).<Object>body(FunctionResponse.from(registered)))
-                        .orElse(ResponseEntity.status(HttpStatus.CONFLICT).body(ApiErrorResponses.body(
-                                "FUNCTION_ALREADY_EXISTS", "Function already exists")));
-            } catch (IllegalArgumentException ex) {
-                return ResponseEntity.badRequest().body(ApiErrorResponses.body("BAD_REQUEST", ex.getMessage()));
-            } catch (it.unimib.datai.nanofaas.controlplane.registry.ReplicaOwnershipException ex) {
-                return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiErrorResponses.body("REPLICA_CONTROL_OWNED",ex.getMessage()));
-            } catch (IllegalStateException ex) {
-                return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                        .body(ApiErrorResponses.body("SERVICE_UNAVAILABLE", ex.getMessage()));
-            }
-        });
+        return blocking(() -> functionService.register(spec)
+                .map(registered -> ResponseEntity.status(HttpStatus.CREATED).<Object>body(FunctionResponse.from(registered)))
+                .orElse(ResponseEntity.status(HttpStatus.CONFLICT).body(ApiErrorResponses.body(
+                        "FUNCTION_ALREADY_EXISTS", "Function already exists"))));
     }
 
     @GetMapping("/{name}")
@@ -65,89 +53,47 @@ public class FunctionController {
         return functionService.getRegistered(name)
                 .map(FunctionResponse::from)
                 .map(response -> ResponseEntity.<Object>ok(response))
-                .orElse(ResponseEntity.status(HttpStatus.NOT_FOUND).body(
-                        ApiErrorResponses.body("FUNCTION_NOT_FOUND", "Function not found")));
+                .orElse(notFound());
     }
 
     @PatchMapping("/{name}")
     public Mono<ResponseEntity<Object>> update(
             @PathVariable @NotBlank(message = "Function name is required") String name,
             @Valid @RequestBody FunctionUpdateRequest request) {
-        return blocking(() -> {
-            try {
-                Optional<RegisteredFunction> updated = functionService.update(name, request);
-                if (updated.isEmpty()) {
-                    return ResponseEntity.status(HttpStatus.NOT_FOUND).body(
-                            ApiErrorResponses.body("FUNCTION_NOT_FOUND", "Function not found"));
-                }
-                return ResponseEntity.status(HttpStatus.OK).<Object>body(FunctionResponse.from(updated.get()));
-            } catch (it.unimib.datai.nanofaas.controlplane.registry.ReplicaOwnershipException ex) {
-                return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiErrorResponses.body("REPLICA_CONTROL_OWNED",ex.getMessage()));
-            } catch (IllegalArgumentException ex) {
-                return ResponseEntity.badRequest().body(ApiErrorResponses.body("BAD_REQUEST", ex.getMessage()));
-            }
-        });
+        return blocking(() -> functionService.update(name, request)
+                .map(updated -> ResponseEntity.ok().<Object>body(FunctionResponse.from(updated)))
+                .orElse(notFound()));
     }
 
     @PutMapping("/{name}/replicas")
     public Mono<ResponseEntity<Object>> setReplicas(
             @PathVariable @NotBlank(message = "Function name is required") String name,
             @Valid @RequestBody ReplicaRequest request) {
-        return blocking(() -> {
-            try {
-                Optional<Integer> replicas = functionService.setReplicas(name, request.replicas());
-                if (replicas.isEmpty()) {
-                    return ResponseEntity.status(HttpStatus.NOT_FOUND).body(
-                            ApiErrorResponses.body("FUNCTION_NOT_FOUND", "Function not found"));
-                }
-                return ResponseEntity.status(HttpStatus.OK).<Object>body(new ReplicaResponse(name, replicas.get()));
-            } catch (IllegalArgumentException ex) {
-                return ResponseEntity.badRequest().body(ApiErrorResponses.body("BAD_REQUEST", ex.getMessage()));
-            } catch (it.unimib.datai.nanofaas.controlplane.registry.ReplicaOwnershipException ex) {
-                return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiErrorResponses.body("REPLICA_CONTROL_OWNED",ex.getMessage()));
-            } catch (IllegalStateException ex) {
-                return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                        .body(ApiErrorResponses.body("SERVICE_UNAVAILABLE", ex.getMessage()));
-            }
-        });
+        return blocking(() -> functionService.setReplicas(name, request.replicas())
+                .map(replicas -> ResponseEntity.ok().<Object>body(new ReplicaResponse(name, replicas)))
+                .orElse(notFound()));
     }
 
     @GetMapping("/{name}/replicas")
     public Mono<ResponseEntity<Object>> getReplicas(
             @PathVariable @NotBlank(message = "Function name is required") String name) {
-        return blocking(() -> {
-            try {
-                Optional<ReplicaStatus> status = functionService.getReplicaStatus(name);
-                if (status.isEmpty()) {
-                    return ResponseEntity.status(HttpStatus.NOT_FOUND).body(
-                            ApiErrorResponses.body("FUNCTION_NOT_FOUND", "Function not found"));
-                }
-                return ResponseEntity.status(HttpStatus.OK).<Object>body(new ReplicaStatusResponse(
-                        name,
-                        status.get().desiredReplicas(),
-                        status.get().readyReplicas()
-                ));
-            } catch (IllegalArgumentException ex) {
-                return ResponseEntity.badRequest().body(ApiErrorResponses.body("BAD_REQUEST", ex.getMessage()));
-            } catch (it.unimib.datai.nanofaas.controlplane.registry.ReplicaOwnershipException ex) {
-                return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiErrorResponses.body("REPLICA_CONTROL_OWNED",ex.getMessage()));
-            } catch (IllegalStateException ex) {
-                return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                        .body(ApiErrorResponses.body("SERVICE_UNAVAILABLE", ex.getMessage()));
-            }
-        });
+        return blocking(() -> functionService.getReplicaStatus(name)
+                .map(status -> ResponseEntity.ok().<Object>body(new ReplicaStatusResponse(
+                        name, status.desiredReplicas(), status.readyReplicas())))
+                .orElse(notFound()));
     }
 
     @DeleteMapping("/{name}")
     public Mono<ResponseEntity<Object>> delete(
             @PathVariable @NotBlank(message = "Function name is required") String name) {
-        return blocking(() -> {
-            if (functionService.remove(name).isEmpty()) {
-                return ResponseEntity.status(HttpStatus.NOT_FOUND).body(
-                            ApiErrorResponses.body("FUNCTION_NOT_FOUND", "Function not found"));
-            }
-            return ResponseEntity.noContent().build();
-        });
+        return blocking(() -> functionService.remove(name)
+                .map(removed -> ResponseEntity.noContent().build())
+                .orElse(notFound()));
+    }
+
+    private static ResponseEntity<Object> notFound() {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(
+                ApiErrorResponses.body("FUNCTION_NOT_FOUND", "Function not found"));
     }
 
     /**
@@ -155,7 +101,19 @@ public class FunctionController {
      * replicas - seconds. A controller method returning a plain value runs on the Netty event
      * loop, where that stalls every invocation sharing the loop.
      */
-    private static Mono<ResponseEntity<Object>> blocking(java.util.concurrent.Callable<ResponseEntity<Object>> work) {
-        return Mono.fromCallable(work).subscribeOn(Schedulers.boundedElastic());
+    private static Mono<ResponseEntity<Object>> blocking(Callable<ResponseEntity<Object>> work) {
+        return Mono.fromCallable(work).subscribeOn(Schedulers.boundedElastic())
+                .onErrorResume(IllegalArgumentException.class, ex -> refused(HttpStatus.BAD_REQUEST, "BAD_REQUEST", ex))
+                .onErrorResume(ReplicaOwnershipException.class, ex -> refused(HttpStatus.CONFLICT, "REPLICA_CONTROL_OWNED", ex))
+                // Restoring the catalog, an unwritable catalog, a missing or unavailable backend.
+                .onErrorResume(IllegalStateException.class, ex -> refused(HttpStatus.SERVICE_UNAVAILABLE, "SERVICE_UNAVAILABLE", ex));
+    }
+
+    /**
+     * One mapping for every lifecycle call, matched on the thrown type only: anything else, such
+     * as a pending removal, reaches {@link GlobalExceptionHandler}.
+     */
+    private static Mono<ResponseEntity<Object>> refused(HttpStatus status, String code, RuntimeException ex) {
+        return Mono.just(ResponseEntity.status(status).body(ApiErrorResponses.body(code, ex.getMessage())));
     }
 }

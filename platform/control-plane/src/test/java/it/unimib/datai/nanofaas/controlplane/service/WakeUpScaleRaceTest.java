@@ -20,6 +20,7 @@ import it.unimib.datai.nanofaas.controlplane.registry.FunctionOperationLocks;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionRegistry;
 import it.unimib.datai.nanofaas.controlplane.registry.ManagedDeploymentCoordinator;
 import it.unimib.datai.nanofaas.controlplane.registry.RegisteredFunction;
+import it.unimib.datai.nanofaas.controlplane.registry.RegistryFixtures;
 import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationKind;
 import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
 import org.junit.jupiter.api.Test;
@@ -66,7 +67,7 @@ class WakeUpScaleRaceTest {
             return null;
         }).when(provider).setReplicas(anyString(), anyInt());
 
-        FunctionRegistry registry = new FunctionRegistry();
+        FunctionRegistry registry = RegistryFixtures.registry();
         registry.put(new RegisteredFunction(spec(), new DeploymentMetadata(
                 ExecutionMode.DEPLOYMENT, ExecutionMode.DEPLOYMENT, "k8s", null).withDesiredReplicas(0)));
         FunctionCapacityRegistry capacity = new FunctionCapacityRegistry();
@@ -86,10 +87,10 @@ class WakeUpScaleRaceTest {
         CountDownLatch releaseDownscale = new CountDownLatch(1);
         try (ReplicaStatusSnapshot snapshot = new ReplicaStatusSnapshot(InstantSource.system(),
                      Duration.ofSeconds(5), reads, reads, Duration.ofSeconds(2));
-             ManagedDeploymentCoordinator coordinator = new ManagedDeploymentCoordinator(
-                     new DeploymentProviderResolver(List.of(provider), new DeploymentProperties(null)),
-                     registry, new FunctionOperationLocks(), capacity, snapshot);
              DeploymentWakeUpCoordinator wakeUps = new DeploymentWakeUpCoordinator(capacity, timers)) {
+            ManagedDeploymentCoordinator coordinator = new ManagedDeploymentCoordinator(
+                    new DeploymentProviderResolver(List.of(provider), new DeploymentProperties(null)),
+                    registry, new FunctionOperationLocks(), capacity, snapshot);
             DeploymentWakeUpGate gate = new DeploymentWakeUpGate(registry, coordinator, capacity,
                     new DeploymentWakeUpProperties(Duration.ofSeconds(5), Duration.ofMillis(50)), wakeUpWorker,
                     timers, wakeUps, InstantSource.system(), System::nanoTime);
@@ -133,16 +134,16 @@ class WakeUpScaleRaceTest {
             providerReplicas.set(call.getArgument(1));
             return null;
         }).when(provider).setReplicas(anyString(), anyInt());
-        FunctionRegistry registry = new FunctionRegistry();
+        FunctionRegistry registry = RegistryFixtures.registry();
         registry.put(new RegisteredFunction(spec(), new DeploymentMetadata(
                 ExecutionMode.DEPLOYMENT, ExecutionMode.DEPLOYMENT, "k8s", null).withDesiredReplicas(0)));
         FunctionCapacityRegistry capacity = new FunctionCapacityRegistry();
         capacity.register("echo", 1);
         FunctionGeneration generation = capacity.activeGeneration("echo");
-        try (ReplicaStatusSnapshot snapshot = ReplicaStatusSnapshot.withoutRefreshCapacity(InstantSource.system());
-             ManagedDeploymentCoordinator coordinator = new ManagedDeploymentCoordinator(
-                     new DeploymentProviderResolver(List.of(provider), new DeploymentProperties(null)),
-                     registry, new FunctionOperationLocks(), capacity, snapshot)) {
+        try (ReplicaStatusSnapshot snapshot = ReplicaStatusSnapshot.withoutRefreshCapacity(InstantSource.system())) {
+            ManagedDeploymentCoordinator coordinator = new ManagedDeploymentCoordinator(
+                    new DeploymentProviderResolver(List.of(provider), new DeploymentProperties(null)),
+                    registry, new FunctionOperationLocks(), capacity, snapshot);
             assertThat(coordinator.scaleUpTo(generation, TARGET, 1)).isTrue();
             assertThat(registry.getRegistered("echo").orElseThrow().desiredReplicas()).isEqualTo(1);
             assertThat(providerReplicas).hasValue(1);

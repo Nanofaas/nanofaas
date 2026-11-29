@@ -447,7 +447,7 @@ class DispatchConnectionPoolTest {
             ExternalDispatcher dispatcher = new ExternalDispatcher(new HttpClientConfig().webClient(
                     WebClient.builder(), properties, pool.provider()));
             FunctionService functions = RegistryFixtures.functionService(
-                    new FunctionRegistry(),
+                    RegistryFixtures.registry(),
                     new FunctionDefaults(30_000, 1, 10, 0),
                     mock(ImageValidator.class),
                     List.of(pool),

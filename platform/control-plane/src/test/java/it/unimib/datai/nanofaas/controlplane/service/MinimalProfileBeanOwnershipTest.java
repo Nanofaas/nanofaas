@@ -12,6 +12,8 @@ import it.unimib.datai.nanofaas.controlplane.deployment.ProvisionResult;
 import it.unimib.datai.nanofaas.controlplane.deployment.ReplicaStatusSnapshot;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionOperationLocks;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionRegistry;
+import it.unimib.datai.nanofaas.controlplane.registry.RegisteredFunction;
+import it.unimib.datai.nanofaas.controlplane.registry.RegistryFixtures;
 import it.unimib.datai.nanofaas.controlplane.registry.ManagedDeploymentCoordinator;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -42,7 +44,7 @@ class MinimalProfileBeanOwnershipTest {
                     UnmanagedDeploymentDefaultsAutoConfiguration.class))
             // Explicit suppliers: the runner would otherwise pick each type's greediest
             // constructor and demand collaborators this test has no reason to stand up.
-            .withBean(FunctionRegistry.class, FunctionRegistry::new)
+            .withBean(FunctionRegistry.class, RegistryFixtures::registry)
             .withBean(FunctionOperationLocks.class, FunctionOperationLocks::new)
             .withBean(FunctionCapacityRegistry.class, FunctionCapacityRegistry::new)
             .withBean(DeploymentWakeUpProperties.class, DeploymentWakeUpProperties::new)
@@ -73,9 +75,9 @@ class MinimalProfileBeanOwnershipTest {
         runner.run(context -> {
             FunctionRegistry functions = context.getBean(FunctionRegistry.class);
             FunctionCapacityRegistry capacity = context.getBean(FunctionCapacityRegistry.class);
-            functions.put(new FunctionSpec("fn", "image", null, null, null, 1000, 1, 10, 0,
+            functions.put(RegisteredFunction.nonManaged(new FunctionSpec("fn", "image", null, null, null, 1000, 1, 10, 0,
                     "http://function", it.unimib.datai.nanofaas.common.model.ExecutionMode.EXTERNAL,
-                    null, null, null));
+                    null, null, null)));
             capacity.register("fn", 1);
 
             assertThat(context.getBean(ManagedDeploymentCoordinator.class)

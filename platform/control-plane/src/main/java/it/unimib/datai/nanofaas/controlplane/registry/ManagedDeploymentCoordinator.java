@@ -1,15 +1,25 @@
 package it.unimib.datai.nanofaas.controlplane.registry;
 
+import it.unimib.datai.nanofaas.common.model.ExecutionMode;
+import it.unimib.datai.nanofaas.controlplane.capacity.DispatchOwnership;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionGeneration;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentProviderResolver;
 import it.unimib.datai.nanofaas.controlplane.deployment.ManagedDeploymentProvider;
 import it.unimib.datai.nanofaas.controlplane.deployment.ManagedDeploymentTarget;
+import it.unimib.datai.nanofaas.controlplane.deployment.ManagedInvocationTarget;
+import it.unimib.datai.nanofaas.controlplane.deployment.ManagedTargetResolution;
 import it.unimib.datai.nanofaas.controlplane.deployment.ReplicaObservation;
 import it.unimib.datai.nanofaas.controlplane.deployment.ReplicaStatus;
 import it.unimib.datai.nanofaas.controlplane.deployment.ReplicaStatusSnapshot;
+import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import java.time.Duration;
+import java.util.Optional;
+import java.util.concurrent.CompletionStage;
+import java.util.function.BooleanSupplier;
+import java.util.function.LongSupplier;
 
 /**
  * Single persistence point for a managed deployment's replica target: it durably commits the new
@@ -22,53 +32,18 @@ import org.springframework.beans.factory.annotation.Autowired;
  * window. Periodic readers use {@link #observeReplicaStatus}, which never blocks on the provider and
  * distinguishes a fresh reading from a stale one from none at all; wake-up and lifecycle paths force
  * a fresh read through {@link #getFreshReplicaStatus}.</p>
+ *
+ * <p>A control loop may take exclusive replica control of a function through a lease
+ * ({@link ReplicaLeases}); while one is held, every other replica writer is refused.</p>
  */
-public final class ManagedDeploymentCoordinator implements ManagedReplicaControl, AutoCloseable {
-
-    public it.unimib.datai.nanofaas.controlplane.deployment.ManagedTargetResolution acquireInvocationTarget(
-            it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask task) {
-        var unsupported = it.unimib.datai.nanofaas.controlplane.deployment.ManagedTargetResolution.UNSUPPORTED;
-        var unavailable = it.unimib.datai.nanofaas.controlplane.deployment.ManagedTargetResolution.UNAVAILABLE;
-        if (task.functionSpec().executionMode() != it.unimib.datai.nanofaas.common.model.ExecutionMode.DEPLOYMENT) {
-            return unsupported;
-        }
-        // Deliberately outside the per-function operation lock: that lock is held across provider
-        // scaling (container start, readiness, drain), and markDispatched runs on a Netty event
-        // loop. The generation and lease are re-read at markDispatched; the provider's own target
-        // refuses a replica that started draining or closed in between.
-        var ownership = task.dispatchLease();
-        if (ownership == null || ownership.isReleased()
-                || !ownership.generation().equals(generations.activeGeneration(task.functionName()))) return unavailable;
-        var function = registry.getRegistered(task.functionName()).orElse(null);
-        if (function == null) return unavailable;
-        var target = function.managedDeploymentTarget().orElse(null);
-        if (target == null) return unavailable;
-        registry.applicationState().requireAvailable(task.functionName());
-        var resolution = requireProvider(target).acquireInvocationTarget(function.name(), function.deploymentMetadata().deploymentObjects(), task.executionId(), String.valueOf(task.attempt()));
-        if (resolution.target() == null) return resolution;
-        var reserved = resolution.target();
-        return it.unimib.datai.nanofaas.controlplane.deployment.ManagedTargetResolution.reserved(
-                new it.unimib.datai.nanofaas.controlplane.deployment.ManagedInvocationTarget() {
-                    @Override public java.util.concurrent.CompletionStage<Void> ready() { return reserved.ready(); }
-                    @Override public String endpointUrl() { return reserved.endpointUrl(); }
-                    @Override public String replicaId() { return reserved.replicaId(); }
-                    @Override public boolean markDispatched() {
-                        return !ownership.isReleased()
-                                && ownership.generation().equals(generations.activeGeneration(task.functionName()))
-                                && reserved.markDispatched();
-                    }
-                    @Override public java.util.concurrent.CompletionStage<Boolean> executionEvidence() { return reserved.executionEvidence(); }
-                    @Override public void close() { reserved.close(); }
-                });
-    }
+public final class ManagedDeploymentCoordinator implements ManagedReplicaControl {
 
     private final DeploymentProviderResolver deploymentProviderResolver;
     private final FunctionRegistry registry;
     private final FunctionOperationLocks locks;
     private final FunctionCapacityRegistry generations;
     private final ReplicaStatusSnapshot snapshot;
-    private java.util.function.LongSupplier nanoTime=System::nanoTime;
-    private final java.util.Map<String,ReplicaControlLease> replicaOwners=new java.util.concurrent.ConcurrentHashMap<>();
+    private final ReplicaLeases leases;
 
     /**
      * The generations are the application's capacity registry, their one authority; the snapshot is
@@ -80,112 +55,188 @@ public final class ManagedDeploymentCoordinator implements ManagedReplicaControl
                                         FunctionOperationLocks locks,
                                         FunctionCapacityRegistry generations,
                                         ReplicaStatusSnapshot snapshot) {
+        this(deploymentProviderResolver, registry, locks, generations, snapshot, System::nanoTime);
+    }
+
+    /** {@code nanoTime} is the clock replica leases expire on. */
+    public ManagedDeploymentCoordinator(DeploymentProviderResolver deploymentProviderResolver,
+                                        FunctionRegistry registry,
+                                        FunctionOperationLocks locks,
+                                        FunctionCapacityRegistry generations,
+                                        ReplicaStatusSnapshot snapshot,
+                                        LongSupplier nanoTime) {
         this.deploymentProviderResolver = deploymentProviderResolver;
         this.registry = registry;
         this.locks = locks;
         this.generations = generations;
         this.snapshot = snapshot;
+        this.leases = new ReplicaLeases(generations, nanoTime);
     }
 
-    public ManagedDeploymentCoordinator(DeploymentProviderResolver resolver,FunctionRegistry registry,FunctionOperationLocks locks,
-            FunctionCapacityRegistry generations,ReplicaStatusSnapshot snapshot,java.util.function.LongSupplier nanoTime) {
-        this(resolver,registry,locks,generations,snapshot); this.nanoTime=java.util.Objects.requireNonNull(nanoTime);
-    }
-    private ReplicaControlLease ownerOf(String function) {
-        var lease=replicaOwners.get(function);
-        if(lease!=null && !lease.generation().equals(generations.activeGeneration(function))) {
-            replicaOwners.remove(function,lease); return null;
+    /**
+     * Reserves a replica for one dispatch of {@code task}.
+     *
+     * <p>Deliberately outside the per-function operation lock: that lock is held across provider
+     * scaling (container start, readiness, drain), and markDispatched runs on a Netty event loop.
+     * The generation and lease are re-read at markDispatched; the provider's own target refuses a
+     * replica that started draining or closed in between.</p>
+     */
+    public ManagedTargetResolution acquireInvocationTarget(InvocationTask task) {
+        if (task.functionSpec().executionMode() != ExecutionMode.DEPLOYMENT) {
+            return ManagedTargetResolution.UNSUPPORTED;
         }
-        return lease;
+        DispatchOwnership ownership = task.dispatchLease();
+        if (!ownsActiveGeneration(ownership, task.functionName())) {
+            return ManagedTargetResolution.UNAVAILABLE;
+        }
+        RegisteredFunction function = registry.getRegistered(task.functionName()).orElse(null);
+        ManagedDeploymentTarget target = function == null ? null : function.managedDeploymentTarget().orElse(null);
+        if (target == null) {
+            return ManagedTargetResolution.UNAVAILABLE;
+        }
+        registry.applicationState().requireAvailable(task.functionName());
+        ManagedTargetResolution resolution = requireProvider(target).acquireInvocationTarget(function.name(),
+                function.deploymentMetadata().deploymentObjects(), task.executionId(), String.valueOf(task.attempt()));
+        if (resolution.target() == null) {
+            return resolution;
+        }
+        return ManagedTargetResolution.reserved(
+                new GenerationFencedTarget(resolution.target(), () -> ownsActiveGeneration(ownership, task.functionName())));
     }
+
+    private boolean ownsActiveGeneration(DispatchOwnership ownership, String functionName) {
+        return ownership != null && !ownership.isReleased()
+                && ownership.generation().equals(generations.activeGeneration(functionName));
+    }
+
+    /** Refuses a change to a function whose replica control a lease holds. */
     public void requireReplicaControlUnowned(String function) {
-        locks.withLock(function,()-> { if(ownerOf(function)!=null) throw new ReplicaOwnershipException(function); return null; });
-    }
-    private long leaseDeadline(java.time.Duration ttl) {
-        if(ttl==null || ttl.isZero() || ttl.isNegative() || ttl.compareTo(java.time.Duration.ofDays(1))>0) throw new IllegalArgumentException("positive lease TTL up to one day required");
-        return nanoTime.getAsLong()+ttl.toNanos();
-    }
-    @Override public java.util.Optional<ReplicaControlLease> acquireReplicaLease(FunctionGeneration expected,String owner,java.time.Duration ttl) {
-        long deadline=leaseDeadline(ttl);
-        return locks.withLock(expected.functionName(),()-> {
-            var function=registry.getRegistered(expected.functionName()).orElse(null);
-            if(!expected.equals(generations.activeGeneration(expected.functionName())) || function==null || function.managedDeploymentTarget().isEmpty() || ownerOf(expected.functionName())!=null) return java.util.Optional.empty();
-            registry.applicationState().requireAvailable(expected.functionName());
-            var lease=new ReplicaControlLease(expected,java.util.UUID.randomUUID().toString(),owner,deadline);
-            replicaOwners.put(expected.functionName(),lease); return java.util.Optional.of(lease);
-        });
-    }
-    @Override public java.util.Optional<ReplicaControlLease> renewReplicaLease(ReplicaControlLease lease,java.time.Duration ttl) {
-        long deadline=leaseDeadline(ttl);
-        return locks.withLock(lease.generation().functionName(),()-> {
-            if(!lease.equals(ownerOf(lease.generation().functionName())) || nanoTime.getAsLong()>=lease.deadlineNanos()) return java.util.Optional.empty();
-            var renewed=new ReplicaControlLease(lease.generation(),java.util.UUID.randomUUID().toString(),lease.owner(),deadline);
-            replicaOwners.put(lease.generation().functionName(),renewed); return java.util.Optional.of(renewed);
-        });
-    }
-    @Override public boolean setReplicas(ReplicaControlLease lease,ManagedDeploymentTarget target,int replicas) {
-        if(replicas<0 || !lease.generation().functionName().equals(target.functionName())) throw new IllegalArgumentException("invalid leased target");
-        return locks.withLock(target.functionName(),()-> {
-            if(!lease.equals(ownerOf(target.functionName())) || nanoTime.getAsLong()>=lease.deadlineNanos()) return false;
-            return setReplicasLocked(target,replicas,lease);
-        });
-    }
-    @Override public boolean drainAndReleaseReplicaLease(ReplicaControlLease lease,ManagedDeploymentTarget target) {
-        if(!lease.generation().functionName().equals(target.functionName())) throw new IllegalArgumentException("invalid leased target");
-        return locks.withLock(target.functionName(),()-> {
-            if(!lease.equals(replicaOwners.get(target.functionName()))) return false;
-            if(!lease.generation().equals(generations.activeGeneration(target.functionName()))) {
-                replicaOwners.remove(target.functionName(),lease); return true;
+        locks.withLock(function, () -> {
+            if (leases.ownerOf(function) != null) {
+                throw new ReplicaOwnershipException(function);
             }
-            if (!drainReplicaLease(lease, target)) return false;
-            replicaOwners.remove(target.functionName(), lease);
+        });
+    }
+
+    @Override
+    public Optional<ReplicaControlLease> acquireReplicaLease(FunctionGeneration expected, String owner, Duration ttl) {
+        long deadline = leases.deadline(ttl);
+        String name = expected.functionName();
+        return locks.withLock(name, () -> {
+            RegisteredFunction function = registry.getRegistered(name).orElse(null);
+            if (!expected.equals(generations.activeGeneration(name)) || function == null
+                    || function.managedDeploymentTarget().isEmpty() || leases.ownerOf(name) != null) {
+                return Optional.<ReplicaControlLease>empty();
+            }
+            registry.applicationState().requireAvailable(name);
+            return Optional.of(leases.grant(expected, owner, deadline));
+        });
+    }
+
+    @Override
+    public Optional<ReplicaControlLease> renewReplicaLease(ReplicaControlLease lease, Duration ttl) {
+        long deadline = leases.deadline(ttl);
+        return locks.withLock(lease.generation().functionName(), () -> leases.writes(lease)
+                ? Optional.of(leases.grant(lease.generation(), lease.owner(), deadline))
+                : Optional.<ReplicaControlLease>empty());
+    }
+
+    @Override
+    public boolean setReplicas(ReplicaControlLease lease, ManagedDeploymentTarget target, int replicas) {
+        if (replicas < 0 || !lease.generation().functionName().equals(target.functionName())) {
+            throw new IllegalArgumentException("invalid leased target");
+        }
+        return locks.withLock(target.functionName(),
+                () -> leases.writes(lease) && setReplicasLocked(target, replicas, lease));
+    }
+
+    @Override
+    public boolean drainAndReleaseReplicaLease(ReplicaControlLease lease, ManagedDeploymentTarget target) {
+        requireSameFunction(lease, target);
+        return locks.withLock(target.functionName(), () -> {
+            if (!leases.isRecorded(lease)) {
+                return false;
+            }
+            if (!lease.generation().equals(generations.activeGeneration(target.functionName()))) {
+                leases.release(lease);
+                return true;
+            }
+            if (!drainReplicaLease(lease, target)) {
+                return false;
+            }
+            leases.release(lease);
+            // The lease narrowed concurrency to its ready replicas; hand back the function's own.
+            generations.setEffectiveConcurrency(target.functionName(),
+                    generations.configuredConcurrency(target.functionName()));
             generations.setReplicaDispatchPaused(lease.generation(), false);
             return true;
         });
     }
 
     @Override
-    public java.util.Optional<ReplicaControlLease> recoverReplicaLease(
-            ReplicaControlLease lease, ManagedDeploymentTarget target, java.time.Duration ttl) {
-        long deadline = leaseDeadline(ttl);
-        if (!lease.generation().functionName().equals(target.functionName())) throw new IllegalArgumentException("invalid leased target");
-        return locks.withLock(target.functionName(), () -> {
-            if (!drainReplicaLease(lease, target) || nanoTime.getAsLong() >= deadline) return java.util.Optional.empty();
-            var recovered = new ReplicaControlLease(lease.generation(), java.util.UUID.randomUUID().toString(), lease.owner(), deadline);
-            replicaOwners.put(target.functionName(), recovered);
-            return java.util.Optional.of(recovered);
-        });
+    public Optional<ReplicaControlLease> recoverReplicaLease(
+            ReplicaControlLease lease, ManagedDeploymentTarget target, Duration ttl) {
+        long deadline = leases.deadline(ttl);
+        requireSameFunction(lease, target);
+        return locks.withLock(target.functionName(), () ->
+                drainReplicaLease(lease, target) && !leases.expired(deadline)
+                        ? Optional.of(leases.grant(lease.generation(), lease.owner(), deadline))
+                        : Optional.<ReplicaControlLease>empty());
+    }
+
+    private static void requireSameFunction(ReplicaControlLease lease, ManagedDeploymentTarget target) {
+        if (!lease.generation().functionName().equals(target.functionName())) {
+            throw new IllegalArgumentException("invalid leased target");
+        }
     }
 
     private boolean drainReplicaLease(ReplicaControlLease lease, ManagedDeploymentTarget target) {
-        if (!lease.equals(replicaOwners.get(target.functionName()))
+        if (!leases.isRecorded(lease)
                 || !lease.generation().equals(generations.activeGeneration(target.functionName()))
-                || registry.getRegistered(target.functionName()).flatMap(RegisteredFunction::managedDeploymentTarget)
-                        .filter(target::equals).isEmpty()) return false;
+                || !isCurrentTarget(target)) {
+            return false;
+        }
         // Expiry permits draining, never new work; keep the fence on failure and through recovery.
         if (!generations.setReplicaDispatchPaused(lease.generation(), true)
-                || generations.inFlight(target.functionName()) != 0) return false;
-        if (!setReplicasLocked(target, 0, lease)) return false;
-        var status = getFreshReplicaStatus(target);
+                || generations.inFlight(target.functionName()) != 0) {
+            return false;
+        }
+        if (!setReplicasLocked(target, 0, lease)) {
+            return false;
+        }
+        ReplicaStatus status = getFreshReplicaStatus(target);
         return status.desiredReplicas() == 0 && status.readyReplicas() == 0;
     }
 
-    @Override public boolean setReadyConcurrency(ReplicaControlLease lease,int readyReplicas) {
-        if(readyReplicas<0) throw new IllegalArgumentException("negative ready replicas");
-        var name=lease.generation().functionName();
-        return locks.withLock(name,()-> {
-            if(!lease.equals(ownerOf(name)) || nanoTime.getAsLong()>=lease.deadlineNanos() || readyReplicas>generations.configuredConcurrency(name)) return false;
+    @Override
+    public boolean setReadyConcurrency(ReplicaControlLease lease, int readyReplicas) {
+        if (readyReplicas < 0) {
+            throw new IllegalArgumentException("negative ready replicas");
+        }
+        String name = lease.generation().functionName();
+        return locks.withLock(name, () -> {
+            if (!leases.writes(lease) || readyReplicas > generations.configuredConcurrency(name)) {
+                return false;
+            }
             // Zero pauses queued dispatch without revoking work that already owns a slot.
-            if (!generations.setReplicaDispatchPaused(lease.generation(), true)) return false;
-            generations.setEffectiveConcurrency(name,readyReplicas);
-            if (readyReplicas > 0) generations.setReplicaDispatchPaused(lease.generation(), false);
+            if (!generations.setReplicaDispatchPaused(lease.generation(), true)) {
+                return false;
+            }
+            generations.setEffectiveConcurrency(name, readyReplicas);
+            if (readyReplicas > 0) {
+                generations.setReplicaDispatchPaused(lease.generation(), false);
+            }
             return true;
         });
     }
-    @Override public boolean ownsReplicaLease(ReplicaControlLease lease) {
-        return locks.withLock(lease.generation().functionName(),()->lease.equals(ownerOf(lease.generation().functionName())) && nanoTime.getAsLong()<lease.deadlineNanos());
+
+    @Override
+    public boolean ownsReplicaLease(ReplicaControlLease lease) {
+        return locks.withLock(lease.generation().functionName(), () -> leases.writes(lease));
     }
-    @Override public boolean supportsPhysicalReplicaControl(ManagedDeploymentTarget target) {
+
+    @Override
+    public boolean supportsPhysicalReplicaControl(ManagedDeploymentTarget target) {
         return requireProvider(target).supportsPhysicalReplicaControl(target.functionName());
     }
 
@@ -195,16 +246,22 @@ public final class ManagedDeploymentCoordinator implements ManagedReplicaControl
     }
 
     @Override
-    public java.util.Optional<ReplicaQuiesceToken> pauseReplicaAdmission(ReplicaControlLease lease, ManagedDeploymentTarget target) {
+    public Optional<ReplicaQuiesceToken> pauseReplicaAdmission(ReplicaControlLease lease, ManagedDeploymentTarget target) {
         return locks.withLock(target.functionName(), () -> {
-            if (!currentReplicaWriter(lease, target)) return java.util.Optional.empty();
-            var provider = requireProvider(target);
-            if (!provider.supportsEpochReplicaControl(target.functionName())) return java.util.Optional.empty();
+            if (!currentReplicaWriter(lease, target)) {
+                return Optional.<ReplicaQuiesceToken>empty();
+            }
+            ManagedDeploymentProvider provider = requireProvider(target);
+            if (!provider.supportsEpochReplicaControl(target.functionName())) {
+                return Optional.<ReplicaQuiesceToken>empty();
+            }
             registry.applicationState().requireAvailable(target.functionName());
             try {
                 var admission = provider.pauseReplicaAdmission(target.functionName());
                 // The provider call can consume the lease. Expiry still does not release ownership.
-                if (!currentReplicaWriter(lease, target)) return java.util.Optional.empty();
+                if (!currentReplicaWriter(lease, target)) {
+                    return Optional.<ReplicaQuiesceToken>empty();
+                }
                 return admission.map(token -> new ReplicaQuiesceToken(lease, target, token));
             } finally {
                 snapshot.invalidate(target.functionName());
@@ -213,12 +270,17 @@ public final class ManagedDeploymentCoordinator implements ManagedReplicaControl
     }
 
     @Override
-    public boolean resumeRetainedReplicas(ReplicaControlLease lease, ManagedDeploymentTarget target, ReplicaQuiesceToken token, String admissionEpoch) {
+    public boolean resumeRetainedReplicas(ReplicaControlLease lease, ManagedDeploymentTarget target,
+                                          ReplicaQuiesceToken token, String admissionEpoch) {
         return locks.withLock(target.functionName(), () -> {
             if (!currentReplicaWriter(lease, target) || token == null || !lease.equals(token.lease())
-                    || !target.equals(token.target()) || !token.admissionEpoch().equals(admissionEpoch)) return false;
-            var provider = requireProvider(target);
-            if (!provider.supportsEpochReplicaControl(target.functionName())) return false;
+                    || !target.equals(token.target()) || !token.admissionEpoch().equals(admissionEpoch)) {
+                return false;
+            }
+            ManagedDeploymentProvider provider = requireProvider(target);
+            if (!provider.supportsEpochReplicaControl(target.functionName())) {
+                return false;
+            }
             registry.applicationState().requireAvailable(target.functionName());
             try {
                 boolean resumed = provider.resumeRetainedReplicas(target.functionName(), token.admission(), admissionEpoch);
@@ -235,9 +297,15 @@ public final class ManagedDeploymentCoordinator implements ManagedReplicaControl
     }
 
     private boolean currentReplicaWriter(ReplicaControlLease lease, ManagedDeploymentTarget target) {
-        if (lease == null || !lease.generation().functionName().equals(target.functionName())
-                || !lease.equals(ownerOf(target.functionName())) || nanoTime.getAsLong() >= lease.deadlineNanos()) return false;
-        return registry.getRegistered(target.functionName()).flatMap(RegisteredFunction::managedDeploymentTarget).filter(target::equals).isPresent();
+        return lease != null && lease.generation().functionName().equals(target.functionName())
+                && leases.writes(lease) && isCurrentTarget(target);
+    }
+
+    private boolean isCurrentTarget(ManagedDeploymentTarget target) {
+        return registry.getRegistered(target.functionName())
+                .flatMap(RegisteredFunction::managedDeploymentTarget)
+                .filter(target::equals)
+                .isPresent();
     }
 
     /**
@@ -341,10 +409,16 @@ public final class ManagedDeploymentCoordinator implements ManagedReplicaControl
         });
     }
 
-    private boolean setReplicasLocked(ManagedDeploymentTarget target,int replicas) { return setReplicasLocked(target,replicas,null); }
-    private boolean setReplicasLocked(ManagedDeploymentTarget target, int replicas,ReplicaControlLease caller) {
-        var owner=ownerOf(target.functionName());
-        if(owner!=null && !owner.equals(caller)) throw new ReplicaOwnershipException(target.functionName());
+    private boolean setReplicasLocked(ManagedDeploymentTarget target, int replicas) {
+        return setReplicasLocked(target, replicas, null);
+    }
+
+    /** {@code caller} is the lease the change is made under, or {@code null} for an unleased writer. */
+    private boolean setReplicasLocked(ManagedDeploymentTarget target, int replicas, ReplicaControlLease caller) {
+        ReplicaControlLease owner = leases.ownerOf(target.functionName());
+        if (owner != null && !owner.equals(caller)) {
+            throw new ReplicaOwnershipException(target.functionName());
+        }
         FunctionApplicationState applicationState = registry.applicationState();
         applicationState.requireAvailable(target.functionName());
         RegisteredFunction existing = registry.getRegistered(target.functionName()).orElse(null);
@@ -394,9 +468,37 @@ public final class ManagedDeploymentCoordinator implements ManagedReplicaControl
         return deploymentProviderResolver.requireBackend(target.backendId());
     }
 
-    /** The snapshot is not closed here: it is the context's. */
-    @Override
-    public void close() {
-        registry.applicationState().clearScaleApplications();
+    /** A reserved replica whose dispatch is refused once the task's generation is no longer active. */
+    private record GenerationFencedTarget(ManagedInvocationTarget reserved, BooleanSupplier generationActive)
+            implements ManagedInvocationTarget {
+        @Override
+        public CompletionStage<Void> ready() {
+            return reserved.ready();
+        }
+
+        @Override
+        public String endpointUrl() {
+            return reserved.endpointUrl();
+        }
+
+        @Override
+        public String replicaId() {
+            return reserved.replicaId();
+        }
+
+        @Override
+        public boolean markDispatched() {
+            return generationActive.getAsBoolean() && reserved.markDispatched();
+        }
+
+        @Override
+        public CompletionStage<Boolean> executionEvidence() {
+            return reserved.executionEvidence();
+        }
+
+        @Override
+        public void close() {
+            reserved.close();
+        }
     }
 }

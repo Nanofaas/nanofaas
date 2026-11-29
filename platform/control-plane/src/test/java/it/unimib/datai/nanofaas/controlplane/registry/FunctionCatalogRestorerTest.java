@@ -40,11 +40,11 @@ class FunctionCatalogRestorerTest {
 
     @Test
     void emptyCatalogPerformsNoWork() {
-        FunctionRegistry registry = new FunctionRegistry();
+        FunctionRegistry registry = RegistryFixtures.registry();
         DeploymentProviderResolver resolver = mock(DeploymentProviderResolver.class);
         FunctionRegistrationListener listener = mock(FunctionRegistrationListener.class);
 
-        new FunctionCatalogRestorer(registry, resolver, List.of(listener), RegistryFixtures.openGate())
+        RegistryFixtures.restorer(registry, resolver, List.of(listener))
                 .run(new DefaultApplicationArguments());
 
         verifyNoInteractions(resolver);
@@ -54,11 +54,11 @@ class FunctionCatalogRestorerTest {
 
     @Test
     void marksRestoreGateReadyAfterSuccessfulRun() {
-        FunctionRegistry registry = new FunctionRegistry();
+        FunctionRegistry registry = RegistryFixtures.registry();
         DeploymentProviderResolver resolver = mock(DeploymentProviderResolver.class);
         FunctionRestoreGate gate = new FunctionRestoreGate();
 
-        new FunctionCatalogRestorer(registry, resolver, List.of(), gate)
+        RegistryFixtures.restorer(registry, resolver, List.of(), gate)
                 .run(new DefaultApplicationArguments());
 
         assertThat(gate.isReady()).isTrue();
@@ -66,7 +66,7 @@ class FunctionCatalogRestorerTest {
 
     @Test
     void processesFunctionsInNameOrder() {
-        FunctionRegistry registry = new FunctionRegistry();
+        FunctionRegistry registry = RegistryFixtures.registry();
         registry.put(managedFunction("zebra", "container-local", 1));
         registry.put(managedFunction("alpha", "container-local", 1));
         ManagedDeploymentProvider provider = provider("container-local");
@@ -74,7 +74,7 @@ class FunctionCatalogRestorerTest {
         when(provider.reconcile(any(), eq(1), anyMap())).thenReturn(reconciledResult("container-local"));
         FunctionRegistrationListener listener = mock(FunctionRegistrationListener.class);
 
-        new FunctionCatalogRestorer(registry, resolver, List.of(listener), RegistryFixtures.openGate())
+        RegistryFixtures.restorer(registry, resolver, List.of(listener))
                 .run(new DefaultApplicationArguments());
 
         InOrder order = inOrder(provider, listener);
@@ -86,12 +86,12 @@ class FunctionCatalogRestorerTest {
 
     @Test
     void nonManagedRecordsReplayListenersWithoutProviderCalls() {
-        FunctionRegistry registry = new FunctionRegistry();
+        FunctionRegistry registry = RegistryFixtures.registry();
         registry.put(RegisteredFunction.nonManaged(externalSpec("external-fn")));
         DeploymentProviderResolver resolver = mock(DeploymentProviderResolver.class);
         FunctionRegistrationListener listener = mock(FunctionRegistrationListener.class);
 
-        new FunctionCatalogRestorer(registry, resolver, List.of(listener), RegistryFixtures.openGate())
+        RegistryFixtures.restorer(registry, resolver, List.of(listener))
                 .run(new DefaultApplicationArguments());
 
         verify(listener).onRegister(argThat(spec -> spec.name().equals("external-fn")));
@@ -100,14 +100,14 @@ class FunctionCatalogRestorerTest {
 
     @Test
     void restoresExactBackendBeforeReplacingCatalogAndReplayingListeners() {
-        FunctionRegistry registry = spy(new FunctionRegistry());
+        FunctionRegistry registry = spy(RegistryFixtures.registry());
         registry.put(managedFunction("echo", "container-local", 0));
         ManagedDeploymentProvider provider = provider("container-local");
         DeploymentProviderResolver resolver = resolverReturning(provider, "container-local");
         when(provider.reconcile(any(), eq(0), anyMap())).thenReturn(reconciledResult("container-local"));
         FunctionRegistrationListener listener = mock(FunctionRegistrationListener.class);
 
-        new FunctionCatalogRestorer(registry, resolver, List.of(listener), RegistryFixtures.openGate())
+        RegistryFixtures.restorer(registry, resolver, List.of(listener))
                 .run(new DefaultApplicationArguments());
 
         InOrder order = inOrder(provider, registry, listener);
@@ -123,13 +123,13 @@ class FunctionCatalogRestorerTest {
 
     @Test
     void missingBackendDegradesThatFunction() {
-        FunctionRegistry registry = new FunctionRegistry();
+        FunctionRegistry registry = RegistryFixtures.registry();
         registry.put(managedFunction("echo", "container-local", 0));
         DeploymentProviderResolver resolver =
                 new DeploymentProviderResolver(List.of(), new DeploymentProperties(null));
         FunctionRegistrationListener listener = mock(FunctionRegistrationListener.class);
 
-        new FunctionCatalogRestorer(registry, resolver, List.of(listener), RegistryFixtures.openGate())
+        RegistryFixtures.restorer(registry, resolver, List.of(listener))
                 .run(new DefaultApplicationArguments());
 
         assertThat(registry.listRegistered()).isEmpty();
@@ -141,7 +141,7 @@ class FunctionCatalogRestorerTest {
 
     @Test
     void reconcileErrorDegradesThatFunction() {
-        FunctionRegistry registry = new FunctionRegistry();
+        FunctionRegistry registry = RegistryFixtures.registry();
         registry.put(managedFunction("echo", "container-local", 0));
         ManagedDeploymentProvider provider = provider("container-local");
         DeploymentProviderResolver resolver = resolverReturning(provider, "container-local");
@@ -149,7 +149,7 @@ class FunctionCatalogRestorerTest {
                 .thenThrow(new IllegalStateException("reconcile failure"));
         FunctionRegistrationListener listener = mock(FunctionRegistrationListener.class);
 
-        new FunctionCatalogRestorer(registry, resolver, List.of(listener), RegistryFixtures.openGate())
+        RegistryFixtures.restorer(registry, resolver, List.of(listener))
                 .run(new DefaultApplicationArguments());
 
         assertThat(registry.listRegistered()).isEmpty();
@@ -161,7 +161,7 @@ class FunctionCatalogRestorerTest {
 
     @Test
     void listenerErrorEscapesRun() {
-        FunctionRegistry registry = new FunctionRegistry();
+        FunctionRegistry registry = RegistryFixtures.registry();
         registry.put(managedFunction("echo", "container-local", 0));
         ManagedDeploymentProvider provider = provider("container-local");
         DeploymentProviderResolver resolver = resolverReturning(provider, "container-local");
@@ -169,7 +169,7 @@ class FunctionCatalogRestorerTest {
         FunctionRegistrationListener listener = mock(FunctionRegistrationListener.class);
         doThrow(new IllegalStateException("listener failure")).when(listener).onRegister(any());
 
-        FunctionCatalogRestorer restorer = new FunctionCatalogRestorer(registry, resolver, List.of(listener), RegistryFixtures.openGate());
+        FunctionCatalogRestorer restorer = RegistryFixtures.restorer(registry, resolver, List.of(listener));
         DefaultApplicationArguments arguments = new DefaultApplicationArguments();
         assertThatThrownBy(() -> restorer.run(arguments))
                 .isInstanceOf(IllegalStateException.class)
@@ -178,7 +178,7 @@ class FunctionCatalogRestorerTest {
 
     @Test
     void reconcileReturningChangedBackendIsKeptUnreconciled() {
-        FunctionRegistry registry = new FunctionRegistry();
+        FunctionRegistry registry = RegistryFixtures.registry();
         registry.put(managedFunction("echo", "container-local", 0));
         ManagedDeploymentProvider provider = provider("container-local");
         DeploymentProviderResolver resolver = resolverReturning(provider, "container-local");
@@ -186,7 +186,7 @@ class FunctionCatalogRestorerTest {
                 .thenReturn(new ProvisionResult("http://other/invoke", "k8s"));
         FunctionRegistrationListener listener = mock(FunctionRegistrationListener.class);
 
-        new FunctionCatalogRestorer(registry, resolver, List.of(listener), RegistryFixtures.openGate())
+        RegistryFixtures.restorer(registry, resolver, List.of(listener))
                 .run(new DefaultApplicationArguments());
 
         assertThat(registry.listRegistered()).isEmpty();
@@ -199,7 +199,7 @@ class FunctionCatalogRestorerTest {
 
     @Test
     void reconcileReturningDegradedExecutionModeIsKeptUnreconciled() {
-        FunctionRegistry registry = new FunctionRegistry();
+        FunctionRegistry registry = RegistryFixtures.registry();
         registry.put(managedFunction("echo", "container-local", 0));
         ManagedDeploymentProvider provider = provider("container-local");
         DeploymentProviderResolver resolver = resolverReturning(provider, "container-local");
@@ -208,7 +208,7 @@ class FunctionCatalogRestorerTest {
                         ExecutionMode.EXTERNAL, "degraded", Map.of()));
         FunctionRegistrationListener listener = mock(FunctionRegistrationListener.class);
 
-        new FunctionCatalogRestorer(registry, resolver, List.of(listener), RegistryFixtures.openGate())
+        RegistryFixtures.restorer(registry, resolver, List.of(listener))
                 .run(new DefaultApplicationArguments());
 
         assertThat(registry.listRegistered()).isEmpty();
@@ -232,7 +232,7 @@ class FunctionCatalogRestorerTest {
 
         catalog.failSaves(true);
 
-        FunctionCatalogRestorer restorer = new FunctionCatalogRestorer(registry, resolver, List.of(listener), RegistryFixtures.openGate());
+        FunctionCatalogRestorer restorer = RegistryFixtures.restorer(registry, resolver, List.of(listener));
         DefaultApplicationArguments arguments = new DefaultApplicationArguments();
         assertThatThrownBy(() -> restorer.run(arguments))
                 .isInstanceOf(IllegalStateException.class)

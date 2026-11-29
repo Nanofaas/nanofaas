@@ -101,7 +101,7 @@ class UnavailableFunctionWakeUpVisibilityTest {
         private boolean failSaves;
 
         private FailingCatalog(Path path) {
-            super(new FunctionCatalogProperties(path), new ObjectMapper(),
+            super(RegistryFixtures.catalogProperties(path), new ObjectMapper(),
                     Validation.buildDefaultValidatorFactory().getValidator());
         }
 

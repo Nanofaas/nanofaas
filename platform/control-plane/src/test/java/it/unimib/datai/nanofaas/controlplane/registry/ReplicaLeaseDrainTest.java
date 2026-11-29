@@ -98,6 +98,24 @@ class ReplicaLeaseDrainTest {
         }
     }
 
+    /**
+     * The lease narrows effective concurrency to its ready replicas, down to zero for a queued
+     * pause. Without a governor nothing else ever sets it again, so letting the lease go must hand
+     * the function back its own concurrency.
+     */
+    @Test
+    void releasingTheLeaseHandsBackTheConfiguredConcurrency() {
+        try (var f = new Fixture()) {
+            var lease = f.control.acquireReplicaLease(f.capacity.activeGeneration("f"), "one-shot", Duration.ofSeconds(1)).orElseThrow();
+            assertThat(f.control.setReadyConcurrency(lease, 0)).isTrue();
+
+            assertThat(f.control.drainAndReleaseReplicaLease(lease, f.target)).isTrue();
+
+            assertThat(f.capacity.effectiveConcurrency("f")).isEqualTo(4);
+            assertThat(f.capacity.state("f").canDispatch()).isTrue();
+        }
+    }
+
     @Test
     void obsoleteLeaseOrTargetCannotPauseTheCurrentFunction() {
         try (var f = new Fixture()) {
@@ -141,7 +159,7 @@ class ReplicaLeaseDrainTest {
         Fixture() {
             when(provider.backendId()).thenReturn("local");
             when(provider.getReplicaStatus("f")).thenReturn(new ReplicaStatus(0, 0));
-            var registry = new FunctionRegistry();
+            var registry = RegistryFixtures.registry();
             capacity.register("f", 4);
             var spec = new FunctionSpec("f", "image", null, null, null, null, null, null, null,
                     null, ExecutionMode.DEPLOYMENT, null, null, null);
@@ -168,6 +186,6 @@ class ReplicaLeaseDrainTest {
             assertThat(standalone).isNull();
         }
 
-        @Override public void close() { control.close(); snapshot.close(); }
+        @Override public void close() { snapshot.close(); }
     }
 }
