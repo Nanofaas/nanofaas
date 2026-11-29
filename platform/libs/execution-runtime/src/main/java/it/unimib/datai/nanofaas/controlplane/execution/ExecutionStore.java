@@ -100,8 +100,8 @@ public class ExecutionStore implements QueueLifecycle {
 
     /**
      * The one constructor: production passes the owned expiry scheduler, the system ticker and
-     * the common pool for maintenance and removal notifications (ExecutionExpiryConfiguration); a
-     * test passes its own clock, timers and executor.
+     * the owned maintenance thread for maintenance and removal notifications
+     * (ExecutionExpiryConfiguration); a test passes its own clock, timers and executor.
      */
     public ExecutionStore(ExecutionStoreProperties properties, MeterRegistry registry, Scheduler scheduler,
                           Ticker ticker, Executor executor, IdempotencyStore idempotencyStore) {

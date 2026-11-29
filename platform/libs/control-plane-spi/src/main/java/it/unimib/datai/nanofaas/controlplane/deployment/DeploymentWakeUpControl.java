@@ -29,4 +29,29 @@ public interface DeploymentWakeUpControl {
 
     /** Drops the wake-up state a removed function owned. A late wake-up must not recreate it. */
     void removeFunctionState(String functionName);
+
+    /**
+     * The control for a control plane with no managed deployment provider: nothing ever wakes a
+     * deployment, so nothing is protected and every scale-down runs.
+     */
+    static DeploymentWakeUpControl unprotected() {
+        return new DeploymentWakeUpControl() {
+            @Override
+            public boolean scaleDownIfUnprotected(FunctionGeneration generation, ManagedDeploymentTarget target,
+                                                  BooleanSupplier scaleDown) {
+                return scaleDown.getAsBoolean();
+            }
+
+            @Override
+            public boolean scaleToZeroIfUnprotected(FunctionGeneration generation, ManagedDeploymentTarget target,
+                                                    BooleanSupplier scaleDown) {
+                return scaleDown.getAsBoolean();
+            }
+
+            @Override
+            public void removeFunctionState(String functionName) {
+                // No wake-up state is ever held.
+            }
+        };
+    }
 }

@@ -3,6 +3,7 @@ package it.unimib.datai.nanofaas.controlplane.service;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentProviderResolver;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentReadiness;
+import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentWakeUpControl;
 import it.unimib.datai.nanofaas.controlplane.deployment.ReplicaStatusSnapshot;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionOperationLocks;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionRegistry;
@@ -43,6 +44,17 @@ public class UnmanagedDeploymentDefaultsAutoConfiguration {
     @ConditionalOnMissingBean(DeploymentReadiness.class)
     public DeploymentReadiness immediateDeploymentReadiness() {
         return DeploymentReadiness.immediate();
+    }
+
+    /**
+     * Without managed orchestration no wake-up ever holds a lease, so a scaler (the autoscaler
+     * module) is never told to hold off. Without this bean an autoscaler selected with no
+     * deployment provider failed to start.
+     */
+    @Bean
+    @ConditionalOnMissingBean(DeploymentWakeUpControl.class)
+    public DeploymentWakeUpControl unprotectedDeploymentWakeUpControl() {
+        return DeploymentWakeUpControl.unprotected();
     }
 
     @Bean

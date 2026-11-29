@@ -51,6 +51,26 @@ public class ExecutionExpiryConfiguration {
     }
 
     /**
+     * Runs the execution caches' maintenance and removal notifications: one thread, handed work
+     * without a lock.
+     *
+     * <p>Not the common pool: every write hands Caffeine a maintenance run, and at a few writes
+     * per invocation the common pool's workers were woken and parked thousands of times a second,
+     * about 0.75 of a core and the system time of every submitting thread, the scheduler's
+     * included. Not the expiry executor either: Caffeine submits while holding the cache's
+     * eviction lock, and that executor's queue lock made the submitting event loops wait and the
+     * maintenance wait on them (docs/experiments/cache-maintenance-2026-11).</p>
+     */
+    @Bean(name = "executionCacheMaintenance", destroyMethod = "shutdownNow")
+    public ForkJoinPool executionCacheMaintenance() {
+        return new ForkJoinPool(1, pool -> {
+            var thread = ForkJoinPool.defaultForkJoinWorkerThreadFactory.newThread(pool);
+            thread.setName("execution-cache-maintenance");
+            return thread;
+        }, null, false);
+    }
+
+    /**
      * Binds {@code nanofaas.execution-store} straight into the runtime record; every default and
      * validation lives in its compact constructor.
      */
@@ -84,8 +104,10 @@ public class ExecutionExpiryConfiguration {
      */
     @Bean
     public ExecutionStore executionStore(ExecutionStoreProperties properties, MeterRegistry registry,
-            @Qualifier("executionExpiryScheduler") Scheduler scheduler, IdempotencyStore idempotencyStore) {
-        return new ExecutionStore(properties, registry, scheduler, Ticker.systemTicker(), ForkJoinPool.commonPool(),
+            @Qualifier("executionExpiryScheduler") Scheduler scheduler,
+            @Qualifier("executionCacheMaintenance") ForkJoinPool maintenance,
+            IdempotencyStore idempotencyStore) {
+        return new ExecutionStore(properties, registry, scheduler, Ticker.systemTicker(), maintenance,
                 idempotencyStore);
     }
 
@@ -96,7 +118,8 @@ public class ExecutionExpiryConfiguration {
      */
     @Bean(destroyMethod = "clear")
     public IdempotencyStore idempotencyStore(ExecutionStoreProperties properties, MeterRegistry registry,
-            @Qualifier("executionExpiryScheduler") Scheduler scheduler) {
-        return new IdempotencyStore(properties, registry, scheduler, Ticker.systemTicker(), ForkJoinPool.commonPool());
+            @Qualifier("executionExpiryScheduler") Scheduler scheduler,
+            @Qualifier("executionCacheMaintenance") ForkJoinPool maintenance) {
+        return new IdempotencyStore(properties, registry, scheduler, Ticker.systemTicker(), maintenance);
     }
 }

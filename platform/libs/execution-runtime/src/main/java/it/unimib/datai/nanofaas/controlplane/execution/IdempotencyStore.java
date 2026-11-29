@@ -83,8 +83,8 @@ public class IdempotencyStore {
 
     /**
      * The one constructor: production passes the owned expiry scheduler, the system ticker and
-     * the common pool for maintenance (ExecutionExpiryConfiguration); a test passes its own clock,
-     * timers and executor.
+     * the owned maintenance thread (ExecutionExpiryConfiguration); a test passes its own
+     * clock, timers and executor.
      *
      * <p>Production timers have one owner, like ExecutionStore's: on the system scheduler a
      * cancelled expiry timer stays queued until its original deadline, and every abandoned claim

@@ -5,7 +5,10 @@ import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentProperties;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentProviderResolver;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentReadiness;
+import it.unimib.datai.nanofaas.controlplane.capacity.FunctionGeneration;
+import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentWakeUpControl;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentWakeUpCoordinator;
+import it.unimib.datai.nanofaas.controlplane.deployment.ManagedDeploymentTarget;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentWakeUpProperties;
 import it.unimib.datai.nanofaas.controlplane.deployment.ManagedDeploymentProvider;
 import it.unimib.datai.nanofaas.controlplane.deployment.ProvisionResult;
@@ -111,6 +114,25 @@ class MinimalProfileBeanOwnershipTest {
         });
     }
 
+    /**
+     * The autoscaler scales down through a wake-up control. Without a provider there is no wake-up
+     * to protect, so the control protects nothing: the scaler starts and has nothing to scale. It
+     * used to be absent, and an autoscaler selected without a provider failed to start.
+     */
+    @Test
+    void withoutAProviderTheWakeUpControlProtectsNothing() {
+        runner.run(context -> {
+            assertThat(context).hasSingleBean(DeploymentWakeUpControl.class);
+            DeploymentWakeUpControl control = context.getBean(DeploymentWakeUpControl.class);
+            FunctionGeneration generation = new FunctionGeneration("fn", 1);
+            ManagedDeploymentTarget target = new ManagedDeploymentTarget("fn", "none");
+
+            assertThat(control.scaleDownIfUnprotected(generation, target, () -> true)).isTrue();
+            assertThat(control.scaleToZeroIfUnprotected(generation, target, () -> true)).isTrue();
+            control.removeFunctionState("fn");
+        });
+    }
+
     @Test
     void withAProviderTheFullOrchestrationIsCreatedAndReadinessIsTheGate() {
         runner.withBean(ManagedDeploymentProvider.class, StubProvider::new).run(context -> {
@@ -127,6 +149,9 @@ class MinimalProfileBeanOwnershipTest {
             assertThat(context.getBean(DeploymentReadiness.class))
                     .isSameAs(context.getBean(DeploymentWakeUpGate.class));
             assertThat(context.getBean(DeploymentReadiness.class).isImmediate()).isFalse();
+            // The wake-up control is the coordinator that holds the leases, not the fallback.
+            assertThat(context.getBean(DeploymentWakeUpControl.class))
+                    .isSameAs(context.getBean(DeploymentWakeUpCoordinator.class));
         });
     }
 
