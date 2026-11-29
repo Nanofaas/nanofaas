@@ -1889,18 +1889,18 @@
       <Message>At EngineInvocationEnqueuer.java:[line 83]</Message>
     </SourceLine>
   </BugInstance>
-  <BugInstance type="EI_EXPOSE_REP2" priority="2" rank="18" abbrev="EI2" category="MALICIOUS_CODE" instanceHash="43da45999469a4b3e8a900dd59d69a50" instanceOccurrenceNum="0" instanceOccurrenceMax="0" cweid="374">
+  <BugInstance type="EI_EXPOSE_REP2" priority="2" rank="18" abbrev="EI2" category="MALICIOUS_CODE" instanceHash="2852136634dd8a9a22546ca7ba099cad" instanceOccurrenceNum="0" instanceOccurrenceMax="0" cweid="374">
     <ShortMessage>May expose internal representation by incorporating reference to mutable object</ShortMessage>
-    <LongMessage>new it.unimib.datai.nanofaas.controlplane.service.ExecutionCompletionHandler(ExecutionStore, RetryScheduler, DispatcherRouter, Metrics, DeploymentReadiness, FunctionCapacityRegistry, RetryProperties) may expose internal representation by storing an externally mutable object into ExecutionCompletionHandler.metrics</LongMessage>
+    <LongMessage>new it.unimib.datai.nanofaas.controlplane.service.ExecutionCompletionHandler(ExecutionStore, RetryScheduler, DispatcherRouter, Metrics, DeploymentReadiness, FunctionCapacityRegistry, RetryProperties, Timer) may expose internal representation by storing an externally mutable object into ExecutionCompletionHandler.metrics</LongMessage>
     <Class classname="it.unimib.datai.nanofaas.controlplane.service.ExecutionCompletionHandler" primary="true" classAnnotationNames="org.springframework.stereotype.Service">
-      <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.ExecutionCompletionHandler" start="40" end="224" sourcefile="ExecutionCompletionHandler.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/ExecutionCompletionHandler.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/ExecutionCompletionHandler.java">
-        <Message>At ExecutionCompletionHandler.java:[lines 40-224]</Message>
+      <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.ExecutionCompletionHandler" start="40" end="187" sourcefile="ExecutionCompletionHandler.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/ExecutionCompletionHandler.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/ExecutionCompletionHandler.java">
+        <Message>At ExecutionCompletionHandler.java:[lines 40-187]</Message>
       </SourceLine>
       <Message>In class it.unimib.datai.nanofaas.controlplane.service.ExecutionCompletionHandler</Message>
     </Class>
-    <Method classname="it.unimib.datai.nanofaas.controlplane.service.ExecutionCompletionHandler" name="&lt;init&gt;" signature="(Lit/unimib/datai/nanofaas/controlplane/execution/ExecutionStore;Lit/unimib/datai/nanofaas/controlplane/service/RetryScheduler;Lit/unimib/datai/nanofaas/controlplane/dispatch/DispatcherRouter;Lit/unimib/datai/nanofaas/controlplane/service/Metrics;Lit/unimib/datai/nanofaas/controlplane/deployment/DeploymentReadiness;Lit/unimib/datai/nanofaas/controlplane/capacity/FunctionCapacityRegistry;Lit/unimib/datai/nanofaas/controlplane/config/RetryProperties;)V" isStatic="false" primary="true" classAnnotationNames="org.springframework.beans.factory.annotation.Autowired">
-      <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.ExecutionCompletionHandler" start="62" end="75" startBytecode="0" endBytecode="365" sourcefile="ExecutionCompletionHandler.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/ExecutionCompletionHandler.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/ExecutionCompletionHandler.java" />
-      <Message>In method new it.unimib.datai.nanofaas.controlplane.service.ExecutionCompletionHandler(ExecutionStore, RetryScheduler, DispatcherRouter, Metrics, DeploymentReadiness, FunctionCapacityRegistry, RetryProperties)</Message>
+    <Method classname="it.unimib.datai.nanofaas.controlplane.service.ExecutionCompletionHandler" name="&lt;init&gt;" signature="(Lit/unimib/datai/nanofaas/controlplane/execution/ExecutionStore;Lit/unimib/datai/nanofaas/controlplane/service/RetryScheduler;Lit/unimib/datai/nanofaas/controlplane/dispatch/DispatcherRouter;Lit/unimib/datai/nanofaas/controlplane/service/Metrics;Lit/unimib/datai/nanofaas/controlplane/deployment/DeploymentReadiness;Lit/unimib/datai/nanofaas/controlplane/capacity/FunctionCapacityRegistry;Lit/unimib/datai/nanofaas/controlplane/config/RetryProperties;Lio/netty/util/Timer;)V" isStatic="false" primary="true">
+      <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.ExecutionCompletionHandler" start="59" end="67" startBytecode="0" endBytecode="224" sourcefile="ExecutionCompletionHandler.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/ExecutionCompletionHandler.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/ExecutionCompletionHandler.java"/>
+      <Message>In method new it.unimib.datai.nanofaas.controlplane.service.ExecutionCompletionHandler(ExecutionStore, RetryScheduler, DispatcherRouter, Metrics, DeploymentReadiness, FunctionCapacityRegistry, RetryProperties, Timer)</Message>
     </Method>
     <Field classname="it.unimib.datai.nanofaas.controlplane.service.ExecutionCompletionHandler" name="metrics" signature="Lit/unimib/datai/nanofaas/controlplane/service/Metrics;" isStatic="false" primary="true">
       <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.ExecutionCompletionHandler" sourcefile="ExecutionCompletionHandler.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/ExecutionCompletionHandler.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/ExecutionCompletionHandler.java">
@@ -1911,8 +1911,8 @@
     <LocalVariable name="metrics" register="4" pc="7" role="LOCAL_VARIABLE_NAMED">
       <Message>Local variable named metrics</Message>
     </LocalVariable>
-    <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.ExecutionCompletionHandler" primary="true" start="63" end="63" startBytecode="7" endBytecode="7" sourcefile="ExecutionCompletionHandler.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/ExecutionCompletionHandler.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/ExecutionCompletionHandler.java">
-      <Message>At ExecutionCompletionHandler.java:[line 63]</Message>
+    <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.ExecutionCompletionHandler" primary="true" start="60" end="60" startBytecode="7" endBytecode="7" sourcefile="ExecutionCompletionHandler.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/ExecutionCompletionHandler.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/ExecutionCompletionHandler.java">
+      <Message>At ExecutionCompletionHandler.java:[line 60]</Message>
     </SourceLine>
   </BugInstance>
   <BugInstance type="EI_EXPOSE_REP2" priority="2" rank="18" abbrev="EI2" category="MALICIOUS_CODE" instanceHash="c2dc0934acdf8c6214a7960acc49f3fd" instanceOccurrenceNum="0" instanceOccurrenceMax="0" cweid="374">

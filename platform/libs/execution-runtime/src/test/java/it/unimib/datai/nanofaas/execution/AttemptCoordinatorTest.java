@@ -317,6 +317,36 @@ class AttemptCoordinatorTest {
         assertThat(fixture.record.completion()).isNotDone();
     }
 
+    /**
+     * An attempt's deadline is not armed with {@code orTimeout}: on JDK 25 that arms a timer on
+     * the common pool's delay scheduler for every attempt, and arming and cancelling them cost
+     * about 0.15 of a core at 25,000 attempts per second, almost all of it system time
+     * (docs/experiments/cache-maintenance-2026-11).
+     */
+    @Test
+    void anAttemptDeadlineIsNotArmedOnTheCommonPool() {
+        var store = ExecutionFixtures.store();
+        var capacity = new FunctionCapacityRegistry();
+        capacity.register("fn", 1_000);
+        var spec = new FunctionSpec("fn", "test-image", null, null, null,
+                3_600_000, 1, 10, 0, null, ExecutionMode.LOCAL, null, null, null);
+        AttemptTransport transport = ignored -> new AttemptHandle(
+                new CompletableFuture<>(), new CompletableFuture<>(), mock(Future.class));
+        var coordinator = AttemptFixtures.coordinator(store, capacity, RetryScheduler.unavailable(),
+                transport, mock(AttemptObserver.class));
+
+        long before = java.util.concurrent.ForkJoinPool.commonPool().getDelayedTaskCount();
+        for (int i = 0; i < 1_000; i++) {
+            var task = new InvocationTask("deadline-" + i, "fn", spec, new InvocationRequest("payload", null),
+                    null, null, Instant.now(), 1, InvocationKind.SYNC);
+            store.put(ExecutionFixtures.record(task.executionId(), task));
+            coordinator.dispatch(task.withDispatchLease(capacity.tryAcquireLease("fn", 1_000)));
+        }
+
+        assertThat(java.util.concurrent.ForkJoinPool.commonPool().getDelayedTaskCount() - before)
+                .isLessThan(100);
+    }
+
     private static void awaitBarrier(java.util.concurrent.CyclicBarrier barrier) {
         try { barrier.await(5, java.util.concurrent.TimeUnit.SECONDS); }
         catch (Exception failure) { throw new AssertionError(failure); }
@@ -347,7 +377,8 @@ class AttemptCoordinatorTest {
                 refusal.set(rejected);
                 return true;
             }, transport, observer, new RetryBackoff(java.time.Duration.ofMillis(100),
-                    java.time.Duration.ofSeconds(2), () -> { draws.incrementAndGet(); return 0.0; }));
+                    java.time.Duration.ofSeconds(2), () -> { draws.incrementAndGet(); return 0.0; }),
+                    AttemptFixtures.DEADLINES);
         }
 
         void fail() {

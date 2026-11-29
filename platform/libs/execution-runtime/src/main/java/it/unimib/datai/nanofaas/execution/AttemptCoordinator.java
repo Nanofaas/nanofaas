@@ -13,6 +13,8 @@ import it.unimib.datai.nanofaas.controlplane.offload.OffloadFailedException;
 import it.unimib.datai.nanofaas.controlplane.queue.QueueFullException;
 import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
 import it.unimib.datai.nanofaas.controlplane.service.RetryScheduler;
+import io.netty.util.Timeout;
+import io.netty.util.Timer;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -46,14 +48,17 @@ public final class AttemptCoordinator {
     private final AttemptNotifications notifications;
     private final AttemptCompletion completion;
     private final OutOfBandConclusions conclusions;
+    private final Timer deadlines;
 
     public AttemptCoordinator(ExecutionStore executionStore,
                               FunctionCapacityRegistry capacity,
                               RetryScheduler retry,
                               AttemptTransport transport,
                               AttemptObserver observer,
-                              RetryBackoff backoff) {
+                              RetryBackoff backoff,
+                              Timer deadlines) {
         Objects.requireNonNull(backoff, "backoff must not be null");
+        this.deadlines = Objects.requireNonNull(deadlines, "deadlines must not be null");
         this.executionStore = Objects.requireNonNull(executionStore, "executionStore must not be null");
         this.capacity = Objects.requireNonNull(capacity, "capacity must not be null");
         Objects.requireNonNull(retry, "retry must not be null");
@@ -221,8 +226,17 @@ public final class AttemptCoordinator {
             else if (drainError != null) attempt.completeExceptionally(drainError);
             else attempt.complete(result);
         }));
+        // Not orTimeout: on JDK 25 it arms the common pool's delay scheduler, and arming and
+        // cancelling a timer there for every attempt cost about 0.15 of a core at 25,000
+        // attempts per second (docs/experiments/cache-maintenance-2026-11). A timer wheel arms
+        // and cancels without waking its thread.
         long attemptDeadlineMs = task.functionSpec().timeoutMs();
-        if (attemptDeadlineMs > 0) attempt.orTimeout(attemptDeadlineMs, TimeUnit.MILLISECONDS);
+        if (attemptDeadlineMs > 0 && !attempt.isDone()) {
+            Timeout deadline = deadlines.newTimeout(
+                    ignored -> attempt.completeExceptionally(new TimeoutException()),
+                    attemptDeadlineMs, TimeUnit.MILLISECONDS);
+            attempt.whenComplete((ignored, error) -> deadline.cancel());
+        }
 
         attempt.whenComplete((dispatchResult, error) ->
                 concludeAttempt(task, mode, future, attemptAtDispatch, dispatchResult, error));

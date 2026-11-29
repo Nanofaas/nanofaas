@@ -16,6 +16,7 @@ import it.unimib.datai.nanofaas.execution.AttemptCoordinator;
 import it.unimib.datai.nanofaas.execution.AttemptObserver;
 import it.unimib.datai.nanofaas.execution.AttemptTransport;
 import it.unimib.datai.nanofaas.execution.RetryBackoff;
+import io.netty.util.Timer;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
@@ -54,13 +55,15 @@ public class ExecutionCompletionHandler implements InvocationDispatch, AttemptOb
                                       Metrics metrics,
                                       DeploymentReadiness readiness,
                                       FunctionCapacityRegistry capacityRegistry,
-                                      RetryProperties retryProperties) {
+                                      RetryProperties retryProperties,
+                                      Timer attemptDeadlines) {
         this.metrics = metrics;
         AttemptTransport transport = new AttemptTransportAdapter(dispatcherRouter, readiness);
         this.coordinator = new AttemptCoordinator(executionStore, capacityRegistry,
                 new MeteredRetryScheduler(enqueuer), transport, this,
                 new RetryBackoff(retryProperties.initialBackoff(), retryProperties.maxBackoff(),
-                        () -> ThreadLocalRandom.current().nextDouble()));
+                        () -> ThreadLocalRandom.current().nextDouble()),
+                attemptDeadlines);
     }
 
     public void completeOffloadedExecution(String executionId, InvocationResult result) {

@@ -25,6 +25,8 @@ dependencies {
     // issue #208). It compiled before only because :control-plane declared both itself.
     api 'com.github.ben-manes.caffeine:caffeine'
     api 'io.micrometer:micrometer-core'
+    // AttemptCoordinator's constructor takes Netty's Timer: attempt deadlines run on a timer wheel.
+    api 'io.netty:netty-common'
     // RawJson (common) implements a Jackson interface; compiling against its methods needs the type.
     compileOnly 'tools.jackson.core:jackson-databind'
     testImplementation 'tools.jackson.core:jackson-databind'

@@ -3,6 +3,8 @@ package it.unimib.datai.nanofaas.controlplane.execution;
 import com.github.benmanes.caffeine.cache.Scheduler;
 import com.github.benmanes.caffeine.cache.Ticker;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.netty.util.HashedWheelTimer;
+import io.netty.util.Timer;
 import it.unimib.datai.nanofaas.controlplane.config.ExecutionStoreProperties;
 import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -16,6 +18,7 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Owns cache expiry timers, including physical removal of cancelled deadlines, and the
@@ -68,6 +71,19 @@ public class ExecutionExpiryConfiguration {
             thread.setName("execution-cache-maintenance");
             return thread;
         }, null, false);
+    }
+
+    /**
+     * Bounds each dispatch attempt by its function's timeout. A timer wheel: arming and
+     * cancelling a deadline only queues it, and the one thread wakes every 10 ms, so a deadline
+     * fires up to 10 ms late. Not {@code CompletableFuture.orTimeout}, which on JDK 25 arms the
+     * common pool's delay scheduler: arming and cancelling a timer there for every attempt cost
+     * about 0.15 of a core at 25,000 attempts per second (docs/experiments/cache-maintenance-2026-11).
+     */
+    @Bean(name = "attemptDeadlines", destroyMethod = "stop")
+    public Timer attemptDeadlines() {
+        return new HashedWheelTimer(Thread.ofPlatform().name("attempt-deadlines").daemon().factory(),
+                10, TimeUnit.MILLISECONDS);
     }
 
     /**
