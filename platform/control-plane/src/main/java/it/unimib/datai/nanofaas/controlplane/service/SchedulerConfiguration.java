@@ -389,7 +389,7 @@ public class SchedulerConfiguration {
 
         @Override
         public DispatchOwnership tryAcquire(SchedulingTicket ticket) {
-            return capacityRegistry.tryAcquireLease(ticket.generation(), held -> wake.run());
+            return capacityRegistry.tryAcquireLease(ticket.generation(), wake);
         }
 
         /** Settled exactly at the engine's own {@code finishSubmit} boundary, whatever the outcome. */

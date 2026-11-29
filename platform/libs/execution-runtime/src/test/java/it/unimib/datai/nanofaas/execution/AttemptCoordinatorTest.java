@@ -180,7 +180,7 @@ class AttemptCoordinatorTest {
                 null, null, Instant.now(), 1, InvocationKind.SYNC);
         store.put(ExecutionFixtures.record("e1", task));
         capacity.register("fn", 1);
-        var lease = capacity.tryAcquireLease(capacity.activeGeneration("fn"), ignored -> {});
+        var lease = capacity.tryAcquireLease(capacity.activeGeneration("fn"), () -> {});
         var outcome = new CompletableFuture<DispatchResult>();
         var drained = new CompletableFuture<Void>();
         AttemptTransport transport = ignored -> new AttemptHandle(outcome, drained, mock(Future.class));
@@ -230,7 +230,7 @@ class AttemptCoordinatorTest {
                 null, null, Instant.now(), 1, InvocationKind.SYNC);
         store.put(ExecutionFixtures.record("e1", task));
         capacity.register("fn", 1);
-        var lease = capacity.tryAcquireLease(capacity.activeGeneration("fn"), ignored -> {});
+        var lease = capacity.tryAcquireLease(capacity.activeGeneration("fn"), () -> {});
         var outcome = new CompletableFuture<DispatchResult>();
         var drained = new CompletableFuture<Void>();
         AttemptTransport transport = ignored -> new AttemptHandle(outcome, drained, mock(Future.class));

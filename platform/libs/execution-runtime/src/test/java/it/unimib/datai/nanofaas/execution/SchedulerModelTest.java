@@ -155,7 +155,7 @@ class SchedulerModelTest {
         EngineDispatch dispatch = mock(EngineDispatch.class);
         when(dispatch.tryAcquire(any())).thenAnswer(inv -> {
             SchedulingTicket ticket = inv.getArgument(0);
-            return capacity.tryAcquireLease(ticket.generation(), ignored -> engineRef.get().signal());
+            return capacity.tryAcquireLease(ticket.generation(), () -> engineRef.get().signal());
         });
         doAnswer(inv -> {
             InvocationTask task = (InvocationTask) inv.getArgument(0);

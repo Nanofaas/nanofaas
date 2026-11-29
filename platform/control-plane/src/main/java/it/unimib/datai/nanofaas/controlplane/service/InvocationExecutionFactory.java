@@ -169,8 +169,7 @@ public final class InvocationExecutionFactory {
             throw new InvocationInputRejectedException(reason);
         }
         long retainedBytes = ((RetainedInputEstimator.Measured) estimate).retainedBytes();
-        InvocationCapacity.Admission admission = invocationCapacity.reserve(
-                functionName, executionId, retainedBytes);
+        InvocationCapacity.Admission admission = invocationCapacity.reserve(functionName, retainedBytes);
         InvocationTask task = new InvocationTask(
                 executionId,
                 functionName,

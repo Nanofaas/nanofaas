@@ -379,7 +379,7 @@ public class ExecutionRecord {
 
     /** Adds a queue-entry input owner before the task is published to any queue. */
     public synchronized InvocationTask prepareForQueue() {
-        task = task.withQueuedInputLease(inputResources.retainForQueue(task));
+        task = task.withQueuedInputLease(inputResources.retainForQueue());
         return task;
     }
 

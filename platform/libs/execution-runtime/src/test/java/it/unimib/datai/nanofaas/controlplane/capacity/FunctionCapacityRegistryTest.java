@@ -55,12 +55,12 @@ class FunctionCapacityRegistryTest {
                 assertThat(entered.await(1, TimeUnit.SECONDS)).isTrue();
                 executor.submit(() -> {
                     assertThat(state.canDispatch()).isFalse();
-                    assertThat(registry.tryAcquireLease(state.generation(), _ -> { })).isNull();
+                    assertThat(registry.tryAcquireLease(state.generation(), () -> { })).isNull();
                     assertThat(registry.tryAcquireLease("echo", 2)).isNull();
                     assertThat(registry.runIfIdle(state.generation(), () -> {
                         throw new AssertionError("overlapping idle operation");
                     })).isFalse();
-                    var lease = registry.tryAcquireLease(other.generation(), _ -> { });
+                    var lease = registry.tryAcquireLease(other.generation(), () -> { });
                     assertThat(lease).isNotNull();
                     lease.release();
                     registry.setEffectiveConcurrency("echo", 1);
@@ -72,9 +72,9 @@ class FunctionCapacityRegistryTest {
         }
         assertThat(notifications).hasValue(1);
         assertThat(registry.effectiveConcurrency("echo")).isEqualTo(1);
-        var resumed = registry.tryAcquireLease(state.generation(), _ -> { });
+        var resumed = registry.tryAcquireLease(state.generation(), () -> { });
         assertThat(resumed).isNotNull();
-        assertThat(registry.tryAcquireLease(state.generation(), _ -> { })).isNull();
+        assertThat(registry.tryAcquireLease(state.generation(), () -> { })).isNull();
         resumed.release();
     }
 
@@ -82,7 +82,7 @@ class FunctionCapacityRegistryTest {
     void acquiredDispatchPreventsIdleOperation() {
         var registry = new FunctionCapacityRegistry();
         var generation = registry.register("echo", 1).generation();
-        var lease = registry.tryAcquireLease(generation, _ -> { });
+        var lease = registry.tryAcquireLease(generation, () -> { });
         try {
             assertThat(registry.runIfIdle(generation, () -> {
                 throw new AssertionError("must not remove a busy replica");
@@ -132,30 +132,28 @@ class FunctionCapacityRegistryTest {
     }
 
     @Test
-    void capacityIsBoundedAndReleaseReturnsHoldDuration() {
-        AtomicLong clock = new AtomicLong(10);
-        FunctionCapacityRegistry registry = new FunctionCapacityRegistry(clock::get);
+    void capacityIsBoundedAndALeaseGivesItsSlotBackOnce() {
+        FunctionCapacityRegistry registry = new FunctionCapacityRegistry();
         FunctionCapacityState returned = registry.register("echo", 2);
 
         assertThat(returned).isSameAs(registry.state("echo"));
         assertThat(registry.configuredConcurrency("echo")).isEqualTo(2);
         assertThat(registry.inFlight("echo")).isZero();
-        AtomicLong held = new AtomicLong(-1);
-        var first = registry.tryAcquireLease(returned.generation(), held::set);
-        var second = registry.tryAcquireLease(returned.generation(), held::set);
+        AtomicInteger releases = new AtomicInteger();
+        var first = registry.tryAcquireLease(returned.generation(), releases::incrementAndGet);
+        var second = registry.tryAcquireLease(returned.generation(), releases::incrementAndGet);
         assertThat(first).isNotNull();
         assertThat(second).isNotNull();
-        assertThat(registry.tryAcquireLease(returned.generation(), held::set)).isNull();
+        assertThat(registry.tryAcquireLease(returned.generation(), releases::incrementAndGet)).isNull();
 
-        clock.set(25);
         first.release();
-        assertThat(held).hasValue(15);
+        assertThat(releases).hasValue(1);
         assertThat(registry.inFlight("echo")).isEqualTo(1);
         registry.setEffectiveConcurrency("echo", 1);
-        assertThat(registry.tryAcquireLease(registry.activeGeneration("echo"), ignored -> { })).isNull();
+        assertThat(registry.tryAcquireLease(registry.activeGeneration("echo"), () -> { })).isNull();
         second.release();
-        assertThat(held).hasValue(15);
         second.release();
+        assertThat(releases).hasValue(2);
         assertThat(registry.inFlight("echo")).isZero();
     }
 
@@ -167,8 +165,8 @@ class FunctionCapacityRegistryTest {
 
         FunctionCapacityState state = registry.register("echo", 3);
         assertThat(state.canDispatch()).isTrue();
-        assertThat(registry.tryAcquireLease(registry.activeGeneration("echo"), ignored -> { })).isNotNull();
-        assertThat(registry.tryAcquireLease(registry.activeGeneration("echo"), ignored -> { })).isNotNull();
+        assertThat(registry.tryAcquireLease(registry.activeGeneration("echo"), () -> { })).isNotNull();
+        assertThat(registry.tryAcquireLease(registry.activeGeneration("echo"), () -> { })).isNotNull();
 
         // Lower the effective limit below in-flight: the function is now full, no slot opens.
         registry.setEffectiveConcurrency("echo", 2);
@@ -192,7 +190,7 @@ class FunctionCapacityRegistryTest {
     void reRegisteringWithAHigherConcurrencyNotifiesOnlyWhenItOpensASlot() {
         FunctionCapacityRegistry registry = new FunctionCapacityRegistry();
         registry.register("echo", 1);
-        assertThat(registry.tryAcquireLease(registry.activeGeneration("echo"), ignored -> { })).isNotNull();
+        assertThat(registry.tryAcquireLease(registry.activeGeneration("echo"), () -> { })).isNotNull();
         List<String> notifications = new ArrayList<>();
         registry.addCapacityListener(name -> notifications.add(lockFreeRead(registry, name)));
 
@@ -266,21 +264,22 @@ class FunctionCapacityRegistryTest {
 
         registry.remove("echo");
         assertThat(registry.inFlight("echo")).isZero();
-        assertThat(registry.tryAcquireLease(registry.activeGeneration("echo"), ignored -> { })).isNull();
+        assertThat(registry.tryAcquireLease(registry.activeGeneration("echo"), () -> { })).isNull();
     }
 
     @Test
     void lateReleaseCannotAffectReRegisteredGeneration() {
         FunctionCapacityRegistry registry = new FunctionCapacityRegistry();
         FunctionCapacityState oldState = registry.register("echo", 1);
-        assertThat(registry.tryAcquireLease(registry.activeGeneration("echo"), ignored -> { })).isNotNull();
+        assertThat(registry.tryAcquireLease(registry.activeGeneration("echo"), () -> { })).isNotNull();
 
         registry.remove("echo");
         assertThat(oldState.tryAcquireSlot()).isFalse();
-        assertThat(oldState.releaseSlotAndGetHoldNanos()).isGreaterThanOrEqualTo(0);
+        oldState.releaseSlot();
+        assertThat(oldState.inFlight()).isZero();
         registry.register("echo", 1);
-        assertThat(registry.tryAcquireLease(registry.activeGeneration("echo"), ignored -> { })).isNotNull();
-        assertThat(oldState.releaseSlotAndGetHoldNanos()).isEqualTo(-1);
+        assertThat(registry.tryAcquireLease(registry.activeGeneration("echo"), () -> { })).isNotNull();
+        oldState.releaseSlot(); // a late duplicate: nothing held, nothing released
         assertThat(registry.inFlight("echo")).isEqualTo(1);
     }
 
@@ -294,12 +293,13 @@ class FunctionCapacityRegistryTest {
         assertThat(oldState.tryAcquireSlot()).isFalse();
 
         // once the last slot drains the generation is dropped, so the next registration is new
-        assertThat(oldState.releaseSlotAndGetHoldNanos()).isGreaterThanOrEqualTo(0);
+        oldState.releaseSlot();
+        assertThat(oldState.inFlight()).isZero();
 
         FunctionCapacityState newState = registry.register("echo", 1);
         assertThat(newState).isNotSameAs(oldState);
         assertThat(newState.tryAcquireSlot()).isTrue();
-        assertThat(oldState.releaseSlotAndGetHoldNanos()).isEqualTo(-1);
+        oldState.releaseSlot(); // a late duplicate: nothing held, nothing released
         assertThat(registry.inFlight("echo")).isEqualTo(1);
     }
 
@@ -318,31 +318,28 @@ class FunctionCapacityRegistryTest {
 
     @Test
     void differentFunctionsDoNotShareLifecycleLock() throws Exception {
-        CountDownLatch firstTimestampEntered = new CountDownLatch(1);
-        CountDownLatch allowFirstTimestamp = new CountDownLatch(1);
-        AtomicBoolean firstRead = new AtomicBoolean(true);
-        FunctionCapacityRegistry registry = new FunctionCapacityRegistry(() -> {
-            if (firstRead.getAndSet(false)) {
-                firstTimestampEntered.countDown();
-                await(allowFirstTimestamp);
-            }
-            return 10;
-        });
+        CountDownLatch firstLockHeld = new CountDownLatch(1);
+        CountDownLatch releaseFirstLock = new CountDownLatch(1);
+        FunctionCapacityRegistry registry = new FunctionCapacityRegistry();
         registry.register("first", 1);
         registry.register("second", 1);
 
-        // Own threads, not the common pool: the first task parks inside the timestamp read, and
-        // on a two-core runner the pool's single worker would never free up to start the second.
+        // Own threads, not the common pool: the first task parks holding the first function's
+        // lock, and on a two-core runner the pool's single worker would never start the second.
         ExecutorService workers = Executors.newFixedThreadPool(2);
         try {
-            CompletableFuture<Boolean> first =
-                    CompletableFuture.supplyAsync(() -> registry.tryAcquireLease("first", 1) != null, workers);
-            assertThat(firstTimestampEntered.await(1, TimeUnit.SECONDS)).isTrue();
+            CompletableFuture<Boolean> first = CompletableFuture.supplyAsync(() ->
+                    registry.withActiveGeneration(registry.activeGeneration("first"), () -> {
+                        firstLockHeld.countDown();
+                        await(releaseFirstLock);
+                        return true;
+                    }), workers);
+            assertThat(firstLockHeld.await(1, TimeUnit.SECONDS)).isTrue();
             CompletableFuture<Boolean> second =
                     CompletableFuture.supplyAsync(() -> registry.tryAcquireLease("second", 1) != null, workers);
 
             assertThat(second.get(1, TimeUnit.SECONDS)).isTrue();
-            allowFirstTimestamp.countDown();
+            releaseFirstLock.countDown();
             assertThat(first.get(1, TimeUnit.SECONDS)).isTrue();
         } finally {
             workers.shutdownNow();
@@ -370,44 +367,6 @@ class FunctionCapacityRegistryTest {
 
         assertThat(registry.state("echo")).isNull();
         assertThat(registry.entryCount()).isZero();
-    }
-
-    @Test
-    void acquisitionAndReleaseKeepSlotTimestampTogether() throws Exception {
-        CountDownLatch timestampEntered = new CountDownLatch(1);
-        CountDownLatch allowTimestamp = new CountDownLatch(1);
-        AtomicBoolean firstRead = new AtomicBoolean(true);
-        FunctionCapacityState state = new FunctionCapacityRegistry(() -> {
-            if (firstRead.getAndSet(false)) {
-                timestampEntered.countDown();
-                await(allowTimestamp);
-            }
-            return 10;
-        }).register("timed", 1);
-
-        // Own threads, not the common pool: the acquiring task parks inside the timestamp read,
-        // and on a two-core runner the pool's single worker would never free up for the release.
-        ExecutorService workers = Executors.newFixedThreadPool(2);
-        try {
-            CompletableFuture<Boolean> acquire =
-                    CompletableFuture.supplyAsync(state::tryAcquireSlot, workers);
-            assertThat(timestampEntered.await(1, TimeUnit.SECONDS)).isTrue();
-            CompletableFuture<Long> release =
-                    CompletableFuture.supplyAsync(state::releaseSlotAndGetHoldNanos, workers);
-            // The one thing with no signal to wait on: this proves the releasing thread
-            // reaches the lock while the acquirer still holds it, and "has blocked on a
-            // lock" is not observable. The latch above already replaced the wait that
-            // could be waited on; this window only widens the race the test is about,
-            // so a short nap here cannot make it pass falsely, only miss.
-            Thread.sleep(50);   // NOSONAR (java:S2925)
-            allowTimestamp.countDown();
-
-            assertThat(acquire.get(1, TimeUnit.SECONDS)).isTrue();
-            assertThat(release.get(1, TimeUnit.SECONDS)).isZero();
-            assertThat(state.inFlight()).isZero();
-        } finally {
-            workers.shutdownNow();
-        }
     }
 
     @Test
@@ -470,7 +429,7 @@ class FunctionCapacityRegistryTest {
                 tasks.add(workers.submit(() -> {
                     ready.countDown();
                     await(start);
-                    var lease = registry.tryAcquireLease(registry.activeGeneration("echo"), ignored -> { });
+                    var lease = registry.tryAcquireLease(registry.activeGeneration("echo"), () -> { });
                     if (lease != null) {
                         maxInFlight.accumulateAndGet(registry.inFlight("echo"), Math::max);
                         acquired.countDown();

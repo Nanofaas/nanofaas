@@ -1,7 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.capacity;
 
 import java.util.function.Consumer;
-import java.util.function.LongConsumer;
 
 /** Capacity authority reused by optional queue consumers; no name-based release. */
 public interface DispatchCapacity {
@@ -9,7 +8,8 @@ public interface DispatchCapacity {
     void remove(String functionName);
     CapacityView state(String functionName);
     FunctionGeneration activeGeneration(String functionName);
-    DispatchOwnership tryAcquireLease(FunctionGeneration generation, LongConsumer onReleased);
+    /** Acquires a slot of {@code generation}; {@code onReleased} runs once the lease gives it back. */
+    DispatchOwnership tryAcquireLease(FunctionGeneration generation, Runnable onReleased);
     int configuredConcurrency(String functionName);
     int effectiveConcurrency(String functionName);
     int inFlight(String functionName);

@@ -3,7 +3,6 @@ package it.unimib.datai.nanofaas.controlplane.execution;
 import it.unimib.datai.nanofaas.controlplane.capacity.InvocationCapacity;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionGeneration;
 import it.unimib.datai.nanofaas.controlplane.capacity.QueuedInputLease;
-import it.unimib.datai.nanofaas.controlplane.capacity.ResourceOwner;
 import it.unimib.datai.nanofaas.controlplane.capacity.RetainedInputLease;
 import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
 
@@ -32,10 +31,8 @@ final class ExecutionInputResources {
         return admission.canonicalInput().generation();
     }
 
-    QueuedInputLease retainForQueue(InvocationTask source) {
-        RetainedInputLease.Reference reference = admission.canonicalInput().retain(
-                new ResourceOwner(ResourceOwner.Scope.QUEUE_ENTRY,
-                        source.executionId() + "/attempt-" + source.attempt() + "/queue"));
+    QueuedInputLease retainForQueue() {
+        RetainedInputLease.Reference reference = admission.canonicalInput().retain();
         return new QueuedInputLease(reference::close);
     }
 
@@ -45,9 +42,6 @@ final class ExecutionInputResources {
      * there is no per-attempt copy to make or to account for.
      */
     PhysicalInput open(InvocationTask source) {
-        RetainedInputLease.Reference shared = admission.canonicalInput().retain(
-                new ResourceOwner(ResourceOwner.Scope.PHYSICAL_ATTEMPT,
-                        source.executionId() + "/attempt-" + source.attempt()));
-        return new PhysicalInput(source, shared);
+        return new PhysicalInput(source, admission.canonicalInput().retain());
     }
 }

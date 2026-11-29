@@ -39,7 +39,7 @@ class ReplicaLeaseDrainTest {
             assertThat(wakeups).hasValue(0);
             assertThat(f.control.setReadyConcurrency(recovered, 2)).isTrue();
             assertThat(wakeups).hasValue(1);
-            var resumed = f.capacity.tryAcquireLease(recovered.generation(), ignored -> { });
+            var resumed = f.capacity.tryAcquireLease(recovered.generation(), () -> { });
             assertThat(resumed).isNotNull();
             resumed.release();
         }
@@ -49,7 +49,7 @@ class ReplicaLeaseDrainTest {
     void recoveryWaitsForRunningDispatchAndKeepsItsOwnershipForRetry() {
         try (var f = new Fixture()) {
             var expired = f.expiredLease();
-            var running = f.capacity.tryAcquireLease(expired.generation(), ignored -> { });
+            var running = f.capacity.tryAcquireLease(expired.generation(), () -> { });
             assertThat(running).isNotNull();
             try {
                 assertThat(f.control.recoverReplicaLease(expired, f.target, Duration.ofSeconds(1))).isEmpty();
@@ -160,7 +160,7 @@ class ReplicaLeaseDrainTest {
 
         void assertDispatchPaused() {
             assertThat(capacity.state("f").canDispatch()).isFalse();
-            var accidental = capacity.tryAcquireLease(capacity.activeGeneration("f"), ignored -> { });
+            var accidental = capacity.tryAcquireLease(capacity.activeGeneration("f"), () -> { });
             if (accidental != null) accidental.release();
             assertThat(accidental).isNull();
             var standalone = capacity.tryAcquireLease("f", 4);

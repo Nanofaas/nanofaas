@@ -47,20 +47,17 @@ public final class ResourceQuota {
      * Reserves {@code units} against both caps, or returns empty without changing
      * accounting when the generation is not active or either cap has insufficient room.
      */
-    public Optional<Reservation> tryReserve(
-            FunctionGeneration generation, ResourceOwner owner, long units) {
+    public Optional<Reservation> tryReserve(FunctionGeneration generation, long units) {
         Objects.requireNonNull(generation, "generation");
-        Objects.requireNonNull(owner, "owner");
         if (units < 1) {
             throw new IllegalArgumentException("units must be positive, was " + units);
         }
         Reservation reservation = generationAuthority.withActiveGeneration(
-                generation, () -> reserveActiveGeneration(generation, owner, units));
+                generation, () -> reserveActiveGeneration(generation, units));
         return Optional.ofNullable(reservation);
     }
 
-    private Reservation reserveActiveGeneration(
-            FunctionGeneration generation, ResourceOwner owner, long units) {
+    private Reservation reserveActiveGeneration(FunctionGeneration generation, long units) {
         synchronized (lock) {
             Limits activeLimits = limits;
             long functionReserved = reservedByFunction.getOrDefault(generation.functionName(), 0L);
@@ -72,7 +69,7 @@ public final class ResourceQuota {
             reservedByFunction.put(generation.functionName(), functionReserved + units);
             reservedByGeneration.merge(generation, units, Long::sum);
             Claim claim = new Claim(generation, units);
-            return new Reservation(claim, owner);
+            return new Reservation(claim);
         }
     }
 
@@ -155,19 +152,13 @@ public final class ResourceQuota {
     /** The owner capability for one successful reservation. */
     public final class Reservation implements AutoCloseable {
         private final Claim claim;
-        private final ResourceOwner owner;
 
-        private Reservation(Claim claim, ResourceOwner owner) {
+        private Reservation(Claim claim) {
             this.claim = claim;
-            this.owner = owner;
         }
 
         public FunctionGeneration generation() {
             return claim.generation;
-        }
-
-        public ResourceOwner owner() {
-            return owner;
         }
 
         public long units() {

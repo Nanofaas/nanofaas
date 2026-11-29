@@ -141,7 +141,7 @@ final class ExecutorBackedInvocationEnqueuer implements RetryScheduler, Function
             retire(job, true);
             return;
         }
-        DispatchOwnership lease = capacity.tryAcquireLease(job.generation, ignored -> { });
+        DispatchOwnership lease = capacity.tryAcquireLease(job.generation, () -> { });
         if (lease == null) {
             retire(job, true);
             return;

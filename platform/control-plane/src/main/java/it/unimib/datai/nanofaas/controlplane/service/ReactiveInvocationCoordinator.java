@@ -78,15 +78,11 @@ public final class ReactiveInvocationCoordinator {
             InvocationExecutionFactory.ExecutionLookup lookup, FunctionSpec spec) {
         try {
             return switch (lookup) {
-                case InvocationExecutionFactory.ExecutionLookup.Settled settled ->
-                        waiterCapacity.reserve(spec.name(), settled.executionId());
-                case InvocationExecutionFactory.ExecutionLookup.Gone(String executionId) ->
-                        waiterCapacity.reserve(spec.name(), executionId);
+                case InvocationExecutionFactory.ExecutionLookup.Settled _,
+                     InvocationExecutionFactory.ExecutionLookup.Gone _ -> waiterCapacity.reserve(spec.name());
                 case InvocationExecutionFactory.ExecutionLookup.Live _,
-                     InvocationExecutionFactory.ExecutionLookup.Fresh _ -> {
-                    ExecutionRecord executionRecord = lookup.executionRecord();
-                    yield waiterCapacity.reserve(executionRecord.currentGeneration(), executionRecord.executionId());
-                }
+                     InvocationExecutionFactory.ExecutionLookup.Fresh _ ->
+                        waiterCapacity.reserve(lookup.executionRecord().currentGeneration());
             };
         } catch (RuntimeException | Error failure) { // NOSONAR (java:S1181): owned resources must be released or failed on an Error too
             if (lookup.isNew()) {

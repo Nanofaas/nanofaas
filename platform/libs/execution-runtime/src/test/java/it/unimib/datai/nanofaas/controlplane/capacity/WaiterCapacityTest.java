@@ -14,14 +14,14 @@ class WaiterCapacityTest {
         generations.register("b", 1);
         WaiterCapacity capacity = new WaiterCapacity(generations, 2, 1);
 
-        WaiterCapacity.Waiter first = capacity.reserve(generations.activeGeneration("a"), "exec-a");
-        assertThatThrownBy(() -> capacity.reserve(generations.activeGeneration("a"), "exec-a"))
+        WaiterCapacity.Waiter first = capacity.reserve(generations.activeGeneration("a"));
+        assertThatThrownBy(() -> capacity.reserve(generations.activeGeneration("a")))
                 .isInstanceOfSatisfying(InvocationQuotaExceededException.class,
                         failure -> assertThat(failure.resource())
                                 .isEqualTo(InvocationQuotaExceededException.Resource.WAITER));
-        WaiterCapacity.Waiter second = capacity.reserve(generations.activeGeneration("b"), "exec-b");
+        WaiterCapacity.Waiter second = capacity.reserve(generations.activeGeneration("b"));
         var generationB = generations.activeGeneration("b");
-        assertThatThrownBy(() -> capacity.reserve(generationB, "exec-b"))
+        assertThatThrownBy(() -> capacity.reserve(generationB))
                 .isInstanceOf(InvocationQuotaExceededException.class);
 
         assertThat(capacity.reservedGlobally()).isEqualTo(2);
@@ -42,12 +42,12 @@ class WaiterCapacityTest {
         generations.register("fn", 1);
         WaiterCapacity capacity = new WaiterCapacity(generations, 2, 2);
         FunctionGeneration oldGeneration = generations.activeGeneration("fn");
-        WaiterCapacity.Waiter old = capacity.reserve(oldGeneration, "old-exec");
+        WaiterCapacity.Waiter old = capacity.reserve(oldGeneration);
 
         generations.remove("fn");
         generations.register("fn", 1);
         FunctionGeneration replacementGeneration = generations.activeGeneration("fn");
-        WaiterCapacity.Waiter replacement = capacity.reserve(replacementGeneration, "new-exec");
+        WaiterCapacity.Waiter replacement = capacity.reserve(replacementGeneration);
 
         assertThat(capacity.reservedForGeneration(oldGeneration)).isOne();
         assertThat(capacity.reservedForGeneration(replacementGeneration)).isOne();
@@ -69,7 +69,7 @@ class WaiterCapacityTest {
         FunctionCapacityRegistry generations = new FunctionCapacityRegistry();
         generations.register("fn", 1);
         WaiterCapacity capacity = new WaiterCapacity(generations, 2, 2);
-        WaiterCapacity.Waiter waiter = capacity.reserve(generations.activeGeneration("fn"), "exec");
+        WaiterCapacity.Waiter waiter = capacity.reserve(generations.activeGeneration("fn"));
 
         capacity.close();
 
@@ -77,7 +77,7 @@ class WaiterCapacityTest {
         assertThat(capacity.retainedWaiters()).isZero();
         waiter.close();
         var generationFn = generations.activeGeneration("fn");
-        assertThatThrownBy(() -> capacity.reserve(generationFn, "late"))
+        assertThatThrownBy(() -> capacity.reserve(generationFn))
                 .isInstanceOf(InvocationQuotaExceededException.class);
     }
 }

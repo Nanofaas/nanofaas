@@ -34,9 +34,9 @@ class InvocationCapacityConfigurationTest {
             InvocationCapacity invocations = context.getBean(InvocationCapacity.class);
             WaiterCapacity waiters = context.getBean(WaiterCapacity.class);
 
-            InvocationCapacity.Admission admission = invocations.reserve("fn", "e1", 128);
+            InvocationCapacity.Admission admission = invocations.reserve("fn", 128);
             admission.publish();
-            WaiterCapacity.Waiter waiter = waiters.reserve(generation, "e1");
+            WaiterCapacity.Waiter waiter = waiters.reserve(generation);
 
             waiter.close();
             admission.logicalExecution().close();
