@@ -123,7 +123,7 @@ units and the distinction between client arrivals and internal execution attempt
 `forecasting-wasm` is an opt-in module with a strong requirement on `forecasting`.
 Select both modules (and `runtime-config` for administrative switching), then set
 `nanofaas.forecasting.provider=holt_wasm`. The existing Holt weights apply. The module
-uses GraalWasm 25.2.4 with the repository's GraalVM Community 25.2.4 / Java 25.0.4;
+uses GraalWasm 25.6.5.1 with the repository's GraalVM Community 25.6.5.1 / Java 25.0.5.1;
 it does not require a new Gradle plugin or recipe schema.
 
 Only the numeric Holt path runs in Rust. Java still owns history, generations,

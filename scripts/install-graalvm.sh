@@ -18,28 +18,28 @@ release="${2:-}"
 java_version="${3:-}"
 distribution="${4:-community}"
 
-# GraalVM 25.2.4 and 25.0.4 both use JDK 25.0.4, but only the innovation
-# distribution matches Truffle 25.2.4. Pin the Graal release as well as the JDK.
+# GraalVM 25.6.5.1 and 25.0.5.1 both use JDK 25.0.5.1, but only the innovation
+# distribution matches Truffle 25.6.5.1. Pin the Graal release as well as the JDK.
 case "$distribution:$release:$java_version:$architecture" in
-    community:25.2.4:25.0.4:amd64)
-        archive="graalvm-community-jdk-25i2-25.0.4_linux-x64_bin.tar.gz"
-        checksum="3f4a89de8eaa96f2ed677f09957c7e872cd8467aad3537f8b5394c1b8c4b942e"
+    community:25.6.5.1:25.0.5.1:amd64)
+        archive="graalvm-community-jdk-25i6-25.0.5.1_linux-x64_bin.tar.gz"
+        checksum="d792848db26f1602f0a5cf2cd9279d9a652d32ab450d891ce616c9ca67e359d0"
         url="https://github.com/graalvm/graalvm-ce-builds/releases/download/graal-$release/$archive"
         ;;
-    community:25.2.4:25.0.4:arm64)
-        archive="graalvm-community-jdk-25i2-25.0.4_linux-aarch64_bin.tar.gz"
-        checksum="22286f7ecd21b9aedb3226b9bf797469e1bd3eefc491e12ef3dd49b452d230b7"
+    community:25.6.5.1:25.0.5.1:arm64)
+        archive="graalvm-community-jdk-25i6-25.0.5.1_linux-aarch64_bin.tar.gz"
+        checksum="d8e6edf0009bb5d70c6a670eb030d36aa804795427306434c0f7f63c01435307"
         url="https://github.com/graalvm/graalvm-ce-builds/releases/download/graal-$release/$archive"
         ;;
-    oracle:25.2.4:25.0.4:amd64)
-        archive="graalvm-jdk-25i2-25.0.4_linux-x64_bin.tar.gz"
-        checksum="7100d99cbfec68b03b669cc60c7e8592bbcda1732e8eaebc460fe0b75849a894"
-        url="https://gds.oracle.com/download/graal/25i2/archive/$archive"
+    oracle:25.6.5.1:25.0.5.1:amd64)
+        archive="graalvm-jdk-25i6-25.0.5.1_linux-x64_bin.tar.gz"
+        checksum="c258365739c022ee2189bc83dac72c3627f34cb0b02668e4bd3969380ed54b69"
+        url="https://gds.oracle.com/download/graal/25i6/archive/$archive"
         ;;
-    oracle:25.2.4:25.0.4:arm64)
-        archive="graalvm-jdk-25i2-25.0.4_linux-aarch64_bin.tar.gz"
-        checksum="0bc65f9c36ae77bd83aad46a2b4de4b0ec97da1b4ac83fedb59e19f868873dee"
-        url="https://gds.oracle.com/download/graal/25i2/archive/$archive"
+    oracle:25.6.5.1:25.0.5.1:arm64)
+        archive="graalvm-jdk-25i6-25.0.5.1_linux-aarch64_bin.tar.gz"
+        checksum="aa02942ba8a8860e330737919d5b77c28489fc56661d500bdb1436ab96d11799"
+        url="https://gds.oracle.com/download/graal/25i6/archive/$archive"
         ;;
     *)
         echo "Unsupported GraalVM: ${distribution:-unset}/${release:-unset}/${java_version:-unset}/${architecture:-unset}" >&2

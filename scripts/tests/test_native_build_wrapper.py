@@ -26,8 +26,8 @@ def test_native_build_uses_control_plane_wrapper() -> None:
     assert ":nanofaas-cli:nativeSmoke" in script
     assert "services/java/warm-echo/build/native/nativeCompile/warm-echo" in script
     assert ":function-runtime:nativeCompile" not in script
-    assert "graalvmVersion=25.2.4" in properties
-    assert "graalvmJavaVersion=25.0.4" in properties
+    assert "graalvmVersion=25.6.5.1" in properties
+    assert "graalvmJavaVersion=25.0.5.1" in properties
     assert "graalvmVersion" in script
     assert "binaries.configureEach" in root_build
     # -O3 since the default was measured: 9,251 requests per second against
