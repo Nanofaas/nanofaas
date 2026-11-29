@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import it.unimib.datai.nanofaas.common.model.*;
@@ -49,7 +50,7 @@ class ReviewLifecycleGateTest {
     @Test
     void metricFailureMustNotLeaveATerminalExecutionLiveWithPendingFuture() {
         var store = ExecutionFixtures.store();
-        Metrics metrics = new Metrics(new SimpleMeterRegistry()) {
+        Metrics metrics = new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()) {
             @Override public void success(String fn) { throw new IllegalStateException("metric failure"); }
         };
         var handler = ServiceFixtures.completionHandler(store, null, mock(DispatcherRouter.class), metrics);
@@ -66,7 +67,7 @@ class ReviewLifecycleGateTest {
     void lateOffloadCompletionMustUseTheAlreadySelectedResult() throws Exception {
         var store = ExecutionFixtures.store();
         CountDownLatch firstMarked = new CountDownLatch(1), continueFirst = new CountDownLatch(1);
-        Metrics metrics = new Metrics(new SimpleMeterRegistry()) {
+        Metrics metrics = new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()) {
             @Override public void success(String fn) {
                 firstMarked.countDown(); awaitLatch(continueFirst); super.success(fn);
             }
@@ -113,7 +114,7 @@ class ReviewLifecycleGateTest {
         var blocked = new CompletableFuture<DispatchResult>();
         when(router.dispatchLocal(any())).thenReturn(first, blocked, blocked);
         var handler = ServiceFixtures.completionHandler(store, null, router,
-                new Metrics(new SimpleMeterRegistry()), null, capacity);
+                new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()), null, capacity);
         var warm = newRecord("warm", spec(ExecutionMode.LOCAL, 2)); store.put(warm);
         handler.dispatchDirect(warm.task());
         var a = newRecord("new-a", spec(ExecutionMode.LOCAL, 1)); store.put(a);
@@ -138,7 +139,7 @@ class ReviewLifecycleGateTest {
             entered.countDown(); awaitLatch(allowReturn); return raw;
         });
         var handler = ServiceFixtures.completionHandler(store, null, router,
-                new Metrics(new SimpleMeterRegistry()), null, capacity);
+                new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()), null, capacity);
         var rec = newRecord("publish-race", spec(ExecutionMode.EXTERNAL, 1)); store.put(rec);
         ExecutorService executor = Executors.newSingleThreadExecutor();
         try {
@@ -162,7 +163,7 @@ class ReviewLifecycleGateTest {
         var router = mock(DispatcherRouter.class);
         when(router.dispatchExternal(any())).thenReturn(transport);
         var handler = ServiceFixtures.completionHandler(store, null, router,
-                new Metrics(new SimpleMeterRegistry()), gate, new FunctionCapacityRegistry());
+                new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()), gate, new FunctionCapacityRegistry());
         var rec = newRecord("deployment-expiry", spec(ExecutionMode.DEPLOYMENT, 1)); store.put(rec);
         handler.dispatchDirect(rec.task());
         expire(clock, store, rec);
@@ -182,7 +183,7 @@ class ReviewLifecycleGateTest {
         var router = mock(DispatcherRouter.class);
         var capacity = new FunctionCapacityRegistry();
         var handler = ServiceFixtures.completionHandler(store, null, router,
-                new Metrics(new SimpleMeterRegistry()), gate, capacity);
+                new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()), gate, capacity);
         var rec = newRecord("before-wakeup", spec(ExecutionMode.DEPLOYMENT, 1));
         store.put(rec);
         handler.dispatchDirect(rec.task());
@@ -202,7 +203,7 @@ class ReviewLifecycleGateTest {
         when(router.dispatchExternal(any())).thenReturn(raw);
         var capacity = new FunctionCapacityRegistry();
         var handler = ServiceFixtures.completionHandler(store, null, router,
-                new Metrics(new SimpleMeterRegistry()), null, capacity);
+                new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()), null, capacity);
         var spec = new FunctionSpec("fn", "img", List.of(), Map.of(), null, 50,
                 1, 100, 0, "http://unused/invoke", ExecutionMode.EXTERNAL, null, null, null);
         var rec = newRecord("attempt-timeout", spec);
@@ -232,7 +233,7 @@ class ReviewLifecycleGateTest {
         var router = mock(DispatcherRouter.class);
         when(router.dispatchLocal(any())).thenReturn(work);
         var handler = ServiceFixtures.completionHandler(store, null, router,
-                new Metrics(new SimpleMeterRegistry()), null, capacity);
+                new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()), null, capacity);
         var rec = newRecord("local-expiry", spec(ExecutionMode.LOCAL, 1)); store.put(rec);
         try {
             assertThat(started.await(3, TimeUnit.SECONDS)).isTrue();

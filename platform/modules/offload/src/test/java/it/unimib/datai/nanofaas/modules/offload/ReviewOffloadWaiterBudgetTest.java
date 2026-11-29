@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.modules.offload;
 
+import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.service.ServiceFixtures;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -30,7 +31,7 @@ class ReviewOffloadWaiterBudgetTest {
             var gateway = new DefaultOffloadGateway(new OffloadProperties(true, "http://remote", true),
                     WebClient.builder().exchangeFunction(request -> remote.asMono()).build(), registry);
             var store = ExecutionFixtures.store();
-            var metrics = new Metrics(registry);
+            var metrics = new Metrics(registry, new FunctionCapacityRegistry());
             var generations = new FunctionCapacityRegistry();
             generations.register("fn", 1);
             var capacity = new InvocationCapacity(generations, 100, 100, 1_000_000, 1_000_000, 16);

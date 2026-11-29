@@ -23,9 +23,11 @@ Working targets, all on `azure-d8s-v5+d2s-v5-amd64-native-loadtest-v1`
 - **p95 latency ≤ 10 ms** for the reference word-stats workload at the
   released load stage.
 - **Throughput ≥ 200 req/s** sustained on the pinned profile.
-- **Cold start**: track the cold-start distribution (`function_cold_start_ms`)
-  rather than a fixed budget; the native control plane + warm function
-  replicas keep p95 well under the 10 ms budget.
+- **Cold start**: track the cold-start share (`function_cold_start_total` against
+  `function_warm_start_total`) and, with the `advanced` metrics profile, the
+  initialization time (`function_init_duration_ms`), rather than a fixed budget;
+  the native control plane + warm function replicas keep p95 well under the
+  10 ms budget.
 
 Any change that regresses the structural hot-path guarantees (replay reuse,
 sync-queue forward progress, async fairness) fails review even if absolute
@@ -37,9 +39,9 @@ numbers look fine — see `docs/observability.md` → Perf Regression Coverage.
 |---|---|
 | Latency (what the caller experienced) | `function_e2e_latency_ms{function}` |
 | Latency (runtime service time per attempt) | `function_latency_ms{function}` |
-| Cold start | `function_cold_start_ms{function}` |
+| Cold start | `function_cold_start_total{function}`, `function_warm_start_total{function}`; `function_init_duration_ms{function}` (`advanced`) |
 | Queue depth | `function_queue_depth{function}` |
-| In-flight / concurrency | `function_inFlight{function}`, `function_effective_concurrency{function}` |
+| In-flight / concurrency | `function_inFlight{function}`, `function_effective_concurrency{function}` (`advanced`) |
 | Success/error | `function_success_total{function}`, `function_error_total{function}` |
 | Retry | `function_retry_total{function}` |
 

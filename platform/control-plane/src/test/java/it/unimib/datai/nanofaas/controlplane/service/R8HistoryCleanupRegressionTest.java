@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.deployment.ReplicaRefreshLimits;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import it.unimib.datai.nanofaas.controlplane.deployment.ManagedDeploymentTarget;
@@ -41,7 +42,7 @@ class R8HistoryCleanupRegressionTest {
 
     @Test
     void removedFunctionNamesDoNotAccumulateAfterChurn() throws Exception {
-        Metrics metrics = new Metrics(new SimpleMeterRegistry());
+        Metrics metrics = new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry());
         for (int i = 0; i < 1000; i++) {
             String name = "deleted-" + i;
             metrics.registerFunction(name);

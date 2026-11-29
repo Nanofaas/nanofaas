@@ -73,7 +73,7 @@ class DispatchLifecycleAndCancellationTest {
     @Test
     void directAdmissionAtConcurrencyOneAdmitsExactlyOneOfOneHundred() {
         ExecutionStore store = ExecutionFixtures.store();
-        Metrics metrics = new Metrics(new SimpleMeterRegistry());
+        Metrics metrics = new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry());
         CompletableFuture<DispatchResult> backend = new CompletableFuture<>();
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(store, null,
                 DispatchFixtures.router(new LocalDispatcher() {
@@ -112,7 +112,7 @@ class DispatchLifecycleAndCancellationTest {
     @Test
     void directDispatchAcquiresAndReleasesItsLeaseExactlyOnce() {
         ExecutionStore store = ExecutionFixtures.store();
-        Metrics metrics = new Metrics(new SimpleMeterRegistry());
+        Metrics metrics = new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry());
         DispatcherRouter router = DispatchFixtures.router(new LocalDispatcher(), null);
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(store, null, router, metrics);
 
@@ -128,7 +128,7 @@ class DispatchLifecycleAndCancellationTest {
     void nonInterruptibleLocalHandlerKeepsItsSlotUntilTheWorkEnds() {
         ExecutionStore store = ExecutionFixtures.store();
         FunctionCapacityRegistry capacity = new FunctionCapacityRegistry();
-        Metrics metrics = new Metrics(new SimpleMeterRegistry());
+        Metrics metrics = new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry());
         ExecutorService retryExecutor = it.unimib.datai.nanofaas.controlplane.scheduler.SchedulerLifecycleSupport
                 .newBoundedExecutor("test-retry-held-slot", 2, 4, 32);
 
@@ -191,7 +191,7 @@ class DispatchLifecycleAndCancellationTest {
     @Test
     void administrativeExpiryCancelsTheRawTransportAndReleasesTheLease() {
         ExecutionStore store = shortLivedStore();
-        Metrics metrics = new Metrics(new SimpleMeterRegistry());
+        Metrics metrics = new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry());
         CompletableFuture<DispatchResult> neverCompletes = new CompletableFuture<>();
         DispatcherRouter router = mock(DispatcherRouter.class);
         when(router.dispatchExternal(org.mockito.ArgumentMatchers.any()))
@@ -247,7 +247,7 @@ class DispatchLifecycleAndCancellationTest {
         try {
             String endpoint = server.url("/invoke").toString();
             ExecutionStore store = shortLivedStore();
-            Metrics metrics = new Metrics(new SimpleMeterRegistry());
+            Metrics metrics = new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry());
             ExternalDispatcher external = new ExternalDispatcher(WebClient.builder().build());
             ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(store, null,
                     DispatchFixtures.router(new LocalDispatcher(), external), metrics);
@@ -269,7 +269,7 @@ class DispatchLifecycleAndCancellationTest {
     @Test
     void doubleCallbackReleasesCapacityOnce() {
         ExecutionStore store = ExecutionFixtures.store();
-        Metrics metrics = new Metrics(new SimpleMeterRegistry());
+        Metrics metrics = new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry());
         CompletableFuture<DispatchResult> backend = new CompletableFuture<>();
         LocalDispatcher local = new LocalDispatcher() {
             @Override

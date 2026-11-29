@@ -12,6 +12,22 @@
 | `advanced` | `basic` plus histograms and detailed operational metrics |
 | `soak` | `basic` plus `advanced` plus the lifecycle-owner gauges below |
 
+`basic` keeps every per-function counter, the `function_queue_depth`,
+`function_inFlight` and `function_dispatchable_backlog` gauges, and the
+`function_latency_ms` and `function_e2e_latency_ms` timers (count and sum, no
+histogram). It drops what only `advanced` and `soak` publish: every timer
+histogram, the `function_init_duration_ms`, `function_queue_wait_ms` and
+`function_completion_latency_ms` timers, `function_effective_concurrency`,
+`function_target_inflight_per_pod`, `function_concurrency_controller_mode`,
+`gateway_service_target_load`, the runtime-config meters, and the per-function
+`sync_queue_*` series (the global `function=""` series stay). Queries on those
+return nothing under the default profile.
+
+Timers named `*_ms` are exported by Prometheus in **seconds**, as
+`<name>_seconds_count`, `<name>_seconds_sum` and, with a histogram,
+`<name>_seconds_bucket`: `function_latency_ms` is scraped as
+`function_latency_ms_seconds_*`.
+
 Selecting `soak` also enables every `advanced` histogram. The SOAK gauges are
 registered only when the effective profile is `soak`; they are absent for an
 unset profile, `basic`, and `advanced`. All nine gauges are aggregate and
@@ -33,7 +49,7 @@ runtime ownership gauges when that role is present.
 
 - function_queue_depth{function}
 - function_inFlight{function}
-- function_effective_concurrency{function}
+- function_effective_concurrency{function} (`advanced`)
 - function_dispatchable_backlog{function}
 - function_enqueue_total{function}
 - function_dispatch_total{function}
@@ -43,9 +59,8 @@ runtime ownership gauges when that role is present.
 - function_latency_ms{function}
 - function_e2e_latency_ms{function}
 - function_queue_wait_ms{function}
-- function_cold_start_ms{function}
-- scheduler_tick_ms
-- dispatcher_k8s_latency_ms
+- function_cold_start_total{function}, function_warm_start_total{function}
+- function_init_duration_ms{function} (`advanced`: how long a cold start initialized)
 
 #### What the three duration timers actually sample
 
@@ -86,6 +101,9 @@ independently of the selected queue module.
 - sync_queue_admitted_total
 - sync_queue_rejected_total
 
+The per-function series of all three are `advanced` only; `basic` keeps the global
+`sync_queue_depth{function=""}`.
+
 In the `SYNC_QUEUE` admission profile, `sync_queue_depth` reads the engine's
 outstanding reservations: pending tickets plus a provisional claim or a submit
 until it settles. In other
@@ -95,6 +113,9 @@ queue moved into the shared scheduler engine. A sync caller whose ticket passes
 its queue deadline gets a `429` with reject reason `TIMEOUT`.
 
 ### Queue Contention Reading Guide
+
+Several signals below are per-function `sync_queue_*` series and
+`function_effective_concurrency`, which need the `advanced` profile.
 
 - Rising `sync_queue_depth{function}` together with flat `function_dispatch_total{function}` usually means admission is succeeding faster than dispatch slots reopen.
 - A high `sync_queue_rejected_total{function}` with low depth points to estimated-wait rejection, not raw queue-capacity exhaustion.
@@ -127,16 +148,23 @@ rate(function_error_total{function="word-stats"}[5m])
   / (rate(function_success_total{function="word-stats"}[5m])
      + rate(function_error_total{function="word-stats"}[5m])) * 100
 
-# Invocation latency percentiles (requires histogram in the runtime, p95)
-histogram_quantile(0.95, sum by (le) (rate(function_latency_ms_bucket{function="word-stats"}[5m])))
+# Invocation latency p95, in seconds (advanced profile: needs the histogram)
+histogram_quantile(0.95, sum by (le) (rate(function_latency_ms_seconds_bucket{function="word-stats"}[5m])))
 
-# Cold start: average duration of the first-invocation initialization
-rate(function_cold_start_ms_sum{function="word-stats"}[1h]) / rate(function_cold_start_ms_count{function="word-stats"}[1h])
+# Invocation latency mean, in seconds (any profile: count and sum)
+rate(function_latency_ms_seconds_sum{function="word-stats"}[5m]) / rate(function_latency_ms_seconds_count{function="word-stats"}[5m])
+
+# Cold starts: share of dispatches that started cold (any profile)
+rate(function_cold_start_total{function="word-stats"}[1h])
+  / (rate(function_cold_start_total{function="word-stats"}[1h]) + rate(function_warm_start_total{function="word-stats"}[1h]))
+
+# Cold start: average initialization time, in seconds (advanced profile)
+rate(function_init_duration_ms_seconds_sum{function="word-stats"}[1h]) / rate(function_init_duration_ms_seconds_count{function="word-stats"}[1h])
 
 # Queue backlog: pending async work per function
 function_queue_depth{function!=""}
 
-# Sync admission pressure: rejection ratio by reason
+# Sync admission pressure: rejection ratio by reason (advanced profile)
 rate(sync_queue_rejected_total{function="word-stats"}[5m]) / rate(sync_queue_admitted_total{function="word-stats"}[5m])
 
 # Autoscaling: effective load per replica (the autoscaler's rps signal)

@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
 import it.unimib.datai.nanofaas.common.model.ErrorInfo;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
@@ -81,7 +82,7 @@ class InvocationServiceAsyncReplayTest {
     void setUp() {
         idempotencyStore = ExecutionFixtures.keys();
         executionStore = ExecutionFixtures.store(idempotencyStore);
-        metrics = spy(new Metrics(new SimpleMeterRegistry()));
+        metrics = spy(new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()));
 
         ExecutionCompletionHandler completionHandler = ServiceFixtures.completionHandler(
                 executionStore, (queued, due, rejected) -> enqueuer.enqueue(queued), dispatcherRouter, metrics);

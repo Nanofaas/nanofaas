@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
@@ -34,7 +35,7 @@ class ExecutionCompletionHandlerOffloadTest {
     private final RetryScheduler enqueuer = mock(RetryScheduler.class);
     private final DispatcherRouter dispatcherRouter = mock(DispatcherRouter.class);
     private final ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(
-            executionStore, enqueuer, dispatcherRouter, new Metrics(new SimpleMeterRegistry()));
+            executionStore, enqueuer, dispatcherRouter, new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()));
 
     private ExecutionRecord executionRecord(String executionId, String functionName) {
         FunctionSpec spec = new FunctionSpec(functionName, "img", List.of(), Map.of(), null,

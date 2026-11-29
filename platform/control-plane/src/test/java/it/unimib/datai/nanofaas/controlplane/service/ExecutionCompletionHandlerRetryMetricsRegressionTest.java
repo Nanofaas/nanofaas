@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -42,7 +43,7 @@ class ExecutionCompletionHandlerRetryMetricsRegressionTest {
     private final RetryScheduler enqueuer = mock(RetryScheduler.class);
     private final DispatcherRouter dispatcherRouter = mock(DispatcherRouter.class);
     private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
-    private final Metrics metrics = new Metrics(meterRegistry);
+    private final Metrics metrics = new Metrics(meterRegistry, new FunctionCapacityRegistry());
     private final ExecutionCompletionHandler completionHandler =
             ServiceFixtures.completionHandler(executionStore, enqueuer, dispatcherRouter, metrics);
 

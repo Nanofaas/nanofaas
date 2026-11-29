@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.modules.concurrencycontrol;
 
+import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.service.ServiceFixtures;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -58,7 +59,9 @@ class SojournRetryTimeoutMixTest {
         FunctionSpec function = spec("mix", 24, sojournControl(100, 1, 24));
         when(registry.listRegistered()).thenReturn(List.of(RegisteredFunction.nonManaged(function)));
 
-        Metrics metrics = new Metrics(new SimpleMeterRegistry());
+        FunctionCapacityRegistry capacity = new FunctionCapacityRegistry();
+        capacity.register("mix", 1);
+        Metrics metrics = new Metrics(new SimpleMeterRegistry(), capacity);
         metrics.registerFunction("mix");
         ExecutionStore store = ExecutionFixtures.store();
         RetryScheduler enqueuer = mock(RetryScheduler.class);
