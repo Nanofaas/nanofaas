@@ -8,6 +8,7 @@ import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -75,12 +76,18 @@ public class GlobalExceptionHandler {
         ));
     }
 
+    /**
+     * Spring's own errors (an unknown path, a wrong method or media type) reach the API here. The
+     * code is the status's name, as {@code BAD_REQUEST} is above, not {@code HttpStatus.toString()}'s
+     * "404 NOT_FOUND"; a status Spring has no name for becomes {@code HTTP_<code>}.
+     */
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<Map<String, Object>> handleResponseStatusException(
             ResponseStatusException ex) {
-        log.debug("Response status exception: {} {}", ex.getStatusCode(), ex.getReason());
-        return ResponseEntity.status(ex.getStatusCode()).body(ApiErrorResponses.body(
-                ex.getStatusCode().toString(),
+        HttpStatusCode status = ex.getStatusCode();
+        log.debug("Response status exception: {} {}", status, ex.getReason());
+        return ResponseEntity.status(status).body(ApiErrorResponses.body(
+                status instanceof HttpStatus named ? named.name() : "HTTP_" + status.value(),
                 ex.getReason() != null ? ex.getReason() : "Request error"
         ));
     }
