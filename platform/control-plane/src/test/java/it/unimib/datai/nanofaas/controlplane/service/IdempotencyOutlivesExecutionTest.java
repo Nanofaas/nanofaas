@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationKind;
@@ -45,7 +46,7 @@ class IdempotencyOutlivesExecutionTest {
         ExecutionStore executions = ExecutionFixtures.store(ExecutionFixtures.properties(
                 Duration.ofMinutes(30), Duration.ofHours(1), null), keys);
         InvocationExecutionFactory factory = ServiceFixtures.factory(executions, keys,
-                new Metrics(new SimpleMeterRegistry()), "charge-card");
+                new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()), "charge-card");
         InvocationRequest request = new InvocationRequest("payload", Map.of());
 
         var first = factory.createOrReuseExecution("charge-card", spec(), request, "order-42", null, InvocationKind.SYNC);

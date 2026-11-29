@@ -51,7 +51,7 @@ class P12CrossHostAdmissionTest {
             secondHost.enqueue(new MockResponse().setBody("{}"));
             secondHost.start();
             ExecutionStore store = ExecutionFixtures.store();
-            Metrics metrics = new Metrics(new SimpleMeterRegistry());
+            Metrics metrics = new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry());
             InvocationCapacity capacity = new InvocationCapacity(
                     generations, 1, 1, 1_000_000, 1_000_000, 16);
             InvocationExecutionFactory factory = ServiceFixtures.factory(store, metrics, capacity,

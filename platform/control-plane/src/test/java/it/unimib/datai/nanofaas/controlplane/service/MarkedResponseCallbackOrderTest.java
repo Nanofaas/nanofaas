@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchFixtures;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -30,7 +31,7 @@ class MarkedResponseCallbackOrderTest {
                             .addHeader("Content-Type","text/plain").addHeader("X-NanoFaaS-Function-Status","true");
                 }
             });server.start();
-            var store=ExecutionFixtures.store();var metrics=new Metrics(new SimpleMeterRegistry());
+            var store=ExecutionFixtures.store();var metrics=new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry());
             var runtime=TestWaiterCapacity.runtime(store,ExecutionFixtures.keysOf(store),metrics,"fn");
             var external=new ExternalDispatcher(WebClient.create()) {
                 @Override public CompletableFuture<DispatchResult> dispatch(InvocationTask task) {

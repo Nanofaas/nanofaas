@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
@@ -44,7 +45,7 @@ class ExecutionCompletionHandlerAdministrativeExpiryTest {
     void aRecordThatNeverDispatchesExpiresWithoutReleasingAnySlot() {
         ExecutionStore store = shortLivedStore();
         CountingEnqueuer enqueuer = new CountingEnqueuer();
-        ServiceFixtures.completionHandler(store, enqueuer, mock(DispatcherRouter.class), new Metrics(new SimpleMeterRegistry()));
+        ServiceFixtures.completionHandler(store, enqueuer, mock(DispatcherRouter.class), new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()));
         // Never dispatched: task expired while still sitting in a queue, or served
         // by offload - both never call dispatch(), so no slot was ever acquired.
         ExecutionRecord executionRecord = ExecutionFixtures.record("exec-queued", task("exec-queued", "fn"));
@@ -71,7 +72,7 @@ class ExecutionCompletionHandlerAdministrativeExpiryTest {
         CountingEnqueuer enqueuer = new CountingEnqueuer();
         DispatcherRouter dispatcherRouter = mock(DispatcherRouter.class);
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(
-                store, enqueuer, dispatcherRouter, new Metrics(new SimpleMeterRegistry()));
+                store, enqueuer, dispatcherRouter, new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()));
         InvocationTask task = task("exec-stuck", "fn");
         // A dispatch that never calls back - the crashed-runtime / dropped-response case.
         CompletableFuture<DispatchResult> neverCompletes = new CompletableFuture<>();
@@ -104,7 +105,7 @@ class ExecutionCompletionHandlerAdministrativeExpiryTest {
         CountingEnqueuer enqueuer = new CountingEnqueuer();
         DispatcherRouter dispatcherRouter = mock(DispatcherRouter.class);
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(
-                store, enqueuer, dispatcherRouter, new Metrics(new SimpleMeterRegistry()));
+                store, enqueuer, dispatcherRouter, new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()));
         InvocationTask task = task("exec-timeout-then-expired", "fn");
         CompletableFuture<DispatchResult> neverCompletes = new CompletableFuture<>();
         when(dispatcherRouter.dispatchExternal(any(InvocationTask.class))).thenReturn(neverCompletes);
@@ -145,7 +146,7 @@ class ExecutionCompletionHandlerAdministrativeExpiryTest {
         var handler = ServiceFixtures.completionHandler(store, (next, due, rejected) -> {
             refusal.set(rejected);
             return true;
-        }, mock(DispatcherRouter.class), new Metrics(new SimpleMeterRegistry()));
+        }, mock(DispatcherRouter.class), new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()));
         var task = task("expiry-retry", "fn");
         var record = ExecutionFixtures.record(task.executionId(), task);
         store.put(record);

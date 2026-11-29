@@ -348,7 +348,7 @@ class SyncQueueRuntimeLifecycleTest {
                 return CompletableFuture.completedFuture(DispatchResult.warm(InvocationResult.success("ok")));
             });
             var handler = ServiceFixtures.completionHandler(store, enqueuer, router,
-                    new Metrics(context.getBean(MeterRegistry.class)));
+                    new Metrics(context.getBean(MeterRegistry.class), new FunctionCapacityRegistry()));
             doAnswer(invocation -> {
                 handler.dispatch(invocation.getArgument(0));
                 return null;

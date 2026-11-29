@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.modules.concurrencycontrol;
 
+import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import it.unimib.datai.nanofaas.common.model.ConcurrencyControlMode;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
@@ -43,12 +44,13 @@ class ConcurrencyGovernorTest {
     private final SimpleMeterRegistry concurrencyRegistry = new SimpleMeterRegistry();
     private final ConcurrencyControlMetrics concurrencyMetrics =
             new ConcurrencyControlMetrics(concurrencyRegistry);
+    private final FunctionCapacityRegistry capacity = new FunctionCapacityRegistry();
     private Metrics metrics;
     private ConcurrencyControlCoordinator coordinator;
 
     @BeforeEach
     void setUp() {
-        metrics = new Metrics(new SimpleMeterRegistry());
+        metrics = new Metrics(new SimpleMeterRegistry(), capacity);
         coordinator = new ConcurrencyControlCoordinator(
                 metricsSource,
                 concurrencyMetrics,
@@ -114,7 +116,7 @@ class ConcurrencyGovernorTest {
     void feedsTheObservedServiceTimeToTheAdaptiveController() {
         FunctionSpec function = spec("echo", 24, adaptiveControl(2));
         when(registry.listRegistered()).thenReturn(List.of(RegisteredFunction.nonManaged(function)));
-        metrics.registerFunction("echo");
+        register("echo");
         ConcurrencyGovernor governor = governor(null, 10_000);
 
         recordInvocations(10, Duration.ofMillis(10));
@@ -153,8 +155,8 @@ class ConcurrencyGovernorTest {
         FunctionSpec b = spec("b", 64, ConcurrencySpecs.budgetedControl(100, 1));
         when(registry.listRegistered()).thenReturn(List.of(
                 RegisteredFunction.nonManaged(a), RegisteredFunction.nonManaged(b)));
-        metrics.registerFunction("a");
-        metrics.registerFunction("b");
+        register("a");
+        register("b");
 
         ConcurrencyGovernor governor = budgetGovernor(12);
         governor.governLoop();
@@ -203,7 +205,7 @@ class ConcurrencyGovernorTest {
         // controller while measuring the wrong quantity in production.
         FunctionSpec function = spec("echo", 24, ConcurrencySpecs.sojournControl(100, 1, 16));
         when(registry.listRegistered()).thenReturn(List.of(RegisteredFunction.nonManaged(function)));
-        metrics.registerFunction("echo");
+        register("echo");
         // A backlog to drain, because that is the term the end-to-end reading scales: with an empty
         // queue it multiplies nothing and the wiring would be unobservable either way.
         metricsSource.queueDepth = 80;
@@ -257,7 +259,7 @@ class ConcurrencyGovernorTest {
     void removalCannotBeOvertakenByAnAlreadySampledControlCycle() throws Exception {
         FunctionSpec function = spec("echo", 12, staticControl(2));
         when(registry.listRegistered()).thenReturn(List.of(RegisteredFunction.nonManaged(function)));
-        metrics.registerFunction("echo");
+        register("echo");
         var sampled = new java.util.concurrent.CountDownLatch(1);
         var finishSample = new java.util.concurrent.CountDownLatch(1);
         var removalStarted = new java.util.concurrent.CountDownLatch(1);
@@ -351,5 +353,11 @@ class ConcurrencyGovernorTest {
     /** A fresh observation of a managed function with the given ready replica count. */
     private static ReplicaObservation observed(int readyReplicas) {
         return ReplicaObservation.fresh(new ReplicaStatus(readyReplicas, readyReplicas), Instant.EPOCH);
+    }
+
+    /** Registers {@code name} as production does: its capacity first, then its meters. */
+    private void register(String name) {
+        capacity.register(name, 1);
+        metrics.registerFunction(name);
     }
 }

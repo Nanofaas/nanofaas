@@ -111,7 +111,7 @@ class InvocationQuotaLifecycleIntegrationTest {
                 throw new IllegalStateException("publication failed");
             }
         };
-        InvocationExecutionFactory factory = ServiceFixtures.factory(failingStore, new Metrics(new SimpleMeterRegistry()),
+        InvocationExecutionFactory factory = ServiceFixtures.factory(failingStore, new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()),
                 capacity, INPUT_LIMITS);
 
         var spec = spec();
@@ -152,7 +152,7 @@ class InvocationQuotaLifecycleIntegrationTest {
         };
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(
                 fixture.store, null, DispatchFixtures.router(local, null),
-                new Metrics(new SimpleMeterRegistry()), null, fixture.generations);
+                new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()), null, fixture.generations);
         var lookup = fixture.factory.createOrReuseExecution(
                 "fn", spec(), new InvocationRequest(it.unimib.datai.nanofaas.controlplane.json.RawJsonReader.read("[\"x\"]".getBytes(java.nio.charset.StandardCharsets.UTF_8)), Map.of()),
                 null, null, InvocationKind.SYNC);
@@ -183,9 +183,9 @@ class InvocationQuotaLifecycleIntegrationTest {
         when(gateway.invokeRemote(any(), any(), any(), anyInt())).thenReturn(Mono.fromFuture(remote));
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(
                 fixture.store, null, DispatchFixtures.router(new LocalDispatcher(), null),
-                new Metrics(new SimpleMeterRegistry()), null, fixture.generations);
+                new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()), null, fixture.generations);
         ReactiveInvocationCoordinator coordinator = new ReactiveInvocationCoordinator(
-                null, new Metrics(new SimpleMeterRegistry()), null, gateway, handler,
+                null, new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()), null, gateway, handler,
                 new InvocationResponseMapper(), new WaiterCapacity(fixture.generations, 10_000, 1_000));
         var lookup = fixture.factory.createOrReuseExecution(
                 "fn", spec(), new InvocationRequest(it.unimib.datai.nanofaas.controlplane.json.RawJsonReader.read("[\"x\"]".getBytes(java.nio.charset.StandardCharsets.UTF_8)), Map.of()),
@@ -272,9 +272,9 @@ class InvocationQuotaLifecycleIntegrationTest {
                 .thenThrow(new IllegalStateException("submit failed"));
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(
                 fixture.store, null, DispatchFixtures.router(new LocalDispatcher(), null),
-                new Metrics(new SimpleMeterRegistry()), null, fixture.generations);
+                new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()), null, fixture.generations);
         ReactiveInvocationCoordinator coordinator = new ReactiveInvocationCoordinator(
-                null, new Metrics(new SimpleMeterRegistry()), null, gateway, handler,
+                null, new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()), null, gateway, handler,
                 new InvocationResponseMapper(), new WaiterCapacity(fixture.generations, 10_000, 1_000));
         var lookup = fixture.factory.createOrReuseExecution(
                 "fn", spec(), new InvocationRequest(it.unimib.datai.nanofaas.controlplane.json.RawJsonReader.read("[\"x\"]".getBytes(java.nio.charset.StandardCharsets.UTF_8)), Map.of()),
@@ -324,7 +324,7 @@ class InvocationQuotaLifecycleIntegrationTest {
             generations.register("fn", 1);
             capacity = new InvocationCapacity(
                     generations, executions, executions, inputBytes, inputBytes, 16);
-            factory = ServiceFixtures.factory(store, new Metrics(new SimpleMeterRegistry()),
+            factory = ServiceFixtures.factory(store, new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()),
                     capacity, INPUT_LIMITS);
         }
     }

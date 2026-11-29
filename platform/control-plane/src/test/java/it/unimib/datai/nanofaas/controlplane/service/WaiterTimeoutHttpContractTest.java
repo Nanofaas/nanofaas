@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchFixtures;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -33,7 +34,7 @@ class WaiterTimeoutHttpContractTest {
     @ValueSource(booleans={false,true})
     void waiterTimeoutReturns408WithoutFunctionStatusMarker(boolean offloaded) throws Exception {
         var keys=ExecutionFixtures.keys();var store=ExecutionFixtures.store(keys);
-        var metrics=new Metrics(new SimpleMeterRegistry());
+        var metrics=new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry());
         var runtime=TestWaiterCapacity.runtime(store,keys,metrics,"fn");
         var started=new CountDownLatch(1);
         var backend=new CompletableFuture<DispatchResult>();
@@ -90,7 +91,7 @@ class WaiterTimeoutHttpContractTest {
 
     @Test
     void timeoutExceptionFromSharedExecutionIsAnExecutionError() {
-        var store=ExecutionFixtures.store();var metrics=new Metrics(new SimpleMeterRegistry());
+        var store=ExecutionFixtures.store();var metrics=new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry());
         var runtime=TestWaiterCapacity.runtime(store,ExecutionFixtures.keysOf(store),metrics,"fn");
         var lookup=runtime.factory().createOrReuseExecution("fn",spec(),new InvocationRequest("p",Map.of()),null,null,InvocationKind.SYNC);
         lookup.executionRecord().completion().completeExceptionally(new TimeoutException("backend timed out"));

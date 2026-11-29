@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchFixtures;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -119,7 +120,7 @@ class RetryBackoffIntegrationTest {
             f.now.set(Instant.now().plusSeconds(10));
             f.server.enqueue(busy());
             f.server.enqueue(ok());
-            var metrics = new Metrics(f.meters);
+            var metrics = new Metrics(f.meters, new FunctionCapacityRegistry());
             var keys = ExecutionFixtures.keysOf(f.store);
             var runtime = TestWaiterCapacity.runtime(f.store, keys, metrics, f.capacity, "fn");
             var coordinator = new ReactiveInvocationCoordinator(InvocationEnqueuer.noOp(), metrics,
@@ -320,7 +321,7 @@ class RetryBackoffIntegrationTest {
             var constructor = ExternalDispatcher.class.getDeclaredConstructor(WebClient.class, Clock.class);
             constructor.setAccessible(true);
             var external = constructor.newInstance(WebClient.create(), clock);
-            var metrics = new Metrics(meters);
+            var metrics = new Metrics(meters, new FunctionCapacityRegistry());
             metrics.registerFunction("fn");
             handler = ServiceFixtures.completionHandler(store, (next, due, rejected) -> {
                 boolean accepted = retry.enqueue(next, due, rejected);

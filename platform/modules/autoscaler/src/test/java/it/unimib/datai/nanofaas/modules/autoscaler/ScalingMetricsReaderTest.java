@@ -94,7 +94,7 @@ class ScalingMetricsReaderTest {
             public int inFlight(String functionName) { return 0; }
             public int effectiveConcurrency(String functionName) { return 0; }
             public int dispatchableBacklog(String functionName) { return 0; }
-        }, new it.unimib.datai.nanofaas.controlplane.service.Metrics(registry));
+        }, new it.unimib.datai.nanofaas.controlplane.service.Metrics(registry, new it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry()));
 
         assertEquals(0.0, r.readMetric("echo", new ScalingMetric("rps", "1", null)));
         assertEquals(0.0, r.readMetric("echo", new ScalingMetric("queue_depth", "5", null)));
@@ -104,7 +104,9 @@ class ScalingMetricsReaderTest {
     @Test
     void readMetric_rps_usesPerIntervalDeltaInsteadOfCumulativeCounter() throws Exception {
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
-        var metrics = new it.unimib.datai.nanofaas.controlplane.service.Metrics(registry);
+        var capacity = new it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry();
+        capacity.register("echo", 1);
+        var metrics = new it.unimib.datai.nanofaas.controlplane.service.Metrics(registry, capacity);
         metrics.registerFunction("echo");
         Counter counter = Counter.builder("function_dispatch_total").tag("function", "echo").register(registry);
         counter.increment(3.0);
@@ -123,22 +125,29 @@ class ScalingMetricsReaderTest {
     @Test
     void rpsDoesNotRecreateRemovedMetersOrCompareDifferentGenerations() {
         var registry = new SimpleMeterRegistry();
-        var metrics = new it.unimib.datai.nanofaas.controlplane.service.Metrics(registry);
+        // Registration and removal in production order: capacity first, as the listeners do.
+        var capacity = new it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry();
+        var metrics = new it.unimib.datai.nanofaas.controlplane.service.Metrics(registry, capacity);
         var localReader = new ScalingMetricsReader(scalingMetricsSource, metrics);
         var rps = new ScalingMetric("rps", "1", null);
+        capacity.register("echo", 1);
         metrics.registerFunction("echo");
         metrics.dispatch("echo");
         assertThat(localReader.readMetric("echo", rps)).isZero();
+        capacity.remove("echo");
         metrics.removeFunction("echo");
         localReader.removeFunctionState("echo");
         assertThat(localReader.readMetric("echo", rps)).isZero();
         assertThat(registry.getMeters()).isEmpty();
+        capacity.register("echo", 1);
         metrics.registerFunction("echo");
         metrics.dispatch("echo");
         metrics.dispatch("echo");
         assertThat(localReader.readMetric("echo", rps)).isZero();
         // Generation changes also reset the sample if a polling cycle races lifecycle cleanup.
+        capacity.remove("echo");
         metrics.removeFunction("echo");
+        capacity.register("echo", 1);
         metrics.registerFunction("echo");
         assertThat(localReader.readMetric("echo", rps)).isZero();
     }

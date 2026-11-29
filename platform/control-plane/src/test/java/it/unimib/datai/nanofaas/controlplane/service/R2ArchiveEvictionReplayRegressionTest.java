@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
 import com.github.benmanes.caffeine.cache.Ticker;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -81,7 +82,7 @@ class R2ArchiveEvictionReplayRegressionTest {
         });
 
         InvocationExecutionFactory factory =
-                ServiceFixtures.factory(store, keys, new Metrics(new SimpleMeterRegistry()), "fn");
+                ServiceFixtures.factory(store, keys, new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()), "fn");
         InvocationExecutionFactory.ExecutionLookup first = lookup(factory, "race");
         first.publishAdmission(); // The first dispatch is still pending; the key is published.
 

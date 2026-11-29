@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.modules.offload;
 
+import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
@@ -147,7 +148,7 @@ class DefaultOffloadGatewayTest {
                 .setBody("{\"executionId\":\"remote-1\",\"status\":\"success\",\"output\":\"out\",\"error\":null}"));
         FunctionSpec spec = spec("echo", null, 5000);
 
-        Metrics lifecycle = new Metrics(meterRegistry);
+        Metrics lifecycle = new Metrics(meterRegistry, new FunctionCapacityRegistry());
         lifecycle.registerFunction("echo");
         InvocationResult result = gateway(new OffloadProperties(true, serverUrl(), true), lifecycle)
                 .invokeRemote(task(spec), OffloadTrigger.EAGER, new OffloadContext(false, "00-abc-def-01", "vendor=1"), BUDGET_MS)
@@ -200,7 +201,7 @@ class DefaultOffloadGatewayTest {
         server.enqueue(new MockResponse().setResponseCode(404));
         FunctionSpec spec = spec("ghost", null, 5000);
 
-        Metrics lifecycle = new Metrics(meterRegistry);
+        Metrics lifecycle = new Metrics(meterRegistry, new FunctionCapacityRegistry());
         lifecycle.registerFunction("ghost");
         DefaultOffloadGateway gateway = gateway(new OffloadProperties(true, serverUrl(), true), lifecycle);
         InvocationTask invocationTask = task(spec);
@@ -216,7 +217,7 @@ class DefaultOffloadGatewayTest {
     void removedGenerationDoesNotRecreateOffloadMetersWhenOldRemoteFails() throws InterruptedException {
         server.enqueue(new MockResponse().setResponseCode(503).setBody("saturated")
                 .setBodyDelay(200, TimeUnit.MILLISECONDS));
-        Metrics lifecycle = new Metrics(meterRegistry);
+        Metrics lifecycle = new Metrics(meterRegistry, new FunctionCapacityRegistry());
         lifecycle.registerFunction("echo");
         FunctionSpec spec = spec("echo", null, 5000);
 

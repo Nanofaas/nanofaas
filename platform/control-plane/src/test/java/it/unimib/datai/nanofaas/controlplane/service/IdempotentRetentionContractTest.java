@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
 import com.github.benmanes.caffeine.cache.Ticker;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -62,7 +63,7 @@ class IdempotentRetentionContractTest {
                 props.maxOutcomeBytes());
         this.keys = ExecutionFixtures.keys(keyProps, ticker);
         this.executions = ExecutionFixtures.store(props, ticker, keys);
-        this.factory = ServiceFixtures.factory(executions, keys, new Metrics(new SimpleMeterRegistry()), "fn");
+        this.factory = ServiceFixtures.factory(executions, keys, new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()), "fn");
     }
 
     private void advance(Duration duration) {

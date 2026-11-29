@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.execution.OverridableExecutionRecord;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
@@ -34,7 +35,7 @@ class ExecutionCompletionHandlerSlotReleaseTest {
         ExecutionStore store = ExecutionFixtures.store();
         DispatcherRouter router = mock(DispatcherRouter.class);
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(
-                store, new CountingEnqueuer(), router, new Metrics(new SimpleMeterRegistry()));
+                store, new CountingEnqueuer(), router, new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()));
         InvocationTask task = task("exec-duplicate", "fn");
         store.put(ExecutionFixtures.record(task.executionId(), task));
         CompletableFuture<DispatchResult> transport = ownership.dispatch(handler, router, task);
@@ -54,7 +55,7 @@ class ExecutionCompletionHandlerSlotReleaseTest {
         ExecutionStore store = ExecutionFixtures.store();
         DispatcherRouter router = mock(DispatcherRouter.class);
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(
-                store, new CountingEnqueuer(), router, new Metrics(new SimpleMeterRegistry()));
+                store, new CountingEnqueuer(), router, new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()));
         InvocationTask task = task("exec-retry", "fn");
         ExecutionRecord executionRecord = ExecutionFixtures.record(task.executionId(), task);
         store.put(executionRecord);
@@ -79,7 +80,7 @@ class ExecutionCompletionHandlerSlotReleaseTest {
                 store,
                 enqueuer,
                 dispatcherRouter,
-                new Metrics(new SimpleMeterRegistry())
+                new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry())
         );
         InvocationTask attempt1Task = task("exec-stale-callback", "fn");
         ExecutionRecord executionRecord = ExecutionFixtures.record(attempt1Task.executionId(), attempt1Task);
@@ -116,7 +117,7 @@ class ExecutionCompletionHandlerSlotReleaseTest {
         ExecutionStore store = ExecutionFixtures.store();
         DispatcherRouter router = mock(DispatcherRouter.class);
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(
-                store, new CountingEnqueuer(), router, new Metrics(new SimpleMeterRegistry()));
+                store, new CountingEnqueuer(), router, new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()));
         InvocationTask task = task("exec-public-stale", "fn");
         ExecutionRecord executionRecord = ExecutionFixtures.record(task.executionId(), task);
         store.put(executionRecord);
@@ -150,7 +151,7 @@ class ExecutionCompletionHandlerSlotReleaseTest {
                 store,
                 enqueuer,
                 mock(DispatcherRouter.class),
-                new Metrics(new SimpleMeterRegistry())
+                new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry())
         );
         InvocationTask task = task("exec-legacy-race", "fn");
         MutatingExecutionRecord executionRecord = new MutatingExecutionRecord(task.executionId(), task);
@@ -214,7 +215,7 @@ class ExecutionCompletionHandlerSlotReleaseTest {
         ExecutionStore store = ExecutionFixtures.store();
         DispatcherRouter router = mock(DispatcherRouter.class);
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(
-                store, new CountingEnqueuer(), router, new Metrics(new SimpleMeterRegistry()));
+                store, new CountingEnqueuer(), router, new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()));
         InvocationTask task = task("exec-timeout", "fn");
         ExecutionRecord executionRecord = ExecutionFixtures.record(task.executionId(), task);
         store.put(executionRecord);
@@ -239,7 +240,7 @@ class ExecutionCompletionHandlerSlotReleaseTest {
     void completeExecution_afterAnExecutionTimeout_doesNotOverwriteTheAlreadyConcludedFuture() {
         ExecutionStore store = ExecutionFixtures.store();
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(
-                store, new CountingEnqueuer(), mock(DispatcherRouter.class), new Metrics(new SimpleMeterRegistry()));
+                store, new CountingEnqueuer(), mock(DispatcherRouter.class), new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()));
         InvocationTask task = task("exec-shared", "fn");
         ExecutionRecord executionRecord = ExecutionFixtures.record(task.executionId(), task);
         store.put(executionRecord);
@@ -265,7 +266,7 @@ class ExecutionCompletionHandlerSlotReleaseTest {
     void completeExecution_whileRetryingDoesNotCompleteTheFutureEarly() {
         ExecutionStore store = ExecutionFixtures.store();
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(
-                store, new CountingEnqueuer(), mock(DispatcherRouter.class), new Metrics(new SimpleMeterRegistry()));
+                store, new CountingEnqueuer(), mock(DispatcherRouter.class), new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()));
         InvocationTask task = task("exec-retry", "fn");  // maxRetries = 2 in the fixture
         ExecutionRecord executionRecord = ExecutionFixtures.record(task.executionId(), task);
         store.put(executionRecord);

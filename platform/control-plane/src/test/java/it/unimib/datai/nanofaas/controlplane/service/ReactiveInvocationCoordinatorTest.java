@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
 import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationKind;
 
@@ -23,7 +24,7 @@ class ReactiveInvocationCoordinatorTest {
 
     private final IdempotencyStore idempotencyStore = ExecutionFixtures.keys();
     private final ExecutionStore executionStore = ExecutionFixtures.store(idempotencyStore);
-    private final Metrics metrics = new Metrics(new SimpleMeterRegistry());
+    private final Metrics metrics = new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry());
     private final TestWaiterCapacity.Runtime runtime = TestWaiterCapacity.runtime(
             executionStore, idempotencyStore, metrics, "fn-cancel", "fn-boom", "fn-slot");
     private final InvocationExecutionFactory factory = runtime.factory();

@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
@@ -78,7 +79,7 @@ class InvocationServiceCoreRetryTest {
         ExecutorBackedInvocationEnqueuer enqueuer =
                 new ExecutorBackedInvocationEnqueuer(t -> handlerHolder[0].dispatch(t), capacity, executor, timer, 264, java.time.Clock.systemUTC(), store); // NOSONAR (java:S1612): handlerHolder[0]::dispatch would capture null
         ExecutionCompletionHandler handler =
-                ServiceFixtures.completionHandler(store, enqueuer, dispatcherRouter, new Metrics(new SimpleMeterRegistry()),
+                ServiceFixtures.completionHandler(store, enqueuer, dispatcherRouter, new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()),
                         null, capacity, retryProperties);
         enqueuers.add(enqueuer);
         handlerHolder[0] = handler;

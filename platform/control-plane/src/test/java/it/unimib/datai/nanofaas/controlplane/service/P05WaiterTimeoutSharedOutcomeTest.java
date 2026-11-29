@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchFixtures;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -74,7 +75,7 @@ class P05WaiterTimeoutSharedOutcomeTest {
                                                          InvocationEnqueuer enqueuer) {
         IdempotencyStore keys = ExecutionFixtures.keys();
         ExecutionStore store = ExecutionFixtures.store(keys);
-        Metrics metrics = new Metrics(new SimpleMeterRegistry());
+        Metrics metrics = new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry());
         TestWaiterCapacity.Runtime runtime = TestWaiterCapacity.runtime(store, keys, metrics, "fn");
         InvocationExecutionFactory factory = runtime.factory();
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(store, (queued, due, rejected) -> enqueuer.enqueue(queued),
@@ -177,7 +178,7 @@ class P05WaiterTimeoutSharedOutcomeTest {
     void anOffloadedFailureAfterAShortWaiterTimeout_stillConcludesTheLocalAttempt() {
         IdempotencyStore keys = ExecutionFixtures.keys();
         ExecutionStore store = ExecutionFixtures.store(keys);
-        Metrics metrics = new Metrics(new SimpleMeterRegistry());
+        Metrics metrics = new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry());
         Sinks.One<InvocationResult> remote = Sinks.one();
         OffloadGateway gateway = new OffloadGateway() {
             @Override
@@ -242,7 +243,7 @@ class P05WaiterTimeoutSharedOutcomeTest {
     void aShortWaiterTimeoutAcrossARetry_leavesTheRealSuccessForTheLongWaiterAndReplay() throws Exception {
         IdempotencyStore keys = ExecutionFixtures.keys();
         ExecutionStore store = ExecutionFixtures.store(keys);
-        Metrics metrics = new Metrics(new SimpleMeterRegistry());
+        Metrics metrics = new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry());
         AtomicInteger attempts = new AtomicInteger();
         CompletableFuture<DispatchResult> attempt1 = new CompletableFuture<>();
         CompletableFuture<DispatchResult> attempt2 = new CompletableFuture<>();

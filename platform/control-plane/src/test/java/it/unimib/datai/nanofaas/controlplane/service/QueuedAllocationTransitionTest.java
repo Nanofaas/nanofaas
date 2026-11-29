@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
 import com.sun.net.httpserver.HttpServer;
 import it.unimib.datai.nanofaas.common.model.*;
@@ -63,7 +64,7 @@ class QueuedAllocationTransitionTest {
             assertThat(proxy.resume(initial, initial.admissionEpoch())).isTrue();
             var spec = new FunctionSpec("f", "image", List.of(), Map.of("NANOFAAS_ONE_SHOT_PROFILE", "true"), null, 5000, 1, 10, 0,
                     null, ExecutionMode.DEPLOYMENT, RuntimeMode.HTTP, null, null);
-            var metrics = new Metrics(new SimpleMeterRegistry());
+            var metrics = new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry());
             var keys = ExecutionFixtures.keys();
             var runtime = TestWaiterCapacity.runtime(ExecutionFixtures.store(keys), keys, metrics, "f");
             var lookup = runtime.factory().createOrReuseExecution("f", spec,

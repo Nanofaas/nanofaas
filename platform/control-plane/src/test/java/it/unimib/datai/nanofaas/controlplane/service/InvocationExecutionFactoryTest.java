@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.execution.OverridableExecutionStore;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -40,7 +41,7 @@ class InvocationExecutionFactoryTest {
     void createOrReuseExecution_stopsWaitingOnAClaimThatIsNeverPublished() {
         IdempotencyStore idempotencyStore = ExecutionFixtures.keys();
         InvocationExecutionFactory factory = ServiceFixtures.factory(
-                ExecutionFixtures.store(idempotencyStore), idempotencyStore, new Metrics(new SimpleMeterRegistry()),
+                ExecutionFixtures.store(idempotencyStore), idempotencyStore, new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()),
                 "leaked-claim-fn");
         FunctionSpec spec = functionSpec("leaked-claim-fn");
         idempotencyStore.acquireOrGet("leaked-claim-fn", "leaked-key");
@@ -64,7 +65,7 @@ class InvocationExecutionFactoryTest {
         IdempotencyStore idempotencyStore = ExecutionFixtures.keys();
         BlockingExecutionStore executionStore = new BlockingExecutionStore(idempotencyStore);
         InvocationExecutionFactory factory = ServiceFixtures.factory(executionStore, idempotencyStore,
-                new Metrics(new SimpleMeterRegistry()), "pending-idem-fn");
+                new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()), "pending-idem-fn");
         FunctionSpec spec = functionSpec("pending-idem-fn");
         InvocationRequest request = new InvocationRequest("payload", Map.of());
 
@@ -115,7 +116,7 @@ class InvocationExecutionFactoryTest {
         IdempotencyStore idempotencyStore = ExecutionFixtures.keys(Duration.ofSeconds(5));
         ExecutionStore executionStore = ExecutionFixtures.store(idempotencyStore);
         InvocationExecutionFactory factory = ServiceFixtures.factory(executionStore, idempotencyStore,
-                new Metrics(new SimpleMeterRegistry()), "interrupted-pending-fn");
+                new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()), "interrupted-pending-fn");
         FunctionSpec spec = functionSpec("interrupted-pending-fn");
         idempotencyStore.acquireOrGet("interrupted-pending-fn", "same-key");
 

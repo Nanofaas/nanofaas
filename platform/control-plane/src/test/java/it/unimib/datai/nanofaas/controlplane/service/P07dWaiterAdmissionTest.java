@@ -332,7 +332,7 @@ class P07dWaiterAdmissionTest {
                                    SyncQueueGateway syncGateway,
                                    LocalDispatcher dispatcher) {
         ExecutionStore store = ExecutionFixtures.store();
-        Metrics metrics = new Metrics(new SimpleMeterRegistry());
+        Metrics metrics = new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry());
         InvocationCapacity invocations = new InvocationCapacity(
                 generations, 20, 20, 1_000_000, 1_000_000, 16);
         WaiterCapacity waiters = new WaiterCapacity(generations, globalWaiters, perFunctionWaiters);

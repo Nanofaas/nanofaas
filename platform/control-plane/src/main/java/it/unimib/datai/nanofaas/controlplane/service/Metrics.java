@@ -18,7 +18,6 @@ import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionGeneration;
 import it.unimib.datai.nanofaas.controlplane.capacity.GenerationLifecycle;
 import it.unimib.datai.nanofaas.controlplane.offload.OffloadTrigger;
-import org.springframework.beans.factory.annotation.Autowired;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.concurrent.atomic.AtomicLong;
@@ -37,11 +36,7 @@ public class Metrics implements InvocationObservations, OffloadMeters {
     /** Active owners are name-addressable; draining owners are identity-addressable only. */
     private final Map<String, OffloadMeterOwner> activeOffloadOwners = new HashMap<>();
 
-    public Metrics(MeterRegistry registry) {
-        this(registry, null);
-    }
-
-    @Autowired
+    /** The capacity registry is the one authority for generations, which the offload meters follow. */
     public Metrics(MeterRegistry registry, FunctionCapacityRegistry capacityRegistry) {
         this.registry = registry;
         this.capacityRegistry = capacityRegistry;
@@ -191,7 +186,7 @@ public class Metrics implements InvocationObservations, OffloadMeters {
             FunctionMeters current = meters.get(function);
             OffloadMeterOwner owner = activeOffloadOwners.get(function);
             if (current == null || owner == null) return Snapshot.absent();
-            if (capacityRegistry != null && !owner.generation().equals(capacityRegistry.activeGeneration(function))) {
+            if (!owner.generation().equals(capacityRegistry.activeGeneration(function))) {
                 return Snapshot.absent();
             }
             FunctionTimers timers = current.timers();
@@ -243,11 +238,9 @@ public class Metrics implements InvocationObservations, OffloadMeters {
     }
 
     private FunctionGeneration generationForRegistration(String function) {
-        if (capacityRegistry != null) {
-            FunctionGeneration active = capacityRegistry.activeGeneration(function);
-            if (active != null) {
-                return active;
-            }
+        FunctionGeneration active = capacityRegistry.activeGeneration(function);
+        if (active != null) {
+            return active;
         }
         OffloadMeterOwner existing = activeOffloadOwners.get(function);
         return existing != null ? existing.generation()

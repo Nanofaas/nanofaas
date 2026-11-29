@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
 import com.github.benmanes.caffeine.cache.Ticker;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -66,7 +67,7 @@ class ExecutionLifecycleTerminalTransitionTest {
     private ConcurrentMap<String, CompletableFuture<DispatchResult>> inFlight;
 
     private void rebuild(ExecutionStoreProperties props) {
-        this.metrics = new Metrics(new SimpleMeterRegistry());
+        this.metrics = new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry());
         this.dispatcher = mock(DispatcherRouter.class);
         this.dispatches = new AtomicInteger();
         this.inFlight = new ConcurrentHashMap<>();
@@ -301,7 +302,7 @@ class ExecutionLifecycleTerminalTransitionTest {
         // observation deterministic against Caffeine's scheduler.
         ExecutionStoreProperties props = new ExecutionStoreProperties(
                 Duration.ofMinutes(5), Duration.ofMillis(80), Duration.ofSeconds(30), 100, 100, 11_600);
-        this.metrics = new Metrics(new SimpleMeterRegistry());
+        this.metrics = new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry());
         this.dispatcher = mock(DispatcherRouter.class);
         this.dispatches = new AtomicInteger();
         this.inFlight = new ConcurrentHashMap<>();

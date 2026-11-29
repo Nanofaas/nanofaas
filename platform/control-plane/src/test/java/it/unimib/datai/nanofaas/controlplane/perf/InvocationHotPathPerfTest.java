@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.perf;
 
+import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.execution.OverridableExecutionStore;
 import it.unimib.datai.nanofaas.controlplane.service.ServiceFixtures;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
@@ -26,7 +27,7 @@ class InvocationHotPathPerfTest {
     private final IdempotencyStore idempotencyStore = ExecutionFixtures.keys(Duration.ofMinutes(15));
     private final CountingExecutionStore executionStore = new CountingExecutionStore(idempotencyStore);
     private final InvocationExecutionFactory factory = ServiceFixtures.factory(executionStore, idempotencyStore,
-            new Metrics(new SimpleMeterRegistry()), "perf-idempotent-fn");
+            new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()), "perf-idempotent-fn");
 
 
     @Test
