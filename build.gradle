@@ -81,7 +81,7 @@ subprojects {
     }
 
     jacoco {
-        toolVersion = '0.8.14'
+        toolVersion = '0.8.16'
     }
 
     // Spring Boot packs collectReachabilityMetadata's output into the bootJar for buildpack native
