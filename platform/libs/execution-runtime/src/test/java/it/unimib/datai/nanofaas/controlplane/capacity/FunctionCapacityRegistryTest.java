@@ -557,4 +557,58 @@ class FunctionCapacityRegistryTest {
         assertThat(registry.retiredGenerationCount()).isZero();
     }
 
+
+    /**
+     * Who is active is a read the scheduler makes inside its own gate, on every selection. It
+     * must not wait for the function's lock, which an admission or a release can be holding.
+     */
+    @Test
+    void readingTheActiveGenerationDoesNotWaitForTheFunctionsLock() throws Exception {
+        FunctionCapacityRegistry registry = new FunctionCapacityRegistry();
+        registry.register("fn", 2);
+        FunctionGeneration generation = registry.activeGeneration("fn");
+        CountDownLatch holding = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService threads = Executors.newFixedThreadPool(2);
+        try {
+            threads.submit(() -> registry.withActiveGeneration(generation, () -> {
+                holding.countDown();
+                try {
+                    release.await(5, TimeUnit.SECONDS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+                return null;
+            }));
+            assertThat(holding.await(2, TimeUnit.SECONDS)).isTrue();
+
+            var reads = threads.submit(() -> List.of(registry.activeGeneration("fn"), registry.state("fn").generation()));
+
+            assertThat(reads.get(1, TimeUnit.SECONDS)).containsExactly(generation, generation);
+        } finally {
+            release.countDown();
+            threads.shutdownNow();
+        }
+    }
+
+    @Test
+    void theActiveGenerationReadFollowsRegistrationRemovalAndReRegistration() {
+        FunctionCapacityRegistry registry = new FunctionCapacityRegistry();
+        assertThat(registry.activeGeneration("fn")).isNull();
+        registry.register("fn", 1);
+        FunctionGeneration first = registry.activeGeneration("fn");
+        DispatchOwnership held = registry.tryAcquireLease(first, () -> { });
+
+        registry.remove("fn");
+        assertThat(registry.activeGeneration("fn")).isNull();
+        assertThat(registry.state("fn")).isNull();
+
+        registry.register("fn", 1);
+        FunctionGeneration second = registry.activeGeneration("fn");
+        assertThat(second).isNotNull().isNotEqualTo(first);
+        assertThat(registry.state("fn").generation()).isEqualTo(second);
+
+        held.release();
+        assertThat(registry.activeGeneration("fn")).isEqualTo(second);
+    }
 }

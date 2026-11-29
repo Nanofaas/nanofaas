@@ -1,0 +1,14 @@
+hot-before-1 Requests/sec:  24030.94 0
+hot-after-1 Requests/sec:  23968.04 0
+hot-before-2 Requests/sec:  20158.41 0
+hot-after-2 Requests/sec:  31702.00 0
+spread-after-1 Requests/sec:  31745.15 0
+spread-before-1 Requests/sec:  31591.58 0
+spread-after-2 Requests/sec:  31799.21 0
+spread-before-2 Requests/sec:  32274.59 0
+hot-after-3 Requests/sec:  30919.58
+hot-before-3 Requests/sec:  24518.81
+hot-after-4 Requests/sec:  31908.05
+hot-before-4 Requests/sec:  23852.90
+hot-after-5 Requests/sec:  30784.36
+hot-before-5 Requests/sec:  24661.32

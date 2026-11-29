@@ -147,9 +147,9 @@ public class SchedulerConfiguration {
 
     /**
      * Called inside the engine gate (it is the {@code runnable} predicate passed to
-     * {@code SchedulingIndex.select}), and {@code capacityRegistry.state(name)} takes
-     * {@code FunctionCapacityRegistry}'s per-function {@code ReentrantLock}: generation and
-     * capacity are read under {@code gate -> entry.lock}.
+     * {@code SchedulingIndex.select}). {@code capacityRegistry.state(name)} reads the state the
+     * registry published, without its per-function {@code ReentrantLock}, so a selection never
+     * waits on an admission or a release of the same function.
      *
      * <p>Capacity listeners must run after releasing {@code entry.lock}: calling the engine
      * while holding that lock would invert the order and could deadlock selection. The

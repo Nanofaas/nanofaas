@@ -1,9 +1,8 @@
 package it.unimib.datai.nanofaas.controlplane.capacity;
 
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -11,16 +10,20 @@ import java.util.concurrent.atomic.AtomicLong;
  *
  * <p>One retained entry is published only after its quota reservation succeeds. The
  * returned handle is the sole detach capability and releases both the retained entry
- * and reservation exactly once. Closing this owner fences admission atomically and
- * drains every published waiter, including shutdown races.
+ * and reservation exactly once. Closing this owner fences admission and drains every
+ * published waiter, including shutdown races.
+ *
+ * <p>Waiters of different functions share no lock: a reservation only takes its function's
+ * capacity lock and the quota's monitor. The fence is a volatile flag read on both sides of
+ * the publication: a reservation that published after {@link #close} drained sees the flag
+ * on its second read, and withdraws.
  */
 public final class WaiterCapacity implements AutoCloseable {
     private final FunctionCapacityRegistry generations;
     private final ResourceQuota quota;
     private final AtomicLong nextId = new AtomicLong();
-    private final Object lock = new Object();
-    private final Map<Long, Waiter> retained = new LinkedHashMap<>();
-    private boolean closed;
+    private final Map<Long, Waiter> retained = new ConcurrentHashMap<>();
+    private volatile boolean closed;
 
     public WaiterCapacity(FunctionCapacityRegistry generations, long globalLimit, long perFunctionLimit) {
         this.generations = Objects.requireNonNull(generations, "generations");
@@ -40,17 +43,19 @@ public final class WaiterCapacity implements AutoCloseable {
     /** Reserves and publishes one waiter, or fails without retaining any waiter state. */
     public Waiter reserve(FunctionGeneration generation) {
         Objects.requireNonNull(generation, "generation");
-        synchronized (lock) {
-            if (closed) {
-                throw quotaExceeded();
-            }
-            long id = nextId.incrementAndGet();
-            ResourceQuota.Reservation reservation = quota.tryReserve(generation, 1)
-                    .orElseThrow(WaiterCapacity::quotaExceeded);
-            Waiter waiter = new Waiter(id, reservation);
-            retained.put(id, waiter);
-            return waiter;
+        if (closed) {
+            throw quotaExceeded();
         }
+        ResourceQuota.Reservation reservation = quota.tryReserve(generation, 1)
+                .orElseThrow(WaiterCapacity::quotaExceeded);
+        Waiter waiter = new Waiter(nextId.incrementAndGet(), reservation);
+        retained.put(waiter.id, waiter);
+        if (closed) {
+            // A close that began meanwhile may have drained before this waiter was published.
+            waiter.close();
+            throw quotaExceeded();
+        }
+        return waiter;
     }
 
     public long reservedGlobally() {
@@ -66,9 +71,7 @@ public final class WaiterCapacity implements AutoCloseable {
     }
 
     public int retainedWaiters() {
-        synchronized (lock) {
-            return retained.size();
-        }
+        return retained.size();
     }
 
     public ResourceQuota.Limits limits() {
@@ -81,15 +84,8 @@ public final class WaiterCapacity implements AutoCloseable {
 
     @Override
     public void close() {
-        ArrayList<Waiter> draining;
-        synchronized (lock) {
-            if (closed) {
-                return;
-            }
-            closed = true;
-            draining = new ArrayList<>(retained.values());
-        }
-        draining.forEach(Waiter::close);
+        closed = true;
+        retained.values().forEach(Waiter::close);
     }
 
     private static InvocationQuotaExceededException quotaExceeded() {
@@ -100,23 +96,18 @@ public final class WaiterCapacity implements AutoCloseable {
     public final class Waiter implements AutoCloseable {
         private final long id;
         private final ResourceQuota.Reservation reservation;
-        private boolean detached;
 
         private Waiter(long id, ResourceQuota.Reservation reservation) {
             this.id = id;
             this.reservation = reservation;
         }
 
+        /** The removal from the retained waiters is what makes the detach happen once. */
         @Override
         public void close() {
-            synchronized (lock) {
-                if (detached) {
-                    return;
-                }
-                detached = true;
-                retained.remove(id, this);
+            if (retained.remove(id, this)) {
+                reservation.close();
             }
-            reservation.close();
         }
     }
 }
