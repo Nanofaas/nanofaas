@@ -8,7 +8,7 @@ publish = false
 base64 = "0.23.1"
 nanofaas-sdk = { path = "../../../sdks/rust" }
 png = "0.18.1"
-qrcode = { version = "0.14.1", default-features = false }
+qrcode = { version = "0.15.0", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
