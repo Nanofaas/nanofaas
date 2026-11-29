@@ -94,7 +94,7 @@ class PeerClusterTest {
         b.handle("echo", (sender, payload) -> Mono.just("ok".getBytes(StandardCharsets.UTF_8)));
         await().until(() -> !a.members().isEmpty());
 
-        Transport raw = Transport.bindAwait(TransportConfig.defaultConfig().transportFactory(new TcpTransportFactory()));
+        Transport raw = Transport.bindAwait(new TransportConfig().transportFactory(new TcpTransportFactory()));
         try {
             String target = b.address();
             raw.send(target, Message.withQualifier("p2p.msg").sender("x:1").data(new byte[0]).build()).block();            // no topic

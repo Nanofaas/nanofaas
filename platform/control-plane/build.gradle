@@ -53,14 +53,14 @@ dependencies {
     // Test the actual managed dispatch fence without adding a production provider dependency.
     testImplementation project(':container-deployment-runtime')
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
-    testImplementation 'com.tngtech.archunit:archunit-junit5:1.5.0'
+    testImplementation 'com.tngtech.archunit:archunit-junit5:1.5.1'
     testImplementation 'org.springframework.boot:spring-boot-webflux-test'
     testImplementation 'org.springframework.boot:spring-boot-webtestclient'
     testImplementation 'io.projectreactor:reactor-test'
-    testImplementation 'com.squareup.okhttp3:mockwebserver:4.12.0'
+    testImplementation 'com.squareup.okhttp3:mockwebserver:5.5.1'
     testImplementation 'org.testcontainers:testcontainers-junit-jupiter:2.0.5'
     testImplementation 'org.testcontainers:testcontainers:2.0.5'
-    testImplementation 'org.awaitility:awaitility:4.3.0'
+    testImplementation 'org.awaitility:awaitility:4.4.0'
 }
 
 tasks.register('printSelectedControlPlaneModules') {

@@ -18,16 +18,17 @@ dependencies {
     implementation 'io.micrometer:micrometer-core'
     implementation 'tools.jackson.dataformat:jackson-dataformat-yaml'
 
-    // scalecube pins reactor-netty 1.0.32 / netty 4.1.92; the Boot BOM above overrides them
-    // (verified by the 2026-10-01 spike on Reactor Netty 1.3.6 / Netty 4.2.15).
-    implementation 'io.scalecube:scalecube-cluster:2.7.1'
-    implementation 'io.scalecube:scalecube-transport-netty:2.7.1'
+    // scalecube is built on older Reactor Netty / Netty; the Boot BOM above overrides them
+    // (verified by the 2026-10-01 spike on Reactor Netty 1.3.6 / Netty 4.2.15 with scalecube 2.7.1,
+    // and by this module's tests on Reactor Netty 1.4.0 / Netty 4.2.20 with scalecube 2.7.12).
+    implementation 'io.scalecube:scalecube-cluster:2.7.12'
+    implementation 'io.scalecube:scalecube-transport-netty:2.7.12'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.boot:spring-boot-webtestclient'
-    testImplementation 'com.tngtech.archunit:archunit-junit5:1.5.0'
+    testImplementation 'com.tngtech.archunit:archunit-junit5:1.5.1'
     testImplementation 'io.projectreactor:reactor-test'
-    testImplementation 'org.awaitility:awaitility:4.3.0'
+    testImplementation 'org.awaitility:awaitility:4.4.0'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
