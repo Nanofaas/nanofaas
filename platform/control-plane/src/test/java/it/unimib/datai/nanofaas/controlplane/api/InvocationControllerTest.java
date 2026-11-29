@@ -285,7 +285,8 @@ class InvocationControllerTest {
                 .expectStatus().isEqualTo(429)
                 .expectHeader().valueEquals("Retry-After", "1")
                 .expectBody()
-                .jsonPath("$.error").isEqualTo("invocation_quota_exceeded")
+                .jsonPath("$.error").isEqualTo("INVOCATION_QUOTA_EXCEEDED")
+                .jsonPath("$.message").isEqualTo("Invocation " + wireResource + " quota exhausted")
                 .jsonPath("$.resource").isEqualTo(wireResource);
     }
 
@@ -509,7 +510,8 @@ class InvocationControllerTest {
                 .expectStatus().isEqualTo(429)
                 .expectHeader().valueEquals("Retry-After", "1")
                 .expectBody()
-                .jsonPath("$.error").isEqualTo("invocation_quota_exceeded")
+                .jsonPath("$.error").isEqualTo("INVOCATION_QUOTA_EXCEEDED")
+                .jsonPath("$.message").isEqualTo("Invocation " + wireResource + " quota exhausted")
                 .jsonPath("$.resource").isEqualTo(wireResource);
     }
 

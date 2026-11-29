@@ -994,11 +994,13 @@ components:
           type: string
     InvocationQuotaError:
       type: object
-      required: [error, resource]
+      required: [error, message, resource]
       properties:
         error:
           type: string
-          enum: [invocation_quota_exceeded]
+          enum: [INVOCATION_QUOTA_EXCEEDED]
+        message:
+          type: string
         resource:
           type: string
           enum: [execution, input, waiter]

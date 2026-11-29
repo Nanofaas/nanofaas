@@ -135,7 +135,8 @@ class InvocationQuotaHttpTest {
                 .expectStatus().isEqualTo(429)
                 .expectHeader().valueEquals("Retry-After", "1")
                 .expectBody()
-                .jsonPath("$.error").isEqualTo("invocation_quota_exceeded")
+                .jsonPath("$.error").isEqualTo("INVOCATION_QUOTA_EXCEEDED")
+                .jsonPath("$.message").isEqualTo("Invocation waiter quota exhausted")
                 .jsonPath("$.resource").isEqualTo("waiter");
         assertThat(invocations.executionReservedGlobally()).isOne();
         assertThat(invocations.inputReservedGlobally()).isEqualTo(canonicalBytes);
@@ -152,7 +153,8 @@ class InvocationQuotaHttpTest {
                 .expectStatus().isEqualTo(429)
                 .expectHeader().valueEquals("Retry-After", "1")
                 .expectBody()
-                .jsonPath("$.error").isEqualTo("invocation_quota_exceeded")
+                .jsonPath("$.error").isEqualTo("INVOCATION_QUOTA_EXCEEDED")
+                .jsonPath("$.message").isEqualTo("Invocation " + resource + " quota exhausted")
                 .jsonPath("$.resource").isEqualTo(resource);
     }
 

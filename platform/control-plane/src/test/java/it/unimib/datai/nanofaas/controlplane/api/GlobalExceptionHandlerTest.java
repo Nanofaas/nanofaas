@@ -7,6 +7,7 @@ import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Path;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.BindingResult;
 import org.springframework.validation.FieldError;
@@ -122,6 +123,23 @@ class GlobalExceptionHandlerTest {
 
         assertEquals(404, response.getStatusCode().value());
         assertTrue(response.getBody().get("message").toString().contains("Not found"));
+    }
+
+    /**
+     * The code is the status's name, as {@code BAD_REQUEST} is for invalid input, not
+     * {@code HttpStatus.toString()}'s "404 NOT_FOUND". Spring's own errors (an unknown path, a
+     * wrong method) reach the API through this handler.
+     */
+    @Test
+    void handleResponseStatusException_codeIsTheStatusName() {
+        var known = handler.handleResponseStatusException(
+                new ResponseStatusException(HttpStatus.METHOD_NOT_ALLOWED));
+        var unnamed = handler.handleResponseStatusException(
+                new ResponseStatusException(HttpStatusCode.valueOf(499)));
+
+        assertEquals("METHOD_NOT_ALLOWED", known.getBody().get("error"));
+        assertEquals("HTTP_499", unnamed.getBody().get("error"));
+        assertEquals(499, unnamed.getStatusCode().value());
     }
 
     @Test
