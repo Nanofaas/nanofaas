@@ -12,8 +12,10 @@ import it.unimib.datai.nanofaas.common.model.ErrorInfo;
 import it.unimib.datai.nanofaas.controlplane.config.ExecutionStoreProperties;
 import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
 import it.unimib.datai.nanofaas.controlplane.scheduler.QueueLifecycle;
+import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
@@ -150,6 +152,15 @@ public class ExecutionStore implements QueueLifecycle {
         // No null check: a throwing constructor in this non-final class is open to finalizer attacks
         // (CT_CONSTRUCTOR_THROW), and the key store is always the application bean or a test fixture.
         this.lifecycle = new ExecutionLifecycle(this, idempotencyStore);
+    }
+
+    /**
+     * How long a live execution has before {@code maxLifetime} expires it, measured on the store's
+     * own ticker, or empty when the execution is no longer live.
+     */
+    public Optional<Duration> remainingLifetime(String executionId) {
+        return inFlight.policy().expireAfterWrite()
+                .flatMap(expiry -> expiry.ageOf(executionId).map(age -> expiry.getExpiresAfter().minus(age)));
     }
 
     /**

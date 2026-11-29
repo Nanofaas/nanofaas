@@ -147,11 +147,15 @@ Deadline rules:
 2. The function's attempt timeout starts with actual dispatch; waiting for backoff does not spend
    the next attempt's service-time budget.
 3. For sync-queue admission, the existing queue deadline starts when that retry is admitted.
-   Backoff counts as queue waiting. If `notBefore >= queueDeadline`, retain the bounded ticket
-   until queue expiry and conclude through the existing `QUEUE_TIMEOUT` path, without dispatch.
+   Backoff counts as queue waiting. If `notBefore >= queueDeadline`, the gateway refuses the
+   retry (`TIMEOUT`) and the execution concludes with the failed attempt's own answer, its
+   `Retry-After` included. *(Amended 2026-11: it used to retain the ticket until queue expiry and
+   conclude as `QUEUE_TIMEOUT`, a 429 that hid the function's answer behind the queue's.)*
 4. The execution's administrative maximum lifetime remains anchored to initial admission and
    is never renewed by retries. Its expiry concludes through `EXECUTION_EXPIRED` and removes
    delayed references. Function queues without a queue deadline still have this lifetime bound.
+   A retry due at or after that expiry is not scheduled at all: the execution concludes at once
+   with the failed attempt's answer, in every admission profile. *(Amended 2026-11.)*
 5. Never clamp `notBefore` down to a deadline. Expiry wins at equality; an attempt must not run
    early just because there is insufficient time left to honor the delay.
 

@@ -130,11 +130,17 @@ class ExecutionCompletionHandlerAdministrativeExpiryTest {
                 .isEqualTo(1);
     }
 
+    /**
+     * A retry scheduled inside the lifetime, refused late (twice) after the execution expired: the
+     * expiry stays the answer. The retry is due within the lifetime on purpose - one due after it
+     * is never scheduled, and the execution concludes with the attempt's own answer instead.
+     */
     @Test
     void administrativeExpiryWinsOverDuplicateLateRetryRefusal() throws Exception {
         var ticker = new java.util.concurrent.atomic.AtomicLong();
+        Duration lifetime = Duration.ofSeconds(10);
         var store = ExecutionFixtures.store(ExecutionFixtures.properties(Duration.ofMinutes(5),
-                SHORT_MAX_LIFETIME, Duration.ofSeconds(30), 100), ticker::get);
+                lifetime, Duration.ofSeconds(30), 100), ticker::get);
         var refusal = new java.util.concurrent.atomic.AtomicReference<Runnable>();
         var handler = ServiceFixtures.completionHandler(store, (next, due, rejected) -> {
             refusal.set(rejected);
@@ -144,8 +150,9 @@ class ExecutionCompletionHandlerAdministrativeExpiryTest {
         var record = ExecutionFixtures.record(task.executionId(), task);
         store.put(record);
         handler.completeExecution(task.executionId(), new DispatchResult(
-                InvocationResult.error("ORIGINAL", "busy"), false, null, Instant.MAX), 1);
-        ticker.set(Duration.ofSeconds(1).toNanos());
+                InvocationResult.error("ORIGINAL", "busy"), false, null, Instant.now().plusSeconds(1)), 1);
+        assertThat(refusal.get()).as("the retry was scheduled").isNotNull();
+        ticker.set(lifetime.plusSeconds(1).toNanos());
         ExecutionFixtures.inFlight(store);
         var expired = record.completion().get(5, java.util.concurrent.TimeUnit.SECONDS);
         refusal.get().run();

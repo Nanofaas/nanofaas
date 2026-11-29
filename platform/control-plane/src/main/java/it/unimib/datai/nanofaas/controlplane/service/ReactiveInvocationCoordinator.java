@@ -238,12 +238,21 @@ public final class ReactiveInvocationCoordinator {
     private void admitLocally(ExecutionRecord executionRecord) {
         if (syncQueueGateway.enabled()) {
             InvocationTask queuedTask = executionRecord.prepareForQueue();
+            String functionName = queuedTask.functionName();
             try {
                 syncQueueGateway.enqueueOrThrow(queuedTask);
+            } catch (SyncQueueRejectedException refused) {
+                // A refusal of the sync door, booked where the function queue's would be.
+                queuedTask.releaseQueuedInput();
+                metrics.queueRejected(functionName);
+                metrics.refused(functionName, queuedTask.kind());
+                throw refused;
             } catch (RuntimeException | Error failure) { // NOSONAR (java:S1181): owned resources must be released or failed on an Error too
                 queuedTask.releaseQueuedInput();
                 throw failure;
             }
+            metrics.enqueue(functionName);
+            metrics.admitted(functionName, queuedTask.kind());
         } else if (enqueuer.queueStrategy() == InvocationEnqueuer.QueueStrategy.FUNCTION_QUEUE) {
             InvocationEnqueueSupport.enqueueOrThrow(enqueuer::enqueue, metrics, executionRecord);
         } else {

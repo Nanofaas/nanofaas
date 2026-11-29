@@ -114,8 +114,9 @@ class RetryBackoffIntegrationTest {
     void shortWaiterBudgetDoesNotCancelSharedCompletion(String profile) throws Exception {
         try (var f = new Fixture(profile, Duration.ofSeconds(30))) {
             // Factory-created records use the system clock. Keep the controlled HTTP hint well
-            // beyond their local backoff, then drive the scheduler to the captured due instant.
-            f.now.set(Instant.now().plusSeconds(60));
+            // beyond their local backoff, yet inside the store's one-minute lifetime (a retry due
+            // after it concludes at once), then drive the scheduler to the captured due instant.
+            f.now.set(Instant.now().plusSeconds(10));
             f.server.enqueue(busy());
             f.server.enqueue(ok());
             var metrics = new Metrics(f.meters);
@@ -188,19 +189,52 @@ class RetryBackoffIntegrationTest {
         }
     }
 
+    /**
+     * An upstream hint that outlasts the execution's whole lifetime (one minute here) leaves the
+     * retry nothing to do but wait to be expired as EXECUTION_EXPIRED. The execution concludes at
+     * once with the function's own answer instead, in every admission profile. The sync queue's
+     * wait is set longer than the hint, so only the lifetime decides.
+     */
+    @ParameterizedTest(name = "beyond lifetime: {0}")
+    @MethodSource("profiles")
+    void aRetryDueAfterTheExecutionsLifetimeConcludesWithTheFunctionsAnswer(String profile) throws Exception {
+        try (var f = new Fixture(profile, Duration.ofMinutes(5))) {
+            f.server.enqueue(new MockResponse().setResponseCode(429).addHeader("Retry-After", "120").setBody("busy"));
+            f.start();
+
+            var result = f.record.completion().get(5, TimeUnit.SECONDS);
+
+            assertThat(result.success()).isFalse();
+            assertThat(result.statusCode()).isEqualTo(429);
+            assertThat(result.headers()).containsEntry("Retry-After", "120");
+            assertThat(f.publications).isEmpty();
+            assertThat(f.server.getRequestCount()).isEqualTo(1);
+        }
+    }
+
     static Stream<String> syncProfiles() {
         return profiles().filter(profile -> profile.contains("syncqueue.Shared"));
     }
 
+    /**
+     * The upstream hint (1 s) outlasts the sync queue's wait (100 ms): the retry could only have
+     * expired in the queue. The caller gets the function's own answer, its Retry-After included,
+     * at once, instead of a QUEUE_TIMEOUT once the queue deadline passes.
+     */
     @ParameterizedTest(name = "queue deadline: {0}", allowZeroInvocations = true)
     @MethodSource("syncProfiles")
-    void syncQueueDeadlineCanWinBeforeHint(String profile) throws Exception {
+    void aRetryTheQueueDeadlineWouldExpireConcludesWithTheFunctionsAnswer(String profile) throws Exception {
         try (var f = new Fixture(profile, Duration.ofMillis(100))) {
             f.server.enqueue(busy());
             f.start();
             assertThat(f.publications.poll(5, TimeUnit.SECONDS)).isEqualTo(NOW.plusSeconds(1));
-            f.advance(NOW.plusMillis(101));
-            assertThat(f.record.completion().get(5, TimeUnit.SECONDS).success()).isFalse();
+
+            var result = f.record.completion().get(5, TimeUnit.SECONDS);
+
+            assertThat(result.success()).isFalse();
+            assertThat(result.statusCode()).isEqualTo(429);
+            assertThat(result.error().code()).isNotEqualTo("QUEUE_TIMEOUT");
+            assertThat(result.headers()).containsEntry("Retry-After", "1");
             f.advance(NOW.plusSeconds(1));
             assertThat(f.server.getRequestCount()).isEqualTo(1);
         }

@@ -4,12 +4,14 @@ import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
 import it.unimib.datai.nanofaas.controlplane.queue.QueueFullException;
 import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
 
+import java.util.function.Predicate;
+
 final class InvocationEnqueueSupport {
 
     private InvocationEnqueueSupport() {
     }
 
-    static void enqueueOrThrow(java.util.function.Predicate<InvocationTask> enqueue, Metrics metrics, ExecutionRecord executionRecord) {
+    static void enqueueOrThrow(Predicate<InvocationTask> enqueue, Metrics metrics, ExecutionRecord executionRecord) {
         publishOrThrow(enqueue, metrics, executionRecord.prepareForQueue(), true);
     }
 
@@ -24,7 +26,7 @@ final class InvocationEnqueueSupport {
      *                       a second admission or a second refusal. The queue-level counters
      *                       ({@code enqueue}, {@code queueRejected}) are recorded either way.
      */
-    static void publishOrThrow(java.util.function.Predicate<InvocationTask> enqueue, Metrics metrics,
+    static void publishOrThrow(Predicate<InvocationTask> enqueue, Metrics metrics,
                                InvocationTask task, boolean countAdmission) {
         boolean enqueued;
         try {

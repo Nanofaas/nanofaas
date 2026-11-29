@@ -95,17 +95,21 @@ final class AttemptCompletion {
 
         attributeLocalExecution(executionRecord, dispatchResult);
 
-        boolean shouldRetry = !result.success()
+        boolean retryable = !result.success()
                 && currentTask.attempt() <= currentTask.functionSpec().maxRetries();
-        if (shouldRetry) {
-            // prepareRetry always terminates the retry path: the execution is back in QUEUED
-            // with its next attempt ready to publish, and never falls through to final completion.
+        if (retryable) {
             Instant due = backoff.notBefore(currentTask.attempt(), executionRecord.now(),
                     dispatchResult.retryNotBefore());
-            log.debug("Retry execution {} failedAttempt={} nextAttempt={} notBefore={} hintPresent={}",
-                    executionRecord.executionId(), currentTask.attempt(), currentTask.attempt() + 1,
-                    due, dispatchResult.retryNotBefore() != null);
-            return Conclusion.of(prepareRetry(executionRecord, currentTask, result, generation, due));
+            if (startsBeforeExpiry(executionRecord, due)) {
+                // prepareRetry always terminates the retry path: the execution is back in QUEUED
+                // with its next attempt ready to publish, and never falls through to final completion.
+                log.debug("Retry execution {} failedAttempt={} nextAttempt={} notBefore={} hintPresent={}",
+                        executionRecord.executionId(), currentTask.attempt(), currentTask.attempt() + 1,
+                        due, dispatchResult.retryNotBefore() != null);
+                return Conclusion.of(prepareRetry(executionRecord, currentTask, result, generation, due));
+            }
+            log.debug("Execution {} concludes with attempt {}: its retry, due {}, could not start before the execution expires",
+                    executionRecord.executionId(), currentTask.attempt(), due);
         }
 
         if (result.success()) {
@@ -152,6 +156,17 @@ final class AttemptCompletion {
         if (dispatchResult.handlerExecuted() || localSuccess) {
             executionRecord.attributeExecutionNode(route.executionNode());
         }
+    }
+
+    /**
+     * A retry due at or after the execution's administrative expiry could only wait to be expired
+     * as EXECUTION_EXPIRED, never run: the execution concludes with the failed attempt's answer
+     * instead, whatever the admission profile. Expiry wins at equality, as it does in the store.
+     */
+    private boolean startsBeforeExpiry(ExecutionRecord executionRecord, Instant due) {
+        return executionStore.remainingLifetime(executionRecord.executionId())
+                .map(remaining -> due.isBefore(executionRecord.now().plus(remaining)))
+                .orElse(true);
     }
 
     static Long nanosToMs(long startNanos, long endNanos) {

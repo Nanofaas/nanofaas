@@ -127,6 +127,35 @@ class InvocationPathAccountingTest {
         assertThat(replayed("keyed-fn", "async")).isEqualTo(1.0);
     }
 
+    /**
+     * With the sync queue loaded, a synchronous call is admitted, or refused, by the sync queue
+     * instead of the function queue. It is still an admission of the sync door: the same series
+     * must count it, or they read zero for every sync call under that profile.
+     */
+    @Test
+    void theSyncQueueAdmitsAndRefusesThroughTheSameSeries() {
+        FunctionSpec spec = spec("mixed-fn");
+        when(functionService.get("mixed-fn")).thenReturn(Optional.of(spec));
+        metrics.registerFunction("mixed-fn");
+        when(syncQueueGateway.enabled()).thenReturn(true);
+        InvocationRequest request = new InvocationRequest("payload", Map.of());
+
+        invocationService.invokeSyncReactive("mixed-fn", request, null, null, 50)
+                .onErrorResume(e -> reactor.core.publisher.Mono.empty())
+                .subscribe();
+        org.mockito.Mockito.doThrow(new it.unimib.datai.nanofaas.controlplane.sync.SyncQueueRejectedException(
+                        it.unimib.datai.nanofaas.controlplane.sync.SyncQueueRejectReason.DEPTH, 2))
+                .when(syncQueueGateway).enqueueOrThrow(any());
+        var rejected = invocationService.invokeSyncReactive("mixed-fn", request, null, null, 50);
+        assertThatThrownBy(rejected::block)
+                .isInstanceOf(it.unimib.datai.nanofaas.controlplane.sync.SyncQueueRejectedException.class);
+
+        assertThat(admitted("mixed-fn", "sync")).isEqualTo(1.0);
+        assertThat(refused("mixed-fn", "sync")).isEqualTo(1.0);
+        assertThat(registry.get("function_enqueue_total").tag("function", "mixed-fn")
+                .counter().count()).isEqualTo(1.0);
+    }
+
     private double admitted(String function, String path) {
         return counter("function_admitted_total", function, path);
     }

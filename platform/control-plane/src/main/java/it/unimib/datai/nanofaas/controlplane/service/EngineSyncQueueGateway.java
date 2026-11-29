@@ -120,6 +120,13 @@ public final class EngineSyncQueueGateway implements SyncQueueGateway {
 
     private void doEnqueueOrThrow(InvocationTask task, Instant notBefore, FunctionGeneration generation) {
         Instant now = clock.instant();
+        Instant deadline = now.plus(configSource.syncQueueMaxQueueWait());
+        // A delayed retry that may not start before its queue deadline would only wait to expire
+        // as a QUEUE_TIMEOUT, hiding the function's own answer: refuse it, and the execution
+        // concludes with that answer. Expiry wins at equality, as it does in the queue.
+        if (notBefore.isAfter(now) && !notBefore.isBefore(deadline)) {
+            throw new SyncQueueRejectedException(SyncQueueRejectReason.TIMEOUT, configSource.syncQueueRetryAfterSeconds());
+        }
         // Valid as a sync-scoped depth only because enabled() now confines this gateway to the
         // SYNC_QUEUE profile: nothing else admits into the engine while it is active, so
         // store.pendingCount() is the sync queue's depth.
@@ -140,7 +147,6 @@ public final class EngineSyncQueueGateway implements SyncQueueGateway {
             throw depthRejected();
         }
         TicketId id = new TicketId(task.executionId(), task.attempt());
-        Instant deadline = now.plus(configSource.syncQueueMaxQueueWait());
         SchedulingTicket ticket = new SchedulingTicket(id, generation, sequence.getAsLong(), now, notBefore, deadline);
         // PendingWorkStore's own cap is the hard depth limit: its maxPending is sync-queue.max-depth
         // whenever this profile is active (SchedulerConfiguration.pendingWorkStore), and
