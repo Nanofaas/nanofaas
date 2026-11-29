@@ -354,7 +354,12 @@ A valid upstream `Retry-After` (delta seconds or HTTP date) is a minimum retry
 instant and is **not capped** by `max-backoff`. The later of the local backoff
 and that instant wins. Invalid or conflicting hints fall back to local backoff.
 Queued retries keep their reservation and spend the delay waiting in the queue;
-the delay consumes any remaining queue deadline and execution lifetime.
+the delay consumes any remaining queue deadline and execution lifetime. A retry that
+could not start in time, because it is due at or after the sync queue's
+`max-queue-wait` deadline or after the execution's `max-lifetime`, is not queued:
+the execution concludes at once with the failed attempt's own answer, its
+`Retry-After` included, rather than expiring later as a queue timeout or
+`EXECUTION_EXPIRED`.
 For example, a 1s upstream hint can outlast a caller's shorter waiter budget.
 That caller stops waiting, while the shared execution can still retry and later
 be replayed with the same idempotency key if its other budgets permit.
@@ -370,7 +375,10 @@ The bound is a compile-time constant.
 This does not enable public asynchronous admission: `:enqueue` still answers
 `501` without `async-queue`. If timer admission or the later executor handoff
 refuses a retry, the same execution finishes once with its original failure and
-releases retained input. Administrative expiry and owner shutdown remove delayed
+releases retained input. So does a retry that finds every concurrency slot of the
+function taken when it falls due: without a queue there is nowhere to wait, so
+retries here are best-effort and rarely help a saturated function. Use a queue
+module when retries must survive saturation. Administrative expiry and owner shutdown remove delayed
 work; a caller's waiter timeout does not.
 
 ## Abandoned executions and administrative expiry

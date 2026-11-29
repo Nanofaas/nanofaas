@@ -5,6 +5,7 @@ import it.unimib.datai.nanofaas.controlplane.capacity.FunctionGeneration;
 import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationKind;
 import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
 import it.unimib.datai.nanofaas.controlplane.sync.SyncQueueConfigSource;
+import it.unimib.datai.nanofaas.controlplane.sync.SyncQueueRejectReason;
 import it.unimib.datai.nanofaas.controlplane.sync.SyncQueueRejectedException;
 import it.unimib.datai.nanofaas.execution.PendingEntry;
 import it.unimib.datai.nanofaas.execution.PendingWorkStore;
@@ -84,29 +85,62 @@ class EngineSyncQueueGatewaySettlementTest {
 
     @Test
     void timedRetryPreservesAdmissionTimeAndQueueDeadline() {
-        SyncQueueConfigSource config = mock(SyncQueueConfigSource.class);
-        when(config.syncQueueMaxQueueWait()).thenReturn(Duration.ofMillis(100));
-        DispatchCapacity capacity = mock(DispatchCapacity.class);
-        when(capacity.activeGeneration("echo")).thenReturn(new FunctionGeneration("echo", 1));
-        SchedulerEngine engine = mock(SchedulerEngine.class);
-        when(engine.enqueue(any(), anyInt())).thenReturn(true);
-        @SuppressWarnings("unchecked")
-        ObjectProvider<SchedulerEngine> provider = mock(ObjectProvider.class);
-        when(provider.getObject()).thenReturn(engine);
-        EngineSyncQueueGateway gateway = new EngineSyncQueueGateway(config, controller, estimator,
-                provider, new PendingWorkStore(8), capacity, () -> 0L,
-                EngineInvocationEnqueuer.AdmissionProfile.SYNC_QUEUE, function -> {}, (function, reason) -> {},
-                Clock.fixed(NOW, ZoneOffset.UTC));
+        SchedulerEngine engine = acceptingEngine();
+        EngineSyncQueueGateway gateway = retryGateway(engine, Duration.ofMillis(100), (function, reason) -> {});
         InvocationTask task = new InvocationTask("e2", "echo", null, null, null, null,
                 NOW, 2, InvocationKind.SYNC);
 
-        assertThat(gateway.enqueue(task, NOW.plusSeconds(1))).isTrue();
+        assertThat(gateway.enqueue(task, NOW.plusMillis(50))).isTrue();
 
         var admitted = org.mockito.ArgumentCaptor.forClass(PendingEntry.class);
         verify(engine).enqueue(admitted.capture(), org.mockito.ArgumentMatchers.eq(Integer.MAX_VALUE));
-        assertThat(admitted.getValue().ticket().notBefore()).isEqualTo(NOW.plusSeconds(1));
+        assertThat(admitted.getValue().ticket().notBefore()).isEqualTo(NOW.plusMillis(50));
         assertThat(admitted.getValue().ticket().enqueuedAt()).isEqualTo(NOW);
         assertThat(admitted.getValue().ticket().queueDeadline()).isEqualTo(NOW.plusMillis(100));
+    }
+
+    /**
+     * A retry that may not start before its queue deadline would only wait to expire as a
+     * QUEUE_TIMEOUT, hiding the function's own answer (an upstream Retry-After longer than
+     * max-queue-wait). It is refused instead, so the execution concludes with that answer.
+     * Expiry wins at equality, as it does in the queue.
+     */
+    @Test
+    void aRetryThatCannotStartBeforeItsQueueDeadlineIsRefused() {
+        for (Instant notBefore : new Instant[]{NOW.plusSeconds(5), NOW.plusMillis(100)}) {
+            SchedulerEngine engine = acceptingEngine();
+            java.util.List<SyncQueueRejectReason> reasons = new java.util.ArrayList<>();
+            EngineSyncQueueGateway gateway = retryGateway(engine, Duration.ofMillis(100),
+                    (function, reason) -> reasons.add(reason));
+            InvocationTask task = new InvocationTask("e2", "echo", null, null, null, null,
+                    NOW, 2, InvocationKind.SYNC);
+
+            assertThat(gateway.enqueue(task, notBefore)).as("notBefore %s", notBefore).isFalse();
+
+            verify(engine, org.mockito.Mockito.never()).enqueue(any(), anyInt());
+            assertThat(reasons).containsExactly(SyncQueueRejectReason.TIMEOUT);
+        }
+    }
+
+    private static SchedulerEngine acceptingEngine() {
+        SchedulerEngine engine = mock(SchedulerEngine.class);
+        when(engine.enqueue(any(), anyInt())).thenReturn(true);
+        return engine;
+    }
+
+    private EngineSyncQueueGateway retryGateway(SchedulerEngine engine, Duration maxQueueWait,
+                                                java.util.function.BiConsumer<String, SyncQueueRejectReason> rejected) {
+        SyncQueueConfigSource config = mock(SyncQueueConfigSource.class);
+        when(config.syncQueueMaxQueueWait()).thenReturn(maxQueueWait);
+        DispatchCapacity capacity = mock(DispatchCapacity.class);
+        when(capacity.activeGeneration("echo")).thenReturn(new FunctionGeneration("echo", 1));
+        @SuppressWarnings("unchecked")
+        ObjectProvider<SchedulerEngine> provider = mock(ObjectProvider.class);
+        when(provider.getObject()).thenReturn(engine);
+        return new EngineSyncQueueGateway(config, controller, estimator,
+                provider, new PendingWorkStore(8), capacity, () -> 0L,
+                EngineInvocationEnqueuer.AdmissionProfile.SYNC_QUEUE, function -> {}, rejected,
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test

@@ -26,10 +26,11 @@ import java.util.function.LongSupplier;
  *   <li>{@link AdmissionProfile#FUNCTION_QUEUE} — admits straight into the engine: no
  *       depth/wait-time gate beyond the per-function cap the engine checks atomically with
  *       admission ({@link SchedulerEngine#enqueue(PendingEntry, int)}).</li>
- *   <li>{@link AdmissionProfile#SYNC_QUEUE} — this bean's {@code enqueue} is only ever reached
- *       for a <em>retry</em> here (a fresh sync admission goes through
- *       {@link EngineSyncQueueGateway#enqueueOrThrow} directly, never through this class), and it
- *       delegates to the same gate a fresh admission would have used.</li>
+ *   <li>{@link AdmissionProfile#SYNC_QUEUE} — a fresh sync admission goes through
+ *       {@link EngineSyncQueueGateway#enqueueOrThrow} directly, never through this class. Retries
+ *       ({@link #enqueue(InvocationTask, Instant, Runnable)}) and, when async invocation is
+ *       explicitly enabled, async admissions ({@link #enqueue(InvocationTask)}) delegate to the
+ *       same gateway, and so to the same gate.</li>
  *   <li>{@link AdmissionProfile#DIRECT} — no queue module resolved for admission; refuses.</li>
  * </ul>
  */
