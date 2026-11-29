@@ -155,7 +155,6 @@ class InvocationCapacityTest {
         List<Future<InvocationCapacity.Admission>> futures = new ArrayList<>();
         try {
             for (int i = 0; i < 12; i++) {
-                int id = i;
                 futures.add(executor.submit(() -> {
                     barrier.await(2, TimeUnit.SECONDS);
                     try {

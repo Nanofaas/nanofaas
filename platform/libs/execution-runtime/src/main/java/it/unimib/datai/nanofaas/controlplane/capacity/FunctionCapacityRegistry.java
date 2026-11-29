@@ -84,6 +84,7 @@ public final class FunctionCapacityRegistry implements DispatchCapacity {
                             () -> onStateDrained(functionName, entry, newGeneration));
                     entry.state = registered;
                     entry.generation = newGeneration;
+                    entry.published = registered;
                 } else {
                     // An update (FunctionService replays registration) may raise a full generation.
                     boolean wasDispatchable = current.canDispatch();
@@ -122,6 +123,7 @@ public final class FunctionCapacityRegistry implements DispatchCapacity {
                 if (state == null) {
                     entries.remove(functionName, entry);
                 } else {
+                    entry.published = null;
                     state.deactivate();
                     if (fullyDrained(entry)) {
                         entries.remove(functionName, entry);
@@ -134,18 +136,15 @@ public final class FunctionCapacityRegistry implements DispatchCapacity {
         }
     }
 
-    /** The active generation's state, or {@code null} when absent or retired. */
+    /**
+     * The active generation's state, or {@code null} when absent or retired. A read of the state
+     * the entry published, without its lock: admissions and releases of the same function hold
+     * that lock, and the scheduler makes this read inside its own gate on every selection.
+     */
     public FunctionCapacityState state(String functionName) {
         Entry entry = entries.get(functionName);
-        if (entry == null) {
-            return null;
-        }
-        entry.lock.lock();
-        try {
-            return activeState(functionName, entry);
-        } finally {
-            entry.lock.unlock();
-        }
+        FunctionCapacityState published = entry == null ? null : entry.published;
+        return published != null && published.isActive() ? published : null;
     }
 
     @Override
@@ -171,18 +170,14 @@ public final class FunctionCapacityRegistry implements DispatchCapacity {
      * an event carrying an older {@link FunctionGeneration} may close what that
      * generation owned, but must neither recreate an entry nor mutate the current one
      * (ADR 0001 §8.2, invariant I7).
+     *
+     * <p>Like {@link #state}, a read without the entry lock. It can be stale the moment it
+     * returns, as it always could: whatever acquires on a generation re-checks it under the lock,
+     * through {@link #withActiveGeneration}.
      */
     public FunctionGeneration activeGeneration(String functionName) {
-        Entry entry = entries.get(functionName);
-        if (entry == null) {
-            return null;
-        }
-        entry.lock.lock();
-        try {
-            return activeState(functionName, entry) == null ? null : entry.generation;
-        } finally {
-            entry.lock.unlock();
-        }
+        FunctionCapacityState active = state(functionName);
+        return active == null ? null : active.generation();
     }
 
     /**
@@ -441,6 +436,12 @@ public final class FunctionCapacityRegistry implements DispatchCapacity {
         private final ReentrantLock lock = new ReentrantLock();
         private FunctionCapacityState state;
         private FunctionGeneration generation;
+        /**
+         * The active state, for the reads that take no lock: set with a new generation and
+         * cleared before its retirement, both under {@link #lock}. An entry leaves the map only
+         * once its state is retired, so a published state always belongs to the mapped entry.
+         */
+        private volatile FunctionCapacityState published;
         private boolean lifecycleOwned;
         private final Map<FunctionGeneration, FunctionCapacityState> draining = new LinkedHashMap<>();
     }
