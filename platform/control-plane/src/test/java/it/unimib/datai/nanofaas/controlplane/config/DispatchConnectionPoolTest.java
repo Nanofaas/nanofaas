@@ -355,7 +355,7 @@ class DispatchConnectionPoolTest {
     void acquisitionTimeoutRemovesThePhysicalPendingAcquire() throws Exception {
         BlockingDispatcher backend = new BlockingDispatcher();
         HttpClientProperties properties = new HttpClientProperties(
-                1_000, 3_000, 1, 1, 4, 150, 5_000, 0, 50, 50, 5_000);
+                1_000, 1, 1, 4, 150, 5_000, 0, 50, 50, 5_000);
         try (MockWebServer server = server(backend);
              DispatchConnectionPool pool = new DispatchConnectionPool(properties, new SimpleMeterRegistry())) {
             WebClient client = new HttpClientConfig().webClient(
@@ -491,7 +491,7 @@ class DispatchConnectionPoolTest {
     @Test
     void errorCancellationAndAcquireTimeoutReleaseIsolatedClientBuffers() throws Exception {
         HttpClientProperties properties = new HttpClientProperties(
-                1_000, 10_000, 1, 1, 4, 150, 5_000, 0, 50, 50, 5_000);
+                1_000, 1, 1, 4, 150, 5_000, 0, 50, 50, 5_000);
         UnpooledByteBufAllocator allocator = new UnpooledByteBufAllocator(false);
         ByteBufAllocatorMetric allocatorMetric = allocator.metric();
         long baseline = allocatedBytes(allocatorMetric);
@@ -499,8 +499,7 @@ class DispatchConnectionPoolTest {
             WebClient client = WebClient.builder()
                     .clientConnector(new ReactorClientHttpConnector(HttpClient.create(pool.provider())
                             .option(ChannelOption.ALLOCATOR, allocator)
-                            .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, properties.connectTimeoutMs())
-                            .responseTimeout(Duration.ofMillis(properties.readTimeoutMs()))))
+                            .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, properties.connectTimeoutMs())))
                     .build();
 
             try (MockWebServer errorServer = new MockWebServer()) {
@@ -554,7 +553,7 @@ class DispatchConnectionPoolTest {
             int inactiveDisposeMs,
             int poolInactivityMs) {
         return new HttpClientProperties(
-                1_000, 10_000, 1, maxConnections, pendingAcquires, 45_000,
+                1_000, 1, maxConnections, pendingAcquires, 45_000,
                 maxIdleMs, maxLifeMs, evictionMs, inactiveDisposeMs, poolInactivityMs);
     }
 

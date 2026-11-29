@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchFixtures;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import it.unimib.datai.nanofaas.common.model.*;
@@ -291,7 +292,7 @@ class RetryBackoffIntegrationTest {
                 boolean accepted = retry.enqueue(next, due, rejected);
                 publications.add(due); // Barrier: adapter insertion has completed.
                 return accepted;
-            }, new DispatcherRouter(mock(LocalDispatcher.class), external), metrics,
+            }, DispatchFixtures.router(mock(LocalDispatcher.class), external), metrics,
                     null, capacity, new RetryProperties(Duration.ofMillis(100), Duration.ofSeconds(2)));
             handlerRef.set(handler);
             var spec = new FunctionSpec("fn", "image", null, null, null, 30000, 1, 10, 3,

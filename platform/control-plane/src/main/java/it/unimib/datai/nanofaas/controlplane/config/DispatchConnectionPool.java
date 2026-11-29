@@ -12,6 +12,7 @@ import reactor.netty.Connection;
 import reactor.netty.ConnectionObserver;
 import reactor.netty.resources.ConnectionPoolMetrics;
 import reactor.netty.resources.ConnectionProvider;
+import reactor.netty.internal.shaded.reactor.pool.PoolAcquirePendingLimitException;
 import reactor.netty.transport.TransportConfig;
 
 import java.net.InetSocketAddress;
@@ -25,6 +26,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -318,7 +320,11 @@ public final class DispatchConnectionPool implements AutoCloseable, ConnectionPr
             if (disposal.get() != null) {
                 return Mono.error(new IllegalStateException("dispatch connection pool is closed"));
             }
-            return delegate.acquire(config, connectionObserver, remoteAddress, resolverGroup);
+            // A full pending queue is this control plane's own saturation, not a fault of the
+            // destination: report it as the refusal callers already answer 503 for.
+            return delegate.acquire(config, connectionObserver, remoteAddress, resolverGroup)
+                    .onErrorMap(PoolAcquirePendingLimitException.class, full ->
+                            new RejectedExecutionException("Dispatch connection pool is saturated: " + full.getMessage(), full));
         }
 
         @Override

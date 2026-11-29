@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchFixtures;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
@@ -95,7 +96,7 @@ class R4OffloadCompletionAfterWaiterTimeoutRegressionTest {
         TestWaiterCapacity.Runtime runtime = TestWaiterCapacity.runtime(store, keys, metrics, "fn");
         InvocationExecutionFactory factory = runtime.factory();
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(store, null,
-                new DispatcherRouter(new LocalDispatcher(), null), metrics);
+                DispatchFixtures.router(new LocalDispatcher(), null), metrics);
         ReactiveInvocationCoordinator coordinator =
                 new ReactiveInvocationCoordinator(null, metrics, null, gateway, handler,
                         new InvocationResponseMapper(), runtime.waiters());

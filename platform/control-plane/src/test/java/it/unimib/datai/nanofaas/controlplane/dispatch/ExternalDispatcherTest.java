@@ -559,37 +559,54 @@ class ExternalDispatcherTest {
         server.shutdown();
     }
 
+    /**
+     * A plain 2xx whose body is neither JSON nor text the control plane can decode is the
+     * function's answer all the same: its bytes travel as base64 with their Content-Type, never
+     * re-parsed as JSON. As a failure it was retried, re-running a function that had succeeded.
+     */
     @Test
-    void dispatch_noFunctionStatusMarker_unrecognizedContentTypeIsStillExternalError() throws Exception {
-        // Regression guard: the no-marker path must keep today's failure mode for a content
-        // type Spring can't decode as Object.class — unlike the marker path, it must NOT fall
-        // back to a lenient JSON re-parse.
+    void dispatch_noFunctionStatusMarker_unrecognizedContentTypePassesTheBytesThroughAsBase64() throws Exception {
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0, (byte) 0xff};
         MockWebServer server = new MockWebServer();
         server.enqueue(new MockResponse()
                 .setResponseCode(200)
-                .setBody("\"aGVsbG8gd29ybGQ=\"")
-                .addHeader("Content-Type", "application/pdf"));
+                .setBody(new okio.Buffer().write(png))
+                .addHeader("Content-Type", "image/png"));
         server.start();
 
-        String endpoint = server.url("/invoke").toString();
+        DispatchResult dr = new ExternalDispatcher(WebClient.builder().build()).dispatch(plainTask(server)).get();
+
+        assertTrue(dr.result().success());
+        assertEquals(java.util.Base64.getEncoder().encodeToString(png), dr.result().output());
+        assertEquals("base64", dr.result().encoding());
+        assertEquals(Map.of("Content-Type", "image/png"), dr.result().headers());
+        assertNull(dr.result().statusCode());
+        server.shutdown();
+    }
+
+    @Test
+    void dispatch_noFunctionStatusMarker_bodyWithoutContentTypePassesThroughAsBase64() throws Exception {
+        MockWebServer server = new MockWebServer();
+        server.enqueue(new MockResponse().setResponseCode(200).setBody("ok").removeHeader("Content-Type"));
+        server.start();
+
+        DispatchResult dr = new ExternalDispatcher(WebClient.builder().build()).dispatch(plainTask(server)).get();
+
+        assertTrue(dr.result().success());
+        assertEquals(java.util.Base64.getEncoder().encodeToString("ok".getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                dr.result().output());
+        assertEquals("base64", dr.result().encoding());
+        assertNull(dr.result().headers());
+        server.shutdown();
+    }
+
+    private static InvocationTask plainTask(MockWebServer server) {
         FunctionSpec spec = new FunctionSpec(
                 "pool-fn", "image", null, Map.of(), null, 1000, 1, 10, 3,
-                endpoint, ExecutionMode.EXTERNAL, null, null, null
+                server.url("/invoke").toString(), ExecutionMode.EXTERNAL, null, null, null
         );
-        InvocationTask task = new InvocationTask(
-                "exec-pool", "pool-fn", spec,
-                new InvocationRequest("payload", Map.of()),
-                null, null, Instant.now(), 1
-        ,
-        InvocationKind.SYNC
-    );
-
-        ExternalDispatcher dispatcher = new ExternalDispatcher(WebClient.builder().build());
-        DispatchResult dr = dispatcher.dispatch(task).get();
-
-        assertFalse(dr.result().success());
-        assertEquals("EXTERNAL_ERROR", dr.result().error().code());
-        server.shutdown();
+        return new InvocationTask("exec-pool", "pool-fn", spec, new InvocationRequest("payload", Map.of()),
+                null, null, Instant.now(), 1, InvocationKind.SYNC);
     }
 
     @Test

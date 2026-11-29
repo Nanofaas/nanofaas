@@ -19,7 +19,7 @@ class DispatchDnsCacheTest {
     @Test
     void theDispatchClientDoesNotCacheDnsAnswers() {
         HttpClientProperties properties = new HttpClientProperties(
-                null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null);
         try (DispatchConnectionPool owner = new DispatchConnectionPool(properties, new SimpleMeterRegistry())) {
             HttpClient client = HttpClientConfig.dispatchHttpClient(properties, owner.provider());
 

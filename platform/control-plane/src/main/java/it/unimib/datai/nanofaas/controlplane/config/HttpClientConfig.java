@@ -11,8 +11,6 @@ import org.springframework.web.reactive.function.client.WebClient;
 import reactor.netty.http.client.HttpClient;
 import reactor.netty.resources.ConnectionProvider;
 
-import java.time.Duration;
-
 /**
  * Configuration for HTTP clients used by dispatchers.
  * Provides a properly configured WebClient with timeouts and an explicit connection pool.
@@ -77,6 +75,10 @@ public class HttpClientConfig {
     /**
      * The dispatch client resolves on every new connection instead of caching DNS answers.
      *
+     * <p>It sets no response timeout of its own. Every call on it is bounded by the function's
+     * budget, which only the caller knows; a client-wide one cut an offloaded function with a
+     * longer timeout at 30 s and reported it as an unreachable peer.
+     *
      * <p>A function deleted and re-registered under the same name gets a new Service with a new
      * ClusterIP. Cached for the record's TTL (30 s on minikube's CoreDNS), the old answer kept
      * dispatches dialing the deleted ClusterIP, where nothing answers: each connect hung to the
@@ -87,7 +89,6 @@ public class HttpClientConfig {
     static HttpClient dispatchHttpClient(HttpClientProperties properties, ConnectionProvider provider) {
         return HttpClient.create(provider)
                 .resolver(spec -> spec.resolveCache(NoopDnsCache.INSTANCE))
-                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, properties.connectTimeoutMs())
-                .responseTimeout(Duration.ofMillis(properties.readTimeoutMs()));
+                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, properties.connectTimeoutMs());
     }
 }

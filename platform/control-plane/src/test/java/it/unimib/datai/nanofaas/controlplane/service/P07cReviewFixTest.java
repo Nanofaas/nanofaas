@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchFixtures;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
 import com.github.benmanes.caffeine.cache.Ticker;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -138,7 +139,7 @@ class P07cReviewFixTest {
     @Test
     void synchronousDispatchErrorRollsBackAdmissionAndBothQuotaDimensions() {
         Fixture fixture = new Fixture(new AtomicLong(), 1_000_000);
-        DispatcherRouter router = new DispatcherRouter(new LocalDispatcher() {
+        DispatcherRouter router = DispatchFixtures.router(new LocalDispatcher() {
             @Override
             public CompletableFuture<DispatchResult> dispatch(
                     it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask task) {

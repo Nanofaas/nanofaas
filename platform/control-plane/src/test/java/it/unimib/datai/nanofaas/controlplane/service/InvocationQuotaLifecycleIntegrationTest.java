@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchFixtures;
 import it.unimib.datai.nanofaas.controlplane.execution.OverridableExecutionStore;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
 import it.unimib.datai.nanofaas.controlplane.execution.PhysicalInput;
@@ -150,7 +151,7 @@ class InvocationQuotaLifecycleIntegrationTest {
             }
         };
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(
-                fixture.store, null, new DispatcherRouter(local, null),
+                fixture.store, null, DispatchFixtures.router(local, null),
                 new Metrics(new SimpleMeterRegistry()), null, fixture.generations);
         var lookup = fixture.factory.createOrReuseExecution(
                 "fn", spec(), new InvocationRequest(it.unimib.datai.nanofaas.controlplane.json.RawJsonReader.read("[\"x\"]".getBytes(java.nio.charset.StandardCharsets.UTF_8)), Map.of()),
@@ -181,7 +182,7 @@ class InvocationQuotaLifecycleIntegrationTest {
         when(gateway.targetUrl(any())).thenReturn("http://remote");
         when(gateway.invokeRemote(any(), any(), any(), anyInt())).thenReturn(Mono.fromFuture(remote));
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(
-                fixture.store, null, new DispatcherRouter(new LocalDispatcher(), null),
+                fixture.store, null, DispatchFixtures.router(new LocalDispatcher(), null),
                 new Metrics(new SimpleMeterRegistry()), null, fixture.generations);
         ReactiveInvocationCoordinator coordinator = new ReactiveInvocationCoordinator(
                 null, new Metrics(new SimpleMeterRegistry()), null, gateway, handler,
@@ -270,7 +271,7 @@ class InvocationQuotaLifecycleIntegrationTest {
         when(gateway.invokeRemote(any(), any(), any(), anyInt()))
                 .thenThrow(new IllegalStateException("submit failed"));
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(
-                fixture.store, null, new DispatcherRouter(new LocalDispatcher(), null),
+                fixture.store, null, DispatchFixtures.router(new LocalDispatcher(), null),
                 new Metrics(new SimpleMeterRegistry()), null, fixture.generations);
         ReactiveInvocationCoordinator coordinator = new ReactiveInvocationCoordinator(
                 null, new Metrics(new SimpleMeterRegistry()), null, gateway, handler,

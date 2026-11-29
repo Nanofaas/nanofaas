@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchFixtures;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
@@ -75,7 +76,7 @@ class DispatchLifecycleAndCancellationTest {
         Metrics metrics = new Metrics(new SimpleMeterRegistry());
         CompletableFuture<DispatchResult> backend = new CompletableFuture<>();
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(store, null,
-                new DispatcherRouter(new LocalDispatcher() {
+                DispatchFixtures.router(new LocalDispatcher() {
                     @Override
                     public CompletableFuture<DispatchResult> dispatch(InvocationTask task) {
                         return backend;
@@ -112,7 +113,7 @@ class DispatchLifecycleAndCancellationTest {
     void directDispatchAcquiresAndReleasesItsLeaseExactlyOnce() {
         ExecutionStore store = ExecutionFixtures.store();
         Metrics metrics = new Metrics(new SimpleMeterRegistry());
-        DispatcherRouter router = new DispatcherRouter(new LocalDispatcher(), null);
+        DispatcherRouter router = DispatchFixtures.router(new LocalDispatcher(), null);
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(store, null, router, metrics);
 
         InvocationTask task = task("e1", spec("fn", 1));
@@ -148,7 +149,7 @@ class DispatchLifecycleAndCancellationTest {
         ExecutorBackedInvocationEnqueuer enqueuer = new ExecutorBackedInvocationEnqueuer(
                 task -> holder[0].dispatch(task), capacity, retryExecutor, retryTimer, 264, java.time.Clock.systemUTC(), store); // NOSONAR (java:S1612): holder[0]::dispatch would capture null
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(store, enqueuer,
-                new DispatcherRouter(local, null), metrics, null, capacity);
+                DispatchFixtures.router(local, null), metrics, null, capacity);
         holder[0] = handler;
 
         // timeoutMs=100 so the attempt deadline fires; concurrency=1; maxRetries=1.
@@ -249,7 +250,7 @@ class DispatchLifecycleAndCancellationTest {
             Metrics metrics = new Metrics(new SimpleMeterRegistry());
             ExternalDispatcher external = new ExternalDispatcher(WebClient.builder().build());
             ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(store, null,
-                    new DispatcherRouter(new LocalDispatcher(), external), metrics);
+                    DispatchFixtures.router(new LocalDispatcher(), external), metrics);
 
             InvocationTask task = task("exec-http", externalSpec("fn", endpoint, 10_000));
             ExecutionRecord executionRecord = ExecutionFixtures.record(task.executionId(), task);
@@ -277,7 +278,7 @@ class DispatchLifecycleAndCancellationTest {
             }
         };
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(store, null,
-                new DispatcherRouter(local, null), metrics);
+                DispatchFixtures.router(local, null), metrics);
 
         InvocationTask task = task("exec-double", spec("fn", 1));
         ExecutionRecord executionRecord = ExecutionFixtures.record(task.executionId(), task);
