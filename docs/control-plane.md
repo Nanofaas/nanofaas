@@ -488,8 +488,8 @@ after the new execution/input owners exist. Thus replay cannot bypass body valid
 capacity, but it does reuse the existing execution and canonical input. A 413 is not overload.
 Saturated execution, canonical-input or waiter capacity returns 429 with
 `Retry-After: 1` and the stable body
-`{"error":"invocation_quota_exceeded","resource":"execution|input|waiter"}`. Other
-key, rate or queue saturation retains its existing 429 contract.
+`{"error":"INVOCATION_QUOTA_EXCEEDED","message":"Invocation <resource> quota exhausted","resource":"execution|input|waiter"}`.
+Other key, rate or queue saturation retains its existing 429 contract.
 
 When the optional runtime-config module is enabled, its `control-plane` namespace can change the
 four global/per-function quota pairs. Lowering a cap below current occupancy does not evict,

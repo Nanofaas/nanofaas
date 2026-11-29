@@ -365,7 +365,8 @@ public class InvocationController {
         };
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
                 .header("Retry-After", "1")
-                .body(new InvocationQuotaError("invocation_quota_exceeded", resource));
+                .body(new InvocationQuotaError("INVOCATION_QUOTA_EXCEEDED",
+                        "Invocation " + resource + " quota exhausted", resource));
     }
 
     private static ResponseEntity<Object> tooManyRequests(SyncQueueRejectedException ex) {
@@ -400,6 +401,7 @@ public class InvocationController {
                 ex.getMessage() == null ? "remote offload failed" : ex.getMessage()));
     }
 
-    private record InvocationQuotaError(String error, String resource) {
+    /** The API's error body ({@code error}, {@code message}) plus the exhausted resource. */
+    private record InvocationQuotaError(String error, String message, String resource) {
     }
 }

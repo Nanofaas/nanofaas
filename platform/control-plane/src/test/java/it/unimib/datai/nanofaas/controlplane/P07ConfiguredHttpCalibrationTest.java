@@ -158,7 +158,7 @@ class P07ConfiguredHttpCalibrationTest {
                 } else {
                     assertThat(result.getStatus().value()).isEqualTo(429);
                     JsonNode error = objectMapper.readTree(result.getResponseBody());
-                    assertThat(error.path("error").asText()).isEqualTo("invocation_quota_exceeded");
+                    assertThat(error.path("error").asText()).isEqualTo("INVOCATION_QUOTA_EXCEEDED");
                     String resource = error.path("resource").asText();
                     assertThat(resource).isIn("execution", "input");
                     refusalResources.merge(resource, 1, Integer::sum);
