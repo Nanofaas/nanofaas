@@ -13,6 +13,12 @@ class LoggingEnvironmentPostProcessorTest {
             assertNull(environment.getProperty("logging.config"));
         }
     }
+    /** Spring Boot loads it only under the interface's own name: a stale spring.factories key fails silently. */
+    @Test void isRegisteredUnderTheInterfaceSpringBootLoads() {
+        var loaded = org.springframework.core.io.support.SpringFactoriesLoader.forDefaultResourceLocation()
+                .load(org.springframework.boot.EnvironmentPostProcessor.class, null, (type, name, failure) -> { });
+        assertTrue(loaded.stream().anyMatch(LoggingEnvironmentPostProcessor.class::isInstance));
+    }
     @Test void optInSelectsSharedConfigButDefaultAndHostConfigArePreserved() {
         var processor = new LoggingEnvironmentPostProcessor();
         var environment = new MockEnvironment();

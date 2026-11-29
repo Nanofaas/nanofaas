@@ -1,0 +1,7 @@
+# The same, Spring Boot 4.2.0, -PcontrolPlaneModules=none (t1 runs, t2 is skipped).
+nf-boot42 modules=none run 1 rc=0 24s tests="2" skipped="1" failures="0" errors="0" t1=time="3.777"
+nf-boot42 modules=none run 2 rc=0 31s tests="2" skipped="1" failures="0" errors="0" t1=time="4.951"
+nf-boot42 modules=none run 3 rc=0 25s tests="2" skipped="1" failures="0" errors="0" t1=time="3.694"
+nf-boot42 modules=none run 4 rc=0 26s tests="2" skipped="1" failures="0" errors="0" t1=time="4.509"
+nf-boot42 modules=none run 5 rc=0 24s tests="2" skipped="1" failures="0" errors="0" t1=time="4.17"
+nf-boot42 modules=none run 6 rc=0 30s tests="2" skipped="1" failures="0" errors="0" t1=time="5.544"

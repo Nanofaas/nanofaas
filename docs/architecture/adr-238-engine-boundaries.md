@@ -20,7 +20,13 @@ Further hot-path changes require comparable baseline/candidate campaigns through
 
 ## Preserved historical evidence
 
-Original build.gradle comments at the source revision recorded Reactor Netty 1.3.7 stalls in roughly 1/4 two-CPU calibration runs, 1.3.8-SNAPSHOT in 5/8, and none on 1.3.6. The independent keep-alive issue reactor/reactor-netty#4361 also affects 1.3.6; fixing it is not proof that the configured :enqueue load passes. Upgrade only after P07ConfiguredHttpCalibrationTest passes with two pinned CPUs (`taskset -c 0,1`, `--no-daemon`). The pin and this condition remain beside configuration.
+Original build.gradle comments at the source revision recorded Reactor Netty 1.3.7 stalls in roughly 1/4 two-CPU calibration runs, 1.3.8-SNAPSHOT in 5/8, and none on 1.3.6. The independent keep-alive issue reactor/reactor-netty#4361 also affects 1.3.6; fixing it is not proof that the configured :enqueue load passes. Upgrade only after P07ConfiguredHttpCalibrationTest passes with two pinned CPUs (`taskset -c 0,1`, `--no-daemon`).
+
+The condition held on 2026-11-29 and the pin was removed with Spring Boot 4.2.0, whose BOM brings Reactor Netty 1.4.0 and Netty 4.2.20. The calibration test ran alone on two pinned CPUs of a 4-vCPU VM, alternating with a control tree: Spring Boot 4.1.1 without the pin, that is Reactor Netty 1.3.7 and Netty 4.2.17.
+- Reactor Netty 1.4.0 passed 12 runs of 12 with the default modules (the keyed `:enqueue` case) and 6 of 6 with `-PcontrolPlaneModules=none` (the core-only sync case).
+- The 1.3.7 control failed 11 runs of 12, every time on the keyed `:enqueue` that never answered, so the VM reproduced the original stall.
+
+Script and results: [reactor-netty-1.4-2026-11](../experiments/reactor-netty-1.4-2026-11/).
 
 The original native optimization comment recorded -O3 versus -Os at 9,251 versus 8,398 requests/s (+10%), startup 0.068 versus 0.173 s, idle 39 versus 121 MiB, image 397 versus 195 MB, and equal 744 MiB peaks under a heap ceiling. Under a 1 GB limit both reached about 3,490 requests/s. These are preserved historical observations from that comment, not newly reproduced measurements. The original collector comment recorded serial GC consuming 32% of wall time with pauses up to 1.9 s; G1 requires Oracle GraalVM on Linux and its licensing choice remains opt-in.
 
