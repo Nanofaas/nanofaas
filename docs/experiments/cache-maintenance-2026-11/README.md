@@ -107,10 +107,41 @@ of a core against 0.63 (`raw/offload-pool-cpu.txt`).
   once, so the whole completion runs on the scheduler thread: caches, metrics, and waking the
   event loop that writes the answer. With EXTERNAL functions the scheduler thread uses about 0.4
   of a core, while the four event loops saturate theirs.
-- **Each attempt's deadline uses the common pool's timer.** `AttemptCoordinator` sets it with
-  `CompletableFuture.orTimeout`, which on JDK 25 schedules on the common pool's
-  `delayScheduler` thread. Under EXTERNAL load that thread costs about 0.15 of a core, almost all
-  of it system time.
 - **The offload meters' global monitor (`Metrics.functionStateMonitor`) costs little.** At 25,700
   offloaded requests/s the event loops waited 0.67 s per minute on it in total, 0.3% of their
   time (`bench/Frames.java` confirms that every call went through the offload gateway).
+
+## Follow-up: attempt deadlines on a timer wheel
+
+`AttemptCoordinator` bounded each attempt with `CompletableFuture.orTimeout`, which on JDK 25
+arms a timer on the common pool's `delayScheduler` thread. Almost every attempt ends long before
+its deadline, so each one armed a timer and then cancelled it. Under EXTERNAL load at 64
+connections, about 25,000 requests/s, that thread cost 0.14-0.20 of a core, almost all of it
+system time (`raw/external-fj1-pool-cpu.txt`). The deadline also fires for every mode, not only
+EXTERNAL: DEPLOYMENT functions go through the same HTTP dispatcher.
+
+The deadlines now run on a Netty `HashedWheelTimer` with one thread, `attempt-deadlines`, that
+ticks every 10 ms (`ExecutionExpiryConfiguration.attemptDeadlines`). Arming and cancelling a
+deadline only queues it, so neither wakes the thread; a deadline fires up to 10 ms late.
+
+EXTERNAL, 8 connections, eight pairs (`raw/attempt-deadlines-c8.txt`,
+`raw/attempt-deadlines-c8-pool-cpu.txt`):
+
+| | before | timer wheel |
+|---|---|---|
+| timer thread CPU | 8.6-9.1% of a core | 0.2-0.3% |
+| scheduler thread system time | 11.7-13.0% (mean 12.6%) | 9.8-11.2% (mean 10.8%) |
+| control plane cores busy (mpstat) | 2.5-2.7 of 4 | 2.5-2.6 of 4 |
+| requests/s, median | 12,592 | 12,696 (per-pair ratio median 1.008) |
+| p50, median | 602 µs | 596 µs |
+
+The scheduler thread arms the deadlines, and its system time falls too, most likely because the
+thread that armed a timer paid for waking the timer thread. Together about 0.1 of a core is
+saved at 12,600 requests/s.
+
+Throughput and latency do not change measurably at 8 connections: the wheel is faster in five
+pairs and slower in three, by -3.5% to +3.7%. At 8 connections the control plane is not
+saturated, so the saved CPU is idle CPU; it turns into throughput only when the cores are the
+limit, which this VM is too noisy at saturation to measure. A first series was discarded:
+other work on the host made its runs vary from 6,900 to 11,900 requests/s in both arms, although
+its CPU figures matched these.

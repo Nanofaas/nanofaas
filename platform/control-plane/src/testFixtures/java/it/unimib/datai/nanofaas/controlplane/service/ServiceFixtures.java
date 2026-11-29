@@ -9,6 +9,7 @@ import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
 import it.unimib.datai.nanofaas.controlplane.execution.IdempotencyStore;
 import it.unimib.datai.nanofaas.controlplane.input.RetainedInputEstimator;
+import it.unimib.datai.nanofaas.execution.AttemptFixtures;
 
 /**
  * Builds the invocation services through their one production constructor, filling in for tests
@@ -54,7 +55,8 @@ public final class ServiceFixtures {
                 router, metrics,
                 readiness == null ? DeploymentReadiness.immediate() : readiness,
                 capacity == null ? new FunctionCapacityRegistry() : capacity,
-                retryProperties == null ? new RetryProperties(null, null) : retryProperties);
+                retryProperties == null ? new RetryProperties(null, null) : retryProperties,
+                AttemptFixtures.DEADLINES);
     }
 
     // ---- InvocationExecutionFactory

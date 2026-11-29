@@ -1,0 +1,19 @@
+# EXTERNAL, 32 functions, 8 connections, 60 s per run, alternated pairs, quiet host.
+# fj1 = bce36e35 (orTimeout on the common pool's delay scheduler); wheel = HashedWheelTimer, 10 ms tick.
+# PAIRS="1 2 3 4 5 6 7 8" ARMS="fj1 wheel" CONNS=8 PREFIX=ext-c8w2 bench/ext-ab.sh
+ext-c8w2-fj1-1 rps=12535.75 p50=604.00us p99=1.35ms non2xx=0 cp_cores_busy=2.6/4 nginx_cores_busy=0.3/2
+ext-c8w2-wheel-1 rps=12624.69 p50=598.00us p99=1.41ms non2xx=0 cp_cores_busy=2.5/4 nginx_cores_busy=0.3/2
+ext-c8w2-wheel-2 rps=12767.55 p50=593.00us p99=1.32ms non2xx=0 cp_cores_busy=2.5/4 nginx_cores_busy=0.3/2
+ext-c8w2-fj1-2 rps=12533.43 p50=605.00us p99=1.34ms non2xx=0 cp_cores_busy=2.6/4 nginx_cores_busy=0.3/2
+ext-c8w2-fj1-3 rps=12673.89 p50=596.00us p99=1.39ms non2xx=0 cp_cores_busy=2.6/4 nginx_cores_busy=0.3/2
+ext-c8w2-wheel-3 rps=12231.86 p50=611.00us p99=2.29ms non2xx=0 cp_cores_busy=2.5/4 nginx_cores_busy=0.3/2
+ext-c8w2-wheel-4 rps=12773.85 p50=593.00us p99=1.35ms non2xx=0 cp_cores_busy=2.5/4 nginx_cores_busy=0.3/2
+ext-c8w2-fj1-4 rps=12647.77 p50=599.00us p99=1.37ms non2xx=0 cp_cores_busy=2.6/4 nginx_cores_busy=0.3/2
+ext-c8w2-fj1-5 rps=12833.08 p50=589.00us p99=1.41ms non2xx=0 cp_cores_busy=2.5/4 nginx_cores_busy=0.3/2
+ext-c8w2-wheel-5 rps=12802.94 p50=592.00us p99=1.31ms non2xx=0 cp_cores_busy=2.5/4 nginx_cores_busy=0.3/2
+ext-c8w2-wheel-6 rps=12886.04 p50=589.00us p99=1.29ms non2xx=0 cp_cores_busy=2.5/4 nginx_cores_busy=0.3/2
+ext-c8w2-fj1-6 rps=12764.99 p50=592.00us p99=1.46ms non2xx=0 cp_cores_busy=2.6/4 nginx_cores_busy=0.3/2
+ext-c8w2-fj1-7 rps=10748.80 p50=682.00us p99=6.42ms non2xx=0 cp_cores_busy=2.6/4 nginx_cores_busy=0.3/2
+ext-c8w2-wheel-7 rps=11151.88 p50=661.00us p99=2.48ms non2xx=0 cp_cores_busy=2.6/4 nginx_cores_busy=0.3/2
+ext-c8w2-wheel-8 rps=10481.72 p50=689.00us p99=2.54ms non2xx=0 cp_cores_busy=2.6/4 nginx_cores_busy=0.3/2
+ext-c8w2-fj1-8 rps=10491.54 p50=685.00us p99=2.39ms non2xx=0 cp_cores_busy=2.7/4 nginx_cores_busy=0.3/2
