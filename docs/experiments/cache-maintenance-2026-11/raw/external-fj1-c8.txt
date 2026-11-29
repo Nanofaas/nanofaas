@@ -1,0 +1,32 @@
+extfj8-before-1 rps=11790.56 p50=636.00us p99=2.57ms non2xx=0 cp_cores_busy=2.7/4 nginx_cores_busy=0.3/2
+extfj8-fj1-1 rps=12189.21 p50=618.00us p99=1.67ms non2xx=0 cp_cores_busy=2.6/4 nginx_cores_busy=0.3/2
+extfj8-fj1-2 rps=12092.87 p50=622.00us p99=1.73ms non2xx=0 cp_cores_busy=2.6/4 nginx_cores_busy=0.3/2
+extfj8-before-2 rps=12174.15 p50=623.00us p99=1.37ms non2xx=0 cp_cores_busy=2.6/4 nginx_cores_busy=0.3/2
+extfj8-before-3 rps=11885.30 p50=637.00us p99=1.46ms non2xx=0 cp_cores_busy=2.6/4 nginx_cores_busy=0.3/2
+extfj8-fj1-3 rps=12204.38 p50=616.00us p99=1.71ms non2xx=0 cp_cores_busy=2.6/4 nginx_cores_busy=0.3/2
+extfj8-fj1-4 rps=12262.09 p50=616.00us p99=1.42ms non2xx=0 cp_cores_busy=2.6/4 nginx_cores_busy=0.3/2
+extfj8-before-4 rps=12005.78 p50=632.00us p99=1.45ms non2xx=0 cp_cores_busy=2.7/4 nginx_cores_busy=0.3/2
+extfj8-before-5 rps=11783.73 p50=640.00us p99=1.69ms non2xx=0 cp_cores_busy=2.7/4 nginx_cores_busy=0.3/2
+extfj8-fj1-5 rps=12297.47 p50=615.00us p99=1.46ms non2xx=0 cp_cores_busy=2.6/4 nginx_cores_busy=0.3/2
+extfj8-fj1-6 rps=12411.68 p50=609.00us p99=1.43ms non2xx=0 cp_cores_busy=2.6/4 nginx_cores_busy=0.3/2
+extfj8-before-6 rps=12040.65 p50=629.00us p99=1.40ms non2xx=0 cp_cores_busy=2.7/4 nginx_cores_busy=0.3/2
+extfj8-before-7 rps=11978.78 p50=632.00us p99=1.45ms non2xx=0 cp_cores_busy=2.7/4 nginx_cores_busy=0.3/2
+extfj8-fj1-7 rps=11901.85 p50=630.00us p99=1.99ms non2xx=0 cp_cores_busy=2.6/4 nginx_cores_busy=0.3/2
+extfj8-fj1-8 rps=12332.86 p50=613.00us p99=1.37ms non2xx=0 cp_cores_busy=2.5/4 nginx_cores_busy=0.3/2
+extfj8-before-8 rps=11770.72 p50=639.00us p99=1.83ms non2xx=0 cp_cores_busy=2.7/4 nginx_cores_busy=0.3/2
+extfj8-before-1 50%=636.00us 75%=786.00us 90%=0.96ms 99%=2.57ms 
+extfj8-fj1-1 50%=618.00us 75%=758.00us 90%=0.92ms 99%=1.67ms 
+extfj8-before-2 50%=623.00us 75%=760.00us 90%=0.91ms 99%=1.37ms 
+extfj8-fj1-2 50%=622.00us 75%=764.00us 90%=0.92ms 99%=1.73ms 
+extfj8-before-3 50%=637.00us 75%=778.00us 90%=0.93ms 99%=1.46ms 
+extfj8-fj1-3 50%=616.00us 75%=756.00us 90%=0.91ms 99%=1.71ms 
+extfj8-before-4 50%=632.00us 75%=773.00us 90%=0.93ms 99%=1.45ms 
+extfj8-fj1-4 50%=616.00us 75%=755.00us 90%=0.91ms 99%=1.42ms 
+extfj8-before-5 50%=640.00us 75%=787.00us 90%=0.95ms 99%=1.69ms 
+extfj8-fj1-5 50%=615.00us 75%=753.00us 90%=0.91ms 99%=1.46ms 
+extfj8-before-6 50%=629.00us 75%=770.00us 90%=0.92ms 99%=1.40ms 
+extfj8-fj1-6 50%=609.00us 75%=744.00us 90%=0.89ms 99%=1.43ms 
+extfj8-before-7 50%=632.00us 75%=775.00us 90%=0.93ms 99%=1.45ms 
+extfj8-fj1-7 50%=630.00us 75%=777.00us 90%=0.95ms 99%=1.99ms 
+extfj8-before-8 50%=639.00us 75%=787.00us 90%=0.95ms 99%=1.83ms 
+extfj8-fj1-8 50%=613.00us 75%=748.00us 90%=0.89ms 99%=1.37ms 

@@ -1,0 +1,12 @@
+cache-spread-before-1 rps=27860.30 p50=2.13ms p99=6.85ms cores_busy=4.7
+cache-spread-after-1 rps=43162.67 p50=1.39ms p99=4.71ms cores_busy=4.7
+cache-hot-before-1 rps=32396.30 p50=1.89ms p99=4.87ms cores_busy=4.5
+cache-hot-after-1 rps=38530.76 p50=1.58ms p99=4.67ms cores_busy=4.3
+cache-spread-after-2 rps=44117.90 p50=1.36ms p99=4.63ms cores_busy=4.8
+cache-spread-before-2 rps=34399.08 p50=1.78ms p99=4.80ms cores_busy=4.8
+cache-hot-after-2 rps=38912.16 p50=1.57ms p99=4.42ms cores_busy=4.4
+cache-hot-before-2 rps=33020.32 p50=1.86ms p99=4.58ms cores_busy=4.6
+cache-spread-before-3 rps=34383.86 p50=1.77ms p99=5.09ms cores_busy=4.8
+cache-spread-after-3 rps=43928.43 p50=1.37ms p99=4.52ms cores_busy=4.7
+cache-hot-before-3 rps=28858.69 p50=2.09ms p99=6.04ms cores_busy=4.7
+cache-hot-after-3 rps=33515.08 p50=1.79ms p99=5.87ms cores_busy=4.6

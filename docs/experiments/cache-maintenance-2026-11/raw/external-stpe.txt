@@ -1,0 +1,14 @@
+ext-spread-before-1 rps=18788.99 p50=3.05ms p99=12.09ms non2xx=0 cp_cores_busy=3.5/4 nginx_cores_busy=0.4/2
+ext-spread-after-1 rps=12852.53 p50=4.35ms p99=15.79ms non2xx=0 cp_cores_busy=3.5/4 nginx_cores_busy=0.3/2
+ext-spread-after-2 rps=14972.41 p50=3.68ms p99=16.72ms non2xx=0 cp_cores_busy=3.5/4 nginx_cores_busy=0.3/2
+ext-spread-before-2 rps=17303.72 p50=3.01ms p99=14.85ms non2xx=0 cp_cores_busy=3.5/4 nginx_cores_busy=0.3/2
+ext-spread-before-3 rps=21442.01 p50=2.63ms p99=11.54ms non2xx=0 cp_cores_busy=3.7/4 nginx_cores_busy=0.4/2
+ext-spread-after-3 rps=21299.10 p50=2.66ms p99=11.25ms non2xx=0 cp_cores_busy=3.6/4 nginx_cores_busy=0.4/2
+ext-spread-after-4 rps=21676.68 p50=2.66ms p99=12.40ms non2xx=0 cp_cores_busy=3.6/4 nginx_cores_busy=0.4/2
+ext-spread-before-4 rps=10886.80 p50=5.09ms p99=22.70ms non2xx=0 cp_cores_busy=3.5/4 nginx_cores_busy=0.3/2
+ext-spread-before-5 rps=16169.25 p50=3.51ms p99=15.61ms non2xx=0 cp_cores_busy=3.7/4 nginx_cores_busy=0.4/2
+ext-spread-after-5 rps=15169.45 p50=3.83ms p99=15.68ms non2xx=0 cp_cores_busy=3.7/4 nginx_cores_busy=0.3/2
+ext-spread-after-6 rps=13281.58 p50=4.58ms p99=15.77ms non2xx=0 cp_cores_busy=3.7/4 nginx_cores_busy=0.3/2
+ext-spread-before-6 rps=12176.81 p50=4.49ms p99=27.56ms non2xx=0 cp_cores_busy=3.5/4 nginx_cores_busy=0.3/2
+ext-spread-before-7 rps=11916.02 p50=4.71ms p99=24.79ms non2xx=0 cp_cores_busy=3.5/4 nginx_cores_busy=0.3/2
+ext-spread-after-7 rps=14437.71 p50=3.93ms p99=18.30ms non2xx=0 cp_cores_busy=3.7/4 nginx_cores_busy=0.3/2

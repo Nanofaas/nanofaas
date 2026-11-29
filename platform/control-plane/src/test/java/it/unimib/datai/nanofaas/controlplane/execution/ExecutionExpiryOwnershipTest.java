@@ -89,6 +89,25 @@ class ExecutionExpiryOwnershipTest {
     }
 
     /**
+     * The caches' maintenance, and the expiry notifications it delivers, run on the one owned
+     * maintenance thread. On the common pool every write handed a maintenance run to it, and at a
+     * few writes per invocation its workers were woken and parked thousands of times a second:
+     * about 0.75 of a core, and system time on the threads that submitted the work
+     * (docs/experiments/cache-maintenance-2026-11).
+     */
+    @Test
+    void maintenanceAndExpiryNotificationsRunOnTheOwnedExpiryThread() {
+        try (var context = context()) {
+            var store = context.getBean(ExecutionStore.class);
+            var threads = new ConcurrentLinkedQueue<String>();
+            store.onAdministrativeExpiry(expired -> threads.add(Thread.currentThread().getName()));
+            store.put(newRecord("abandoned"));
+            await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
+                    assertThat(threads).containsExactly("execution-cache-maintenance"));
+        }
+    }
+
+    /**
      * A keyed admission refused under overload claims its key and abandons it at once. Caffeine
      * then reschedules the key cache's expiry timer, and on the JDK's system scheduler a
      * cancelled timer stays queued, with its CancellationException, until its original deadline

@@ -1,0 +1,58 @@
+# Pool CPU in the off-* sections below was computed as if on 6 cores; the offload runs had 4, so scale those by 4/6 (offload-pool-cpu.txt has the corrected values). The fj-* (LOCAL, 6 cores) values are right.
+off-before rps=25489.61 p50=2.15ms non2xx=
+off-after rps=27139.28 p50=2.01ms non2xx=
+off-fj1 rps=22854.55 p50=2.25ms non2xx=
+fj-spread-before-1 rps=28940.30 p50=1.80ms p99=7.15ms
+fj-spread-fj1-1 rps=55808.65 p50=0.98ms p99=5.19ms
+fj-hot-before-1 rps=23679.78 p50=2.41ms p99=13.37ms
+fj-hot-fj1-1 rps=45264.48 p50=1.22ms p99=5.47ms
+fj-spread-fj1-2 rps=45809.44 p50=1.16ms p99=5.30ms
+fj-spread-before-2 rps=30257.09 p50=1.68ms p99=6.48ms
+fj-hot-fj1-2 rps=50924.08 p50=1.12ms p99=4.61ms
+fj-hot-before-2 rps=31104.56 p50=1.65ms p99=6.19ms
+#### off-before
+  315767   14220.1 ms  ForkJoinPool.commonPool-worker  com.github.benmanes.caffeine.cache.BoundedLocalCache.performCleanUp
+     933     653.3 ms  reactor-http-epoll  it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry.withActiveGeneration
+    1391     263.6 ms  reactor-http-epoll  java.util.concurrent.ScheduledThreadPoolExecutor$DelayedWorkQueue.remove
+    1204     209.6 ms  reactor-http-epoll  java.util.concurrent.ScheduledThreadPoolExecutor$DelayedWorkQueue.offer
+       1       0.7 ms  nanofaas-concurrency-governor  it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry.setEffectiveConcurrency
+       1       0.2 ms  reactor-http-epoll  com.github.benmanes.caffeine.cache.BoundedLocalCache.lock
+ForkJoinPool.commonPool-worker       threads  3  user   21.4%  system   73.7% 
+nanofaas-scheduler-engine            threads  1  user    0.0%  system    0.0% 
+reactor-http-epoll                   threads  4  user  329.9%  system  115.0% 
+#### off-after
+   20813    2118.6 ms  reactor-http-epoll  java.util.concurrent.ScheduledThreadPoolExecutor$DelayedWorkQueue.offer
+   99161    1013.1 ms  execution-expiry  com.github.benmanes.caffeine.cache.BoundedLocalCache.performCleanUp
+     726     359.7 ms  reactor-http-epoll  it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry.withActiveGeneration
+    4797     290.4 ms  execution-expiry  java.util.concurrent.ScheduledThreadPoolExecutor$DelayedWorkQueue.take
+     971     130.2 ms  reactor-http-epoll  java.util.concurrent.ScheduledThreadPoolExecutor$DelayedWorkQueue.remove
+       6       4.0 ms  reactor-http-epoll  com.github.benmanes.caffeine.cache.BoundedLocalCache.lock
+execution-expiry                     threads  1  user    9.3%  system   36.4% 
+nanofaas-scheduler-engine            threads  1  user    0.0%  system    0.0% 
+reactor-http-epoll                   threads  4  user  397.4%  system  105.4% 
+#### off-fj1
+   96114    1209.9 ms  execution-cache-maintenance  com.github.benmanes.caffeine.cache.BoundedLocalCache.performCleanUp
+     695     341.2 ms  reactor-http-epoll  it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry.withActiveGeneration
+     911     149.8 ms  reactor-http-epoll  java.util.concurrent.ScheduledThreadPoolExecutor$DelayedWorkQueue.remove
+     824     139.3 ms  reactor-http-epoll  java.util.concurrent.ScheduledThreadPoolExecutor$DelayedWorkQueue.offer
+       4       1.0 ms  reactor-http-epoll  com.github.benmanes.caffeine.cache.BoundedLocalCache.lock
+      10       0.1 ms  parallel  java.util.concurrent.ScheduledThreadPoolExecutor$DelayedWorkQueue.take
+execution-cache-maintenance          threads  1  user    9.5%  system   38.5% 
+nanofaas-scheduler-engine            threads  1  user    0.0%  system    0.0% 
+reactor-http-epoll                   threads  4  user  398.2%  system  106.2% 
+#### fj-spread-before-1
+ForkJoinPool.commonPool-worker       threads  5  user   16.8%  system   55.6% 
+execution-expiry                     threads  1  user    0.0%  system    0.0% 
+nanofaas-scheduler-engine            threads  1  user   63.9%  system   30.4% 
+#### fj-spread-fj1-1
+execution-cache-maintenance          threads  1  user    9.3%  system   14.5% 
+execution-expiry                     threads  1  user    0.0%  system    0.0% 
+nanofaas-scheduler-engine            threads  1  user   76.8%  system   13.9% 
+#### fj-hot-before-1
+ForkJoinPool.commonPool-worker       threads  5  user   13.5%  system   51.3% 
+execution-expiry                     threads  1  user    0.0%  system    0.1% 
+nanofaas-scheduler-engine            threads  1  user   61.0%  system   30.3% 
+#### fj-hot-fj1-1
+execution-cache-maintenance          threads  1  user    9.6%  system   12.8% 
+execution-expiry                     threads  1  user    0.0%  system    0.0% 
+nanofaas-scheduler-engine            threads  1  user   67.0%  system   17.6% 

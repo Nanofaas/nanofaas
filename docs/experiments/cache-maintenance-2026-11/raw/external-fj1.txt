@@ -1,0 +1,10 @@
+extfj-before-1 rps=25908.53 p50=2.26ms p99=6.73ms non2xx=0 cp_cores_busy=3.5/4 nginx_cores_busy=0.4/2
+extfj-fj1-1 rps=28011.08 p50=2.06ms p99=7.99ms non2xx=0 cp_cores_busy=3.5/4 nginx_cores_busy=0.4/2
+extfj-fj1-2 rps=24518.10 p50=2.20ms p99=11.61ms non2xx=0 cp_cores_busy=3.5/4 nginx_cores_busy=0.4/2
+extfj-before-2 rps=16718.99 p50=3.08ms p99=14.69ms non2xx=0 cp_cores_busy=3.5/4 nginx_cores_busy=0.3/2
+extfj-before-3 rps=25520.07 p50=2.29ms p99=7.64ms non2xx=0 cp_cores_busy=3.7/4 nginx_cores_busy=0.4/2
+extfj-fj1-3 rps=25944.43 p50=2.11ms p99=10.34ms non2xx=0 cp_cores_busy=3.7/4 nginx_cores_busy=0.4/2
+extfj-fj1-4 rps=20174.42 p50=2.53ms p99=11.99ms non2xx=0 cp_cores_busy=3.5/4 nginx_cores_busy=0.3/2
+extfj-before-4 rps=24509.35 p50=2.36ms p99=8.82ms non2xx=0 cp_cores_busy=3.5/4 nginx_cores_busy=0.4/2
+extfj-before-5 rps=17672.70 p50=3.13ms p99=13.05ms non2xx=0 cp_cores_busy=3.8/4 nginx_cores_busy=0.3/2
+extfj-fj1-5 rps=25833.97 p50=2.20ms p99=10.46ms non2xx=0 cp_cores_busy=3.6/4 nginx_cores_busy=0.4/2
