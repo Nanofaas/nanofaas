@@ -488,7 +488,7 @@ def test_generate_javascript_runtime_image_is_alpine_nodejs_with_full_icu(tmp_pa
     out = tmp_path / "greet"
     generate_function("greet", "javascript", out, vscode=False, placeholders=JAVASCRIPT_PLACEHOLDERS)
     runtime = (out / "Dockerfile").read_text().split("\nFROM ")[-1]
-    assert runtime.startswith("docker.io/library/alpine:3.23")
+    assert runtime.startswith("docker.io/library/alpine:3.24")
     assert "apk add --no-cache nodejs icu-data-full" in runtime
     assert "/usr/local/bin/node" not in runtime
     assert "USER node" in runtime
