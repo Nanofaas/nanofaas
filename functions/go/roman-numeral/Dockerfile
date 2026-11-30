@@ -1,4 +1,4 @@
-FROM docker.io/library/golang:1.24-alpine AS build
+FROM docker.io/library/golang:1.27-alpine AS build
 WORKDIR /src
 COPY sdks/go /src/sdks/go
 COPY functions/go/roman-numeral /src/functions/go/roman-numeral

@@ -41,7 +41,7 @@ rt.register("fixture",(ctx,req)=>{ctx.logger.info("SDK handler caffè\\nnext");r
 await rt.start();
 ''')
         go=tmp/'go';go.mkdir()
-        (go/'go.mod').write_text('module fixture\ngo 1.24.0\nrequire github.com/miciav/nanofaas/function-sdk-go v0.0.0\nreplace github.com/miciav/nanofaas/function-sdk-go => '+str(ROOT/'sdks/go')+'\n')
+        (go/'go.mod').write_text('module fixture\ngo 1.26.0\nrequire github.com/miciav/nanofaas/function-sdk-go v0.0.0\nreplace github.com/miciav/nanofaas/function-sdk-go => '+str(ROOT/'sdks/go')+'\n')
         (go/'main.go').write_text('''package main
 import("context";"os";"github.com/miciav/nanofaas/function-sdk-go/nanofaas")
 func main(){logger:=nanofaas.NewLogger(os.Stdout,"function-runtime");rt:=nanofaas.NewRuntime(nanofaas.WithLogger(logger));rt.Register("fixture",func(ctx context.Context,req nanofaas.InvocationRequest)(any,error){nanofaas.Logger(ctx,logger).Info("SDK handler caffè\\nnext");return map[string]bool{"ok":true},nil});if err:=rt.Start(context.Background());err!=nil{panic(err)}}
