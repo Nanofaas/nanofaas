@@ -14,7 +14,7 @@ COPY runtimes/watchdog/src ./src
 RUN cargo build --release && cp target/release/nanofaas-watchdog /watchdog
 
 # Layer required to build the function.
-FROM docker.io/library/alpine:3.19
+FROM docker.io/library/alpine:3.24
 RUN apk add --no-cache bash jq figlet
 COPY --from=watchdog-builder /watchdog /usr/local/bin/watchdog
 COPY functions/bash/figlet/handler.sh /app/handler.sh

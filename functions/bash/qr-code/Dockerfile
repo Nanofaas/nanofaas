@@ -5,7 +5,7 @@ COPY runtimes/watchdog/Cargo.toml runtimes/watchdog/Cargo.lock* ./
 COPY runtimes/watchdog/src ./src
 RUN cargo build --release && cp target/release/nanofaas-watchdog /watchdog
 
-FROM docker.io/library/alpine:3.22
+FROM docker.io/library/alpine:3.24
 RUN apk add --no-cache bash imagemagick jq libqrencode-tools
 COPY --from=watchdog-builder /watchdog /usr/local/bin/watchdog
 COPY functions/bash/qr-code/handler.sh /app/handler.sh
