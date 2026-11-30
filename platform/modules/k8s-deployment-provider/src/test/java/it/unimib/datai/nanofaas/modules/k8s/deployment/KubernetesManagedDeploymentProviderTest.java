@@ -26,7 +26,9 @@ import org.springframework.beans.factory.ObjectProvider;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -139,6 +141,36 @@ class KubernetesManagedDeploymentProviderTest {
 
         awaitEquals(() -> acquire("echo", result, "e1"), ManagedTargetResolution.UNAVAILABLE);
         assertThat(provider.getReplicaStatus("echo").readyReplicas()).isZero();
+    }
+
+    /**
+     * The wake-up gate releases dispatch on the ready count, so the count must never include a pod
+     * the pool has already dropped. The check runs inside the refresh that removes the pod, right
+     * after the pool applied it: the pool's new limits read timeoutMs() there.
+     */
+    @Test
+    void theReadyCountNeverIncludesAPodTheDispatchHasDropped() {
+        var objects = objects("default");
+        var removing = new AtomicBoolean();
+        var countsWithoutDispatch = new CopyOnWriteArrayList<Integer>();
+        FunctionSpec echo = spy(spec("echo", 4));
+        when(echo.timeoutMs()).thenAnswer(call -> {
+            if (removing.get()) {
+                var target = provider.acquireInvocationTarget("echo", objects, "probe", "1").target();
+                if (target == null) countsWithoutDispatch.add(provider.getReplicaStatus("echo").readyReplicas());
+                else target.close();
+            }
+            return call.callRealMethod();
+        });
+        provider.provision(echo);
+        pods("fn-echo", ready("10.0.0.1"));
+        awaitBackends("echo", 1);
+
+        removing.set(true);
+        client.discovery().v1().endpointSlices().inNamespace("default").withName("fn-echo-slice").delete();
+
+        awaitEquals(countsWithoutDispatch::isEmpty, false);
+        assertThat(countsWithoutDispatch).containsOnly(0);
     }
 
     @Test
