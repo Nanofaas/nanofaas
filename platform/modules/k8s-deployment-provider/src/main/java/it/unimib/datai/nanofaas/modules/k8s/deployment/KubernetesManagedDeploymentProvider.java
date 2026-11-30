@@ -195,6 +195,9 @@ public class KubernetesManagedDeploymentProvider implements ManagedDeploymentPro
             if (functions.get(service) != pods) return;   // removed meanwhile
             List<String> backends = current.readyBackends(service);
             int perPod = perPodConcurrency(pods.spec);
+            // getReplicaStatus reads the count without this lock: lower it before the pool drops a
+            // pod and raise it only after the pool has one, so it never counts an unreachable pod.
+            pods.backends = Math.min(pods.backends, backends.size());
             pods.pool.updateBackends(backends);
             pods.pool.updateLimits(Math.max(1, backends.size() * perPod), perPod, timeout(pods.spec));
             pods.backends = backends.size();
