@@ -158,7 +158,7 @@ and nonnegative; weights finite in (0,1]. Status 0 means success, 1 invalid inpu
 
 Normal JVM and native builds only verify the checked-in artifact with Gradle's
 standard libraries; neither Rust nor Python is required inside the native builder.
-To change the guest, install rustup toolchain 1.97.0 with wasm32-unknown-unknown and
+To change the guest, install rustup toolchain 1.100.1 with wasm32-unknown-unknown and
 Python 3.12+, then run:
 
 ```sh

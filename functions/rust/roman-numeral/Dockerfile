@@ -1,5 +1,5 @@
 # Builds a static musl binary on the target platform, as runtimes/watchdog does.
-FROM docker.io/library/rust:1.97-alpine AS build
+FROM docker.io/library/rust:1.100-alpine AS build
 RUN apk add --no-cache musl-dev ca-certificates
 COPY sdks/rust /src/sdks/rust
 COPY functions/rust/roman-numeral /src/functions/rust/roman-numeral

@@ -1,5 +1,5 @@
 # Static glibc avoids allocator contention observed under concurrent QR workloads.
-FROM docker.io/library/rust:1.97-slim-bookworm AS build
+FROM docker.io/library/rust:1.100-slim-trixie AS build
 COPY sdks/rust /src/sdks/rust
 COPY functions/rust/qr-code /src/functions/rust/qr-code
 WORKDIR /src/functions/rust/qr-code
