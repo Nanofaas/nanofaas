@@ -5,6 +5,22 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "scripts" / "native-build.sh"
 
 
+def test_native_builds_leave_out_only_the_experimental_wasm_module() -> None:
+    properties = (REPO_ROOT / "gradle.properties").read_text(encoding="utf-8")
+    native = next(line.split("=", 1)[1] for line in properties.splitlines()
+                  if line.startswith("nativeControlPlaneModules="))
+    modules = {line.split("=", 1)[1]
+               for path in (REPO_ROOT / "platform" / "modules").glob("*/module.properties")
+               for line in path.read_text(encoding="utf-8").splitlines() if line.startswith("id=")}
+    # `all` without forecasting-wasm: the two local providers conflict with the default Kubernetes one.
+    local_providers = {"container-deployment-provider", "containerd-deployment-provider"}
+    assert set(native.split(",")) == modules - local_providers - {"forecasting-wasm"}
+    for caller in ("scripts/native-build.sh", "scripts/native-java-image.sh"):
+        text = (REPO_ROOT / caller).read_text(encoding="utf-8")
+        assert "nativeControlPlaneModules" in text and "ontrolPlaneModules=all" not in text
+        assert "CONTROL_PLANE_MODULES:-all" not in text
+
+
 def test_native_build_uses_control_plane_wrapper() -> None:
     script = SCRIPT.read_text(encoding="utf-8")
     properties = (REPO_ROOT / "gradle.properties").read_text(encoding="utf-8")

@@ -54,7 +54,7 @@ native_tasks=(
   :functions:java:json-transform-lite:nativeCompile
   :functions:java:roman-numeral-lite:nativeCompile
 )
-./gradlew "${native_tasks[@]}" -PcontrolPlaneModules=all
+./gradlew "${native_tasks[@]}" -PcontrolPlaneModules="$(sed -n 's/^nativeControlPlaneModules=//p' gradle.properties)"
 
 RUN_SMOKE=${RUN_SMOKE:-1}
 if [ "$RUN_SMOKE" = "1" ]; then

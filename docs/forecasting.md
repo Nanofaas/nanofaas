@@ -125,6 +125,11 @@ Select both modules (and `runtime-config` for administrative switching), then se
 `nanofaas.forecasting.provider=holt_wasm`. The existing Holt weights apply. The module
 uses GraalWasm 25.6.5.1 with the repository's GraalVM Community 25.6.5.1 / Java 25.0.5.1;
 it does not require a new Gradle plugin or recipe schema.
+The module is experimental, so the native builds (`scripts/native-build.sh`,
+`scripts/native-java-image.sh` and CI's native artifact) leave it out of their
+`nativeControlPlaneModules` selection in `gradle.properties`: its GraalWasm/Truffle
+runtime nearly doubles native-image's build time. Select it
+explicitly, e.g. `CONTROL_PLANE_MODULES=forecasting,forecasting-wasm`, to build it natively.
 
 Only the numeric Holt path runs in Rust. Java still owns history, generations,
 window alignment, the query's captured revision, interval averaging, and MISSING /

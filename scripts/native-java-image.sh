@@ -30,8 +30,9 @@ case "$target" in
     task=":control-plane:nativeCompile"
     binary="platform/control-plane/build/native/nativeCompile/control-plane"
     default_image="nanofaas/control-plane:native"
-    gradle_args="$gradle_args -PcontrolPlaneModules=${CONTROL_PLANE_MODULES:-all}"
-    if [[ ,${CONTROL_PLANE_MODULES:-all}, == *,containerd-deployment-provider,* ]] && [[ -n ${CONTAINERD_MAVEN_REPO:-} ]]; then
+    modules=${CONTROL_PLANE_MODULES:-$(sed -n 's/^nativeControlPlaneModules=//p' gradle.properties)}
+    gradle_args="$gradle_args -PcontrolPlaneModules=$modules"
+    if [[ ,$modules, == *,containerd-deployment-provider,* ]] && [[ -n ${CONTAINERD_MAVEN_REPO:-} ]]; then
       [[ -d $CONTAINERD_MAVEN_REPO ]] || {
         echo "Missing CONTAINERD_MAVEN_REPO: $CONTAINERD_MAVEN_REPO" >&2
         exit 2

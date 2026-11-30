@@ -155,7 +155,7 @@ jobs:
       - name: Build containerd dependencies
         run: bash scripts/bootstrap-containerd-dependencies.sh .gradle/ci-sources/libcni-java .gradle/ci-sources/containerd-java
       - name: Compile the control plane natively
-        run: ./gradlew :control-plane:nativeCompile -PcontrolPlaneModules=all
+        run: ./gradlew :control-plane:nativeCompile -PcontrolPlaneModules="$(sed -n 's/^nativeControlPlaneModules=//p' gradle.properties)"
         env:
           ORG_GRADLE_PROJECT_containerdMavenLocal: 'true'
           GRADLE_OPTS: -Dmaven.repo.local=${{ github.workspace }}/.gradle/containerd-m2
