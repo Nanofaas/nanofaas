@@ -49,6 +49,7 @@ def test_native_gate_prepares_pinned_dependencies_and_checks_http_errors():
     commands = '\n'.join(step.get('run', '') for step in workflow()['jobs']['test-native-artifact']['steps'])
     assert 'bootstrap-containerd-dependencies.sh' in commands
     assert 'assert-native-api-errors.py' in commands
+    assert 'nativeControlPlaneModules' in commands and 'nativeCompile -PcontrolPlaneModules=all' not in commands
     assert 'sdks/runtime-contract' in '\n'.join(step.get('run', '') for step in workflow()['jobs']['test-tools']['steps'])
 
 

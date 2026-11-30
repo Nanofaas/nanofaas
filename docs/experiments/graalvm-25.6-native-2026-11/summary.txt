@@ -1,0 +1,54 @@
+GraalVM 25.6.5.1 native control plane: build cost and runtime, 2026-11-30
+==========================================================================
+
+Why: PR #276 moved GraalVM 25.2.4 -> 25.6.5.1. CI's test-native-artifact (4-core
+ubuntu-latest, 13.27 GiB builder heap, -PcontrolPlaneModules=all) compiled methods for
+934.5 s instead of 92.6 s, then native-image's watchdog aborted the build in
+RuntimeMetadataEncoderImpl after ~30 min without progress.
+
+Host: MacBook, Apple Silicon, 11 cores, 18 GiB; builder heap -PnativeBuildMemory=11g.
+Code: PR #276 (Spring Boot 4.2.0, Native Build Tools 1.1.20); 25.2.4 builds use commit
+7aa15d91 (same code, GraalVM/Truffle 25.2.4), 25.6.5.1 builds commit 9dc5bad5.
+Modules: "no wasm" = all except forecasting-wasm (see nativeControlPlaneModules).
+Scripts: build-variant.sh (build + 3 bench rounds), bench.sh (one bench round).
+Mac build times vary by 20-30% between identical runs (25.6 -O3: 453 and 572 s).
+
+Builds (native-image stage seconds; total = sum of the 8 stages)
+----------------------------------------------------------------
+config                    analysis compile layout  total  code area  image    heap peak
+25.2.4 -O3, no wasm           34.6    69.5   27.6  210.6   85.0 MiB  177 MiB  7.74 GiB
+25.6   -O3, no wasm (run 1)   40.9   238.4  127.3  453.4      -      393 MiB 10.68 GiB
+25.6   -O3, no wasm (run 2)   46.8   325.0  147.5  572.3  266.7 MiB  394 MiB  9.91 GiB
+25.6   -O3, no wasm,
+       -H:-UsePriorityInlining 36.6  343.5  133.6  559.4  266.7 MiB  394 MiB  9.84 GiB
+25.6   -O2, no wasm           47.5    60.5   17.5  166.8   81.4 MiB  169 MiB  5.84 GiB
+25.6   -O3, with wasm         80.9   323.6  117.7  593.9  268.3 MiB  399 MiB  9.92 GiB
+25.6   -O2, with wasm         76.1    98.8   33.1  308.4   81.8 MiB  172 MiB  7.74 GiB
+CI ubuntu 4-core, with wasm:
+25.2.4 -O3 (main)             91.1    92.6   22.9  255.7      -        -      6.26 GiB
+25.6   -O3 (#276)            171.7   934.5  aborted
+
+25.6's -O3 code grows evenly across packages (io.fabric8.kubernetes.api.model 6.42 ->
+27.42 MiB, com.oracle.svm.core.code 8.47 -> 26.46 MiB) with fewer compilation units
+(219,435 -> 206,481). Disabling the priority inliner (new default since 25.3) changes neither.
+
+Runtime (bench.sh: 30k warm-up + 100k LOCAL invocations, ab -k -c 32; one line per round)
+------------------------------------------------------------------------------------------
+Session 1, alternating 25.2.4 -O3 / 25.6 -O3:
+  25.2.4 -O3  req/s 21236 20325 19469  server CPU s/100k 19.97 20.39 20.30  RSS after 173 173 170 MB
+  25.6   -O3  req/s 20348 19158 21338  server CPU s/100k 18.21 19.44 17.62  RSS after 194 197 189 MB
+Later, 25.6 -O3 again; -H:-UsePriorityInlining; -O2 (3 rounds each, not alternated):
+  25.6   -O3  req/s 20872 21788 22331  server CPU s/100k 17.68 17.21 16.61  RSS after 195 191 196 MB
+  noprio -O3  req/s 20795 21204 22186  server CPU s/100k 18.77 17.72 16.67  RSS after 195 177 188 MB
+  25.6   -O2  req/s 20797 21291 21178  server CPU s/100k 20.33 20.07 19.73  RSS after 161 170 169 MB
+Session 3, alternating 25.2.4 -O3 / 25.6 -O2 (host warmer after the builds):
+  25.2.4 -O3  req/s 17458 19136        server CPU s/100k 23.31 22.78        RSS after 168 168 MB
+  25.6   -O2  req/s 20542 20400        server CPU s/100k 21.72 21.35        RSS after 169 154 MB
+Idle RSS: 25.2.4 -O3 124 MB, 25.6 -O3 134 MB, 25.6 -O2 117-118 MB.
+Warm startup to health UP: 0.13-0.20 s for every binary; the ranges overlap.
+ab is single-threaded and likely the throughput limit; server CPU per request is the
+efficiency measure.
+
+Decision: default -O2 (build.gradle). On 25.6.5.1 it builds faster than 25.2.4's -O3 with
+a smaller image and matches or beats it at runtime; 25.6's -O3 saves about 10% more CPU
+per request for 2.7-3.4x the build time, 2.3x the image and ~20 MB more RSS.

@@ -5,11 +5,11 @@ plugins {
 dependencyManagement { imports { mavenBom "org.springframework.boot:spring-boot-dependencies:${springBootVersion}" } }
 configurations { embeddingProbe }
 dependencies {
-    embeddingProbe 'org.graalvm.polyglot:polyglot:25.2.4'
-    embeddingProbe 'org.graalvm.polyglot:wasm:25.2.4'
+    embeddingProbe 'org.graalvm.polyglot:polyglot:25.6.5.1'
+    embeddingProbe 'org.graalvm.polyglot:wasm:25.6.5.1'
     implementation project(':forecasting-api')
-    implementation 'org.graalvm.polyglot:polyglot:25.2.4'
-    runtimeOnly 'org.graalvm.polyglot:wasm:25.2.4'
+    implementation 'org.graalvm.polyglot:polyglot:25.6.5.1'
+    runtimeOnly 'org.graalvm.polyglot:wasm:25.6.5.1'
     implementation 'org.springframework.boot:spring-boot-autoconfigure'
     testImplementation project(':control-plane-spi')
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
