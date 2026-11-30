@@ -12,7 +12,7 @@ RUN npm --prefix /src/sdks/javascript prune --omit=dev
 # Alpine's nodejs package links system libraries, so it weighs far less than the official
 # binary; icu-data-full keeps Intl identical to it for every locale. npm, yarn and corepack
 # stay in the build stage.
-FROM docker.io/library/alpine:3.23
+FROM docker.io/library/alpine:3.24
 RUN apk add --no-cache nodejs icu-data-full && \
     addgroup -g 1000 node && adduser -u 1000 -G node -s /bin/sh -D node
 WORKDIR /app
