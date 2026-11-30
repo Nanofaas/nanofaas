@@ -49,7 +49,7 @@ def test_native_build_uses_control_plane_wrapper() -> None:
     # -O3 since the default was measured: 9,251 requests per second against
     # 8,398 for -Os where memory is not the constraint. The level is read from a
     # property, so the assertion is on the default the expression falls back to.
-    assert "nativeOptimization') ?: '3'" in root_build
+    assert "nativeOptimization') ?: '2'" in root_build
 
     sdk_build = (REPO_ROOT / "sdks" / "java" / "build.gradle").read_text(encoding="utf-8")
     warm_echo_build = (

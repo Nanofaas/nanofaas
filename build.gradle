@@ -102,9 +102,11 @@ subprojects {
     pluginManager.withPlugin('org.graalvm.buildtools.native') {
         project.extensions.configure('graalvmNative') { nativeExtension ->
             nativeExtension.binaries.configureEach { binary ->
-                // Default to speed optimization; nativeOptimization=s selects smaller images.
-                // Comparative measurements: docs/architecture/adr-238-engine-boundaries.md.
-                binary.buildArgs.add("-O${project.findProperty('nativeOptimization') ?: '3'}")
+                // -O2: on GraalVM 25.6, -O3 triples the code (2-3x build time, 394 MiB image) for about
+                // 10% less CPU per request; -O2 matches or beats 25.2.4's -O3 at runtime.
+                // nativeOptimization=3 or =s selects the alternatives.
+                // Measurements: docs/architecture/adr-238-engine-boundaries.md.
+                binary.buildArgs.add("-O${project.findProperty('nativeOptimization') ?: '2'}")
                 // -PnativeGc=G1 needs Oracle GraalVM on Linux; Community offers only
                 // 'serial' and 'epsilon', and rejects anything else at build time.
                 if (project.hasProperty('nativeGc')) {
