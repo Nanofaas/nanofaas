@@ -215,7 +215,7 @@ json.dump(result, sys.stdout)
 
 ```dockerfile
 FROM nanofaas/watchdog:latest AS watchdog
-FROM alpine:3.19
+FROM alpine:3.24
 
 COPY --from=watchdog /watchdog /usr/local/bin/watchdog
 RUN apk add --no-cache jq bash
