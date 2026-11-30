@@ -5,9 +5,11 @@ requires-python = ">=3.12,<3.14"
 dependencies = [
     "flask",
     "waitress",
-    "torch==2.8.0",
-    "torchvision==0.23.0",
+    "torch==2.14.1",
+    "torchvision==0.29.1",
     "nanofaas-sdk",
+    # handler.py downloads the ImageNet class labels with it.
+    "requests",
 ]
 
 [tool.uv.sources]
