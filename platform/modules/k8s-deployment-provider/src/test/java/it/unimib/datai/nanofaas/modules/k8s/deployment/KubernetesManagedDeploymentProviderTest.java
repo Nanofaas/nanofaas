@@ -169,7 +169,7 @@ class KubernetesManagedDeploymentProviderTest {
 
         client.discovery().v1().endpointSlices().inNamespace("default").withName("fn-echo-slice").delete();
 
-        awaitEquals(() -> acquire("echo", result, "e1"), ManagedTargetResolution.UNAVAILABLE);
+        awaitEquals(() -> dispatchable("echo", result), false);
         assertThat(provider.getReplicaStatus("echo").readyReplicas()).isZero();
     }
 
@@ -383,6 +383,16 @@ class KubernetesManagedDeploymentProviderTest {
     private void awaitBackends(String function, int ready) {
         markDeploymentReady("fn-" + function, 3);
         awaitEquals(() -> provider.getReplicaStatus(function).readyReplicas(), ready);
+    }
+
+    /**
+     * Acquires and releases at once. A loop that kept what it acquired would fill the pool within
+     * microseconds and read the full pool as unavailable, before the change it waits for arrived.
+     */
+    private boolean dispatchable(String function, ProvisionResult result) {
+        var target = acquire(function, result, "probe").target();
+        if (target != null) target.close();
+        return target != null;
     }
 
     /** Every acquire moves the pool's turn, so this checks the very answer it stopped waiting on. */
