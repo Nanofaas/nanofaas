@@ -2,6 +2,10 @@ package it.unimib.datai.nanofaas.modules.k8s.config;
 
 import io.fabric8.kubernetes.api.model.DeleteOptions;
 import io.fabric8.kubernetes.api.model.Pod;
+import io.fabric8.kubernetes.api.model.PodBuilder;
+import io.fabric8.kubernetes.api.model.PodFluent;
+import io.fabric8.kubernetes.api.model.apps.Deployment;
+import io.fabric8.kubernetes.api.model.apps.DeploymentBuilder;
 import io.fabric8.kubernetes.client.impl.KubernetesClientImpl;
 import org.junit.jupiter.api.Test;
 import org.springframework.aot.hint.MemberCategory;
@@ -27,6 +31,23 @@ class Fabric8RuntimeHintsTest {
                 .onType(io.fabric8.kubernetes.api.model.discovery.v1.EndpointSlice.class).test(hints)).isTrue();
         assertThat(RuntimeHintsPredicates.reflection()
                 .onType(io.fabric8.kubernetes.api.model.discovery.v1.EndpointSliceList.class).test(hints)).isTrue();
+    }
+
+    /**
+     * Jackson reads and writes the model classes, never their generated builders and fluents, which
+     * are three quarters of the model packages' classes and most of their public methods.
+     */
+    @Test
+    void registerHints_leavesOutTheModelBuildersAndFluents() {
+        RuntimeHints hints = new RuntimeHints();
+
+        new Fabric8RuntimeHints.Fabric8Hints().registerHints(hints, getClass().getClassLoader());
+
+        assertThat(RuntimeHintsPredicates.reflection().onType(PodBuilder.class).test(hints)).isFalse();
+        assertThat(RuntimeHintsPredicates.reflection().onType(PodFluent.class).test(hints)).isFalse();
+        assertThat(RuntimeHintsPredicates.reflection().onType(PodFluent.SpecNested.class).test(hints)).isFalse();
+        assertThat(RuntimeHintsPredicates.reflection().onType(DeploymentBuilder.class).test(hints)).isFalse();
+        assertThat(RuntimeHintsPredicates.reflection().onType(Deployment.class).test(hints)).isTrue();
     }
 
     @Test
