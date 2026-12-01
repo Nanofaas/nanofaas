@@ -61,9 +61,21 @@ public class Fabric8RuntimeHints {
         private static void registerFabric8ModelHints(RuntimeHints hints, ClassLoader classLoader) {
             for (String pkg : FABRIC8_MODEL_PACKAGES) {
                 for (String className : findClassesInPackage(classLoader, pkg)) {
-                    registerTypeHint(hints, classLoader, className);
+                    if (!isBuilderOrFluent(className)) {
+                        registerTypeHint(hints, classLoader, className);
+                    }
                 }
             }
+        }
+
+        /**
+         * Jackson reads and writes the model classes, never the builders and fluents generated beside
+         * each of them (PodBuilder, PodFluent and its Nested classes): three quarters of the model
+         * packages' classes, and most of their public methods.
+         */
+        static boolean isBuilderOrFluent(String className) {
+            String outer = className.substring(className.lastIndexOf('.') + 1).split("\\$", 2)[0];
+            return outer.endsWith("Builder") || outer.endsWith("Fluent");
         }
 
         private static Set<String> findClassesInPackage(ClassLoader classLoader, String packageName) {
