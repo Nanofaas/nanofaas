@@ -110,6 +110,42 @@ class KubernetesDeploymentBuilderTest {
         assertTrue(envVars.stream().anyMatch(e -> "EXECUTION_MODE".equals(e.getName()) && "HTTP".equals(e.getValue())));
     }
 
+    /** Every SDK cuts its handler at NANOFAAS_HANDLER_TIMEOUT, 30 s when unset. */
+    @Test
+    void buildDeployment_givesSdkRuntimesTheFunctionTimeout() {
+        assertEquals(List.of("30000"), envValues(builder.buildDeployment(spec(null)), "NANOFAAS_HANDLER_TIMEOUT"));
+    }
+
+    @Test
+    void buildDeployment_keepsAHandlerTimeoutTheFunctionSets() {
+        FunctionSpec own = new FunctionSpec(
+                "echo", "nanofaas/java-warm-echo:0.5.0",
+                List.of(), Map.of("NANOFAAS_HANDLER_TIMEOUT", "5000"),
+                null, 30000, 4, 100, 3,
+                null, ExecutionMode.DEPLOYMENT, RuntimeMode.HTTP, null, null
+        );
+
+        assertEquals(List.of("5000"), envValues(builder.buildDeployment(own), "NANOFAAS_HANDLER_TIMEOUT"));
+    }
+
+    /** "null" would stop a JavaScript or Python runtime at startup; the SDK default is the better miss. */
+    @Test
+    void buildDeployment_leavesTheSdkDefaultWithoutAFunctionTimeout() {
+        FunctionSpec untimed = new FunctionSpec(
+                "echo", "nanofaas/java-warm-echo:0.5.0",
+                List.of(), Map.of(),
+                null, null, 4, 100, 3,
+                null, ExecutionMode.DEPLOYMENT, RuntimeMode.HTTP, null, null
+        );
+
+        assertEquals(List.of(), envValues(builder.buildDeployment(untimed), "NANOFAAS_HANDLER_TIMEOUT"));
+    }
+
+    private static List<String> envValues(Deployment deployment, String name) {
+        return deployment.getSpec().getTemplate().getSpec().getContainers().get(0).getEnv().stream()
+                .filter(e -> name.equals(e.getName())).map(EnvVar::getValue).toList();
+    }
+
     @Test
     void buildDeployment_filtersReservedEnvVars() {
         FunctionSpec specWithReserved = new FunctionSpec(

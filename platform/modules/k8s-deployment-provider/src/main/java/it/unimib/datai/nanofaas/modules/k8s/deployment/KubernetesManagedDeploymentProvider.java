@@ -114,6 +114,9 @@ public class KubernetesManagedDeploymentProvider implements ManagedDeploymentPro
         if (pods == null) return;
         pods.spec = spec;
         refresh(service);
+        // The pool's limits first: they cannot fail, and a failure below leaves the update pending
+        // for a retry that repeats both.
+        resourceManager.updatePodEnvironment(spec);
     }
 
     @Override

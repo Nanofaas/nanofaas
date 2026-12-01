@@ -47,6 +47,7 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
      */
     private static final int DEFAULT_CONCURRENCY = 4;
     private static final long DEFAULT_TIMEOUT_MS = 30_000;
+    private static final String HANDLER_TIMEOUT_ENV = "NANOFAAS_HANDLER_TIMEOUT";
 
     private final ContainerRuntimeAdapter adapter;
     private final String backendId;
@@ -207,10 +208,34 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
             if (state == null) {
                 return;
             }
+            // The runtimes read their deadlines from their environment once, at start.
+            boolean restart = !state.pendingRemoval && !buildEnv(state.spec).equals(buildEnv(spec));
             state.spec = spec;
             pushProxyConfig(state);
+            if (restart) {
+                replaceReplicas(state);
+            }
         } finally {
             lock.unlock();
+        }
+    }
+
+    /**
+     * Restarts the replicas on the current spec one at a time, each published before the next goes,
+     * so the others keep serving. A container name is its index, so the old one goes first.
+     */
+    // ponytail: a replica that does not come back leaves its index empty, which scaleTo does not
+    // fill; highest first, so a failure that repeats (the usual kind) costs only the top replica.
+    private void replaceReplicas(FunctionState state) {
+        for (int replicaIndex : List.copyOf(state.replicas.descendingKeySet())) {
+            try {
+                removeReplica(state, replicaIndex);
+                addReplica(state, replicaIndex);
+            } catch (RuntimeException failure) {
+                suppressCleanupFailure(failure, () -> pushProxyConfig(state));
+                throw failure;
+            }
+            pushProxyConfig(state);
         }
     }
 
@@ -693,6 +718,11 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
         env.put("FUNCTION_NAME", spec.name());
         env.put("WARM", "true");
         env.put("TIMEOUT_MS", String.valueOf(spec.timeoutMs()));
+        // Every SDK cuts its handler at this deadline, 30 s when unset; the watchdog reads
+        // TIMEOUT_MS. A value in the function's own env, put below, wins.
+        if (spec.timeoutMs() != null) {
+            env.put(HANDLER_TIMEOUT_ENV, String.valueOf(spec.timeoutMs()));
+        }
 
         if (spec.runtimeMode() != null) {
             env.put("EXECUTION_MODE", spec.runtimeMode().name());

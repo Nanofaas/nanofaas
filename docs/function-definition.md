@@ -27,7 +27,7 @@ and can be overridden by the operator.
 | `command` | string array | no | Override the managed container command. |
 | `env` | map of strings | no | Literal values. Quote YAML values such as `"true"` and `"5432"`. No application Secret references. |
 | `resources` | object | no | Soft requests and hard limits; see units and the restart defect below. |
-| `timeoutMs` | integer | no | Milliseconds; published API range 1–300000. Default 30000. |
+| `timeoutMs` | integer | no | Milliseconds; published API range 1–300000. Default 30000. Managed replicas get it as `TIMEOUT_MS` (watchdog) and `NANOFAAS_HANDLER_TIMEOUT` (SDK runtimes), unless `env` sets the latter. |
 | `concurrency` | integer | no | Maximum concurrent in-flight invocations for the function, at least 1. Default 4; separate from replicas. |
 | `queueSize` | integer | no | In-memory queue capacity, at least 1. Default 100; immutable through PATCH. |
 | `maxRetries` | integer | no | Retry count, at least 0. Default 3; 0 disables retries. Applications handle idempotency. |
@@ -111,7 +111,9 @@ POST `/v1/functions` registers a function (201); an existing name returns 409.
 PATCH `/v1/functions/{name}` accepts only `concurrency`, `timeoutMs`,
 `maxRetries` and `concurrencyControl`. Omitted fields keep their values;
 `concurrencyControl` replaces the whole block. Other fields are rejected
-with 400, including image, env, resources and queueSize.
+with 400, including image, env, resources and queueSize. A new `timeoutMs`
+restarts the managed replicas so that their runtimes apply it: a rolling
+update on Kubernetes, one container at a time on Docker and containerd.
 
 CLI `fn apply`/`deploy --replace` can delete and register a replacement
 when immutable fields change. It is not atomic and can cause downtime.
