@@ -1,5 +1,7 @@
 package it.unimib.datai.nanofaas.modules.k8s.dispatch;
 
+import io.fabric8.kubernetes.api.model.Container;
+import io.fabric8.kubernetes.api.model.EnvVar;
 import io.fabric8.kubernetes.api.model.Service;
 import io.fabric8.kubernetes.api.model.apps.Deployment;
 import io.fabric8.kubernetes.api.model.autoscaling.v2.HorizontalPodAutoscaler;
@@ -17,6 +19,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -288,6 +291,31 @@ public class KubernetesResourceManager {
                 .delete();
 
         log.info("Deprovisioned resources for function {}", functionName);
+    }
+
+    /**
+     * Gives the function's pods the environment its spec derives. The runtimes read their deadlines
+     * from it once, so a change rolls the pods out; an unchanged environment writes nothing, and
+     * the replica count is left alone either way.
+     */
+    public void updatePodEnvironment(FunctionSpec spec) {
+        List<EnvVar> env = builder.buildEnvVars(spec);
+        var deployment = clientProvider.getObject().apps().deployments()
+                .inNamespace(resolvedNamespace)
+                .withName(KubernetesDeploymentBuilder.deploymentName(spec.name()));
+        Deployment current = deployment.get();
+        if (current == null || env.equals(functionContainer(current).getEnv())) {
+            return;
+        }
+        deployment.edit(edited -> {
+            functionContainer(edited).setEnv(env);
+            return edited;
+        });
+        log.info("Rolling out function {} with its new environment", spec.name());
+    }
+
+    private static Container functionContainer(Deployment deployment) {
+        return deployment.getSpec().getTemplate().getSpec().getContainers().getFirst();
     }
 
     /**

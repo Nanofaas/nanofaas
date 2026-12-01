@@ -20,6 +20,7 @@ public class KubernetesDeploymentBuilder {
     private static final Set<String> RESERVED_ENV = Set.of(
             "FUNCTION_NAME", "WARM", "TIMEOUT_MS", "EXECUTION_MODE", "WATCHDOG_CMD", "CALLBACK_URL"
     );
+    private static final String HANDLER_TIMEOUT_ENV = "NANOFAAS_HANDLER_TIMEOUT";
     private static final String APP_LABEL = "nanofaas";
     private static final String FUNCTION_LABEL = "function";
     private static final int SCALE_TO_ZERO_STABILIZATION_SECONDS = 30;
@@ -188,13 +189,20 @@ public class KubernetesDeploymentBuilder {
                 && scaling.minReplicas() == 0;
     }
 
-    private List<EnvVar> buildEnvVars(FunctionSpec spec) {
+    /** The function container's environment, all of it derived from the spec. */
+    List<EnvVar> buildEnvVars(FunctionSpec spec) {
         List<EnvVar> envVars = new ArrayList<>();
 
         envVars.add(new EnvVarBuilder().withName("FUNCTION_NAME").withValue(spec.name()).build());
         envVars.add(new EnvVarBuilder().withName("WARM").withValue("true").build());
         envVars.add(new EnvVarBuilder().withName("TIMEOUT_MS")
                 .withValue(String.valueOf(spec.timeoutMs())).build());
+        // Every SDK cuts its handler at this deadline, 30 s when unset; the watchdog reads
+        // TIMEOUT_MS. A value in the function's own env wins.
+        if (spec.timeoutMs() != null && (spec.env() == null || !spec.env().containsKey(HANDLER_TIMEOUT_ENV))) {
+            envVars.add(new EnvVarBuilder().withName(HANDLER_TIMEOUT_ENV)
+                    .withValue(String.valueOf(spec.timeoutMs())).build());
+        }
 
         if (spec.runtimeMode() != null) {
             envVars.add(new EnvVarBuilder().withName("EXECUTION_MODE")

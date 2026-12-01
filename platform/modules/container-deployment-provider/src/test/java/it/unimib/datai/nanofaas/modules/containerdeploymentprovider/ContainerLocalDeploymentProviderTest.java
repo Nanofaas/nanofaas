@@ -132,7 +132,8 @@ class ContainerLocalDeploymentProviderTest {
                 adapter,
                 new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10), null),
                 new ReadyEndpointProbe(),
-                new FixedPortAllocator(19001, 19002),
+                // The new timeout restarts both replicas, on two more ports.
+                new FixedPortAllocator(19001, 19002, 19003, 19004),
                 functionName -> proxy
         );
         provider.provision(spec("echo", 2));
@@ -160,6 +161,97 @@ class ContainerLocalDeploymentProviderTest {
         );
 
         assertThat(catchThrowable(() -> provider.updateSpec(spec("never-provisioned", 1)))).isNull();
+    }
+
+    /**
+     * Every SDK cuts its handler at NANOFAAS_HANDLER_TIMEOUT, 30 s when unset, and the watchdog at
+     * TIMEOUT_MS: both read their environment once, so a new timeout needs new containers.
+     */
+    @Test
+    void updateSpec_restartsTheReplicasOneByOneWithTheNewTimeout() {
+        RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
+        RecordingProxy proxy = new RecordingProxy("http://127.0.0.1:19090/invoke");
+        ContainerLocalDeploymentProvider provider = provider(
+                adapter,
+                new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10), null),
+                new ReadyEndpointProbe(),
+                new FixedPortAllocator(19001, 19002, 19003, 19004),
+                functionName -> proxy
+        );
+        provider.provision(spec("echo", 2));
+        List<String> original = adapter.startedSpecs().stream().map(ContainerInstanceSpec::containerName).sorted().toList();
+
+        provider.updateSpec(spec("echo", 2, null, 120_000, 4));
+
+        assertThat(adapter.removedContainers()).containsExactlyInAnyOrderElementsOf(original);
+        List<ContainerInstanceSpec> restarted = adapter.startedSpecs().subList(2, 4);
+        assertThat(restarted).extracting(ContainerInstanceSpec::containerName)
+                .containsExactlyInAnyOrderElementsOf(original);
+        assertThat(restarted).allSatisfy(started -> assertThat(started.env())
+                .containsEntry("TIMEOUT_MS", "120000")
+                .containsEntry("NANOFAAS_HANDLER_TIMEOUT", "120000"));
+        // One at a time, from the top: the other replica is up while each is replaced.
+        assertThat(adapter.events().subList(2, 6)).containsExactly(
+                "remove " + original.get(1), "run " + original.get(1),
+                "remove " + original.get(0), "run " + original.get(0));
+        assertThat(proxy.backends()).containsExactlyInAnyOrder("http://127.0.0.1:19003", "http://127.0.0.1:19004");
+    }
+
+    @Test
+    void updateSpec_keepsTheReplicasWhenTheirEnvironmentIsUnchanged() {
+        RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
+        RecordingProxy proxy = new RecordingProxy("http://127.0.0.1:19090/invoke");
+        ContainerLocalDeploymentProvider provider = provider(
+                adapter,
+                new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10), null),
+                new ReadyEndpointProbe(),
+                new FixedPortAllocator(19001, 19002),
+                functionName -> proxy
+        );
+        provider.provision(spec("echo", 2));
+
+        provider.updateSpec(spec("echo", 2, null, 30_000, 8));
+
+        assertThat(adapter.removedContainers()).isEmpty();
+        assertThat(adapter.startedSpecs()).hasSize(2);
+        assertThat(proxy.maxInFlight()).isEqualTo(16);
+    }
+
+    @Test
+    void provision_givesSdkRuntimesTheFunctionTimeout() {
+        RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
+        ContainerLocalDeploymentProvider provider = provider(
+                adapter,
+                new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10), null),
+                new ReadyEndpointProbe(),
+                new FixedPortAllocator(19001),
+                functionName -> new RecordingProxy("http://127.0.0.1:19090/invoke")
+        );
+
+        provider.provision(spec("echo", 1));
+
+        assertThat(adapter.startedSpecs().getFirst().env()).containsEntry("NANOFAAS_HANDLER_TIMEOUT", "30000");
+    }
+
+    @Test
+    void provision_keepsAHandlerTimeoutTheFunctionSets() {
+        RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
+        ContainerLocalDeploymentProvider provider = provider(
+                adapter,
+                new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10), null),
+                new ReadyEndpointProbe(),
+                new FixedPortAllocator(19001),
+                functionName -> new RecordingProxy("http://127.0.0.1:19090/invoke")
+        );
+        FunctionSpec base = spec("echo", 1);
+        Map<String, String> env = new LinkedHashMap<>(base.env());
+        env.put("NANOFAAS_HANDLER_TIMEOUT", "5000");
+
+        provider.provision(new FunctionSpec(base.name(), base.image(), base.command(), env, base.resources(),
+                base.timeoutMs(), base.concurrency(), base.queueSize(), base.maxRetries(), base.endpointUrl(),
+                base.executionMode(), base.runtimeMode(), base.runtimeCommand(), base.scalingConfig()));
+
+        assertThat(adapter.startedSpecs().getFirst().env()).containsEntry("NANOFAAS_HANDLER_TIMEOUT", "5000");
     }
 
     @Test
@@ -788,6 +880,7 @@ class ContainerLocalDeploymentProviderTest {
         private PortAllocator ports;
         private ContainerLocalProperties properties;
         private final List<String> removed = new ArrayList<>();
+        private final List<String> events = new ArrayList<>();
         private List<ManagedContainer> managedContainers = List.of();
 
         @Override
@@ -803,6 +896,7 @@ class ContainerLocalDeploymentProviderTest {
         @Override
         public synchronized ManagedContainer runContainer(ContainerInstanceSpec spec) {
             started.add(spec);
+            events.add("run " + spec.containerName());
             Integer hostPort = properties.networkName() == null ? ports.nextPort() : null;
             startedPorts.add(hostPort);
             String url = hostPort == null ? "http://" + spec.containerName() + ":8080"
@@ -818,6 +912,7 @@ class ContainerLocalDeploymentProviderTest {
         @Override
         public synchronized void removeContainer(String containerName) {
             removed.add(containerName);
+            events.add("remove " + containerName);
             managedContainers = managedContainers.stream().filter(c -> !c.name().equals(containerName)).toList();
         }
 
@@ -840,6 +935,11 @@ class ContainerLocalDeploymentProviderTest {
 
         List<String> removedContainers() {
             return removed;
+        }
+
+        /** Runs and removals in the order they happened. */
+        List<String> events() {
+            return events;
         }
     }
 

@@ -131,6 +131,36 @@ class KubernetesManagedDeploymentProviderTest {
         second.target().close();
     }
 
+    /**
+     * The runtimes read their deadlines from the pod's environment, so a new timeout reaches them
+     * through the rollout a template change starts; the replica count is not the template's.
+     */
+    @Test
+    void updateSpecGivesThePodsTheNewTimeout() {
+        provider.provision(spec("echo", 4));
+        provider.setReplicas("echo", 5);
+
+        provider.updateSpec(spec("echo", 4, 3, 120_000));
+
+        Deployment deployment = client.apps().deployments().inNamespace("default").withName("fn-echo").get();
+        assertThat(env(deployment))
+                .containsEntry("TIMEOUT_MS", "120000")
+                .containsEntry("NANOFAAS_HANDLER_TIMEOUT", "120000");
+        assertThat(deployment.getSpec().getReplicas()).isEqualTo(5);
+    }
+
+    /** A rollout restarts every pod: a concurrency change must not start one. */
+    @Test
+    void updateSpecLeavesTheDeploymentAloneWhenThePodEnvironmentIsUnchanged() {
+        provider.provision(spec("echo", 4));
+        var deployments = client.apps().deployments().inNamespace("default").withName("fn-echo");
+        String before = deployments.get().getMetadata().getResourceVersion();
+
+        provider.updateSpec(spec("echo", 2));
+
+        assertThat(deployments.get().getMetadata().getResourceVersion()).isEqualTo(before);
+    }
+
     @Test
     void deletingTheLastSliceMakesDispatchUnavailable() {
         var result = provider.provision(spec("echo", 4));
@@ -400,6 +430,13 @@ class KubernetesManagedDeploymentProviderTest {
                 .withNewConditions().withReady(false).withTerminating(true).endConditions().build();
     }
 
+    private static Map<String, String> env(Deployment deployment) {
+        var env = new java.util.LinkedHashMap<String, String>();
+        deployment.getSpec().getTemplate().getSpec().getContainers().getFirst().getEnv()
+                .forEach(variable -> env.put(variable.getName(), variable.getValue()));
+        return env;
+    }
+
     private static Map<String, String> objects(String namespace) {
         return Map.of(ProvisionResult.NAMESPACE, namespace,
                 ProvisionResult.DEPLOYMENT, "fn-echo",
@@ -411,7 +448,11 @@ class KubernetesManagedDeploymentProviderTest {
     }
 
     private static FunctionSpec spec(String name, int concurrency, int minReplicas) {
-        return new FunctionSpec(name, "img:latest", List.of(), Map.of(), null, 30_000, concurrency, 100, 3, null,
+        return spec(name, concurrency, minReplicas, 30_000);
+    }
+
+    private static FunctionSpec spec(String name, int concurrency, int minReplicas, int timeoutMs) {
+        return new FunctionSpec(name, "img:latest", List.of(), Map.of(), null, timeoutMs, concurrency, 100, 3, null,
                 ExecutionMode.DEPLOYMENT, RuntimeMode.HTTP, null,
                 new ScalingConfig(ScalingStrategy.INTERNAL, minReplicas, 10, List.of()));
     }

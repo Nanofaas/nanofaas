@@ -309,7 +309,7 @@ and component restarts.
 ## Updates, secrets and cleanup
 
 The current PATCH can change only concurrency, timeoutMs, maxRetries and
-concurrencyControl. Image/env changes require delete/register (`--replace` in
+concurrencyControl; a new timeoutMs restarts the managed replicas. Image/env changes require delete/register (`--replace` in
 the CLI), with possible downtime; [#249](https://github.com/miciav/nanofaas/issues/249)
 requests deployment updates without removing registration.
 
