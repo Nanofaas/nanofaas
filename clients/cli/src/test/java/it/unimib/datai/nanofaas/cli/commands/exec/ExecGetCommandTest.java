@@ -141,6 +141,20 @@ class ExecGetCommandTest {
         assertThat(server.getRequestCount()).isEqualTo(1);
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"P1Dt", "P1DT", "pt", "PT"})
+    void watchRejectsATimeSeparatorWithoutTimeComponentsBeforeContactingTheServer(String incomplete) {
+        server.enqueue(new MockResponse().setResponseCode(200).addHeader("Content-Type", "application/json")
+                .setBody("{\"executionId\":\"exec-6\",\"status\":\"success\"}"));
+        CommandLine cli = new CommandLine(new RootCommand());
+
+        assertThat(cli.execute("--endpoint", server.url("/").toString(), "exec", "get", "exec-6",
+                "--watch", "--interval", incomplete)).isNotZero();
+        assertThat(cli.execute("--endpoint", server.url("/").toString(), "exec", "get", "exec-6",
+                "--watch", "--timeout", incomplete)).isNotZero();
+        assertThat(server.getRequestCount()).isZero();
+    }
+
     @Test
     void watchDeadlineExceededExitsNonZero() {
         // Always return non-terminal status

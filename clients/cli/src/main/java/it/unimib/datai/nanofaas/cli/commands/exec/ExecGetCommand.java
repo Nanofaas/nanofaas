@@ -39,8 +39,8 @@ public class ExecGetCommand implements Runnable {
             return;
         }
 
-        Duration pollEvery = Duration.parse(interval);
-        Duration max = Duration.parse(timeout);
+        Duration pollEvery = duration(interval);
+        Duration max = duration(timeout);
         long deadline = System.nanoTime() + max.toNanos();
 
         while (true) {
@@ -59,6 +59,14 @@ public class ExecGetCommand implements Runnable {
                 throw new IllegalStateException("Interrupted while watching execution", e);
             }
         }
+    }
+
+    /** Duration.parse accepts a trailing lowercase "t" with no time part (P1Dt); ISO 8601 does not. */
+    private static Duration duration(String text) {
+        if (text.endsWith("t") || text.endsWith("T")) {
+            throw new IllegalArgumentException("Invalid ISO-8601 duration (time separator without time): " + text);
+        }
+        return Duration.parse(text);
     }
 
     private void print(ExecutionStatus st) {
