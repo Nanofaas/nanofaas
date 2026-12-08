@@ -151,7 +151,7 @@ names):
 | Environment variable | Meaning / default |
 | --- | --- |
 | `NANOFAAS_DEPLOYMENT_DEFAULTBACKEND` | `containerd` for new managed functions |
-| `SERVER_ADDRESS`, `SERVER_PORT`, `MANAGEMENT_SERVER_PORT` | `0.0.0.0`, `8080`, `8081` in the rootless service |
+| `SERVER_ADDRESS`, `SERVER_PORT`, `MANAGEMENT_SERVER_PORT` | `0.0.0.0`, `8080`, `8081` in the rootless service; `SERVER_ADDRESS` is the control-plane bind address (the provider has no listener of its own, and a replica is reached at its task's CNI address) |
 | `NANOFAAS_CONTAINERD_SOCKETPATH` | Absolute UDS; default `$XDG_RUNTIME_DIR/containerd/containerd.sock` |
 | `NANOFAAS_CONTAINERD_NAMESPACE` | Containerd namespace; default `nanofaas` |
 | `NANOFAAS_CONTAINERD_RUNTIMEBINARY` | `crun` |
@@ -162,7 +162,6 @@ names):
 | `NANOFAAS_CONTAINERD_STATEDIRECTORY` | Absolute writable client state; default `$HOME/.local/share/nanofaas/containerd` |
 | `NANOFAAS_CONTAINERD_REGISTRYHOSTSDIRECTORY` | Optional absolute registry hosts directory, read by the daemon; unset by default |
 | `NANOFAAS_CONTAINERD_CALLBACKURL` | Reachable function-to-control-plane URL, e.g. `http://10.90.0.1:8080` |
-| `NANOFAAS_CONTAINERD_BINDHOST` | Local bind host; default `127.0.0.1` |
 | `NANOFAAS_CONTAINERD_SYSTEMDCGROUP`, `NANOFAAS_CONTAINERD_CGROUPSPATH` | `true`; parent systemd slice `user.slice` (or parent cgroup directory when systemd cgroups are disabled) |
 | `NANOFAAS_CONTAINERD_CPUSET` | Optional cpuset string, subject to delegated CPUs |
 | `NANOFAAS_CONTAINERD_CNIPLUGINTIMEOUT` | CNI plugin timeout; default `30s` |
