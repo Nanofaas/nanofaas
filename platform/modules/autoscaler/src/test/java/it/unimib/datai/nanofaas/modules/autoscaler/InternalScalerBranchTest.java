@@ -159,6 +159,22 @@ class InternalScalerBranchTest {
         assertThat(decision.downscaleSignal()).isFalse();
     }
 
+    /** #321: reading rps consumes the dispatch sample, so two rps targets must share one observation. */
+    @Test
+    void calculator_readsEachMetricOncePerEvaluation() {
+        for (List<String> targets : List.of(List.of("1e99", "1"), List.of("1", "1e99"))) {
+            List<ScalingMetric> metrics = targets.stream().map(target -> new ScalingMetric("rps", target, null)).toList();
+            FunctionSpec spec = spec("echo", 1, 10, metrics).spec();
+            ScalingMetricsReader reader = mock(ScalingMetricsReader.class);
+            // The first read sees the traffic; a second one finds the sample already advanced.
+            when(reader.readMetric(eq("echo"), any())).thenReturn(1_000_000.0, 0.0);
+
+            ScalingDecision decision = new ScalingDecisionCalculator(reader).calculate(spec, 1);
+
+            assertThat(decision.desiredReplicas()).as("targets %s", targets).isEqualTo(10);
+        }
+    }
+
     @Test
     void cooldownTracker_blocksImmediateRepeatScaleUpUntilReset() {
         ScalingCooldownTracker tracker = new ScalingCooldownTracker();
