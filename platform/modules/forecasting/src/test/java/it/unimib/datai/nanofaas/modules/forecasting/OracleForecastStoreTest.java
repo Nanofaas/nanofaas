@@ -24,6 +24,11 @@ class OracleForecastStoreTest {
         assertThatThrownBy(() -> store.replace(1, trace(3, List.of()))).isInstanceOf(OracleForecastStore.RevisionConflict.class);
         assertThat(store.revision()).isEqualTo(2);
     }
+    @Test void replaceReturnsTheSummaryItPublishedEvenAfterALaterUpload() {
+        var first = store.replace(0, new OracleForecastStore.Trace(1, "edge", 1, "oracle", Instant.parse("2026-01-01T00:00:01Z"), List.of()));
+        store.replace(1, new OracleForecastStore.Trace(1, "edge", 2, "oracle", Instant.parse("2026-01-01T00:00:02Z"), List.of()));
+        assertThat(first).isEqualTo(new OracleForecastStore.Summary(1, 0, "edge", Instant.parse("2026-01-01T00:00:01Z")));
+    }
     @Test void rejectsEntireInvalidTraceAndNeverLeaksAcrossGenerations() {
         var first = row(1, start, start.plusSeconds(300), 10);
         store.replace(0, trace(1, List.of(first)));

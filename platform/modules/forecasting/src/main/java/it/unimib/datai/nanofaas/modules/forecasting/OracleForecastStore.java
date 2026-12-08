@@ -28,10 +28,13 @@ public final class OracleForecastStore implements ForecastSource {
     public long revision() { Stored value = current.get(); return value == null ? 0 : value.trace().revision(); }
     public Summary summary() {
         Stored value = current.get();
-        return value == null ? new Summary(0, 0, null, null)
-                : new Summary(value.trace().revision(), value.trace().entries().size(), value.trace().nodeId(), value.trace().producedAt());
+        return value == null ? new Summary(0, 0, null, null) : summary(value.trace());
     }
-    public void replace(long expectedRevision, Trace trace) {
+    private static Summary summary(Trace trace) {
+        return new Summary(trace.revision(), trace.entries().size(), trace.nodeId(), trace.producedAt());
+    }
+    /** Returns the summary of the trace this call stored, which a later upload cannot change. */
+    public Summary replace(long expectedRevision, Trace trace) {
         Stored before = current.get();
         long revision = before == null ? 0 : before.trace().revision();
         if (expectedRevision != revision) throw new RevisionConflict();
@@ -53,6 +56,7 @@ public final class OracleForecastStore implements ForecastSource {
         });
         Stored replacement = new Stored(trace, Map.copyOf(grouped));
         if (!current.compareAndSet(before, replacement)) throw new RevisionConflict();
+        return summary(trace);
     }
     private static boolean text(String s) { return s != null && !s.isBlank() && s.length() <= 256; }
     @Override public ForecastSnapshot forecast(ForecastQuery query) {
