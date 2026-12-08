@@ -134,6 +134,31 @@ class CliContainerRuntimeAdapterTest {
         assertThat(executor.commands()).allMatch(command -> command.get(1).equals("image"));
     }
 
+    /** #312: a port lookup that keeps failing is an error, not an observed absence that reconcile would replace. */
+    @Test
+    void listManagedContainers_failsWhenThePortCannotBeObserved() {
+        RecordingCliCommandExecutor executor = new RecordingCliCommandExecutor()
+                .withResult(ExecutionResult.success("nanofaas-echo-r1\trunning\n"))
+                .withResult(ExecutionResult.failure(1, "Cannot connect to the Docker daemon"))
+                .withResult(ExecutionResult.failure(1, "Cannot connect to the Docker daemon"))
+                .withResult(ExecutionResult.failure(1, "Cannot connect to the Docker daemon"));
+        CliContainerRuntimeAdapter adapter = new CliContainerRuntimeAdapter("docker", executor, null, "127.0.0.1", () -> 18080);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> adapter.listManagedContainers("echo"))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("nanofaas-echo-r1");
+    }
+
+    @Test
+    void listManagedContainers_reportsAPortTheRuntimeSaysIsNotPublishedAsAbsent() {
+        RecordingCliCommandExecutor executor = new RecordingCliCommandExecutor()
+                .withResult(ExecutionResult.success("nanofaas-echo-r1\trunning\n"))
+                .withResult(ExecutionResult.failure(1, "Error: No public port '8080/tcp' published for nanofaas-echo-r1"));
+        CliContainerRuntimeAdapter adapter = new CliContainerRuntimeAdapter("docker", executor, null, "127.0.0.1", () -> 18080);
+
+        assertThat(adapter.listManagedContainers("echo"))
+                .containsExactly(new ManagedContainer("nanofaas-echo-r1", 1, null, true));
+    }
+
     @Test
     void listManagedContainers_recognizesPodmanRunningStateButNotPausedOrExited() {
         RecordingCliCommandExecutor executor = new RecordingCliCommandExecutor()
