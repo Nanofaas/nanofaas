@@ -134,10 +134,33 @@ class P2pStateFileTest {
     @Test
     void temporaryFilesLeftByAKilledProcessAreRemovedOnLoad() throws Exception {
         Path p = dir.resolve("p2p.yaml");
-        Path stale = Files.writeString(dir.resolve("p2p.yaml123456.tmp"), "half written");
+        var sf = new P2pStateFile(p);
+        sf.saveState(new State("n", null, null, Map.of(), Map.of(), List.of()));
+        Path stale = Files.writeString(dir.resolve("p2p.yaml.~123456.tmp"), "half written");
         Path unrelated = Files.writeString(dir.resolve("other.tmp"), "not ours");
-        new P2pStateFile(p).removeStaleTempFiles();
+        sf.removeStaleTempFiles();
         assertThat(stale).doesNotExist();
         assertThat(unrelated).exists();
+    }
+
+    /** #335: matching on the basename prefix alone deleted other paths' and the operator's files. */
+    @Test
+    void startupCleanupLeavesTemporaryFilesItDoesNotOwn() throws Exception {
+        Path p = dir.resolve("p2p.yaml");
+        var others = List.of(
+                Files.writeString(dir.resolve("p2p.yaml-peer5678.tmp"), "another instance"),
+                Files.writeString(dir.resolve("p2p.yaml.operator.tmp"), "operator"),
+                Files.writeString(dir.resolve("p2p.yaml1234.tmp"), "state path p2p.yaml1"),
+                Files.writeString(dir.resolve("p2p.yaml.~5.~1234.tmp"), "state path p2p.yaml.~5"));
+        new P2pStateFile(p).removeStaleTempFiles();
+        assertThat(others).allSatisfy(file -> assertThat(file).exists());
+    }
+
+    @Test
+    void savingLeavesNoTemporaryFileBehind() throws Exception {
+        new P2pStateFile(dir.resolve("p2p.yaml")).saveState(new State("n", null, null, Map.of(), Map.of(), List.of()));
+        try (var files = Files.list(dir)) {
+            assertThat(files.map(f -> f.getFileName().toString())).containsExactly("p2p.yaml");
+        }
     }
 }
