@@ -68,22 +68,26 @@ public final class OracleForecastStore implements ForecastSource {
             return new ForecastSnapshot(query, ForecastSnapshot.Status.STALE, null, trace.revision(), "oracle", trace.producedAt());
         List<Entry> rows = value.rows().getOrDefault(new Key(query.function(), query.generation()), List.of());
         Instant cursor = query.start();
-        double totalSeconds = seconds(Duration.between(query.start(), query.end()));
-        double average = 0;
+        // Exact: the rows' decimals times their covered nanoseconds, divided once at the end. A sum of
+        // double products turned five rows at 0.1 into 0.10000000000000002, which a one-shot epoch
+        // then rejected as off its flow grid (#323).
+        java.math.BigDecimal total = java.math.BigDecimal.valueOf(Duration.between(query.start(), query.end()).toNanos());
+        java.math.BigDecimal weighted = java.math.BigDecimal.ZERO;
         for (Entry row : rows) {
             if (!row.end().isAfter(cursor)) continue;
             if (row.start().isAfter(cursor)) break;
             Instant until = row.end().isBefore(query.end()) ? row.end() : query.end();
-            average += row.rate() * (seconds(Duration.between(cursor, until)) / totalSeconds);
+            weighted = weighted.add(java.math.BigDecimal.valueOf(row.rate())
+                    .multiply(java.math.BigDecimal.valueOf(Duration.between(cursor, until).toNanos())));
             cursor = until;
             if (cursor.equals(query.end())) {
+                double average = weighted.divide(total, java.math.MathContext.DECIMAL128).doubleValue();
                 if (!Double.isFinite(average)) return missing(query, value);
                 return new ForecastSnapshot(query, ForecastSnapshot.Status.AVAILABLE, average, trace.revision(), "oracle", trace.producedAt());
             }
         }
         return missing(query, value);
     }
-    private static double seconds(Duration d) { return d.getSeconds() + d.getNano() / 1_000_000_000.0; }
     private static ForecastSnapshot missing(ForecastQuery query, Stored value) {
         return new ForecastSnapshot(query, ForecastSnapshot.Status.MISSING, null, value == null ? 0 : value.trace().revision(),
                 "oracle", value == null ? null : value.trace().producedAt());
