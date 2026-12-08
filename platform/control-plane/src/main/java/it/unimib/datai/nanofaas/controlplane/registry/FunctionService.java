@@ -245,7 +245,8 @@ public class FunctionService {
                     }
                 }
                 if (existing.managedDeploymentTarget().isPresent()) {
-                    managedDeploymentCoordinator.deprovision(existing.managedDeploymentTarget().orElseThrow());
+                    managedDeploymentCoordinator.deprovision(existing.managedDeploymentTarget().orElseThrow(),
+                            existing.deploymentMetadata().deploymentObjects());
                     deprovisioned = true;
                 }
                 registry.removeRegistered(name); // commit only this durable delete, after teardown
@@ -354,7 +355,7 @@ public class FunctionService {
         Optional<ManagedDeploymentTarget> target = managedDeploymentTarget(function);
         if (target.isEmpty()) return;
         try {
-            managedDeploymentCoordinator.deprovision(target.get());
+            managedDeploymentCoordinator.deprovision(target.get(), function.deploymentMetadata().deploymentObjects());
         } catch (PartialDeprovisionException partial) {
             // The rollback could not undo the provisioning: resources this registration created are
             // still there. Dropping the name would orphan them with nothing left to trace them by,
