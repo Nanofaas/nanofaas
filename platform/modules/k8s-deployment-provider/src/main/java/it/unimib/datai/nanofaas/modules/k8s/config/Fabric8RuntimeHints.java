@@ -55,6 +55,13 @@ public class Fabric8RuntimeHints {
                     MemberCategory.INVOKE_DECLARED_CONSTRUCTORS,
                     MemberCategory.INVOKE_PUBLIC_CONSTRUCTORS
             );
+            // ExecCommandPath deserializes an exec plugin's ExecCredential (#351).
+            for (Class<?> type : new Class<?>[]{io.fabric8.kubernetes.client.Config.ExecCredential.class,
+                    io.fabric8.kubernetes.client.Config.ExecCredentialSpec.class,
+                    io.fabric8.kubernetes.client.Config.ExecCredentialStatus.class}) {
+                hints.reflection().registerType(type, MemberCategory.INVOKE_PUBLIC_CONSTRUCTORS,
+                        MemberCategory.ACCESS_PUBLIC_FIELDS);
+            }
             registerFabric8ModelHints(hints, classLoader);
         }
 
