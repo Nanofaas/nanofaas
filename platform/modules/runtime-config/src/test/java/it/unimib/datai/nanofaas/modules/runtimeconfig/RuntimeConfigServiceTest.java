@@ -49,6 +49,21 @@ class RuntimeConfigServiceTest {
                 .tags("status", "success", "namespace", "queue").counter().count()).isEqualTo(1);
     }
 
+    /** #318: a JSON null reaches the namespace's validator, which answers it; nothing is applied. */
+    @Test
+    void aNullValueIsValidatedByTheNamespaceInsteadOfFailingTheCopy() {
+        TestExtension extension = new TestExtension("queue", 1);
+        RuntimeConfigService service = service(extension);
+        Map<String, Object> patch = new java.util.HashMap<>();
+        patch.put("invalid", null);
+
+        assertThat(service.validate("queue", patch)).containsExactly("invalid");
+        assertThatThrownBy(() -> service.update(0, "queue", patch))
+                .isInstanceOf(RuntimeConfigValidationException.class);
+        assertThat(extension.value).isEqualTo(1);
+        assertThat(service.getSnapshot().revision()).isZero();
+    }
+
     @Test
     void staleAndUnknownUpdatesHaveNoSideEffects() {
         TestExtension extension = new TestExtension("queue", 1);

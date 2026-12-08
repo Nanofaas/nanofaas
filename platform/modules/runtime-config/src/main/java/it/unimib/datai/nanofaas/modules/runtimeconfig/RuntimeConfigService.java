@@ -32,7 +32,7 @@ public class RuntimeConfigService {
     }
 
     public List<String> validate(String namespace, Map<String, Object> patch) {
-        return extension(namespace).validate(Map.copyOf(patch));
+        return extension(namespace).validate(copy(patch));
     }
 
     public synchronized RuntimeConfigSnapshot update(long expectedRevision,
@@ -44,7 +44,7 @@ public class RuntimeConfigService {
         }
         RuntimeConfigExtension extension = extension(namespace);
         if (extension instanceof PreparedRuntimeConfigExtension prepared) {
-            List<String> errors = prepared.validate(Map.copyOf(patch));
+            List<String> errors = prepared.validate(copy(patch));
             if (!errors.isEmpty()) {
                 throw new RuntimeConfigValidationException(errors);
             }
@@ -71,7 +71,7 @@ public class RuntimeConfigService {
         boolean success = false;
         RuntimeConfigApplyException failure = null;
         try {
-            change = extension.prepare(Map.copyOf(patch));
+            change = extension.prepare(copy(patch));
             next = new RuntimeConfigSnapshot(currentRevision + 1,
                     registry.snapshotReplacing(namespace, change.snapshotAfterCommit()));
             change.commit();
@@ -106,13 +106,13 @@ public class RuntimeConfigService {
                                                 Map<String, Object> patch,
                                                 long currentRevision) {
         Map<String, Object> previous = Map.copyOf(extension.snapshot());
-        List<String> errors = extension.validate(Map.copyOf(patch));
+        List<String> errors = extension.validate(copy(patch));
         if (!errors.isEmpty()) {
             throw new RuntimeConfigValidationException(errors);
         }
         Timer.Sample sample = Timer.start(meterRegistry);
         try {
-            extension.apply(Map.copyOf(patch));
+            extension.apply(copy(patch));
             RuntimeConfigSnapshot updated = new RuntimeConfigSnapshot(currentRevision + 1, registry.snapshot());
             meterRegistry.counter(UPDATES_METRIC, STATUS_TAG, "success", NAMESPACE_TAG, namespace).increment();
             revision.set(currentRevision + 1);
@@ -158,5 +158,14 @@ public class RuntimeConfigService {
     private RuntimeConfigExtension extension(String namespace) {
         return registry.extension(namespace)
                 .orElseThrow(() -> new UnknownRuntimeConfigNamespaceException(namespace));
+    }
+
+    /**
+     * An unmodifiable copy that keeps JSON nulls: Map.copyOf rejects them, so a patch such as
+     * {"strategy": null} failed with a NullPointerException instead of reaching the namespace's
+     * validator and its 422 (#318).
+     */
+    private static Map<String, Object> copy(Map<String, Object> patch) {
+        return java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(patch));
     }
 }
