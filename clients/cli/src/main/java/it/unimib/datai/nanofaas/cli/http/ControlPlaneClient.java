@@ -415,6 +415,10 @@ public final class ControlPlaneClient {
     }
 
     private static String encodePathSegment(String segment) {
+        // URLEncoder leaves dots alone, and URI resolution would turn these into another path.
+        if (segment.equals(".") || segment.equals("..")) {
+            throw new IllegalArgumentException("Invalid path segment: '" + segment + "'");
+        }
         return URLEncoder.encode(segment, StandardCharsets.UTF_8).replace("+", "%20");
     }
 }
