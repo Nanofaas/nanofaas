@@ -29,7 +29,8 @@ public record ContainerdProperties(
         String callbackUrl,
         Duration readinessTimeout,
         Duration readinessPollInterval,
-        Path registryHostsDirectory
+        Path registryHostsDirectory,
+        String unrecordedCatalogNamespace
 ) {
     @ConstructorBinding
     public ContainerdProperties {
@@ -44,6 +45,8 @@ public record ContainerdProperties(
         if (stateDirectory == null) stateDirectory = Path.of(home, ".local/share/nanofaas/containerd");
         if (cniPluginDirectory == null) cniPluginDirectory = Path.of("/opt/cni/bin");
         namespace = defaultString(namespace, "nanofaas");
+        // Catalog records from before the namespace was recorded are attributed to this one.
+        unrecordedCatalogNamespace = defaultString(unrecordedCatalogNamespace, "nanofaas");
         runtimeBinary = defaultString(runtimeBinary, "crun");
         networkName = defaultString(networkName, "nanofaas");
         cgroupsPath = defaultString(cgroupsPath, "user.slice");
@@ -75,7 +78,7 @@ public record ContainerdProperties(
         return new ContainerdProperties(runtime + "/containerd/containerd.sock", null, null, null,
                 null, Path.of(home, ".config/cni/net.d"), Path.of(home, ".local/share/nanofaas/cni"),
                 Path.of(home, ".local/share/nanofaas/containerd"), null, null, null, null, null,
-                null, null, null, null, null);
+                null, null, null, null, null, null);
     }
 
     /** Called once by the selected module's Spring configuration; the client is shared by all replicas. */

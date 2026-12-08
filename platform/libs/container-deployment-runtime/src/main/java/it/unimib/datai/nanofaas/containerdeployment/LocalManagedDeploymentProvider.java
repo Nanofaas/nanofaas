@@ -674,7 +674,21 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
             throw new IllegalArgumentException("Persisted container name prefix '" + persisted
                     + "' does not match function '" + functionName + "'");
         }
+        verifyIdentity(functionName, deploymentObjects);
         return persisted;
+    }
+
+    /**
+     * Deployment objects that bind a record to where this backend created it, beyond the name
+     * prefix; persisted with every provision and reconcile, and checked by {@link #verifyIdentity}.
+     */
+    protected Map<String, String> identityObjects() {
+        return Map.of();
+    }
+
+    /** Rejects persisted deployment objects whose {@link #identityObjects} differ from this configuration's. */
+    protected void verifyIdentity(String functionName, Map<String, String> deploymentObjects) {
+        // The name prefix is the whole identity by default.
     }
 
     private void validateReplicaIndexes(String functionName, String prefix, List<ManagedContainer> discovered) {
@@ -756,7 +770,10 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
     }
 
     private Map<String, String> deploymentObjects(FunctionState state) {
-        return Map.of(ProvisionResult.CONTAINER_NAME_PREFIX, state.prefix, DEPLOYMENT_INSTANCE, state.instance);
+        Map<String, String> objects = new java.util.HashMap<>(identityObjects());
+        objects.put(ProvisionResult.CONTAINER_NAME_PREFIX, state.prefix);
+        objects.put(DEPLOYMENT_INSTANCE, state.instance);
+        return Map.copyOf(objects);
     }
 
     private String stateContainerName(FunctionState state, int replicaIndex) {
