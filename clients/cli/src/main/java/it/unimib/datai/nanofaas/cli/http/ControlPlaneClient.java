@@ -213,9 +213,14 @@ public final class ControlPlaneClient {
     }
 
     public ExecutionStatus getExecution(String executionId) {
+        return getExecution(executionId, Duration.ofSeconds(30));
+    }
+
+    /** Waits at most {@code timeout} for the response: a watch passes what remains of its own deadline. */
+    public ExecutionStatus getExecution(String executionId, Duration timeout) {
         HttpRequest req = HttpRequest.newBuilder(base.resolve("v1/executions/" + encodePathSegment(executionId)))
                 .GET()
-                .timeout(Duration.ofSeconds(30))
+                .timeout(timeout)
                 .build();
 
         HttpResponse<String> resp = send(req);
