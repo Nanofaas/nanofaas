@@ -55,6 +55,10 @@ public class Fabric8RuntimeHints {
                     MemberCategory.INVOKE_DECLARED_CONSTRUCTORS,
                     MemberCategory.INVOKE_PUBLIC_CONSTRUCTORS
             );
+            // OidcTokenProvider deserializes a token response (#306, #307).
+            hints.reflection().registerType(io.fabric8.kubernetes.client.utils.OpenIDConnectionUtils.OAuthToken.class,
+                    MemberCategory.INVOKE_PUBLIC_CONSTRUCTORS, MemberCategory.INVOKE_DECLARED_CONSTRUCTORS,
+                    MemberCategory.ACCESS_DECLARED_FIELDS, MemberCategory.INVOKE_PUBLIC_METHODS);
             // ExecCommandPath deserializes an exec plugin's ExecCredential (#351).
             for (Class<?> type : new Class<?>[]{io.fabric8.kubernetes.client.Config.ExecCredential.class,
                     io.fabric8.kubernetes.client.Config.ExecCredentialSpec.class,
