@@ -118,6 +118,21 @@ class CliContainerRuntimeAdapterTest {
         assertThat(executor.commands()).containsExactly(List.of("docker","image","inspect","--format","{{.Id}}",id),List.of("docker","image","inspect","--format","{{.Id}}",id));
     }
 
+    @Test void immutableLocalImageAcceptsPodmansUnprefixedIdOnlyWhenAllDigitsMatch() {
+        String hex="273aa67194a96bda23d932fa85bba427db621fc988b49d6128ebe292358f8500";
+        String id="sha256:"+hex;
+        var executor=new RecordingCliCommandExecutor()
+                .withResult(ExecutionResult.success(hex+"\n"))
+                .withResult(ExecutionResult.success(hex.substring(1)+"\n"))
+                .withResult(ExecutionResult.success("b"+hex.substring(1)+"\n"))
+                .withResult(ExecutionResult.success("\n"))
+                .withResult(ExecutionResult.success(hex.toUpperCase()+"\n"));
+        var adapter=new CliContainerRuntimeAdapter("podman",executor,null,"127.0.0.1",()->18080);
+        adapter.pullImage(id);
+        for(int i=0;i<4;i++) org.assertj.core.api.Assertions.assertThatThrownBy(()->adapter.pullImage(id)).isInstanceOf(IllegalStateException.class);
+        assertThat(executor.commands()).allMatch(command -> command.get(1).equals("image"));
+    }
+
     @Test
     void isAvailable_returnsFalseWhenVersionCommandFails() {
         RecordingCliCommandExecutor executor = new RecordingCliCommandExecutor()

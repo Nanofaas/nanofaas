@@ -48,7 +48,9 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter {
     public void pullImage(String image) {
         if(image.matches("sha256:[0-9a-f]{64}")) {
             var inspect=executor.run(List.of(runtimeAdapter,"image","inspect","--format","{{.Id}}",image));
-            if(!inspect.isSuccess() || !image.equals(inspect.output().trim())) throw new IllegalStateException("local immutable image ID unavailable or mismatched");
+            String id=inspect.isSuccess()?inspect.output().trim():"";
+            // Docker prints the sha256: prefix; Podman prints the same 64 digits without it.
+            if(!image.equals(id) && !image.equals("sha256:"+id)) throw new IllegalStateException("local immutable image ID unavailable or mismatched");
             return;
         }
         ExecutionResult result = executor.run(List.of(runtimeAdapter, "pull", image));
