@@ -26,6 +26,7 @@ pub(crate) struct RecordedCallback {
     pub path: String,
     pub headers: HeaderMap,
     pub body: serde_json::Value,
+    pub size: usize,
     pub status: u16,
 }
 
@@ -107,6 +108,7 @@ async fn receive(State(state): State<Arc<FakeState>>, request: Request) -> Statu
         path: parts.uri.path().to_string(),
         headers: parts.headers,
         body: serde_json::from_slice(&body).unwrap_or(serde_json::Value::Null),
+        size: body.len(),
         status: 0,
     };
     let reply = (state.respond)(&recorded);

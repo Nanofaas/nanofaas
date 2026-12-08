@@ -430,20 +430,20 @@ def test_invoke_handler_returns_plain_value_behaves_as_today(client):
     assert "x-nanofaas-function-status" not in response.headers
 
 
-def test_invoke_exposes_request_headers_from_body_to_handler(client):
-    seen = {}
-
+def test_invoke_exposes_request_headers_and_metadata_from_body_to_handler(client):
     @decorator.nanofaas_function
     def mock_handler(input_data):
-        seen.update(context.get_headers())
-        return {"ok": True}
+        return {"headers": context.get_headers(), "metadata": context.get_metadata()}
 
-    client.post(
+    response = client.post(
         "/invoke",
-        json={"input": {}, "headers": {"authorization": "Bearer x"}},
+        json={"input": {}, "headers": {"authorization": "Bearer x"}, "metadata": {"source": "test"}},
         headers={"X-Execution-Id": "ex-5"},
     )
-    assert seen.get("authorization") == "Bearer x"
+    assert response.json() == {"headers": {"authorization": "Bearer x"}, "metadata": {"source": "test"}}
+
+    next_response = client.post("/invoke", json={"input": {}}, headers={"X-Execution-Id": "ex-5-next"})
+    assert next_response.json() == {"headers": {}, "metadata": {}}
 
 
 def test_invoke_ignores_own_http_headers_for_handler_context(client):

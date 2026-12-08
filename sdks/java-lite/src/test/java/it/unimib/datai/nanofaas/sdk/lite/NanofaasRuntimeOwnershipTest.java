@@ -1,6 +1,8 @@
 package it.unimib.datai.nanofaas.sdk.lite;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import it.unimib.datai.nanofaas.sdk.lite.callback.CallbackClient;
@@ -322,8 +324,9 @@ class NanofaasRuntimeOwnershipTest {
         }
     }
 
-    @Test
-    void stopIsBoundedWhenAnActiveHandlerIgnoresInterruption() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void stopIsBoundedWhenAnActiveHandlerIgnoresInterruption(boolean explicitBuilderTimeout) throws Exception {
         int port = availablePort();
         CountDownLatch handlerStarted = new CountDownLatch(1);
         CountDownLatch handlerExited = new CountDownLatch(1);
@@ -345,8 +348,16 @@ class NanofaasRuntimeOwnershipTest {
                 })
                 .functionName("bounded-stop-test")
                 .port(port);
-        configureBuilder(builder, "shutdownTimeout", Duration.class, Duration.ofMillis(100));
-        NanofaasRuntime runtime = builder.build();
+        if (explicitBuilderTimeout) builder.shutdownTimeout(Duration.ofMillis(100));
+        String property = "nanofaas.shutdown.timeout.ms";
+        String previous = System.setProperty(property, explicitBuilderTimeout ? "5000" : "100");
+        NanofaasRuntime runtime;
+        try {
+            runtime = builder.build();
+        } finally {
+            if (previous == null) System.clearProperty(property);
+            else System.setProperty(property, previous);
+        }
         Thread startThread = Thread.ofPlatform().start(runtime::start);
 
         try (HttpClient client = HttpClient.newHttpClient()) {

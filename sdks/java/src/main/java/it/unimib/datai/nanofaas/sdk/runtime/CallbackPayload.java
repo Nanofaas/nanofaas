@@ -16,6 +16,9 @@ public record CallbackPayload(
         @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
         String encoding
 ) {
+    static final String OUTPUT_TOO_LARGE_CODE = "RUNTIME_OUTPUT_TOO_LARGE";
+    static final String OUTPUT_TOO_LARGE_MESSAGE = "Runtime output exceeds configured byte limit";
+
     public static CallbackPayload success(JsonNode output) {
         return new CallbackPayload(true, output, null, null, null, null);
     }

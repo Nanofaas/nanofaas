@@ -38,7 +38,7 @@ final class RuntimePayloadLimitFilter extends OncePerRequestFilter {
     @Autowired
     RuntimePayloadLimitFilter(
             @Value("${nanofaas.input.max-bytes:${NANOFAAS_MAX_INPUT_BYTES:1048576}}") int maxInputBytes,
-            @Value("${nanofaas.body.read.timeout-ms:${NANOFAAS_BODY_READ_TIMEOUT_MS:5000}}") long bodyReadTimeoutMs) {
+            @Value("${nanofaas.body.read.timeout-ms:${NANOFAAS_BODY_READ_TIMEOUT_MS:${NANOFAAS_BODY_READ_TIMEOUT:5000}}}") long bodyReadTimeoutMs) {
         if (maxInputBytes <= 0 || bodyReadTimeoutMs <= 0) {
             throw new IllegalArgumentException("max input bytes and body read timeout must be positive");
         }

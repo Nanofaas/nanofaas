@@ -1,7 +1,9 @@
 package it.unimib.datai.nanofaas.sdk.lite.handler;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.ObjectReader;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import it.unimib.datai.nanofaas.common.model.InvocationRequest;
@@ -40,6 +42,7 @@ public final class InvokeHandler implements HttpHandler {
     private static final String ERROR_KEY = "error";
     private static final AtomicInteger CALLBACK_THREAD_COUNTER = new AtomicInteger();
     private static final String OUTPUT_TOO_LARGE_CODE = "RUNTIME_OUTPUT_TOO_LARGE";
+    private static final String OUTPUT_TOO_LARGE_MESSAGE = "Runtime output exceeds configured byte limit";
     private static final String OUTPUT_SERIALIZATION_ERROR_CODE = "OUTPUT_SERIALIZATION_ERROR";
     private static final String MESSAGE_KEY = "message";
     private static final String RETRY_AFTER = "Retry-After";
@@ -47,6 +50,7 @@ public final class InvokeHandler implements HttpHandler {
     private final CallbackClient callbackClient;
     private final RuntimeMetrics metrics;
     private final ObjectMapper objectMapper;
+    private final ObjectReader invocationReader;
     private final String functionName;
     private final String envExecutionId;
     private final ThreadPoolExecutor callbackExecutor;
@@ -97,6 +101,8 @@ public final class InvokeHandler implements HttpHandler {
         this.callbackClient = callbackClient;
         this.metrics = metrics;
         this.objectMapper = objectMapper;
+        this.invocationReader = objectMapper.readerFor(InvocationRequest.class)
+                .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
         this.functionName = functionName;
         this.envExecutionId = System.getenv("EXECUTION_ID");
         this.callbackExecutor = callbackExecutor;
@@ -133,7 +139,9 @@ public final class InvokeHandler implements HttpHandler {
     @Override
     public void handle(HttpExchange exchange) throws IOException {
         String effectiveExecutionId = executionIdOf(exchange);
-        String traceId = exchange.getRequestHeaders().getFirst("X-Trace-Id");
+        String headerTraceId = exchange.getRequestHeaders().getFirst("X-Trace-Id");
+        String traceId = headerTraceId == null || headerTraceId.isBlank()
+                ? System.getenv("TRACE_ID") : headerTraceId;
         String dispatchAttempt = exchange.getRequestHeaders().getFirst("X-Dispatch-Attempt");
         RuntimeLimits.Reservation callbackReservation = admit(exchange, effectiveExecutionId);
         if (callbackReservation == null) {
@@ -186,11 +194,11 @@ public final class InvokeHandler implements HttpHandler {
             byte[] outputBody = serializeOutput(envelope == null ? output : envelope.output());
             if (outputBody.length == 0) {
                 failInvocation(callbackReservation, effectiveExecutionId, InvocationResult.error(
-                        OUTPUT_TOO_LARGE_CODE, "Runtime output exceeds configured byte limit"), traceId, dispatchAttempt);
+                        OUTPUT_TOO_LARGE_CODE, OUTPUT_TOO_LARGE_MESSAGE), traceId, dispatchAttempt);
                 callbackReservation = null;
                 sendJson(exchange, 500, Map.of(ERROR_KEY, Map.of(
                         "code", OUTPUT_TOO_LARGE_CODE,
-                        MESSAGE_KEY, "Runtime output exceeds configured byte limit")));
+                        MESSAGE_KEY, OUTPUT_TOO_LARGE_MESSAGE)));
                 return;
             }
 
@@ -268,7 +276,7 @@ public final class InvokeHandler implements HttpHandler {
         InputStream requestBody = exchange.getRequestBody();
         FutureTask<InvocationRequest> read = new FutureTask<>(() -> {
             try {
-                return objectMapper.readValue(new LimitedInputStream(requestBody, limits.maxInputBytes), InvocationRequest.class);
+                return invocationReader.readValue(new LimitedInputStream(requestBody, limits.maxInputBytes));
             } finally {
                 // Cleanup must run on the interrupted reader: coordinator-side close
                 // can drain an upload before the reader has reached socket I/O.
@@ -279,7 +287,12 @@ public final class InvokeHandler implements HttpHandler {
         boolean timedOut = false;
         try {
             try {
-                return new ReadRequestResult(read.get(limits.bodyReadTimeoutMs, TimeUnit.MILLISECONDS), false);
+                InvocationRequest request = read.get(limits.bodyReadTimeoutMs, TimeUnit.MILLISECONDS);
+                if (request == null) {
+                    return rejectInvalidRequest(exchange, callbackReservation, executionId, traceId,
+                            dispatchAttempt, "Request body must be a JSON object");
+                }
+                return new ReadRequestResult(request, false);
             } catch (ExecutionException ex) {
                 if (ex.getCause() instanceof IOException io) throw io;
                 if (ex.getCause() instanceof RuntimeException runtime) throw runtime;
@@ -301,19 +314,24 @@ public final class InvokeHandler implements HttpHandler {
                     MESSAGE_KEY, "Runtime input exceeds configured byte limit")));
             return new ReadRequestResult(null, false);
         } catch (JsonProcessingException _) {
-            metrics.recordInvocation(functionName);
-            metrics.recordError(functionName);
-            dispatchCallback(callbackReservation, executionId,
-                    InvocationResult.error("INVALID_JSON", "Request body must be valid JSON"),
-                    traceId, dispatchAttempt);
-            sendJson(exchange, 400, Map.of(
-                    ERROR_KEY, Map.of("code", "INVALID_JSON", MESSAGE_KEY, "Request body must be valid JSON")));
-            return new ReadRequestResult(null, true);
+            return rejectInvalidRequest(exchange, callbackReservation, executionId, traceId,
+                    dispatchAttempt, "Request body must be valid JSON");
         } finally {
             reader.interrupt();
             reader.join();
             if (timedOut) exchange.close();
         }
+    }
+
+    private ReadRequestResult rejectInvalidRequest(HttpExchange exchange, RuntimeLimits.Reservation reservation,
+                                                   String executionId, String traceId, String dispatchAttempt,
+                                                   String message) throws IOException {
+        metrics.recordInvocation(functionName);
+        metrics.recordError(functionName);
+        dispatchCallback(reservation, executionId, InvocationResult.error("INVALID_JSON", message),
+                traceId, dispatchAttempt);
+        sendJson(exchange, 400, Map.of(ERROR_KEY, Map.of("code", "INVALID_JSON", MESSAGE_KEY, message)));
+        return new ReadRequestResult(null, true);
     }
 
     private Object invokeWithTimeout(InvocationRequest request) throws InterruptedException, TimeoutException {
@@ -370,8 +388,14 @@ public final class InvokeHandler implements HttpHandler {
             callbackBody = boundedJson.serialize(
                     it.unimib.datai.nanofaas.sdk.lite.callback.CallbackPayload.from(result), limits.maxCallbackBytes);
         } catch (BoundedJson.PayloadTooLargeException _) {
-            reservation.close();
-            log.warn("Rejecting oversized callback for execution {}", executionId);
+            if (result.success()) {
+                dispatchCallback(reservation, executionId, InvocationResult.error(
+                        OUTPUT_TOO_LARGE_CODE, OUTPUT_TOO_LARGE_MESSAGE), traceId, dispatchAttempt);
+            } else {
+                reservation.close();
+                metrics.recordCallbackFailure(functionName);
+                log.warn("Rejecting oversized error callback for execution {}", executionId);
+            }
             return CallbackHandoff.PAYLOAD_TOO_LARGE;
         } catch (BoundedJson.SerializationException ex) {
             reservation.close();
@@ -391,7 +415,11 @@ public final class InvokeHandler implements HttpHandler {
     }
 
     public void shutdownCallbacks() {
-        shutdown(Duration.ofSeconds(5));
+        shutdown(configuredShutdownTimeout());
+    }
+
+    public Duration configuredShutdownTimeout() {
+        return Duration.ofMillis(limits.shutdownTimeoutMs);
     }
 
     public boolean shutdown(Duration timeout) {
@@ -517,8 +545,11 @@ public final class InvokeHandler implements HttpHandler {
         String code = handoff == CallbackHandoff.PAYLOAD_TOO_LARGE
                 ? OUTPUT_TOO_LARGE_CODE
                 : OUTPUT_SERIALIZATION_ERROR_CODE;
+        String message = handoff == CallbackHandoff.PAYLOAD_TOO_LARGE
+                ? OUTPUT_TOO_LARGE_MESSAGE
+                : "Runtime callback handoff failed";
         sendJson(exchange, 500, Map.of(ERROR_KEY, Map.of(
-                "code", code, MESSAGE_KEY, "Runtime callback handoff failed")));
+                "code", code, MESSAGE_KEY, message)));
     }
 
     private record HandlerWork(FutureTask<?> task, Thread thread) {

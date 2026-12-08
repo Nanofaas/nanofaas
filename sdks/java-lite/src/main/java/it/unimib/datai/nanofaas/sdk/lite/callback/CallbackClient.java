@@ -38,7 +38,9 @@ public final class CallbackClient implements AutoCloseable {
                 ? HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
                 : null, objectMapper, baseUrl,
                 Duration.ofMillis(setting("nanofaas.callback.attempt.timeout.ms",
-                        "NANOFAAS_CALLBACK_ATTEMPT_TIMEOUT_MS", 10_000)),
+                        System.getenv("NANOFAAS_CALLBACK_ATTEMPT_TIMEOUT_MS") == null
+                                ? "NANOFAAS_CALLBACK_ATTEMPT_TIMEOUT"
+                                : "NANOFAAS_CALLBACK_ATTEMPT_TIMEOUT_MS", 10_000)),
                 setting("nanofaas.callback.max.attempts", "NANOFAAS_CALLBACK_MAX_ATTEMPTS",
                         DEFAULT_MAX_ATTEMPTS), DEFAULT_RETRY_DELAYS_MS,
                 setting("nanofaas.callback.max.payload.bytes", "NANOFAAS_MAX_CALLBACK_PAYLOAD_BYTES",

@@ -10,20 +10,35 @@ execFileSync("python3", [resolve("..", "runtime-contract", "validate_saturation_
 const corpus = JSON.parse(await readFile(resolve("..", "runtime-contract", "failure-wire-corpus.json"), "utf8"));
 for (const [name, definition] of Object.entries(corpus.contractDefinitions)) {
     const expected = { ...definition as object, ...corpus.knownDifferences.javascript?.[name] } as { httpStatus: number; errorCode: string | null; handlerStarted: boolean; callbackDelivered: boolean; callbackAttempts: number; callbackStatus: number | null };
+    const invocation = corpus.invocationEnvelope;
+    if (name === "malformed-invocation-json" && invocation.malformedCallbackRuntimes.includes("javascript")) {
+        Object.assign(expected, { errorCode: "INVALID_JSON", callbackAttempts: 1, callbackDelivered: true });
+    }
     test(`shared failure: ${name}`, { timeout: corpus.config.deadlineMs }, async () => {
-        const callbacks: { payload: unknown; path: string; attempt: string | undefined; trace: string | undefined }[] = [];
+        const callbacks: { payload: unknown; size: number; path: string; attempt: string | undefined; trace: string | undefined }[] = [];
         const server = createServer(async (req, res) => {
             if (req.method === "GET") { res.writeHead(204).end(); return; }
             const chunks: Buffer[] = [];
             for await (const chunk of req) chunks.push(Buffer.from(chunk));
-            callbacks.push({ path: req.url!, payload: JSON.parse(Buffer.concat(chunks).toString()), attempt: req.headers["x-dispatch-attempt"] as string, trace: req.headers["x-trace-id"] as string });
+            const body = Buffer.concat(chunks);
+            callbacks.push({ path: req.url!, payload: JSON.parse(body.toString()), size: body.length, attempt: req.headers["x-dispatch-attempt"] as string, trace: req.headers["x-trace-id"] as string });
             if (name === "callback-io-timeout") return; // Runtime's finite I/O timeout closes it.
             res.writeHead(expected.callbackStatus ?? 204).end();
         });
         await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
         const address = server.address();
         assert.ok(address && typeof address !== "string");
-        const runtime = createRuntime({ port: 0, callbackUrl: `http://127.0.0.1:${address.port}`, ...corpus.config, handlerTimeoutMs: 1000, shutdownTimeoutMs: 2000 } as RuntimeOptions);
+        const { maxCallbackPayloadBytes, ...options } = corpus.config;
+        const callbackEnv = "NANOFAAS_MAX_CALLBACK_PAYLOAD_BYTES";
+        const previous = process.env[callbackEnv];
+        process.env[callbackEnv] = String(maxCallbackPayloadBytes);
+        let runtime: ReturnType<typeof createRuntime>;
+        try {
+            runtime = createRuntime({ port: 0, callbackUrl: `http://127.0.0.1:${address.port}${corpus.config.callbackBasePath}`, ...options, handlerTimeoutMs: 1000, shutdownTimeoutMs: 2000 } as RuntimeOptions);
+        } finally {
+            if (previous === undefined) delete process.env[callbackEnv];
+            else process.env[callbackEnv] = previous;
+        }
         let started = false;
         runtime.register("failure", async () => {
             started = true;
@@ -31,6 +46,7 @@ for (const [name, definition] of Object.entries(corpus.contractDefinitions)) {
                 const circular: Record<string, unknown> = {}; circular.self = circular;
                 return new HandlerResponse(circular as JsonValue, 201);
             }
+            if (name === "callback-payload-too-large") return "x".repeat(maxCallbackPayloadBytes);
             return corpus.successOutput;
         });
         await runtime.start();
@@ -49,7 +65,8 @@ for (const [name, definition] of Object.entries(corpus.contractDefinitions)) {
                     upload.on("error", reject); upload.write('{"input":');
                 });
             } else {
-                const res = await fetch(`${runtime.baseUrl}/invoke`, { method: "POST", headers, body: '{"input":null}' });
+                const body = name === "malformed-invocation-json" ? invocation.malformed : JSON.stringify(invocation.valid);
+                const res = await fetch(`${runtime.baseUrl}/invoke`, { method: "POST", headers, body });
                 response = { status: res.status, body: await res.json() };
             }
             assert.equal(response.status, expected.httpStatus);
@@ -72,7 +89,8 @@ for (const [name, definition] of Object.entries(corpus.contractDefinitions)) {
             }
             assert.equal(callbacks.length, expected.callbackAttempts);
             for (const callback of callbacks) {
-                assert.ok(callback.path.includes(corpus.config.executionId));
+                assert.ok(callback.size <= maxCallbackPayloadBytes);
+                assert.equal(callback.path, `/callbacks/${corpus.config.executionId}:complete`);
                 assert.equal(callback.attempt, String(corpus.config.dispatchAttempt)); assert.equal(callback.trace, corpus.config.traceId);
                 assert.deepEqual(callback.payload, expected.errorCode ? { success: false, output: null, error: response.body.error } : { success: true, output: corpus.successOutput, error: null });
             }

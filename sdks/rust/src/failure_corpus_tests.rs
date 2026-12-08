@@ -27,7 +27,7 @@ async fn executes_shared_failure_lifecycles() {
     for (name, expected) in corpus["contractDefinitions"].as_object().unwrap() {
         let held = name == "callback-io-timeout";
         let status = expected["callbackStatus"].as_u64().unwrap_or(204) as u16;
-        let callbacks = FakeCallbackServer::start(move |_| {
+        let mut callbacks = FakeCallbackServer::start(move |_| {
             if held {
                 Reply::HoldThen(status)
             } else {
@@ -35,9 +35,17 @@ async fn executes_shared_failure_lifecycles() {
             }
         })
         .await;
+        callbacks
+            .url
+            .push_str(config["callbackBasePath"].as_str().unwrap());
         let started = Arc::new(AtomicBool::new(false));
         let signal = started.clone();
-        let success_output = corpus["successOutput"].clone();
+        let callback_limit = config["maxCallbackPayloadBytes"].as_u64().unwrap() as usize;
+        let success_output = if name == "callback-payload-too-large" {
+            json!("x".repeat(callback_limit))
+        } else {
+            corpus["successOutput"].clone()
+        };
         let serialization = name == "envelope-serialization-failure";
         let settings = RuntimeSettings {
             body_read_timeout: Duration::from_millis(config["bodyReadTimeoutMs"].as_u64().unwrap()),
@@ -45,6 +53,7 @@ async fn executes_shared_failure_lifecycles() {
                 config["callbackAttemptTimeoutMs"].as_u64().unwrap(),
             ),
             callback_max_attempts: config["callbackMaxAttempts"].as_u64().unwrap() as usize,
+            max_callback_payload_bytes: callback_limit,
             ..RuntimeSettings::default()
         };
         let runtime = TestRuntime::start_with(settings, callbacks, move |rt| {
@@ -71,10 +80,15 @@ async fn executes_shared_failure_lifecycles() {
             }
         })
         .await;
-        let input = if name == "ingress-io-timeout" {
-            Body::new(PendingBody)
-        } else {
-            Body::from(r#"{"input":null}"#)
+        let input = match name.as_str() {
+            "ingress-io-timeout" => Body::new(PendingBody),
+            "malformed-invocation-json" => Body::from(
+                corpus["invocationEnvelope"]["malformed"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned(),
+            ),
+            _ => Body::from(corpus["invocationEnvelope"]["valid"].to_string()),
         };
         let mut request = invoke_request(input);
         request.headers_mut().insert(
@@ -138,7 +152,9 @@ async fn executes_shared_failure_lifecycles() {
             expected["callbackAttempts"].as_u64().unwrap()
         );
         for call in calls {
-            assert!(call.path.contains(config["executionId"].as_str().unwrap()));
+            assert!(call.size <= callback_limit);
+            let execution_id = config["executionId"].as_str().unwrap();
+            assert_eq!(call.path, format!("/callbacks/{execution_id}:complete"));
             assert_eq!(
                 call.headers["x-trace-id"],
                 config["traceId"].as_str().unwrap()

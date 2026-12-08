@@ -54,6 +54,18 @@ def set_context(execution_id: str | None, trace_id: str | None) -> None:
 _headers: contextvars.ContextVar[dict[str, str] | None] = contextvars.ContextVar(
     "headers", default=None
 )
+_metadata: contextvars.ContextVar[dict[str, object] | None] = contextvars.ContextVar(
+    "metadata", default=None
+)
+
+
+def get_metadata() -> dict[str, object]:
+    """Return the invocation envelope's metadata, or an empty dict if absent."""
+    return _metadata.get() or {}
+
+
+def _set_metadata(metadata: object) -> None:
+    _metadata.set(metadata if isinstance(metadata, dict) else None)
 
 
 def get_headers() -> dict[str, str]:
@@ -92,13 +104,15 @@ def get_logger(name: str) -> logging.Logger:
 
 @contextmanager
 def invocation_context(execution_id: str | None, trace_id: str | None):
-    """Scope invocation identity/headers and restore all parent values on exit."""
+    """Scope invocation data and restore all parent values on exit."""
     execution_token = _execution_id.set(execution_id)
     trace_token = _trace_id.set(trace_id)
     headers_token = _headers.set(None)
+    metadata_token = _metadata.set(None)
     try:
         yield
     finally:
+        _metadata.reset(metadata_token)
         _headers.reset(headers_token)
         _trace_id.reset(trace_token)
         _execution_id.reset(execution_token)

@@ -177,13 +177,20 @@ function finitePositive(name: string, value: number, integer = false): number {
     return value;
 }
 
+function readEnvNumber(name: string, alias?: string): number | undefined {
+    const raw = readEnvString(name) ?? (alias === undefined ? undefined : readEnvString(alias));
+    return raw === undefined ? undefined : Number(raw);
+}
+
 function resolveOptions(options: RuntimeOptions): ResolvedRuntimeOptions {
     const callbackQueueSize = finitePositive(
-        "callbackQueueSize", options.callbackQueueSize ?? DEFAULT_CALLBACK_QUEUE_SIZE, true,
+        "callbackQueueSize",
+        options.callbackQueueSize ?? readEnvNumber("NANOFAAS_MAX_PENDING_CALLBACKS") ?? DEFAULT_CALLBACK_QUEUE_SIZE,
+        true,
     );
     const maxCallbackPayloadBytes = finitePositive(
         "maxCallbackPayloadBytes",
-        options.maxCallbackPayloadBytes ?? DEFAULT_MAX_CALLBACK_PAYLOAD_BYTES,
+        options.maxCallbackPayloadBytes ?? readEnvNumber("NANOFAAS_MAX_CALLBACK_PAYLOAD_BYTES") ?? DEFAULT_MAX_CALLBACK_PAYLOAD_BYTES,
         true,
     );
     if (maxCallbackPayloadBytes < MIN_CALLBACK_PAYLOAD_BYTES) {
@@ -192,7 +199,7 @@ function resolveOptions(options: RuntimeOptions): ResolvedRuntimeOptions {
         );
     }
     const maxOutputBytes = finitePositive(
-        "maxOutputBytes", options.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES, true,
+        "maxOutputBytes", options.maxOutputBytes ?? readEnvNumber("NANOFAAS_MAX_OUTPUT_BYTES") ?? DEFAULT_MAX_OUTPUT_BYTES, true,
     );
     if (maxOutputBytes < MIN_OUTPUT_PAYLOAD_BYTES) {
         throw new Error(`maxOutputBytes must be at least ${MIN_OUTPUT_PAYLOAD_BYTES} bytes`);
@@ -205,31 +212,33 @@ function resolveOptions(options: RuntimeOptions): ResolvedRuntimeOptions {
         callbackQueueSize,
         maxConcurrentHandlers: finitePositive(
             "maxConcurrentHandlers",
-            options.maxConcurrentHandlers ?? DEFAULT_MAX_CONCURRENT_HANDLERS,
+            options.maxConcurrentHandlers ?? readEnvNumber("NANOFAAS_MAX_CONCURRENT_HANDLERS") ?? DEFAULT_MAX_CONCURRENT_HANDLERS,
             true,
         ),
         maxInputBytes: finitePositive(
-            "maxInputBytes", options.maxInputBytes ?? DEFAULT_MAX_INPUT_BYTES, true,
+            "maxInputBytes", options.maxInputBytes ?? readEnvNumber("NANOFAAS_MAX_INPUT_BYTES") ?? DEFAULT_MAX_INPUT_BYTES, true,
         ),
         maxOutputBytes,
         maxCallbackPayloadBytes,
         maxPendingCallbackBytes: finitePositive(
             "maxPendingCallbackBytes",
-            options.maxPendingCallbackBytes ?? DEFAULT_MAX_PENDING_CALLBACK_BYTES,
+            options.maxPendingCallbackBytes ?? readEnvNumber("NANOFAAS_MAX_PENDING_CALLBACK_BYTES") ?? DEFAULT_MAX_PENDING_CALLBACK_BYTES,
             true,
         ),
         bodyReadTimeoutMs: finitePositive(
-            "bodyReadTimeoutMs", options.bodyReadTimeoutMs ?? DEFAULT_BODY_READ_TIMEOUT_MS,
+            "bodyReadTimeoutMs",
+            options.bodyReadTimeoutMs ?? readEnvNumber("NANOFAAS_BODY_READ_TIMEOUT", "NANOFAAS_BODY_READ_TIMEOUT_MS") ?? DEFAULT_BODY_READ_TIMEOUT_MS,
         ),
         callbackAttemptTimeoutMs: finitePositive(
             "callbackAttemptTimeoutMs",
-            options.callbackAttemptTimeoutMs ?? DEFAULT_CALLBACK_ATTEMPT_TIMEOUT_MS,
+            options.callbackAttemptTimeoutMs ?? readEnvNumber("NANOFAAS_CALLBACK_ATTEMPT_TIMEOUT", "NANOFAAS_CALLBACK_ATTEMPT_TIMEOUT_MS") ?? DEFAULT_CALLBACK_ATTEMPT_TIMEOUT_MS,
         ),
         callbackMaxAttempts: finitePositive(
-            "callbackMaxAttempts", options.callbackMaxAttempts ?? DEFAULT_CALLBACK_MAX_ATTEMPTS, true,
+            "callbackMaxAttempts", options.callbackMaxAttempts ?? readEnvNumber("NANOFAAS_CALLBACK_MAX_ATTEMPTS") ?? DEFAULT_CALLBACK_MAX_ATTEMPTS, true,
         ),
         shutdownTimeoutMs: finitePositive(
-            "shutdownTimeoutMs", options.shutdownTimeoutMs ?? DEFAULT_SHUTDOWN_TIMEOUT_MS,
+            "shutdownTimeoutMs",
+            options.shutdownTimeoutMs ?? readEnvNumber("NANOFAAS_SHUTDOWN_TIMEOUT", "NANOFAAS_SHUTDOWN_TIMEOUT_MS") ?? DEFAULT_SHUTDOWN_TIMEOUT_MS,
         ),
     };
     if (resolved.maxPendingCallbackBytes < resolved.maxCallbackPayloadBytes) {
@@ -505,6 +514,7 @@ function callbackUrlForRequest(state: RuntimeState, req: IncomingMessage): strin
 function buildCallbackUrl(baseUrl: string, executionId: string): string {
     let base = baseUrl;
     while (base.endsWith("/")) base = base.slice(0, -1);
+    if (base.endsWith(":complete")) base = base.slice(0, base.lastIndexOf("/"));
     return `${base}/${encodeURIComponent(executionId)}:complete`;
 }
 

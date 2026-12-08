@@ -2,6 +2,7 @@ package it.unimib.datai.nanofaas.sdk.lite.handler;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpServer;
 import it.unimib.datai.nanofaas.common.runtime.HandlerResponse;
 import it.unimib.datai.nanofaas.sdk.lite.callback.CorpusCallbackClientFactory;
@@ -33,10 +34,12 @@ class SharedFailureWireCorpusTest {
             if (Files.isRegularFile(root.resolve(relative))) return root.resolve(relative);
         throw new AssertionError("missing " + relative);
     }
-    record Callback(JsonNode body, String attempt, String trace, String path) { }
+    record Callback(JsonNode body, int bytes, String attempt, String trace, String path) { }
 
     @ParameterizedTest
-    @ValueSource(strings = {"envelope-serialization-failure", "callback-http-rejected", "ingress-io-timeout", "callback-io-timeout"})
+    @ValueSource(strings = {"envelope-serialization-failure", "callback-http-rejected", "callback-http-redirect",
+            "callback-http-permanent", "callback-payload-too-large", "malformed-invocation-json",
+            "ingress-io-timeout", "callback-io-timeout"})
     void executesSharedFailureLifecycle(String name) throws Exception {
         ObjectMapper mapper = new ObjectMapper();
         JsonNode corpus = mapper.readTree(Files.readAllBytes(find("sdks/runtime-contract/failure-wire-corpus.json")));
@@ -44,7 +47,13 @@ class SharedFailureWireCorpusTest {
                 find("sdks/runtime-contract/failure-wire-corpus.json").toString()).redirectErrorStream(true).start();
         assertTrue(validator.waitFor(10, TimeUnit.SECONDS));
         assertEquals(0, validator.exitValue(), new String(validator.getInputStream().readAllBytes()));
-        JsonNode config = corpus.path("config"), expected = corpus.path("contractDefinitions").path(name);
+        JsonNode config = corpus.path("config"), invocation = corpus.path("invocationEnvelope");
+        ObjectNode expected = (ObjectNode) corpus.path("contractDefinitions").path(name);
+        if (name.equals("malformed-invocation-json")
+                && invocation.path("malformedCallbackRuntimes").valueStream().anyMatch(s -> s.asText().equals("java-lite"))) {
+            expected.put("errorCode", "INVALID_JSON").put("callbackAttempts", 1).put("callbackDelivered", true);
+        }
+        int callbackLimit = config.path("maxCallbackPayloadBytes").asInt();
         List<Callback> calls = new CopyOnWriteArrayList<>();
         CountDownLatch release = new CountDownLatch(1);
         HttpServer callbacks = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -54,7 +63,8 @@ class SharedFailureWireCorpusTest {
             if (exchange.getRequestURI().getPath().equals("/warmup")) {
                 exchange.sendResponseHeaders(204, -1); exchange.close(); return;
             }
-            calls.add(new Callback(mapper.readTree(exchange.getRequestBody()), exchange.getRequestHeaders().getFirst("X-Dispatch-Attempt"),
+            byte[] body = exchange.getRequestBody().readAllBytes();
+            calls.add(new Callback(mapper.readTree(body), body.length, exchange.getRequestHeaders().getFirst("X-Dispatch-Attempt"),
                     exchange.getRequestHeaders().getFirst("X-Trace-Id"), exchange.getRequestURI().getPath()));
             if (name.equals("callback-io-timeout")) {
                 try { release.await(); } catch (InterruptedException ex) { Thread.currentThread().interrupt(); }
@@ -66,16 +76,18 @@ class SharedFailureWireCorpusTest {
         String callbackUrl = "http://127.0.0.1:" + callbacks.getAddress().getPort();
         ThreadPoolExecutor delivery = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(2));
         AtomicBoolean started = new AtomicBoolean();
-        RuntimeLimits limits = new RuntimeLimits(1, 2, 8192, 4096, 4096, 4096,
+        RuntimeLimits limits = new RuntimeLimits(1, 2, 8192, 4096, 4096, callbackLimit,
                 config.path("bodyReadTimeoutMs").asInt(), config.path("callbackAttemptTimeoutMs").asInt(), config.path("callbackMaxAttempts").asInt(), config.path("deadlineMs").asInt());
         HttpServer ingress = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         ingress.setExecutor(connections);
         try (HttpClient http = HttpClient.newHttpClient()) {
             http.send(HttpRequest.newBuilder(URI.create(callbackUrl + "/warmup")).build(), HttpResponse.BodyHandlers.discarding());
-            var client = CorpusCallbackClientFactory.create(http, mapper, callbackUrl, config.path("callbackAttemptTimeoutMs").asLong(), config.path("callbackMaxAttempts").asInt());
+            var client = CorpusCallbackClientFactory.create(http, mapper, callbackUrl + config.path("callbackBasePath").asText(),
+                    config.path("callbackAttemptTimeoutMs").asLong(), config.path("callbackMaxAttempts").asInt());
             RuntimeMetrics metrics = new RuntimeMetrics("failure");
             InvokeHandler handler = new InvokeHandler(_ -> {
                 started.set(true);
+                if (name.equals("callback-payload-too-large")) return "x".repeat(callbackLimit);
                 return name.equals("envelope-serialization-failure") ? new HandlerResponse(new Unserializable(), 201, Map.of(), null) : corpus.path("successOutput");
             }, client, metrics, mapper, "failure", delivery, 1000, limits);
             ingress.createContext("/invoke", handler); ingress.start();
@@ -85,10 +97,12 @@ class SharedFailureWireCorpusTest {
                     new InvokeHandlerTcpBodyDeadlineTest().assertPartialTcpUpload(false, "partial", corpus);
                     return;
                 } else {
+                    String requestBody = name.equals("malformed-invocation-json")
+                            ? invocation.path("malformed").asText() : invocation.path("valid").toString();
                     var response = http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + ingress.getAddress().getPort() + "/invoke"))
                             .timeout(Duration.ofMillis(config.path("deadlineMs").asLong())).header("Content-Type", "application/json")
                             .header("X-Execution-Id", config.path("executionId").asText()).header("X-Dispatch-Attempt", config.path("dispatchAttempt").asText())
-                            .header("X-Trace-Id", config.path("traceId").asText()).POST(HttpRequest.BodyPublishers.ofString("{\"input\":null}")).build(), HttpResponse.BodyHandlers.ofString());
+                            .header("X-Trace-Id", config.path("traceId").asText()).POST(HttpRequest.BodyPublishers.ofString(requestBody)).build(), HttpResponse.BodyHandlers.ofString());
                     status = response.statusCode(); body = mapper.readTree(response.body());
                 }
                 assertEquals(expected.path("httpStatus").asInt(), status);
@@ -104,7 +118,8 @@ class SharedFailureWireCorpusTest {
                 assertTrue(scrape.toString().contains("runtime_callback_failures_total{function=\"failure\"} " + failures), scrape.toString());
                 assertEquals(expected.path("callbackAttempts").asInt(), calls.size());
                 for (Callback call : calls) {
-                    assertTrue(call.path().contains(config.path("executionId").asText()));
+                    assertTrue(call.bytes() <= callbackLimit);
+                    assertEquals("/callbacks/" + config.path("executionId").asText() + ":complete", call.path());
                     assertEquals(config.path("dispatchAttempt").asText(), call.attempt()); assertEquals(config.path("traceId").asText(), call.trace());
                     assertEquals(expected.path("errorCode").isNull(), call.body().path("success").asBoolean());
                     if (expected.path("errorCode").isNull()) assertEquals(mapper.valueToTree(corpus.path("successOutput")), call.body().path("output"));

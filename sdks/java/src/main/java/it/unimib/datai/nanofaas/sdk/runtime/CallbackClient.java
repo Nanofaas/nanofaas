@@ -63,7 +63,7 @@ public class CallbackClient {
      * @param attemptIndex zero-based index of the attempt just completed (0 = first retry delay)
      */
     protected void sleepBeforeRetry(int attemptIndex) throws InterruptedException {
-        Thread.sleep(RETRY_DELAYS_MS[attemptIndex]);
+        Thread.sleep(RETRY_DELAYS_MS[Math.min(attemptIndex, RETRY_DELAYS_MS.length - 1)]);
     }
 
     private boolean pauseBeforeRetry(int attempt, String executionId) {
@@ -153,9 +153,12 @@ public class CallbackClient {
             request.header("X-Dispatch-Attempt", dispatchAttempt);
         }
 
-        request.body(payload)
+        var response = request.body(payload)
                 .retrieve()
                 .toBodilessEntity();
+        if (!response.getStatusCode().is2xxSuccessful()) {
+            throw new RestClientException("Unexpected callback HTTP status " + response.getStatusCode().value());
+        }
     }
 
     byte[] serializeBounded(CallbackPayload payload, int maxBytes) {
