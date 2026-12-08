@@ -654,6 +654,18 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
         state.replicas.remove(replicaIndex);
     }
 
+    /**
+     * Rejects a persisted container name prefix this configuration does not generate, such as one
+     * from another namespace (#311): deprovision lists and removes by the configured namespace's
+     * label, so it would remove a same-named deployment the record never owned.
+     */
+    @Override
+    public void verifyDeploymentObjects(String functionName, Map<String, String> deploymentObjects) {
+        if (deploymentObjects != null && !deploymentObjects.isEmpty()) {
+            requirePersistedPrefix(functionName, deploymentObjects);
+        }
+    }
+
     private String requirePersistedPrefix(String functionName, Map<String, String> deploymentObjects) {
         String expected = containerNamePrefix(functionName);
         String persisted = deploymentObjects == null ? null
