@@ -145,4 +145,33 @@ class DefaultPeerTransportTest {
         assertThat(calls.get()).isZero();
     }
 
+
+    /** #350: what the publisher advertises must fit what receivers accept. */
+    @Test void anEndpointTooLargeToAnnounceIsNeitherAdvertisedNorEncoded() {
+        for (int size : new int[]{4096, 4097}) {
+            String header = "1\nedge\n00000000-0000-4000-8000-000000000001\n";
+            String prefix = "https://example.test/\u00e9";
+            int fixed = (header + prefix).getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+            URI uri = URI.create(prefix + "a".repeat(size - fixed));
+            var table = new PeerTable(() -> new NeighborSelector.Settings(null, null));
+            table.upsert("edge", "edge:7000");
+            var session = new DefaultPeerTransport.Session("edge", "00000000-0000-4000-8000-000000000001", new PeerMessaging(wire, table));
+            if (size == 4096) {
+                var transport = new DefaultPeerTransport(table, () -> session, uri, 4);
+                assertThat(transport.localEndpoint()).isPresent();
+                transport.acceptAnnouncement("edge", table.activationGeneration("edge"),
+                        DefaultPeerTransport.encodeAnnouncement("edge", session.incarnation(), uri));
+                assertThat(transport.activeNeighbors()).extracting(e -> e.peerId()).containsExactly("edge");
+            } else {
+                assertThatThrownBy(() -> DefaultPeerTransport.encodeAnnouncement("edge", session.incarnation(), uri))
+                        .isInstanceOf(IllegalArgumentException.class);
+                assertThat(new DefaultPeerTransport(table, () -> session, uri, 4).localEndpoint()).isEmpty();
+            }
+        }
+    }
+
+    @Test void anInvocationUriThatCannotFitAnyAnnouncementIsRejectedAtStartup() {
+        assertThatThrownBy(() -> new DefaultPeerTransport(table, () -> null, URI.create("http://a/" + "a".repeat(4096)), 4))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }
