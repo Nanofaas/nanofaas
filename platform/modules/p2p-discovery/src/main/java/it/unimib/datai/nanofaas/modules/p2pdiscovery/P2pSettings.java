@@ -100,7 +100,7 @@ public final class P2pSettings {
             throw new IllegalArgumentException(switch (key) {
                 case "shareFunctions", "shareImages", "shareResources" -> key + " must be a boolean";
                 case MAX_NEIGHBORS -> "maxNeighbors must be an integer >= 0 or null";
-                case MAX_LATENCY_MS -> "maxLatencyMs must be a number > 0 or null";
+                case MAX_LATENCY_MS -> "maxLatencyMs must be a finite number > 0 or null";
                 default -> "unknown setting: " + key;
             });
         }
@@ -111,6 +111,7 @@ public final class P2pSettings {
     }
 
     private static boolean isPositive(Object v) {
-        return v instanceof Number n && !Double.isNaN(n.doubleValue()) && n.doubleValue() > 0;
+        // Finite: an overflowed 1e309 reloads from YAML as a String and would drop every saved override.
+        return v instanceof Number n && Double.isFinite(n.doubleValue()) && n.doubleValue() > 0;
     }
 }
