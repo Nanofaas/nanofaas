@@ -36,6 +36,35 @@ class LatencyMonitorTest {
         };
     }
 
+    /** #326: a ping answered after its peer was replaced under the same ID touches neither the new entry nor Vivaldi. */
+    @Test
+    void aLatePingResultDoesNotMeasureAReplacementPeer() {
+        for (boolean fail : new boolean[]{false, true}) {
+            var table = new PeerTable(() -> new Settings(null, 25.0));
+            var vivaldi = new Vivaldi(1);
+            var pending = reactor.core.publisher.Sinks.<byte[]>one();
+            var wire = new PeerMessaging.Wire() {
+                public Mono<Void> send(String a, String t, byte[] p) { return Mono.empty(); }
+                public Mono<byte[]> request(String a, String t, byte[] p, Duration d) { return pending.asMono(); }
+                public void handle(String t, PeerCluster.Handler h) { }
+            };
+            table.upsert("node", "old:7946");
+            var round = new LatencyMonitor(wire, table, vivaldi, Duration.ofMillis(100), () -> 5_000_000L * clock.incrementAndGet())
+                    .pingAll().toFuture();
+            table.remove("node");
+            table.upsert("node", "new:7946");
+            var coord = vivaldi.coord();
+            if (fail) pending.tryEmitError(new RuntimeException("timeout")); else pending.tryEmitValue(pong());
+            round.join();
+
+            var peer = table.snapshot().getFirst();
+            assertThat(peer.address()).isEqualTo("new:7946");
+            assertThat(peer.rttMs()).as("failed=%s", fail).isNull();
+            assertThat(peer.active()).isFalse();
+            assertThat(vivaldi.coord()).isEqualTo(coord);
+        }
+    }
+
     @Test
     void pingRecordsRttAndActivatesAFastPeer() {
         table.upsert("a", "a:1");
