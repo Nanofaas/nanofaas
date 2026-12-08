@@ -46,6 +46,14 @@ class ScalingDecisionMetricsTest {
     }
 
     @Test
+    void aScaledRatioAboveIntRangeIsNotWrappedNegative() {
+        // Sample 1.0 against target 0.0000004: ratio 2.5e6, scaled 2.5e9 > Integer.MAX_VALUE.
+        metrics.recordDecision("echo", new ScalingDecision(1, 4, 4, 4, 1.0 / 0.0000004, false));
+
+        assertEquals(2_500_000_000.0, gauge("function_scaling_ratio_milli"));
+    }
+
+    @Test
     void recordingTwiceUpdatesInPlaceRatherThanRegisteringAgain() {
         metrics.recordDecision("echo", new ScalingDecision(1, 2, 2, 2, 2.0, false));
         metrics.recordDecision("echo", new ScalingDecision(2, 7, 5, 5, 3.5, false));
