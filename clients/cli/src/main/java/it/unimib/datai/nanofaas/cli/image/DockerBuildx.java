@@ -9,6 +9,11 @@ public final class DockerBuildx {
     private DockerBuildx() {}
 
     public static List<String> toCommand(String image, BuildSpec spec, String runtime) {
+        return toCommand(image, spec, runtime, null);
+    }
+
+    /** {@code iidfile}, when not null, receives the built image's full ID. */
+    public static List<String> toCommand(String image, BuildSpec spec, String runtime, Path iidfile) {
         List<String> cmd = new ArrayList<>();
 
         switch (runtime) {
@@ -37,6 +42,10 @@ public final class DockerBuildx {
 
         cmd.add("--tag");
         cmd.add(image);
+        if (iidfile != null) {
+            cmd.add("--iidfile");
+            cmd.add(iidfile.toString());
+        }
 
         if (spec.platform() != null && !spec.platform().isBlank()) {
             cmd.add("--platform");
@@ -59,7 +68,11 @@ public final class DockerBuildx {
     }
 
     public static void run(String image, BuildSpec spec, String runtime) {
-        List<String> cmd = toCommand(image, spec, runtime);
+        run(image, spec, runtime, null);
+    }
+
+    public static void run(String image, BuildSpec spec, String runtime, Path iidfile) {
+        List<String> cmd = toCommand(image, spec, runtime, iidfile);
         ProcessBuilder pb = new ProcessBuilder(cmd);
         pb.inheritIO();
         try {
