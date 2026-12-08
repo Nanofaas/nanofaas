@@ -101,6 +101,28 @@ class LocalManagedDeploymentProviderTest {
         provider.setReplicas("echo",0); verify(adapter).removeContainer("nanofaas-echo-r1");
     }
 
+    /** #314: two replicas at 2^30 each overflowed int to a global limit of one. */
+    @Test
+    void aLargeConcurrencyClampsTheGlobalLimitInsteadOfWrapping() {
+        ContainerRuntimeAdapter adapter = mock(ContainerRuntimeAdapter.class);
+        ManagedReplicaSet proxy = mock(ManagedReplicaSet.class);
+        when(adapter.listManagedContainers("echo")).thenReturn(List.of(
+                new ManagedContainer("nanofaas-echo-r1", 1, "http://10.90.0.5:8080", true),
+                new ManagedContainer("nanofaas-echo-r2", 2, "http://10.90.0.6:8080", true)));
+        LocalManagedDeploymentProvider provider = new LocalManagedDeploymentProvider("test-runtime",
+                new LocalDeploymentSettings(null, Duration.ofSeconds(5), Duration.ofMillis(10)),
+                adapter, mock(EndpointProbe.class), factoryReturning(proxy));
+        var base = spec();
+        var wide = new FunctionSpec(base.name(), base.image(), base.command(), base.env(), base.resources(),
+                base.timeoutMs(), 1 << 30, base.queueSize(), base.maxRetries(), null, base.executionMode(),
+                base.runtimeMode(), null, base.scalingConfig());
+
+        provider.reconcile(wide, 2, Map.of(ProvisionResult.CONTAINER_NAME_PREFIX, "nanofaas-echo"));
+
+        verify(proxy, org.mockito.Mockito.atLeastOnce())
+                .updateLimits(Integer.MAX_VALUE, 1 << 30, Duration.ofMillis(30_000));
+    }
+
     private static FunctionSpec spec() {
         return new FunctionSpec("echo", "img:latest", List.of(), Map.of(), null,
                 30_000, 4, 100, 3, null, ExecutionMode.DEPLOYMENT, RuntimeMode.HTTP, null,

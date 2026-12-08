@@ -530,7 +530,8 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
         int perReplicaConcurrency = isOneShot(state.spec) ? 1 : state.spec.concurrency() == null
                 ? DEFAULT_CONCURRENCY
                 : Math.max(1, state.spec.concurrency());
-        int maxInFlight = Math.max(1, state.replicas.size() * perReplicaConcurrency);
+        // In long: two replicas at 2^30 each wrapped to a negative int and a global limit of one (#314).
+        int maxInFlight = (int) Math.clamp((long) state.replicas.size() * perReplicaConcurrency, 1, Integer.MAX_VALUE);
         long timeoutMs = state.spec.timeoutMs() == null ? DEFAULT_TIMEOUT_MS : state.spec.timeoutMs();
         state.proxy.updateLimits(maxInFlight, perReplicaConcurrency, Duration.ofMillis(timeoutMs));
     }
