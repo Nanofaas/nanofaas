@@ -44,7 +44,7 @@ public final class LogicalEpochInitiator {
             .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT).disable(MapperFeature.ALLOW_COERCION_OF_SCALARS).build();
     private PeerSubscription subscription;
     private OneShotSettings settings;
-    private long lifecycle,subscriptionToken,firstEpoch,pendingEpoch=-1;
+    private long lifecycle,subscriptionToken,firstEpoch,pendingEpoch=-1,statusToken;
     private Duration initialDelay;
     private Attempt current;
     private Disposable statusRequest;
@@ -63,6 +63,11 @@ public final class LogicalEpochInitiator {
     public synchronized void disarm() {
         lifecycle++;settings=null;pendingEpoch=-1;
         if(current!=null) current.subscriptions.dispose();current=null;
+        retireStatus();
+    }
+    /** One catch-up STATUS request at a time; a retired one's late reply is ignored. */
+    private void retireStatus() {
+        statusToken++;
         if(statusRequest!=null) statusRequest.dispose();statusRequest=null;
     }
     public synchronized boolean isArmed() {return settings!=null;}
@@ -98,17 +103,18 @@ public final class LogicalEpochInitiator {
                     .subscribeOn(Schedulers.boundedElastic()).subscribe(ignored->{},error->finish(attempt,false),()->finish(attempt,false)));
         }
     }
-    private boolean claim(long token,long epoch,Duration delay,boolean catchUp) {
+    private boolean claim(long token,long epoch,Duration delay,boolean catchUp) {return claim(token,epoch,delay,catchUp,-1);}
+    private boolean claim(long token,long epoch,Duration delay,boolean catchUp,long status) {
         Attempt attempt;OneShotSettings selected;List<PeerEndpoint> neighbors;Message proposal;
         synchronized(this) {
-            if(token!=lifecycle || settings==null || epoch<firstEpoch) return false;
+            if(token!=lifecycle || settings==null || epoch<firstEpoch || status>=0 && status!=statusToken) return false;
             if(current!=null && epoch==current.epoch) return true;
             if(current!=null && (epoch<current.epoch || current.phase!=Phase.DONE)) return false;
             selected=settings;validateDelay(selected,delay);
             var window=labels(selected,epoch);
             var timing=EpochTiming.capture(selected.sessionId(),window.startsAt(),window.endsAt(),delay,nanos);
             if(current!=null) current.subscriptions.dispose();
-            attempt=new Attempt(epoch,lifecycle,timing);current=attempt;pendingEpoch=-1;
+            attempt=new Attempt(epoch,lifecycle,timing);current=attempt;pendingEpoch=-1;retireStatus();
             neighbors=peers.activeNeighbors();
             if(neighbors.size()>selected.negotiation().maxPeers()) {attempt.phase=Phase.DONE;return false;}
             proposal=message("PROPOSE",epoch,delay);
@@ -156,15 +162,16 @@ public final class LogicalEpochInitiator {
     private void requestStatus(long token,String sender,Message proposal) {
         var selected=settings;
         var request=message("STATUS_REQUEST",proposal.epoch(),proposal.activationDelay());
+        retireStatus();long status=statusToken;
         statusRequest=Mono.defer(()->peers.request(sender,TOPIC,mapper.writeValueAsBytes(request),selected.negotiation().peerTimeout()))
                 .timeout(selected.negotiation().peerTimeout()).subscribeOn(Schedulers.boundedElastic()).subscribe(bytes->{
                     try {
                         if(bytes.length>8192) throw new IllegalArgumentException("oversized status");
-                        var status=mapper.readValue(bytes,Message.class);
+                        var reply=mapper.readValue(bytes,Message.class);
                         synchronized(this) {
-                            if(token!=lifecycle || settings==null || !valid(sender,status) || !status.kind().equals("STATUS") || status.epoch()!=proposal.epoch()) return;
+                            if(token!=lifecycle || settings==null || !valid(sender,reply) || !reply.kind().equals("STATUS") || reply.epoch()!=proposal.epoch()) return;
                         }
-                        claim(token,status.epoch(),selected.leadTime(),true);
+                        claim(token,reply.epoch(),selected.leadTime(),true,status);
                     } finally {clearPending(token,proposal.epoch());}
                 },error->clearPending(token,proposal.epoch()));
     }
