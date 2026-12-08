@@ -134,6 +134,20 @@ class CliContainerRuntimeAdapterTest {
     }
 
     @Test
+    void listManagedContainers_recognizesPodmanRunningStateButNotPausedOrExited() {
+        RecordingCliCommandExecutor executor = new RecordingCliCommandExecutor()
+                .withResult(ExecutionResult.success("nanofaas-echo-r1\tUp Less than a second ago\n"
+                        + "nanofaas-echo-r2\tpaused\nnanofaas-echo-r3\tExited (0) 2 seconds ago\n"))
+                .withResult(ExecutionResult.success("0.0.0.0:31001"));
+        CliContainerRuntimeAdapter adapter = new CliContainerRuntimeAdapter("podman", executor, null, "127.0.0.1", () -> 18080);
+
+        assertThat(adapter.listManagedContainers("echo")).containsExactly(
+                new ManagedContainer("nanofaas-echo-r1", 1, "http://127.0.0.1:31001", true),
+                new ManagedContainer("nanofaas-echo-r2", 2, null, false),
+                new ManagedContainer("nanofaas-echo-r3", 3, null, false));
+    }
+
+    @Test
     void isAvailable_returnsFalseWhenVersionCommandFails() {
         RecordingCliCommandExecutor executor = new RecordingCliCommandExecutor()
                 .withResult(ExecutionResult.failure(1, "missing runtime"));

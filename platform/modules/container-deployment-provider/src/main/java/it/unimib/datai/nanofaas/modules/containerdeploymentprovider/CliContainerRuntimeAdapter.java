@@ -179,7 +179,7 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter {
             }
             int tab = line.indexOf('\t');
             String name = tab < 0 ? line.strip() : line.substring(0, tab);
-            boolean running = tab >= 0 && "running".equalsIgnoreCase(line.substring(tab + 1).strip());
+            boolean running = tab >= 0 && running(line.substring(tab + 1).strip());
             containers.add(new ManagedContainer(
                     name,
                     LocalManagedDeploymentProvider.replicaIndex(name),
@@ -187,6 +187,14 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter {
                     running));
         }
         return containers;
+    }
+
+    /**
+     * Docker's {{.State}} says {@code running}; Podman 4.3 renders a running container as
+     * {@code Up <duration> ago} and a paused or stopped one differently, so neither form is adopted.
+     */
+    private static boolean running(String state) {
+        return "running".equalsIgnoreCase(state) || state.startsWith("Up ") && state.endsWith(" ago");
     }
 
     private String baseUrl(Integer hostPort) {
