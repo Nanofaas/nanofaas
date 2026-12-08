@@ -135,7 +135,7 @@ public class FnTestCommand implements Callable<Integer> {
             return input;
         }
 
-        Path inputFile = payloadFile.getParent().resolve(input.asText().substring(1)).normalize();
+        Path inputFile = payloadFile.resolveSibling(input.asText().substring(1)).normalize(); // no parent (case.json): the current directory (#328)
         String encoding = root.path("input-encoding").asText("");
         try {
             if ("base64".equalsIgnoreCase(encoding)) {

@@ -286,6 +286,25 @@ class FnTestCommandTest {
         return out.toString();
     }
 
+    /** #328: a bare relative payload path (no parent) resolves its input reference from the current directory. */
+    @Test
+    void aBarePayloadPathResolvesItsInputReference() throws Exception {
+        String name = "fn-test-328-" + System.nanoTime();
+        Path input = Path.of(name + ".txt");
+        Path payload = Path.of(name + ".json");
+        try {
+            Files.writeString(input, "hello");
+            Files.writeString(payload, "{\"input\":\"@" + input + "\",\"expected\":\"hello\"}");
+            server.enqueue(new MockResponse().setResponseCode(200).addHeader("Content-Type", "application/json")
+                    .setBody("{\"executionId\":\"e\",\"status\":\"success\",\"output\":\"hello\"}"));
+            runFnTest(payload, 0);
+            assertThat(server.takeRequest().getBody().readUtf8()).contains("hello");
+        } finally {
+            Files.deleteIfExists(input);
+            Files.deleteIfExists(payload);
+        }
+    }
+
     @Test
     void testPayloadResolvesJsonAssetInputRelativeToPayloadFile() throws Exception {
         Path payloads = Files.createDirectories(tmp.resolve("payloads"));
