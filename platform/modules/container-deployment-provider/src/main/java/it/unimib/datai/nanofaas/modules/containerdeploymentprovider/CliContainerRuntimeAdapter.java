@@ -21,6 +21,25 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter {
     private final CliCommandExecutor executor;
     private final String cpuset;
     private final String bindHost;
+
+    /**
+     * The host address to publish a function port on: {@code bindHost} is where the control plane
+     * connects, and also where the port is bound when it is an IP literal ({@code localhost} binds
+     * loopback). A name such as {@code host.docker.internal} cannot be bound, so the runtime's
+     * default applies to it, as it did to every value before (#309).
+     */
+    static String publishAddress(String bindHost) {
+        if (bindHost == null || bindHost.isBlank()) return null;
+        String host = bindHost.strip();
+        if (host.startsWith("[") && host.endsWith("]")) host = host.substring(1, host.length() - 1);
+        if (host.equalsIgnoreCase("localhost")) return "127.0.0.1";
+        try {
+            java.net.InetAddress.ofLiteral(host); // validates; the configured form is kept
+            return host;
+        } catch (IllegalArgumentException notAnAddress) {
+            return null;
+        }
+    }
     private final PortAllocator portAllocator;
     private final boolean strictMemory;
 
@@ -75,7 +94,9 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter {
         command.add("--name");
         command.add(spec.containerName());
         command.add("-p");
-        command.add(hostPort + ":8080");
+        String address = publishAddress(bindHost);
+        String host = address == null ? "" : (address.contains(":") ? "[" + address + "]" : address) + ":";
+        command.add(host + hostPort + ":8080");
         addResourceFlags(command, spec.resources());
         if (cpuset != null) {
             // Every function on the same cores, so the platform's capacity is something they

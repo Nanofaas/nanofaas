@@ -116,7 +116,11 @@ class DockerJavaContainerRuntimeAdapterTest {
         assertThat(hostConfig.getValue().getMemory()).isEqualTo(512L * 1024 * 1024);
         assertThat(hostConfig.getValue().getPortBindings().getBindings().values())
                 .singleElement()
-                .satisfies(bindings -> assertThat(bindings[0].getHostPortSpec()).isEqualTo("18080"));
+                .satisfies(bindings -> {
+                    assertThat(bindings[0].getHostPortSpec()).isEqualTo("18080");
+                    // #309: loopback, as bindHost says, not the daemon's default of every interface.
+                    assertThat(bindings[0].getHostIp()).isEqualTo("127.0.0.1");
+                });
     }
 
     @Test
