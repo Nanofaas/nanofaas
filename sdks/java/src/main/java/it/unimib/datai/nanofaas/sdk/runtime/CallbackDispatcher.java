@@ -52,7 +52,7 @@ public class CallbackDispatcher {
             @Value("${nanofaas.callback.worker-count:2}") int workerCount,
             @Value("${nanofaas.callback.max-pending:128}") int maxPendingCallbacks,
             @Value("${nanofaas.callback.max-pending-bytes:16777216}") long maxPendingCallbackBytes,
-            @Value("${nanofaas.callback.max-payload-bytes:2097152}") int maxCallbackBytes) {
+            @Value("${nanofaas.callback.max-payload-bytes:${NANOFAAS_MAX_CALLBACK_PAYLOAD_BYTES:2097152}}") int maxCallbackBytes) {
         this(callbackClient, newExecutor(workerCount), runtimeMetrics,
                 maxPendingCallbacks, maxPendingCallbackBytes, maxCallbackBytes,
                 Duration.ofSeconds(SHUTDOWN_TIMEOUT_SECONDS));
@@ -220,9 +220,19 @@ public class CallbackDispatcher {
                     reservation, executionId, serialized, traceId, dispatchAttempt);
             return execute(task, executionId);
         } catch (BoundedJson.PayloadTooLargeException _) {
-            reservation.close();
-            recordRejection(executionId);
-            return SubmitResult.PAYLOAD_TOO_LARGE;
+            // The contract still owes the control plane a terminal callback, so an error replaces it.
+            try {
+                byte[] error = callbackClient.serializeBounded(CallbackPayload.error(
+                        "RUNTIME_OUTPUT_TOO_LARGE", "Runtime output exceeds configured byte limit"), maxCallbackBytes);
+                reservation.shrinkTo(error.length);
+                SubmitResult sent = execute(new CallbackTask(reservation, executionId, error, traceId, dispatchAttempt),
+                        executionId);
+                return sent == SubmitResult.ACCEPTED ? SubmitResult.PAYLOAD_TOO_LARGE : sent;
+            } catch (BoundedJson.PayloadTooLargeException | BoundedJson.SerializationException _) {
+                reservation.close();
+                recordRejection(executionId);
+                return SubmitResult.PAYLOAD_TOO_LARGE;
+            }
         } catch (BoundedJson.SerializationException ex) {
             reservation.close();
             recordRejection(executionId);

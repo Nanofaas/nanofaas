@@ -279,7 +279,10 @@ public final class InvokeHandler implements HttpHandler {
         boolean timedOut = false;
         try {
             try {
-                return new ReadRequestResult(read.get(limits.bodyReadTimeoutMs, TimeUnit.MILLISECONDS), false);
+                InvocationRequest request = read.get(limits.bodyReadTimeoutMs, TimeUnit.MILLISECONDS);
+                // A JSON null parses to no request; without this it left the exchange unanswered.
+                if (request == null) return rejectInvalidJson(exchange, callbackReservation, executionId, traceId, dispatchAttempt);
+                return new ReadRequestResult(request, false);
             } catch (ExecutionException ex) {
                 if (ex.getCause() instanceof IOException io) throw io;
                 if (ex.getCause() instanceof RuntimeException runtime) throw runtime;
@@ -301,19 +304,24 @@ public final class InvokeHandler implements HttpHandler {
                     MESSAGE_KEY, "Runtime input exceeds configured byte limit")));
             return new ReadRequestResult(null, false);
         } catch (JsonProcessingException _) {
-            metrics.recordInvocation(functionName);
-            metrics.recordError(functionName);
-            dispatchCallback(callbackReservation, executionId,
-                    InvocationResult.error("INVALID_JSON", "Request body must be valid JSON"),
-                    traceId, dispatchAttempt);
-            sendJson(exchange, 400, Map.of(
-                    ERROR_KEY, Map.of("code", "INVALID_JSON", MESSAGE_KEY, "Request body must be valid JSON")));
-            return new ReadRequestResult(null, true);
+            return rejectInvalidJson(exchange, callbackReservation, executionId, traceId, dispatchAttempt);
         } finally {
             reader.interrupt();
             reader.join();
             if (timedOut) exchange.close();
         }
+    }
+
+    private ReadRequestResult rejectInvalidJson(HttpExchange exchange, RuntimeLimits.Reservation callbackReservation,
+                                                String executionId, String traceId, String dispatchAttempt) throws IOException {
+        metrics.recordInvocation(functionName);
+        metrics.recordError(functionName);
+        dispatchCallback(callbackReservation, executionId,
+                InvocationResult.error("INVALID_JSON", "Request body must be valid JSON"),
+                traceId, dispatchAttempt);
+        sendJson(exchange, 400, Map.of(
+                ERROR_KEY, Map.of("code", "INVALID_JSON", MESSAGE_KEY, "Request body must be valid JSON")));
+        return new ReadRequestResult(null, true);
     }
 
     private Object invokeWithTimeout(InvocationRequest request) throws InterruptedException, TimeoutException {
@@ -370,6 +378,13 @@ public final class InvokeHandler implements HttpHandler {
             callbackBody = boundedJson.serialize(
                     it.unimib.datai.nanofaas.sdk.lite.callback.CallbackPayload.from(result), limits.maxCallbackBytes);
         } catch (BoundedJson.PayloadTooLargeException _) {
+            if (result.success()) {
+                // The terminal callback is owed regardless: an error within the limit replaces it.
+                log.warn("Replacing oversized callback for execution {} with an error", executionId);
+                CallbackHandoff sent = dispatchCallback(reservation, executionId, InvocationResult.error(
+                        OUTPUT_TOO_LARGE_CODE, "Runtime output exceeds configured byte limit"), traceId, dispatchAttempt);
+                return sent == CallbackHandoff.ACCEPTED ? CallbackHandoff.PAYLOAD_TOO_LARGE : sent;
+            }
             reservation.close();
             log.warn("Rejecting oversized callback for execution {}", executionId);
             return CallbackHandoff.PAYLOAD_TOO_LARGE;
@@ -388,6 +403,11 @@ public final class InvokeHandler implements HttpHandler {
             log.warn("Rejecting callback for execution {} because dispatcher queue is full", executionId);
             return CallbackHandoff.SATURATED;
         }
+    }
+
+    /** NANOFAAS_SHUTDOWN_TIMEOUT_MS (or nanofaas.shutdown.timeout.ms), default five seconds. */
+    public Duration configuredShutdownTimeout() {
+        return Duration.ofMillis(limits.shutdownTimeoutMs);
     }
 
     public void shutdownCallbacks() {

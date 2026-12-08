@@ -1983,3 +1983,26 @@ def test_raw_callback_reservation_tracks_exact_serialized_bytes(monkeypatch):
         release_worker.set()
         asyncio.run(runtime._runtime_work.shutdown(0.5))
         importlib.reload(_app)
+
+
+def test_callback_redirect_is_not_delivery_and_permanent_rejection_is_counted(monkeypatch):
+    """#354 B05/B06: only a 2xx delivers; a final 302 is retried, a 400 is counted once."""
+    async def no_delay(_seconds):
+        return None
+
+    monkeypatch.setattr(_app.asyncio, "sleep", no_delay)
+    failures = _app.RUNTIME_CALLBACK_DELIVERY_FAILURES_TOTAL.labels(function=_app.FUNCTION_NAME)
+
+    redirect = AsyncMock(return_value=302)
+    before = failures._value.get()
+    with patch("nanofaas.runtime.callback_transport.post_callback", redirect):
+        asyncio.run(_app.send_callback("http://cp/callbacks", "redirect-python-01", None, {}))
+    assert redirect.call_count == _app.CALLBACK_MAX_ATTEMPTS
+    assert failures._value.get() == before + 1
+
+    rejected = AsyncMock(return_value=400)
+    before = failures._value.get()
+    with patch("nanofaas.runtime.callback_transport.post_callback", rejected):
+        asyncio.run(_app.send_callback("http://cp/callbacks", "reject-python-01", None, {}))
+    assert rejected.call_count == 1
+    assert failures._value.get() == before + 1

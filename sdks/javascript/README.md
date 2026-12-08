@@ -52,6 +52,12 @@ existing 128-callback behavior while making every retained resource finite:
 - `callbackMaxAttempts: 3`
 - `shutdownTimeoutMs: 5000`
 
+When an option is omitted, the byte, handler and attempt limits read the same
+variables as the other SDKs: `NANOFAAS_MAX_CONCURRENT_HANDLERS`,
+`NANOFAAS_MAX_INPUT_BYTES`, `NANOFAAS_MAX_OUTPUT_BYTES`,
+`NANOFAAS_MAX_CALLBACK_PAYLOAD_BYTES`, `NANOFAAS_MAX_PENDING_CALLBACK_BYTES` and
+`NANOFAAS_CALLBACK_MAX_ATTEMPTS`. An explicit option takes precedence.
+
 Handler and callback admission is fail-fast. Retryable handler/callback saturation
 and stopping responses include `Retry-After: 1`. The metrics endpoint exposes
 active handler, retained input/output byte, and pending/serialized callback gauges.

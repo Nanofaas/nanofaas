@@ -266,7 +266,7 @@ RUNTIME_ACTIVE_CALLBACK_WORKERS = _collector(
 RUNTIME_CALLBACK_DELIVERY_FAILURES_TOTAL = _collector(
     Counter,
     "runtime_callback_delivery_failures_total",
-    "Callbacks that exhausted all configured delivery attempts",
+    "Callbacks not delivered: attempts exhausted or permanently rejected",
     ["function"],
 )
 
@@ -931,7 +931,7 @@ def _serialize_callback_result(result: dict | bytes) -> bytes:
 async def _post_callback_with_retries(
     url: str, serialized_result: bytes, headers: dict[str, str], reservation: CallbackReservation
 ) -> bool:
-    """Deliver the callback; False only when every attempt was retryable and failed."""
+    """Deliver the callback: True only for a 2xx; a permanent 4xx ends at once, False."""
     delays = [0.1, 0.5, 2.0]
     for attempt in range(CALLBACK_MAX_ATTEMPTS):
         try:
@@ -941,12 +941,13 @@ async def _post_callback_with_retries(
                     timeout_seconds=CALLBACK_ATTEMPT_TIMEOUT_SECONDS,
                     callback_reservation=reservation,
                 )
-            if status < 400:
+            if 200 <= status < 300:
                 logger.debug("Callback sent successfully")
                 return True
+            # A redirect is not delivery; it is retried like a 5xx (Lite, Go and Rust agree).
             if 400 <= status < 500 and status not in (408, 429):
                 logger.warning(f"Permanent callback failure with status {status}")
-                return True
+                return False
             logger.warning(
                 f"Callback failed with status {status} (attempt {attempt + 1})"
             )
