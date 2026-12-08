@@ -224,8 +224,8 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
      * Restarts the replicas on the current spec one at a time, each published before the next goes,
      * so the others keep serving. A container name is its index, so the old one goes first.
      */
-    // ponytail: a replica that does not come back leaves its index empty, which scaleTo does not
-    // fill; highest first, so a failure that repeats (the usual kind) costs only the top replica.
+    // ponytail: a replica that does not come back leaves its index empty, which scaleTo fills on
+    // the next scale; highest first, so a failure that repeats (the usual kind) costs only the top replica.
     private void replaceReplicas(FunctionState state) {
         for (int replicaIndex : List.copyOf(state.replicas.descendingKeySet())) {
             try {
@@ -496,13 +496,18 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
     }
 
     private void scaleTo(FunctionState state, int desiredReplicas) {
-        int currentReplicas = state.replicas.size();
         try {
-            if (desiredReplicas > currentReplicas) {
-                addReplicas(state, currentReplicas + 1, desiredReplicas);
-            } else if (desiredReplicas < currentReplicas) {
-                for (int replicaIndex = currentReplicas; replicaIndex > desiredReplicas; replicaIndex--) {
-                    removeReplica(state, replicaIndex);
+            if (desiredReplicas > state.replicas.size()) {
+                // The lowest free indexes: a failed rollout can leave one below a healthy replica,
+                // so the count is not the highest index (#315).
+                List<Integer> missing = new ArrayList<>();
+                for (int index = 1; missing.size() < desiredReplicas - state.replicas.size(); index++) {
+                    if (!state.replicas.containsKey(index)) missing.add(index);
+                }
+                addReplicas(state, missing);
+            } else {
+                while (state.replicas.size() > desiredReplicas) {
+                    removeReplica(state, state.replicas.lastKey());
                 }
             }
         } catch (RuntimeException failure) {
@@ -537,21 +542,20 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
     }
 
     /**
-     * Adds replicas {@code first..last}, all at once: each replica starts its container and waits
-     * for its own readiness concurrently with the others. Started one after another, a scale-up by
-     * N paid N container starts and N function boots end to end.
+     * Adds the replicas at {@code indexes}, in ascending order, all at once: each replica starts
+     * its container and waits for its own readiness concurrently with the others. Started one after
+     * another, a scale-up by N paid N container starts and N function boots end to end.
      *
-     * <p>Replica indexes must stay contiguous (the current count is the next index minus one), so
-     * only the ready prefix is kept, in index order: a replica that came up after one that did not
-     * is removed again, exactly as if it had never been started. A replica whose container never
-     * started has nothing to remove ({@link #startReplica} already cleaned up after itself).
+     * <p>Only the ready prefix is kept, in index order: a replica that came up after one that did
+     * not is removed again, exactly as if it had never been started, so a retry fills the same
+     * indexes. A replica whose container never started has nothing to remove ({@link #startReplica}
+     * already cleaned up after itself).
      */
-    private void addReplicas(FunctionState state, int first, int last) {
+    private void addReplicas(FunctionState state, List<Integer> indexes) {
         record Launch(ReplicaState replica, RuntimeException failure) {}
         List<java.util.concurrent.Future<Launch>> launches = new ArrayList<>();
         try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
-            for (int replicaIndex = first; replicaIndex <= last; replicaIndex++) {
-                int index = replicaIndex;
+            for (int index : indexes) {
                 launches.add(executor.submit(() -> {
                     ReplicaState replica;
                     try {
@@ -572,7 +576,7 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
         for (int offset = 0; offset < launches.size(); offset++) {
             Launch launch = launchOutcome(launches.get(offset));
             if (launch.failure() == null && firstFailure == null) {
-                state.replicas.put(first + offset, launch.replica());
+                state.replicas.put(indexes.get(offset), launch.replica());
                 continue;
             }
             if (firstFailure == null) firstFailure = launch.failure();
