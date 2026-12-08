@@ -136,6 +136,20 @@ class LocalManagedDeploymentProviderTest {
         assertThat(provider.getReplicaStatus("echo").desiredReplicas()).isEqualTo(3);
     }
 
+    /** #316: retrying the same spec finishes the rollout: index 2 comes back and replica 1 gets the new spec. */
+    @Test
+    void retryingTheSameSpecFinishesAFailedRollout() {
+        var adapter = mock(ContainerRuntimeAdapter.class);
+        var provider = recoveredWithAFailedRollout(adapter);
+
+        provider.updateSpec(updated());
+
+        verify(adapter, org.mockito.Mockito.times(2)).runContainer(org.mockito.ArgumentMatchers.argThat(c -> c.containerName().equals("nanofaas-echo-r2")));
+        verify(adapter).runContainer(org.mockito.ArgumentMatchers.argThat(c -> c.containerName().equals("nanofaas-echo-r1")
+                && "1".equals(c.env().get("ROLLED"))));
+        assertThat(provider.getReplicaStatus("echo").desiredReplicas()).isEqualTo(3);
+    }
+
     private static FunctionSpec updated() {
         var base = spec();
         return new FunctionSpec(base.name(), base.image(), base.command(), Map.of("ROLLED", "1"), base.resources(),
