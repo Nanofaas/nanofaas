@@ -414,6 +414,11 @@ public final class FunctionCapacityRegistry implements DispatchCapacity {
                 }
             } else {
                 entry.draining.remove(generation);
+                // The last generation to drain may be an old one (#288): once the current one is
+                // retired too, nothing is left to keep the entry. An active replacement stays.
+                if (entry.state != null && !entry.state.isActive() && fullyDrained(entry)) {
+                    entries.remove(functionName, entry);
+                }
             }
         } finally {
             entry.lock.unlock();

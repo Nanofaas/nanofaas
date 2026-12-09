@@ -611,4 +611,41 @@ class FunctionCapacityRegistryTest {
         held.release();
         assertThat(registry.activeGeneration("fn")).isEqualTo(second);
     }
+
+    /** #288: whichever generation drains last, a fully drained retired entry leaves the map. */
+    @Test
+    void theLastRetiredGenerationToDrainRemovesTheEntry() {
+        for (boolean newerFirst : new boolean[]{true, false}) {
+            var registry = new FunctionCapacityRegistry();
+            registry.register("fn", 1);
+            var oldLease = registry.tryAcquireLease("fn", 1);
+            registry.remove("fn");
+            registry.register("fn", 1);
+            var newLease = registry.tryAcquireLease("fn", 1);
+            registry.remove("fn");
+
+            if (newerFirst) { newLease.release(); oldLease.release(); }
+            else { oldLease.release(); newLease.release(); }
+
+            assertThat(registry.state("fn")).isNull();
+            assertThat(registry.entryCount()).as("newerFirst=%s", newerFirst).isZero();
+            assertThat(registry.retiredGenerationCount()).isZero();
+        }
+    }
+
+    /** #288: an old generation draining must not take an active, idle replacement with it. */
+    @Test
+    void anOldGenerationDrainingKeepsAnActiveReplacement() {
+        var registry = new FunctionCapacityRegistry();
+        registry.register("fn", 1);
+        var oldLease = registry.tryAcquireLease("fn", 1);
+        registry.remove("fn");
+        var replacement = registry.register("fn", 1);
+
+        oldLease.release();
+
+        assertThat(registry.entryCount()).isEqualTo(1);
+        assertThat(registry.state("fn")).isSameAs(replacement);
+        assertThat(registry.retiredGenerationCount()).isZero();
+    }
 }
