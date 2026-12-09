@@ -40,7 +40,8 @@ public final class OneShotController {
     @PutMapping(value="/config",consumes="application/json")
     public Mono<OneShotConfigurationStore.Snapshot> configure(@RequestHeader("If-Match") long revision,@RequestBody Flux<DataBuffer> body) {
         return body(body).map(bytes->{
-            var tree=mapper.readTree(bytes);
+            // Decimals stay exact in the tree: a double-backed one rounded a numeric anchor's nanoseconds (#324).
+            var tree=mapper.reader().with(tools.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).readTree(bytes);
             // Version 1 predates sessionId; preserve its strict original JSON contract.
             if(tree.isObject() && tree.path("schemaVersion").asInt()==1 && !tree.has("sessionId"))
                 ((tools.jackson.databind.node.ObjectNode)tree).putNull("sessionId");

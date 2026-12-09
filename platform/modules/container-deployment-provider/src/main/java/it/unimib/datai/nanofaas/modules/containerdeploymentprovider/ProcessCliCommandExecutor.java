@@ -7,7 +7,10 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 final class ProcessCliCommandExecutor implements CliCommandExecutor {
 
@@ -35,28 +38,46 @@ final class ProcessCliCommandExecutor implements CliCommandExecutor {
         processBuilder.redirectErrorStream(true);
         try {
             Process process = processBuilder.start();
+            // Drained while the child runs: a child whose output fills the pipe blocks on its write
+            // and never exits, so reading only after waitFor turns a success into a timeout.
+            CompletableFuture<String> output = new CompletableFuture<>();
+            Thread.ofVirtual().start(() -> output.complete(readOutput(process)));
+            long deadline = System.nanoTime() + timeout.toNanos();
             if (!process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
-                process.destroy();
-                if (process.isAlive()) {
-                    process.destroyForcibly();
-                }
-                process.waitFor(5, TimeUnit.SECONDS);
-                String output = readOutput(process);
-                return ExecutionResult.failure(
-                        124,
-                        ("Timed out after " + timeout.toMillis() + "ms"
-                                + (output.isBlank() ? "" : ": " + output)).trim()
-                );
+                return timedOut(process, output, "");
             }
-            String output = readOutput(process);
-            int exitCode = process.exitValue();
-            return new ExecutionResult(exitCode, output);
+            try {
+                // A grandchild can hold the pipe open after the child exits; the deadline covers that too.
+                String text = output.get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+                return new ExecutionResult(process.exitValue(), text);
+            } catch (TimeoutException _) {
+                return timedOut(process, output, " reading its output");
+            } catch (ExecutionException impossible) {
+                return ExecutionResult.failure(1, impossible.getMessage());
+            }
         } catch (IOException e) {
             return ExecutionResult.failure(1, e.getMessage());
         } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             return ExecutionResult.failure(1, "Interrupted while running command");
         }
+    }
+
+    private ExecutionResult timedOut(Process process, CompletableFuture<String> output, String what)
+            throws InterruptedException {
+        process.destroy();
+        if (process.isAlive()) {
+            process.destroyForcibly();
+        }
+        process.waitFor(5, TimeUnit.SECONDS);
+        String partial;
+        try {
+            partial = output.get(5, TimeUnit.SECONDS);
+        } catch (ExecutionException | TimeoutException _) {
+            partial = "";
+        }
+        return ExecutionResult.failure(124, ("Timed out after " + timeout.toMillis() + "ms" + what
+                + (partial.isBlank() ? "" : ": " + partial)).trim());
     }
 
     private static String readOutput(Process process) {

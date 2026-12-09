@@ -21,6 +21,25 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter {
     private final CliCommandExecutor executor;
     private final String cpuset;
     private final String bindHost;
+
+    /**
+     * The host address to publish a function port on: {@code bindHost} is where the control plane
+     * connects, and also where the port is bound when it is an IP literal ({@code localhost} binds
+     * loopback). A name such as {@code host.docker.internal} cannot be bound, so the runtime's
+     * default applies to it, as it did to every value before (#309).
+     */
+    static String publishAddress(String bindHost) {
+        if (bindHost == null || bindHost.isBlank()) return null;
+        String host = bindHost.strip();
+        if (host.startsWith("[") && host.endsWith("]")) host = host.substring(1, host.length() - 1);
+        if (host.equalsIgnoreCase("localhost")) return "127.0.0.1";
+        try {
+            java.net.InetAddress.ofLiteral(host); // validates; the configured form is kept
+            return host;
+        } catch (IllegalArgumentException notAnAddress) {
+            return null;
+        }
+    }
     private final PortAllocator portAllocator;
     private final boolean strictMemory;
 
@@ -75,7 +94,9 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter {
         command.add("--name");
         command.add(spec.containerName());
         command.add("-p");
-        command.add(hostPort + ":8080");
+        String address = publishAddress(bindHost);
+        String host = address == null ? "" : (address.contains(":") ? "[" + address + "]" : address) + ":";
+        command.add(host + hostPort + ":8080");
         addResourceFlags(command, spec.resources());
         if (cpuset != null) {
             // Every function on the same cores, so the platform's capacity is something they
@@ -201,21 +222,35 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter {
         return hostPort == null ? null : "http://" + bindHost + ":" + hostPort;
     }
 
+    /**
+     * The host port the container's 8080 is published on, or null when the runtime reports that it
+     * is not published. A lookup that keeps failing for another reason is an error (#312): read as
+     * an absence, it makes reconcile remove a running replica it merely could not observe.
+     */
     private Integer publishedPort(String containerName) {
-        // A transient `docker port` miss (CLI hiccup) must not make a running replica look
-        // unaddressable and get removed + recreated by reconcile. Retry briefly.
+        ExecutionResult port = null;
+        // A transient `docker port` miss (CLI hiccup) is retried briefly.
         for (int attempt = 0; attempt < 3; attempt++) {
-            ExecutionResult port = executor.run(List.of(runtimeAdapter, "port", containerName, "8080/tcp"));
-            if (port.isSuccess() && !port.output().isBlank()) {
+            port = executor.run(List.of(runtimeAdapter, "port", containerName, "8080/tcp"));
+            if (port.isSuccess()) {
                 String output = port.output().strip();
-                int colon = output.lastIndexOf(':');
+                if (output.isEmpty()) return null;
+                // Docker lists one line per address family; any of them names the port.
+                String first = output.lines().findFirst().orElseThrow().strip();
                 try {
-                    return Integer.parseInt(colon < 0 ? output : output.substring(colon + 1));
+                    return Integer.parseInt(first.substring(first.lastIndexOf(':') + 1));
                 } catch (NumberFormatException _) {
-                    return null;
+                    throw new IllegalStateException("cannot read the published port of " + containerName + ": " + first);
                 }
             }
+            if (notPublished(port.output())) return null;
         }
-        return null;
+        throw new IllegalStateException("cannot observe the published port of " + containerName + ": " + port.output());
+    }
+
+    /** Docker: "No public port '8080/tcp' published for x"; Podman: "failed to find published port". */
+    private static boolean notPublished(String output) {
+        String text = output == null ? "" : output.toLowerCase(java.util.Locale.ROOT);
+        return text.contains("no public port") || text.contains("failed to find published port");
     }
 }

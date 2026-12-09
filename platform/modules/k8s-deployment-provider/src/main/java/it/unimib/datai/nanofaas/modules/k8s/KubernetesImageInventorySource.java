@@ -24,8 +24,9 @@ final class KubernetesImageInventorySource implements ImageInventorySource {
                 for (var node : nodes.getItems()) {
                     if (node.getStatus() == null || node.getStatus().getImages() == null) continue;
                     for (var image : node.getStatus().getImages()) {
-                        if (entries.size() >= maxEntries) return unavailable("LIMIT_EXCEEDED");
+                        // A record with no names adds no entry, so it cannot exceed the limit (#320).
                         if (image.getNames() == null || image.getNames().isEmpty()) continue;
+                        if (entries.size() >= maxEntries) return unavailable("LIMIT_EXCEEDED");
                         entries.add(new ImageInventory.Entry(node.getMetadata().getName(),
                                 image.getNames().stream().distinct().toList(), null, null));
                     }

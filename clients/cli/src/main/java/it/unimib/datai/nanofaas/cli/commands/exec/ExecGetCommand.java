@@ -2,6 +2,7 @@ package it.unimib.datai.nanofaas.cli.commands.exec;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import it.unimib.datai.nanofaas.cli.commands.RootCommand;
+import it.unimib.datai.nanofaas.cli.http.ControlPlaneHttpException;
 import it.unimib.datai.nanofaas.common.model.ExecutionStatus;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
@@ -43,22 +44,40 @@ public class ExecGetCommand implements Runnable {
         Duration max = duration(timeout);
         long deadline = System.nanoTime() + max.toNanos();
 
+        // The deadline bounds every step: no poll starts after it, no response is awaited past it, and the
+        // sleep before the next poll is cut to what remains (#327).
         while (true) {
-            ExecutionStatus st = root.controlPlaneClient().getExecution(executionId);
+            ExecutionStatus st;
+            try {
+                st = root.controlPlaneClient().getExecution(executionId, remaining(deadline));
+            } catch (ControlPlaneHttpException e) {
+                if (e.getCause() instanceof java.net.http.HttpTimeoutException) throw timedOut();
+                throw e;
+            }
             print(st);
             if (isTerminal(st.status())) {
                 return;
             }
-            if (System.nanoTime() >= deadline) {
-                throw new IllegalStateException("Timeout waiting for execution: " + executionId);
-            }
             try {
-                Thread.sleep(pollEvery.toMillis());
+                Thread.sleep(Math.min(pollEvery.toMillis(), remaining(deadline).toMillis()));
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw new IllegalStateException("Interrupted while watching execution", e);
             }
         }
+    }
+
+    /** What is left before {@code deadline}; once it has passed, the watch has timed out. */
+    private Duration remaining(long deadline) {
+        long nanos = deadline - System.nanoTime();
+        if (nanos <= 0) {
+            throw timedOut();
+        }
+        return Duration.ofNanos(nanos);
+    }
+
+    private IllegalStateException timedOut() {
+        return new IllegalStateException("Timeout waiting for execution: " + executionId);
     }
 
     /** Duration.parse accepts a trailing lowercase "t" with no time part (P1Dt); ISO 8601 does not. */

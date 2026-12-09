@@ -6,6 +6,7 @@ import io.fabric8.kubernetes.api.model.LocalObjectReference;
 import io.fabric8.kubernetes.api.model.Pod;
 import io.fabric8.kubernetes.api.model.PodBuilder;
 import io.fabric8.kubernetes.client.KubernetesClient;
+import io.fabric8.kubernetes.client.KubernetesClientException;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.modules.k8s.config.KubernetesProperties;
@@ -22,6 +23,9 @@ import java.util.Locale;
 import java.util.Objects;
 
 public class KubernetesImageValidator implements ImageValidator {
+    /** Annotation naming the validation run that created a Pod, for cleanup after an unknown create outcome. */
+    static final String VALIDATION_ID = "nanofaas.io/image-validation-id";
+
     private static final Logger log = LoggerFactory.getLogger(KubernetesImageValidator.class);
     private static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(20);
     private static final Duration DEFAULT_POLL_INTERVAL = Duration.ofMillis(500);
@@ -60,16 +64,43 @@ public class KubernetesImageValidator implements ImageValidator {
         String namespace = resolveNamespace(client);
         String podName = validationPodName(spec.name());
         Pod pod = buildValidationPod(spec, podName);
+        String validationId = java.util.UUID.randomUUID().toString();
+        pod.getMetadata().getAnnotations().put(VALIDATION_ID, validationId);
 
+        Pod created;
         try {
-            client.pods().inNamespace(namespace).resource(pod).create();
+            created = client.pods().inNamespace(namespace).resource(pod).create();
+        } catch (RuntimeException rejected) {
+            // A 4xx is a definite refusal (409 AlreadyExists among them): nothing was created, and
+            // whatever Pod has that name is not this validation's. Otherwise the outcome is unknown,
+            // and only a Pod carrying this validation's id is ours to remove (#319).
+            boolean definite = rejected instanceof KubernetesClientException api && api.getCode() >= 400 && api.getCode() < 500;
+            if (!definite) {
+                deleteOwned(client, namespace, podName,
+                        candidate -> validationId.equals(candidate.getMetadata().getAnnotations().get(VALIDATION_ID)));
+            }
+            throw rejected;
+        }
+        String uid = created == null || created.getMetadata() == null ? null : created.getMetadata().getUid();
+        try {
             waitForImagePullResult(client, namespace, podName, spec.image());
         } finally {
-            try {
+            // The UID the API assigned: a replacement created under the same name is not deleted.
+            deleteOwned(client, namespace, podName, candidate -> uid != null && uid.equals(candidate.getMetadata().getUid()));
+        }
+    }
+
+    // ponytail: get-then-delete leaves a window for a replacement between the two; a UID
+    // precondition on the delete closes it if a same-named Pod in that window ever matters.
+    private void deleteOwned(KubernetesClient client, String namespace, String podName,
+                             java.util.function.Predicate<Pod> ours) {
+        try {
+            Pod current = client.pods().inNamespace(namespace).withName(podName).get();
+            if (current != null && current.getMetadata() != null && ours.test(current)) {
                 client.pods().inNamespace(namespace).withName(podName).delete();
-            } catch (Exception cleanupFailure) {
-                log.warn("Failed to delete image validation pod {}/{}", namespace, podName, cleanupFailure);
             }
+        } catch (Exception cleanupFailure) {
+            log.warn("Failed to delete image validation pod {}/{}", namespace, podName, cleanupFailure);
         }
     }
 
@@ -180,6 +211,7 @@ public class KubernetesImageValidator implements ImageValidator {
                     .addToLabels("app", "nanofaas")
                     .addToLabels("nanofaas.io/purpose", "image-validation")
                     .addToLabels("nanofaas.io/function", spec.name())
+                    .withAnnotations(new java.util.HashMap<>())
                 .endMetadata()
                 .withNewSpec()
                     .addNewContainer()

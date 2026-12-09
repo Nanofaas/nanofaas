@@ -7,6 +7,10 @@ import tools.jackson.databind.*;
 import tools.jackson.databind.json.JsonMapper;
 /** Profiles are content-addressed calibration evidence, not editable runtime estimates. */
 public final class ServiceProfileStore {
+    /** The upload's list limits; docs/contracts/one-shot/service-profile.schema.json publishes the same. */
+    static final int MAX_FUNCTIONS = 128;
+    static final int MAX_CO_LOCATION = 128;
+
     public record Environment(String host,String vm,String os,String architecture,String cpu) {
         public Environment { for(var x:new String[]{host,vm,os,architecture,cpu}) text(x); }
     }
@@ -22,7 +26,7 @@ public final class ServiceProfileStore {
     public record Function(String function,String imageDigest,String runtime,String backend,String inputHash,double cpuQuota,long memoryMiB,int replicas,List<String> coLocation,double serviceSeconds,Statistics statistics,Validity validity,Measurement measurement) {
         public Function {
             text(function);text(runtime);text(backend);
-            if(!OneShotSettings.digest(imageDigest) || !OneShotSettings.digest(inputHash) || !positive(cpuQuota) || memoryMiB<1 || replicas<1 || !positive(serviceSeconds) || statistics==null || validity==null || measurement==null || coLocation==null || coLocation.size()>128) throw new IllegalArgumentException("invalid calibration function");
+            if(!OneShotSettings.digest(imageDigest) || !OneShotSettings.digest(inputHash) || !positive(cpuQuota) || memoryMiB<1 || replicas<1 || !positive(serviceSeconds) || statistics==null || validity==null || measurement==null || coLocation==null || coLocation.size()>MAX_CO_LOCATION) throw new IllegalArgumentException("invalid calibration function");
             coLocation=List.copyOf(coLocation);coLocation.forEach(ServiceProfileStore::text);
             if(new HashSet<>(coLocation).size()!=coLocation.size() || replicas<validity.minReplicas() || replicas>validity.maxReplicas()) throw new IllegalArgumentException("invalid measured replica/co-location scope");
         }
@@ -30,7 +34,7 @@ public final class ServiceProfileStore {
     public record Profile(int schemaVersion,String profileId,String provider,String purpose,boolean synthetic,String sourceCommit,String environmentFingerprint,List<Function> functions,Environment environment) {
         public Profile {
             text(profileId);text(provider);
-            if(schemaVersion!=1 || !Set.of("workflow-validation","scientific-experiment").contains(purpose) || sourceCommit==null || !sourceCommit.matches("[0-9a-f]{40}") || !OneShotSettings.digest(environmentFingerprint) || functions==null || functions.isEmpty() || functions.size()>128 || environment==null) throw new IllegalArgumentException("invalid profile");
+            if(schemaVersion!=1 || !Set.of("workflow-validation","scientific-experiment").contains(purpose) || sourceCommit==null || !sourceCommit.matches("[0-9a-f]{40}") || !OneShotSettings.digest(environmentFingerprint) || functions==null || functions.isEmpty() || functions.size()>MAX_FUNCTIONS || environment==null) throw new IllegalArgumentException("invalid profile");
             functions=List.copyOf(functions);
             if(functions.stream().map(Function::function).distinct().count()!=functions.size()) throw new IllegalArgumentException("duplicate calibration function");
         }

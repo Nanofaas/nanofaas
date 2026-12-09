@@ -17,10 +17,12 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Fabric8 resolves a bare kubeconfig {@code exec} command to the first PATH entry that exists, even
- * when that file is not executable, while a shell (and kubectl) would skip it. When the two
- * disagree, the credential is taken from the executable candidate instead (#351). Configurations
- * where they agree, or where nothing is executable, are left to Fabric8.
+ * Runs the kubeconfig {@code exec} credential helper in place of Fabric8, which gets two things
+ * wrong: it resolves a bare command to the first PATH entry that exists, even when that file is not
+ * executable, where a shell (and kubectl) would skip it (#351); and it parses stdout merged with
+ * stderr, so a diagnostic printed before the credential discards it (#305). Here the command is the
+ * first executable candidate and only stdout is the credential. A bare command with no executable
+ * candidate is left to Fabric8.
  */
 final class ExecCommandPath {
     private static final Logger log = LoggerFactory.getLogger(ExecCommandPath.class);
@@ -39,19 +41,22 @@ final class ExecCommandPath {
                 .filter(u -> Objects.equals(u.getName(), user)).map(NamedAuthInfo::getUser)
                 .filter(Objects::nonNull).map(auth -> auth.getExec()).filter(Objects::nonNull)
                 .findFirst().orElse(null);
-        if (exec == null || exec.getCommand() == null || exec.getCommand().contains(File.separator)) return;
-        File first = null;
+        if (exec == null || exec.getCommand() == null) return;
         File executable = null;
-        for (String dir : path.split(File.pathSeparator)) {
-            File candidate = new File(dir + File.separator + exec.getCommand());
-            if (!candidate.exists()) continue;
-            if (first == null) first = candidate;
-            if (candidate.isFile() && candidate.canExecute()) {
-                executable = candidate;
-                break;
+        if (exec.getCommand().contains(File.separator)) {
+            // As Fabric8 does: a relative path is relative to the kubeconfig that names it.
+            File command = new File(exec.getCommand());
+            executable = command.isAbsolute() ? command : new File(kubeconfig.getAbsoluteFile().getParentFile(), exec.getCommand());
+        } else {
+            for (String dir : path.split(File.pathSeparator)) {
+                File candidate = new File(dir + File.separator + exec.getCommand());
+                if (candidate.isFile() && candidate.canExecute()) {
+                    executable = candidate;
+                    break;
+                }
             }
+            if (executable == null) return;
         }
-        if (first == null || executable == null || first.equals(executable)) return;
         config.setOauthTokenProvider(new Provider(exec, executable, config.getAutoOAuthToken()));
     }
 
@@ -96,7 +101,8 @@ final class ExecCommandPath {
                 Thread.currentThread().interrupt();
                 return null;
             } catch (IOException | RuntimeException e) {
-                log.warn("exec credential from {} failed: {}", command, e.toString());
+                // Only the type: a parser message can quote the helper's output, which is a credential.
+                log.warn("exec credential from {} failed: {}", command, e.getClass().getSimpleName());
                 return null;
             }
         }

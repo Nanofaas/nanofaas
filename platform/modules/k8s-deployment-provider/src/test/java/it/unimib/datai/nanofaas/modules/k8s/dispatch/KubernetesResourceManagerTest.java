@@ -435,6 +435,18 @@ class KubernetesResourceManagerTest {
         assertThrows(IllegalArgumentException.class, () -> resourceManager.reconcile(functionSpec, 1, blankService));
     }
 
+    /** #308: the record from another namespace must not address this namespace's same-named resources. */
+    @Test
+    void verifyDeploymentObjects_rejectsARecordThisConfigurationDoesNotAddress() {
+        assertThrows(IllegalArgumentException.class,
+                () -> resourceManager.verifyDeploymentObjects("echo", objects("other-ns", "fn-echo", "fn-echo")));
+        assertThrows(IllegalArgumentException.class,
+                () -> resourceManager.verifyDeploymentObjects("echo", objects("default", "fn-other", "fn-echo")));
+        resourceManager.verifyDeploymentObjects("echo", objects("default", "fn-echo", "fn-echo"));
+        // A registration from before deployment objects were recorded has nothing to compare.
+        resourceManager.verifyDeploymentObjects("echo", Map.of());
+    }
+
     @Test
     void reconcile_failsOnMismatchedPersistedNames() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 1, 10,

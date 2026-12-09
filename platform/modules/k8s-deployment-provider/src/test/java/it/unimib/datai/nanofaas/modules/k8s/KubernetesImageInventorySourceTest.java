@@ -22,6 +22,24 @@ class KubernetesImageInventorySourceTest {
         assertThat(options.getAllValues().getFirst().getLimit()).isEqualTo(100L);
         assertThat(options.getAllValues().getLast().getContinue()).isEqualTo("next");
     }
+    /** #320: a record with no names is skipped before the cap; only a second named one exceeds it. */
+    @Test void unnamedRecordsDoNotCountAgainstTheEntryLimit() {
+        var client = mock(KubernetesClient.class, RETURNS_DEEP_STUBS);
+        var namedThenUnnamed = new NodeBuilder().withNewMetadata().withName("worker-1").endMetadata()
+                .withNewStatus().addNewImage().withNames("repo/fn:v1").endImage().addNewImage().endImage().endStatus().build();
+        var twoNamed = new NodeBuilder().withNewMetadata().withName("worker-1").endMetadata()
+                .withNewStatus().addNewImage().withNames("repo/fn:v1").endImage()
+                .addNewImage().withNames("repo/other:v1").endImage().endStatus().build();
+        when(client.nodes().list(any(io.fabric8.kubernetes.api.model.ListOptions.class)))
+                .thenReturn(new NodeListBuilder().withItems(namedThenUnnamed).build(), new NodeListBuilder().withItems(twoNamed).build());
+        var source = new KubernetesImageInventorySource(client);
+
+        var partial = source.snapshot(Duration.ofSeconds(2), 1);
+        assertThat(partial.status()).isEqualTo(ImageInventory.Status.PARTIAL);
+        assertThat(partial.entries()).hasSize(1);
+        assertThat(source.snapshot(Duration.ofSeconds(2), 1).reasonCode()).isEqualTo("LIMIT_EXCEEDED");
+    }
+
     @Test void preservesNodeIdentityAndMarksKubeletCacheAsPartial() {
         var client = mock(KubernetesClient.class, RETURNS_DEEP_STUBS);
         var node = new NodeBuilder().withNewMetadata().withName("worker-1").endMetadata()

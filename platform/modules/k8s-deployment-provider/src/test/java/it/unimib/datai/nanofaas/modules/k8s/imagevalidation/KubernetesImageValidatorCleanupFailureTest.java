@@ -40,8 +40,14 @@ class KubernetesImageValidatorCleanupFailureTest {
         when(client.getNamespace()).thenReturn("test");
         when(client.pods()).thenReturn(pods);
         when(pods.inNamespace("test")).thenReturn(namespacedPods);
-        when(namespacedPods.resource(any(Pod.class))).thenReturn(createResource);
+        // The create's outcome is unknown and the Pod it sent exists: it is this validation's to remove.
+        var submitted = new java.util.concurrent.atomic.AtomicReference<Pod>();
+        when(namespacedPods.resource(any(Pod.class))).thenAnswer(invocation -> {
+            submitted.set(invocation.getArgument(0));
+            return createResource;
+        });
         when(namespacedPods.withName(anyString())).thenReturn(deleteResource);
+        when(deleteResource.get()).thenAnswer(invocation -> submitted.get());
         when(createResource.create()).thenThrow(new IllegalStateException("create failed"));
         when(deleteResource.delete()).thenThrow(new IllegalStateException("delete failed"));
 

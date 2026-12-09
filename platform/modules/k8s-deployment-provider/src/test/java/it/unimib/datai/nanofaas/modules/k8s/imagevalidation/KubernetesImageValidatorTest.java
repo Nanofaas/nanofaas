@@ -271,6 +271,32 @@ class KubernetesImageValidatorTest {
     }
 
     @SuppressWarnings("unchecked")
+    /** #319: a create the API rejected leaves the same-named Pod, which this validation never owned, alone. */
+    @Test
+    void validate_rejectedCreateDeletesNothing() {
+        K8sMocks mocks = mockK8s(runningPod(), null);
+        when(mocks.podResource.create()).thenThrow(new io.fabric8.kubernetes.client.KubernetesClientException(
+                "pods already exists", 409, null));
+        KubernetesImageValidator validator = new KubernetesImageValidator(mocks.provider, new KubernetesProperties("nanofaas", null));
+
+        assertThatThrownBy(() -> validator.validate(deploymentSpec("fn", "ghcr.io/example/fn:v1", null)));
+
+        verify(mocks.namedPod, never()).delete();
+    }
+
+    /** #319: cleanup removes the Pod the API created, identified by its UID, not a replacement with the same name. */
+    @Test
+    void validate_cleanupSparesAReplacementWithTheSameName() {
+        Pod replacement = runningPod();
+        replacement.getMetadata().setUid("someone-else");
+        K8sMocks mocks = mockK8s(replacement, null);
+        KubernetesImageValidator validator = new KubernetesImageValidator(mocks.provider, new KubernetesProperties("nanofaas", null));
+
+        validator.validate(deploymentSpec("fn", "ghcr.io/example/fn:v1", null));
+
+        verify(mocks.namedPod, never()).delete();
+    }
+
     private K8sMocks mockK8s(Pod observedPod, String clientNamespace) {
         ObjectProvider<KubernetesClient> provider = mock(ObjectProvider.class);
         KubernetesClient client = mock(KubernetesClient.class);
@@ -285,12 +311,15 @@ class KubernetesImageValidatorTest {
         when(pods.resource(any(Pod.class))).thenReturn(podResource);
         when(pods.withName(anyString())).thenReturn(namedPod);
         when(namedPod.get()).thenReturn(observedPod);
+        // The API answers a create with the object it stored, UID included.
+        when(podResource.create()).thenReturn(new PodBuilder().withNewMetadata().withUid("validation-uid").endMetadata().build());
 
         return new K8sMocks(provider, client, pods, podResource, namedPod);
     }
 
     private Pod runningPod() {
         return new PodBuilder()
+                .withNewMetadata().withUid("validation-uid").endMetadata()
                 .withNewStatus()
                 .withPhase("Running")
                 .endStatus()
@@ -299,6 +328,7 @@ class KubernetesImageValidatorTest {
 
     private Pod waitingPod(String reason, String message) {
         return new PodBuilder()
+                .withNewMetadata().withUid("validation-uid").endMetadata()
                 .withNewStatus()
                 .withPhase("Pending")
                 .withContainerStatuses(new ContainerStatusBuilder()

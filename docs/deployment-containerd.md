@@ -161,6 +161,7 @@ names):
 | `NANOFAAS_CONTAINERD_CNICACHEDIRECTORY` | Absolute writable cache; default `$HOME/.local/share/nanofaas/cni` |
 | `NANOFAAS_CONTAINERD_STATEDIRECTORY` | Absolute writable client state; default `$HOME/.local/share/nanofaas/containerd` |
 | `NANOFAAS_CONTAINERD_REGISTRYHOSTSDIRECTORY` | Optional absolute registry hosts directory, read by the daemon; unset by default |
+| `NANOFAAS_CONTAINERD_UNRECORDEDCATALOGNAMESPACE` | Namespace that catalog records without a recorded namespace (written before it was recorded) are attributed to; default `nanofaas`. A record attributed to another namespace than the configured one is kept unavailable and is never adopted or deleted |
 | `NANOFAAS_CONTAINERD_CALLBACKURL` | Reachable function-to-control-plane URL, e.g. `http://10.90.0.1:8080` |
 | `NANOFAAS_CONTAINERD_SYSTEMDCGROUP`, `NANOFAAS_CONTAINERD_CGROUPSPATH` | `true`; parent systemd slice `user.slice` (or parent cgroup directory when systemd cgroups are disabled) |
 | `NANOFAAS_CONTAINERD_CPUSET` | Optional cpuset string, subject to delegated CPUs |

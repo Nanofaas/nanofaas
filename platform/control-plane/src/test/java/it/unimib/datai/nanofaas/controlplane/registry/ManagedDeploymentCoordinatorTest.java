@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -68,7 +69,7 @@ class ManagedDeploymentCoordinatorTest {
         snapshotCoordinator.setReplicas(target, 3);
 
         assertThat(observedStatus(snapshotCoordinator, target)).isEqualTo(new ReplicaStatus(3, 2));
-        snapshotCoordinator.deprovision(target);
+        snapshotCoordinator.deprovision(target, Map.of());
 
         verify(provider).setReplicas("fn", 3);
         verify(provider).deprovision("fn");
@@ -265,7 +266,7 @@ class ManagedDeploymentCoordinatorTest {
         when(provider.getReplicaStatus("fn")).thenReturn(new ReplicaStatus(3, 2));
 
         assertThat(observedStatus(cached, target)).isEqualTo(new ReplicaStatus(3, 2));
-        cached.deprovision(target);
+        cached.deprovision(target, Map.of());
         cached.observeReplicaStatus(target);
 
         verify(provider, times(2)).getReplicaStatus("fn");

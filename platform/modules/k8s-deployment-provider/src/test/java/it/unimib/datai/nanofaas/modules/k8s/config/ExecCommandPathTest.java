@@ -71,8 +71,12 @@ class ExecCommandPathTest {
     }
 
     private Path helper(String directory, String permissions, String token) throws Exception {
+        return helper(directory, permissions, token, "");
+    }
+
+    private Path helper(String directory, String permissions, String token, String before) throws Exception {
         Path parent = Files.createDirectories(dir.resolve(directory));
-        Path file = Files.writeString(parent.resolve(HELPER), "#!/bin/sh\necho '{\"apiVersion\":\"client.authentication.k8s.io/v1\","
+        Path file = Files.writeString(parent.resolve(HELPER), "#!/bin/sh\n" + before + "echo '{\"apiVersion\":\"client.authentication.k8s.io/v1\","
                 + "\"kind\":\"ExecCredential\",\"status\":{\"token\":\"" + token + "\"}}'\n");
         Files.setPosixFilePermissions(file, PosixFilePermissions.fromString(permissions));
         return parent;
@@ -94,6 +98,15 @@ class ExecCommandPathTest {
         Path unusable = helper("first", "rw-r--r--", "wrong");
         Path usable = helper("second", "rwxr-xr-x", "exec-token");
         String path = String.join(":", List.of(unusable.toString(), usable.toString(), "/usr/bin", "/bin"));
+
+        assertThat(presentedAuthorization(path, kubeconfig())).isEqualTo("Bearer exec-token");
+    }
+
+    /** #305: the credential is stdout alone; a diagnostic on stderr must not hide it. */
+    @Test
+    void aDiagnosticOnStderrBeforeTheCredentialDoesNotHideIt() throws Exception {
+        Path usable = helper("only", "rwxr-xr-x", "exec-token", "echo 'warning: cache is stale' >&2\n");
+        String path = String.join(":", List.of(usable.toString(), "/usr/bin", "/bin"));
 
         assertThat(presentedAuthorization(path, kubeconfig())).isEqualTo("Bearer exec-token");
     }

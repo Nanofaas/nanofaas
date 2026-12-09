@@ -64,6 +64,19 @@ public interface ManagedDeploymentProvider {
      */
     void deprovision(String functionName);
 
+    /**
+     * Checks, before {@link #deprovision}, that the deployment objects persisted with the
+     * registration name the resources this backend's current configuration addresses. Deprovision
+     * derives its targets from the function name and the configuration, so after a configuration
+     * change (another namespace, say) it would remove a same-named deployment that this record
+     * never owned. A mismatch must throw, which keeps the record for recovery under the
+     * configuration that matches it; an empty map (a record from before objects were persisted)
+     * has nothing to compare and passes.
+     */
+    default void verifyDeploymentObjects(String functionName, Map<String, String> deploymentObjects) {
+        // Nothing this backend derives depends on its configuration.
+    }
+
     /** True only for deployments enforcing one physical handler per replica with positive release proof. */
     default boolean supportsPhysicalReplicaControl(String functionName) { return false; }
 

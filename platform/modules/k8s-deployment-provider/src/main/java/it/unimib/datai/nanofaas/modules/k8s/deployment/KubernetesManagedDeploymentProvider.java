@@ -120,6 +120,11 @@ public class KubernetesManagedDeploymentProvider implements ManagedDeploymentPro
     }
 
     @Override
+    public void verifyDeploymentObjects(String functionName, Map<String, String> deploymentObjects) {
+        resourceManager.verifyDeploymentObjects(functionName, deploymentObjects);
+    }
+
+    @Override
     public void deprovision(String functionName) {
         // Resources first: when a delete fails the function is restored without a reconcile, and its
         // pods are still serving, so its pool must still be there. The generation fence already

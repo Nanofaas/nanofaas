@@ -451,8 +451,11 @@ public final class ReplicaPlanActuator implements SmartLifecycle,AutoCloseable {
         if(!Objects.equals(p.snapshot.peerIncarnations().get(sender),batch.incarnation()) || !sender.equals(batch.senderId()) || batch.epoch()!=p.snapshot.epoch() || batch.round()!=p.snapshot.round()
             || Double.compare(batch.flowQuantum(),p.outcome.input().flowQuantum())!=0 || !batch.startsAt().equals(p.snapshot.validFrom()) || !batch.endsAt().equals(p.snapshot.validUntil()) || !windowOpen(p) || p.failed || p.lifecycle!=lifecycle) return new byte[]{0};
         synchronized(p) {
+            // Staged from this batch: a second READY for the same grant must match the first, as across batches (#325).
+            var staged=new HashMap<String,Assignment>();
             for(var message:batch.messages()) {
                 var a=message.assignment();if(a==null || !a.readyConfirmed() || !message.target().equals(p.snapshot.nodeId())) return new byte[]{0};
+                var sameBatch=staged.putIfAbsent(a.id(),a);if(sameBatch!=null && !sameBatch.equals(a)) return new byte[]{0};
                 var original=p.snapshot.assignments().get(a.id());
                 if(original==null || a.quantity()>original.quantity() || !original.confirm(a.quantity()).equals(a) || !generation(a.function(),p.snapshot.identities().get(a.function()).generation())) return new byte[]{0};
                 if(batch.phase()==AuctionCodec.Phase.READY) { if(p.closed && !a.equals(p.received.get(a.id()))) return new byte[]{0}; if(!a.sellerId().equals(sender) || !a.buyerId().equals(p.snapshot.nodeId())) return new byte[]{0};var prior=p.received.get(a.id());if(prior!=null && !prior.equals(a)) return new byte[]{0}; }

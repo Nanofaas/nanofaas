@@ -78,6 +78,53 @@ class LogicalReadinessTest {
         }
     }
 
+    /** #325: one READY batch confirming two quantities for the same grant is refused whole, whatever their order. */
+    @ParameterizedTest
+    @ValueSource(longs = {1, 2})
+    void aReadyBatchConfirmingTwoQuantitiesForOneGrantIsRefused(long first) {
+        var network = new ConcurrentHashMap<String, ReplicaPlanActuatorTest.Wire>();
+        var a = new ReplicaPlanActuatorTest.Wire("a", network);
+        var wireB = new ReplicaPlanActuatorTest.Wire("b", network);
+        var grant = new Assignment("grant", "a", "a-run", "b", "b-run", "f", "v", 7, 3, 1, 2, false);
+        var codec = new AuctionCodec();
+        var conflictingReply = new AtomicReference<byte[]>();
+        var b = new PeerTransport() {
+            @Override public Optional<PeerEndpoint> localEndpoint() { return wireB.localEndpoint(); }
+            @Override public List<PeerEndpoint> activeNeighbors() { return wireB.activeNeighbors(); }
+            @Override public PeerSubscription subscribe(String topic, PeerReceiver receiver) { return wireB.subscribe(topic, receiver); }
+            @Override public Mono<byte[]> request(String peer, String topic, byte[] bytes, Duration timeout) {
+                var logical = codec.decodeLogical(bytes);
+                var batch = logical.batch();
+                if (batch.phase() != AuctionCodec.Phase.READY || conflictingReply.get() != null) return wireB.request(peer, topic, bytes, timeout);
+                var message = batch.messages().getFirst();
+                var e = message.envelope();
+                var confirmations = new ArrayList<it.unimib.datai.nanofaas.modules.offload.oneshot.auction.AuctionMessage>();
+                for (long quantity : new long[]{first, 3 - first}) {
+                    confirmations.add(new it.unimib.datai.nanofaas.modules.offload.oneshot.auction.AuctionMessage(
+                            new it.unimib.datai.nanofaas.modules.offload.oneshot.auction.AuctionMessage.Envelope(e.schemaVersion(), e.senderId(),
+                                    e.incarnation(), e.epoch(), e.round(), e.messageId() + "-" + quantity, e.planRevision(), e.validFrom(), e.validUntil()),
+                            message.kind(), message.target(), null, null, grant.confirm(quantity)));
+                }
+                var conflicting = new AuctionCodec.Batch(batch.schemaVersion(), batch.senderId(), batch.incarnation(), batch.epoch(),
+                        batch.round(), batch.phase(), batch.startsAt(), batch.endsAt(), batch.changed(), confirmations, batch.flowQuantum());
+                return wireB.request(peer, topic, codec.encodeLogical(logical.sessionId(), logical.maxRounds(), conflicting), timeout)
+                        .doOnNext(conflictingReply::set);
+            }
+        };
+        var label = Instant.EPOCH;
+        try (var buyer = new ReplicaPlanActuator(control(3, 2), () -> List.of(ReplicaPlanActuatorTest.registered("f", 1)),
+                a, () -> label.plusSeconds(3600), () -> false, Duration.ofSeconds(2), Duration.ofSeconds(1));
+             var seller = new ReplicaPlanActuator(control(7, 2), () -> List.of(ReplicaPlanActuatorTest.registered("f", 1)),
+                     b, () -> label.minusSeconds(3600), () -> false, Duration.ofSeconds(2), Duration.ofSeconds(1))) {
+            buyer.start();seller.start();
+            buyer.prepare(logical(ReplicaPlanActuatorTest.assignedOutcome("a", label, grant))).block();
+            seller.prepare(logical(ReplicaPlanActuatorTest.assignedOutcome("b", label, grant))).block();
+            Mono.zip(buyer.activate("session", 1), seller.activate("session", 1)).block(Duration.ofSeconds(5));
+
+            assertThat(conflictingReply.get()).as("reply to the conflicting READY batch").containsExactly(0);
+        }
+    }
+
     private static EpochOutcome logical(EpochOutcome base) {
         return new EpochOutcome(base.epoch(), base.status(), base.snapshot(), base.auctionNanos(), base.solverNanos(),
                 base.rounds(), base.reason(), base.input(), EpochTiming.capture("session", base.snapshot().validFrom(),

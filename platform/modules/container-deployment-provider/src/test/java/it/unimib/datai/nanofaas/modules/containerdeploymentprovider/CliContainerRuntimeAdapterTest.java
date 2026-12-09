@@ -77,7 +77,8 @@ class CliContainerRuntimeAdapterTest {
     private static String backend(RecordingCliCommandExecutor executor, String container) {
         List<String> run = executor.commands().stream()
                 .filter(command -> command.contains("run") && command.contains(container)).findFirst().orElseThrow();
-        return "http://127.0.0.1:" + run.get(run.indexOf("-p") + 1).split(":")[0];
+        String[] published = run.get(run.indexOf("-p") + 1).split(":");
+        return "http://127.0.0.1:" + published[published.length - 2];
     }
 
     private static ContainerLocalDeploymentProvider provider(RecordingCliCommandExecutor executor,
@@ -133,6 +134,31 @@ class CliContainerRuntimeAdapterTest {
         assertThat(executor.commands()).allMatch(command -> command.get(1).equals("image"));
     }
 
+    /** #312: a port lookup that keeps failing is an error, not an observed absence that reconcile would replace. */
+    @Test
+    void listManagedContainers_failsWhenThePortCannotBeObserved() {
+        RecordingCliCommandExecutor executor = new RecordingCliCommandExecutor()
+                .withResult(ExecutionResult.success("nanofaas-echo-r1\trunning\n"))
+                .withResult(ExecutionResult.failure(1, "Cannot connect to the Docker daemon"))
+                .withResult(ExecutionResult.failure(1, "Cannot connect to the Docker daemon"))
+                .withResult(ExecutionResult.failure(1, "Cannot connect to the Docker daemon"));
+        CliContainerRuntimeAdapter adapter = new CliContainerRuntimeAdapter("docker", executor, null, "127.0.0.1", () -> 18080);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> adapter.listManagedContainers("echo"))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("nanofaas-echo-r1");
+    }
+
+    @Test
+    void listManagedContainers_reportsAPortTheRuntimeSaysIsNotPublishedAsAbsent() {
+        RecordingCliCommandExecutor executor = new RecordingCliCommandExecutor()
+                .withResult(ExecutionResult.success("nanofaas-echo-r1\trunning\n"))
+                .withResult(ExecutionResult.failure(1, "Error: No public port '8080/tcp' published for nanofaas-echo-r1"));
+        CliContainerRuntimeAdapter adapter = new CliContainerRuntimeAdapter("docker", executor, null, "127.0.0.1", () -> 18080);
+
+        assertThat(adapter.listManagedContainers("echo"))
+                .containsExactly(new ManagedContainer("nanofaas-echo-r1", 1, null, true));
+    }
+
     @Test
     void listManagedContainers_recognizesPodmanRunningStateButNotPausedOrExited() {
         RecordingCliCommandExecutor executor = new RecordingCliCommandExecutor()
@@ -145,6 +171,27 @@ class CliContainerRuntimeAdapterTest {
                 new ManagedContainer("nanofaas-echo-r1", 1, "http://127.0.0.1:31001", true),
                 new ManagedContainer("nanofaas-echo-r2", 2, null, false),
                 new ManagedContainer("nanofaas-echo-r3", 3, null, false));
+    }
+
+    /** #309: the port is published on bindHost when it is an address Docker can bind, never on every interface by omission. */
+    @Test
+    void runContainer_publishesOnTheBindAddress() {
+        assertThat(publishedWith("127.0.0.1")).isEqualTo("127.0.0.1:18080:8080");
+        assertThat(publishedWith("localhost")).isEqualTo("127.0.0.1:18080:8080");
+        assertThat(publishedWith("::1")).isEqualTo("[::1]:18080:8080");
+        assertThat(publishedWith("[::1]")).isEqualTo("[::1]:18080:8080");
+        // A name such as host.docker.internal is where the control plane connects, not an address to bind.
+        assertThat(publishedWith("host.docker.internal")).isEqualTo("18080:8080");
+    }
+
+    private static String publishedWith(String bindHost) {
+        RecordingCliCommandExecutor executor = new RecordingCliCommandExecutor()
+                .withResult(ExecutionResult.success(""))
+                .withResult(ExecutionResult.success(""));
+        new CliContainerRuntimeAdapter("docker", executor, null, bindHost, () -> 18080).runContainer(
+                new ContainerInstanceSpec("nanofaas-echo-r1", "img:latest", List.of(), new LinkedHashMap<>(), null, null));
+        List<String> run = executor.commands().stream().filter(c -> c.contains("run")).findFirst().orElseThrow();
+        return run.get(run.indexOf("-p") + 1);
     }
 
     @Test
@@ -184,7 +231,7 @@ class CliContainerRuntimeAdapterTest {
                 List.of(
                         "podman", "run", "-d",
                         "--name", "nanofaas-echo-r1",
-                        "-p", "18080:8080",
+                        "-p", "127.0.0.1:18080:8080",
                         "--cpu-shares", "256",
                         "--cpus", "1",
                         "--memory-reservation", "256m",

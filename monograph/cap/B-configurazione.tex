@@ -173,7 +173,7 @@ altrimenti \code{shared-queue} d\`a \emph{sync-queue}, altrimenti \emph{direct}.
 \midrule
 \code{nanofaas.container-local.runtime-adapter} & \code{docker} &
 \code{container-deployment-provider} \\
-\code{nanofaas.container-local.bind-host} & \code{127.0.0.1} & \\
+\code{nanofaas.container-local.bind-host} & \code{127.0.0.1} & indirizzo di connessione; se è un IP (o \code{localhost}) anche quello su cui la porta è pubblicata \\
 \code{nanofaas.container-local.readiness-timeout} & 20\,s & \\
 \code{nanofaas.container-local.readiness-poll-interval} & 250\,ms & \\
 \code{nanofaas.container-local.network-name} & --- & \\
@@ -183,6 +183,7 @@ core (\cref{cap:15-deployment-provider}) \\
 \code{nanofaas.containerd.socket-path} & \code{\$XDG\_RUNTIME\_DIR/containerd/containerd.sock} &
 \code{containerd-deployment-provider} \\
 \code{nanofaas.containerd.namespace} & \code{nanofaas} & \\
+\code{nanofaas.containerd.unrecorded-catalog-namespace} & \code{nanofaas} & namespace attribuito ai record di catalogo senza namespace registrato \\
 \code{nanofaas.containerd.runtime-binary} & \code{crun} & \\
 \code{nanofaas.containerd.snapshotter} & \code{native} & \\
 \code{nanofaas.containerd.network-name} & \code{nanofaas} & \\
