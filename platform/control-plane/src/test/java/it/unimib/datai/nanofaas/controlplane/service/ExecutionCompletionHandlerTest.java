@@ -341,6 +341,20 @@ class ExecutionCompletionHandlerTest {
         assertThat(capacity.inputReservedGlobally()).isZero();
     }
 
+    /** #295: an implausible init duration is not recorded, so the timer sum cannot wrap negative. */
+    @Test
+    void anImplausibleInitDurationIsNotRecorded() {
+        InvocationTask task = task("exec-init", "testFunc", ExecutionMode.LOCAL);
+        var init = metrics.timers("testFunc").initDuration();
+
+        completionHandler.completed(task, new DispatchResult(InvocationResult.success("ok"), true, Long.MAX_VALUE), 0, 1_000);
+        completionHandler.completed(task, new DispatchResult(InvocationResult.success("ok"), true, -5L), 0, 1_000);
+        completionHandler.completed(task, new DispatchResult(InvocationResult.success("ok"), true, 250L), 0, 1_000);
+
+        assertThat(init.count()).isEqualTo(1);
+        assertThat(init.totalTime(TimeUnit.MILLISECONDS)).isEqualTo(250.0);
+    }
+
     @Test
     void retryWithQueueFull_completesFutureWithError() {
         when(enqueuer.enqueue(any(), any(), any())).thenReturn(false);
