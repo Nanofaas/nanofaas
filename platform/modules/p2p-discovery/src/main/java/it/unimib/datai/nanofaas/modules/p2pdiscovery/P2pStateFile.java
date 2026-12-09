@@ -81,7 +81,7 @@ public final class P2pStateFile {
         }
         Pattern owned = Pattern.compile(Pattern.quote(tempPrefix()) + "\\d+" + Pattern.quote(TEMP_SUFFIX));
         try (DirectoryStream<Path> stale = Files.newDirectoryStream(dir,
-                p -> owned.matcher(p.getFileName().toString()).matches())) {
+                p -> owned.matcher(String.valueOf(p.getFileName())).matches())) {
             for (Path p : stale) {
                 Files.deleteIfExists(p);
             }
