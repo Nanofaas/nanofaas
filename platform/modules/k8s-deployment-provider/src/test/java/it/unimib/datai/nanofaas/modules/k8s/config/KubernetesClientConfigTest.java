@@ -38,6 +38,24 @@ class KubernetesClientConfigTest {
     private final List<String> presentedTokens = new CopyOnWriteArrayList<>();
     private final Map<String, String> savedProperties = new HashMap<>();
 
+    /** #302: a configured CA with no certificate in it is a configuration error, not the JDK roots. */
+    @Test
+    void aConfiguredCaWithoutACertificateIsRefused() throws Exception {
+        for (String contents : List.of("", "not a certificate",
+                "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n")) {
+            Path ca = Files.writeString(tempDir.resolve("ca-" + contents.length() + ".crt"), contents);
+            var config = new io.fabric8.kubernetes.client.ConfigBuilder(io.fabric8.kubernetes.client.Config.empty())
+                    .withMasterUrl("https://127.0.0.1:6443")
+                    .withCaCertFile(ca.toString())
+                    .build();
+
+            assertThatThrownBy(() -> KubernetesClientConfig.kubernetesClient(config).close())
+                    .as("CA contents %s", contents)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining(ca.toString());
+        }
+    }
+
     /** The JDK client, not Vert.x: no second Netty stack beside reactor-netty, no Vert.x threads. */
     @Test
     void kubernetesClient_usesTheJdkHttpClient() {
