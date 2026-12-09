@@ -25,6 +25,22 @@ class OneShotApiTest {
         byte[] bytes;try(var in=getClass().getResourceAsStream("/oneshot/config.json")) {bytes=in.readAllBytes();}
         client.put().uri("/v1/admin/offload/one-shot/config").header("If-Match","0").contentType(org.springframework.http.MediaType.APPLICATION_JSON).bodyValue(bytes).exchange().expectStatus().isOk().expectBody().jsonPath("$.settings.negotiation.maxRounds").isEqualTo(100);
     }
+    /** #324: a numeric anchor keeps its nanoseconds through the V1 sessionId migration, like the ISO form. */
+    @Test void aNumericAnchorKeepsItsNanoseconds() throws Exception {
+        assertThat(configuredAnchor("1791108000.123456789")).isEqualTo(Instant.parse("2026-10-04T10:00:00.123456789Z"));
+        assertThat(configuredAnchor("\"2026-10-04T10:00:00.123456789Z\"")).isEqualTo(Instant.parse("2026-10-04T10:00:00.123456789Z"));
+    }
+    private static Instant configuredAnchor(String anchor) throws Exception {
+        var operations=org.mockito.Mockito.mock(OneShotOperations.class);
+        var configured=org.mockito.ArgumentCaptor.forClass(OneShotSettings.class);
+        org.mockito.Mockito.when(operations.configure(org.mockito.ArgumentMatchers.eq(0L),configured.capture())).thenAnswer(a->new OneShotConfigurationStore.Snapshot(1,a.getArgument(1)));
+        var clock=new it.unimib.datai.nanofaas.modules.offload.oneshot.coordination.ClockHealth(Duration.ofMillis(100),Duration.ofSeconds(10),Instant::now);
+        var client=org.springframework.test.web.reactive.server.WebTestClient.bindToController(new OneShotController(operations,new ServiceProfileStore(),new EpochEventStore(2),clock)).build();
+        String json;try(var in=OneShotApiTest.class.getResourceAsStream("/oneshot/config.json")) {json=new String(in.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8);}
+        json=json.replace("\"anchor\": \"2026-10-04T10:00:00Z\"","\"anchor\": "+anchor);
+        client.put().uri("/v1/admin/offload/one-shot/config").header("If-Match","0").contentType(org.springframework.http.MediaType.APPLICATION_JSON).bodyValue(json.getBytes(java.nio.charset.StandardCharsets.UTF_8)).exchange().expectStatus().isOk();
+        return configured.getValue().anchor();
+    }
     @Test void fractionalIntegerFieldsRejectWithoutInstallingProfilesOrConfig() throws Exception {
         var operations=org.mockito.Mockito.mock(OneShotOperations.class);
         org.mockito.Mockito.when(operations.configure(org.mockito.ArgumentMatchers.eq(0L),org.mockito.ArgumentMatchers.any()))

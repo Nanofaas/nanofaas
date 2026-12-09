@@ -56,6 +56,8 @@ public final class OneShotOperations implements SmartLifecycle,AutoCloseable {
         final EpochTiming timing;
         final Mono<PlanActivation> activation;
         boolean activationStarted;
+        // Set once its replicas are released: the epoch still fences, its outcome no longer replays.
+        boolean released;
         LogicalPreparation(long epoch,EpochTiming timing,String identity,long negotiationNanos,long token) {
             this.epoch=epoch;this.timing=timing;this.token=token;
             var startedActivation=Mono.defer(()-> {
@@ -144,7 +146,12 @@ public final class OneShotOperations implements SmartLifecycle,AutoCloseable {
         if(!settings.scheduled()) initiator.disarm();
         return result;
     }
-    public Mono<Boolean> drainAndRelease() { if(busy.get()) return Mono.error(new IllegalStateException("preparation active"));return actuator.drainAndRelease(); }
+    public Mono<Boolean> drainAndRelease() { if(busy.get()) return Mono.error(new IllegalStateException("preparation active"));return release(); }
+    private Mono<Boolean> release() {
+        return actuator.drainAndRelease().doOnNext(drained-> {
+            if(drained) synchronized(this) { if(logicalPreparation!=null) logicalPreparation.released=true; }
+        });
+    }
     public Optional<OneShotSettings> settingsFor(long revision) { return Optional.ofNullable(preparedSettings.get(revision)); }
     private String key(OneShotSettings s) { return key(s,profiles.compatible(s).contentHash()); }
     private String key(OneShotSettings s,String hash) {
@@ -197,7 +204,7 @@ public final class OneShotOperations implements SmartLifecycle,AutoCloseable {
                     return Mono.error(new IllegalStateException("epoch is not monotonic or preparation active"));
                 claimedSession=sessionId;claimedGrid=new Grid(settings.anchor(),settings.period());token=lifecycle;
             }
-            return Mono.using(()->epoch,ignored->(catchUp?actuator.drainAndRelease():Mono.just(true)).flatMap(drained-> {
+            return Mono.using(()->epoch,ignored->(catchUp?release():Mono.just(true)).flatMap(drained-> {
                 if(!drained) return Mono.error(new IllegalStateException("catch-up awaits physical drain"));
                 if(catchUp) events.record(epoch,"CATCH_UP_SKIPPED_"+Math.max(0,epoch-coordinator.lastPreparedEpoch()-1),true,0,clock.instant());
                 var input=inputs.pin(epoch,window.startsAt(),window.endsAt(),frozen);
@@ -243,7 +250,7 @@ public final class OneShotOperations implements SmartLifecycle,AutoCloseable {
         return Mono.defer(()-> {
             synchronized(this) {
                 var prepared=logicalPreparation;
-                if(!running || prepared==null || prepared.token!=lifecycle || prepared.epoch!=epoch
+                if(!running || prepared==null || prepared.released || prepared.token!=lifecycle || prepared.epoch!=epoch
                         || !prepared.timing.sessionId().equals(sessionId))
                     return Mono.error(new IllegalStateException("logical epoch is not staged"));
                 return prepared.activation;

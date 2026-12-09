@@ -101,7 +101,8 @@ final class DockerJavaContainerRuntimeAdapter implements ContainerRuntimeAdapter
         HostConfig hostConfig = HostConfig.newHostConfig();
         if (networkName == null) {
             hostConfig.withPortBindings(new PortBinding(
-                    Ports.Binding.bindPort(hostPort),
+                    CliContainerRuntimeAdapter.publishAddress(bindHost) == null ? Ports.Binding.bindPort(hostPort)
+                            : Ports.Binding.bindIpAndPort(CliContainerRuntimeAdapter.publishAddress(bindHost), hostPort),
                     functionPort
             ));
         } else {

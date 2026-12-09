@@ -404,10 +404,68 @@ class ManagedReplicaPoolTest {
         }
     }
 
+    /** #343: an ordinary lease closed inside the budget must end the drain wait as success. */
+    @Test void anOrdinaryDrainSucceedsWhenTheLastLeaseClosesWithinTheBudget() throws Exception {
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor(); var pool = pool(executor, new Probe())) {
+            pool.updateBackends(List.of("http://a"));
+            var lease = pool.acquire("work", "1");
+            assertThat(lease.markDispatched()).isTrue();
+            pool.beginDrain("http://a");
+            var result = new CompletableFuture<Boolean>();
+            long started = System.nanoTime();
+            var waiter = Thread.ofPlatform().start(() -> result.complete(pool.awaitDrained("http://a", Duration.ofMillis(40))));
+            while (waiter.getState() != Thread.State.TIMED_WAITING && !result.isDone()) Thread.onSpinWait();
+            lease.close();
+            long releasedAfter = System.nanoTime() - started;
+            org.junit.jupiter.api.Assumptions.assumeTrue(releasedAfter < Duration.ofMillis(40).toNanos(), "release within budget");
+            assertThat(result.get(2, TimeUnit.SECONDS)).isTrue();
+        }
+    }
+
+    @Test void anOrdinaryDrainTimesOutWhileTheLeaseIsStillHeld() throws Exception {
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor(); var pool = pool(executor, new Probe())) {
+            pool.updateBackends(List.of("http://a"));
+            var lease = pool.acquire("work", "1");
+            assertThat(lease.markDispatched()).isTrue();
+            pool.beginDrain("http://a");
+            long started = System.nanoTime();
+            assertThat(pool.awaitDrained("http://a", Duration.ofMillis(40))).isFalse();
+            assertThat(System.nanoTime() - started).isGreaterThanOrEqualTo(Duration.ofMillis(40).toNanos());
+            lease.close();
+            assertThat(pool.awaitDrained("http://a", Duration.ofMillis(40))).isTrue();
+        }
+    }
+
+    /** #313: a receipt that arrives after the budget is a timeout, though the late one may still release the lease. */
+    @Test void drainAndQuiesceRespectTheirDeadlineWhileAReceiptIsInFlight() throws Exception {
+        for (boolean quiesce : new boolean[]{false, true}) {
+            var probe = new Probe() {
+                @Override public ExecutionObservation observe(URI backend, String id) {
+                    try { Thread.sleep(150); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+                    return new ExecutionObservation("RELEASED", "run", "work", "1", true);
+                }
+            };
+            try (var executor = Executors.newVirtualThreadPerTaskExecutor(); var pool = pool(executor, probe)) {
+                pool.enablePhysicalSlots(); pool.updateBackends(List.of("http://a"));
+                var target = pool.acquire("work", "1"); assertThat(target.markDispatched()).isTrue(); target.close();
+                long start = System.nanoTime();
+                boolean done;
+                if (quiesce) { pool.beginQuiesce(); done = pool.awaitQuiesced(Duration.ofMillis(20)); }
+                else { pool.beginDrain("http://a"); done = pool.awaitDrained("http://a", Duration.ofMillis(20)); }
+                long elapsedMillis = (System.nanoTime() - start) / 1_000_000;
+
+                assertThat(done).as(quiesce ? "quiesce" : "drain").isFalse();
+                assertThat(elapsedMillis).as("elapsed").isLessThan(120);
+                // A later wait with budget for the receipt does establish the release.
+                assertThat(quiesce ? pool.awaitQuiesced(Duration.ofSeconds(2)) : pool.awaitDrained("http://a", Duration.ofSeconds(2))).isTrue();
+            }
+        }
+    }
+
     private static ManagedReplicaPool pool(Executor executor, RuntimeExecutionProbe probe) {
         return new ManagedReplicaPool(probe, executor, Duration.ofSeconds(1));
     }
-    private static final class Probe implements RuntimeExecutionProbe {
+    private static class Probe implements RuntimeExecutionProbe {
         final AtomicReference<ExecutionObservation> observation = new AtomicReference<>(ExecutionObservation.unknown());
         public String eligibleIncarnation(URI backend) { return "run"; }
         public ExecutionObservation observe(URI backend, String id) { return observation.get(); }

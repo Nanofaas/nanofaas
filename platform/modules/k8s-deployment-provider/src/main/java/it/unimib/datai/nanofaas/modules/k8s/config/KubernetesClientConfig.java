@@ -20,6 +20,8 @@ public class KubernetesClientConfig {
     @Bean
     public KubernetesClient kubernetesClient() {
         Config config = Config.autoConfigure(null);
+        ExecCommandPath.repair(config, System.getenv("PATH"));
+        OidcTokenProvider.install(config);
         HttpClient httpClient = new JdkHttpClientFactory().newBuilder(config).build();
         return new KubernetesClientImpl(httpClient, config);
     }

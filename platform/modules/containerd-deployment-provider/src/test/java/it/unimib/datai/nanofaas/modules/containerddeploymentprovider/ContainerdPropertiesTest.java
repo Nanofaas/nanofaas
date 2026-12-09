@@ -88,7 +88,6 @@ class ContainerdPropertiesTest {
                                 Map.entry("NANOFAAS_CONTAINERD_CGROUPSPATH", "canonical.slice"),
                                 Map.entry("NANOFAAS_CONTAINERD_CPUSET", "2-3"),
                                 Map.entry("NANOFAAS_CONTAINERD_CALLBACKURL", "http://10.90.0.1:8080"),
-                                Map.entry("NANOFAAS_CONTAINERD_BINDHOST", "0.0.0.0"),
                                 Map.entry("NANOFAAS_CONTAINERD_READINESSTIMEOUT", "22s"),
                                 Map.entry("NANOFAAS_CONTAINERD_READINESSPOLLINTERVAL", "350ms")))))
                 .run(context -> {
@@ -110,7 +109,6 @@ class ContainerdPropertiesTest {
                     assertThat(properties.cgroupsPath()).isEqualTo("canonical.slice");
                     assertThat(properties.cpuset()).isEqualTo("2-3");
                     assertThat(properties.callbackUrl()).isEqualTo("http://10.90.0.1:8080");
-                    assertThat(properties.bindHost()).isEqualTo("0.0.0.0");
                     assertThat(properties.readinessTimeout()).isEqualTo(java.time.Duration.ofSeconds(22));
                     assertThat(properties.readinessPollInterval()).isEqualTo(java.time.Duration.ofMillis(350));
                 });
@@ -124,5 +122,17 @@ class ContainerdPropertiesTest {
                 .run(context -> assertThat(context).hasFailed()
                         .getFailure().hasRootCauseInstanceOf(IllegalArgumentException.class)
                         .hasStackTraceContaining("containerd path must be absolute: certs.d"));
+    }
+
+    /** #344: the guide advertised NANOFAAS_CONTAINERD_BINDHOST, which nothing consumed. */
+    @Test
+    void theGuideDocumentsOnlyBoundSettingsAndNoUnusedBindHost() throws Exception {
+        var components = java.util.Arrays.stream(ContainerdProperties.class.getRecordComponents())
+                .map(c -> c.getName().toUpperCase(java.util.Locale.ROOT)).toList();
+        String guide = java.nio.file.Files.readString(Path.of("../../../docs/deployment-containerd.md"));
+        var documented = java.util.regex.Pattern.compile("NANOFAAS_CONTAINERD_([A-Z]+)").matcher(guide)
+                .results().map(m -> m.group(1)).distinct().toList();
+        assertThat(documented).isNotEmpty();
+        assertThat(components).containsAll(documented).doesNotContain("BINDHOST");
     }
 }

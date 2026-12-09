@@ -3,6 +3,7 @@ package it.unimib.datai.nanofaas.modules.p2pdiscovery;
 import tools.jackson.core.StreamReadConstraints;
 import tools.jackson.core.json.JsonFactory;
 import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
@@ -16,8 +17,9 @@ public final class NodeInformationCodec {
     static final int MAX_BYTES = 1024 * 1024;
     static final int CATEGORY_BYTES = 300 * 1024;
     static final int MAX_ENTRIES = 5000;
+    static final int MAX_STRING_UNITS = 16384;
     private final JsonMapper mapper = JsonMapper.builder(JsonFactory.builder().streamReadConstraints(
-            StreamReadConstraints.builder().maxNestingDepth(16).maxStringLength(16384).maxNumberLength(64).build()).build())
+            StreamReadConstraints.builder().maxNestingDepth(16).maxStringLength(MAX_STRING_UNITS).maxNumberLength(64).build()).build())
             .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
 
@@ -30,7 +32,7 @@ public final class NodeInformationCodec {
     public NodeInformation decode(byte[] bytes, String expectedNodeId) {
         if (bytes == null || bytes.length > MAX_BYTES) throw new IllegalArgumentException("payload limit exceeded");
         try {
-            NodeInformation info = mapper.readValue(bytes, NodeInformation.class);
+            NodeInformation info = mapper.treeToValue(checked(mapper.readTree(bytes)), NodeInformation.class);
             if (info == null || info.schemaVersion() != 1 || !Objects.equals(info.nodeId(), expectedNodeId)
                     || info.nodeId() == null || info.nodeId().isBlank() || info.sampledAt() == null) {
                 throw new IllegalArgumentException("invalid snapshot identity or version");
@@ -57,7 +59,20 @@ public final class NodeInformationCodec {
         if (category == null || count(category.data()) > MAX_ENTRIES) {
             throw new IllegalArgumentException("invalid category or entry limit exceeded");
         }
-        mapper.readTree(write(category, CATEGORY_BYTES));
+        checked(mapper.readTree(write(category, CATEGORY_BYTES)));
+    }
+
+    /**
+     * Jackson enforces maxStringLength only when its text buffer grows, so a buffer recycled from an
+     * earlier read can let a longer value through. Every string value, unknown fields included, is
+     * measured here in UTF-16 units; property names keep Jackson's separate limit.
+     */
+    private static JsonNode checked(JsonNode node) {
+        if (node.isString() && node.asString().length() > MAX_STRING_UNITS) {
+            throw new IllegalArgumentException("string value exceeds " + MAX_STRING_UNITS + " UTF-16 units");
+        }
+        for (JsonNode child : node) checked(child);
+        return node;
     }
 
     private static int count(Object data) {

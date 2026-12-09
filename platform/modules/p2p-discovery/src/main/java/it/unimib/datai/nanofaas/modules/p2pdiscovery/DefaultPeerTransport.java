@@ -43,7 +43,11 @@ public final class DefaultPeerTransport implements PeerTransport, SmartLifecycle
 
     public DefaultPeerTransport(PeerTable table, Supplier<Session> sessions, URI invocationUri, int concurrency) {
         if (concurrency < 1) throw new IllegalArgumentException("positive concurrency required");
-        if (invocationUri != null) new PeerEndpoint("validation", "validation", invocationUri);
+        if (invocationUri != null) {
+            new PeerEndpoint("validation", "validation", invocationUri);
+            // Even a one-character identity must leave room for the URI in an announcement.
+            encodeAnnouncement("v", "v", invocationUri);
+        }
         this.table = table; this.sessions = sessions; this.invocationUri = invocationUri;
         this.concurrency = concurrency; this.permits = new Semaphore(concurrency);
     }
@@ -62,6 +66,9 @@ public final class DefaultPeerTransport implements PeerTransport, SmartLifecycle
     @Override public synchronized java.util.Optional<PeerEndpoint> localEndpoint() {
         Session session = sessions.get();
         if(stopped || session==null || invocationUri==null) return java.util.Optional.empty();
+        // Peers drop an announcement over the limit, so a local endpoint they cannot learn is not advertised.
+        if (announcementBytes(session.nodeId(), session.incarnation(), invocationUri).length > MAX_ANNOUNCEMENT_BYTES)
+            return java.util.Optional.empty();
         return java.util.Optional.of(new PeerEndpoint(session.nodeId(),session.incarnation(),invocationUri));
     }
 
@@ -123,13 +130,22 @@ public final class DefaultPeerTransport implements PeerTransport, SmartLifecycle
         }));
     }
 
+    static final int MAX_ANNOUNCEMENT_BYTES = 4096;
+
     static byte[] encodeAnnouncement(String nodeId, String incarnation, URI uri) {
         if (nodeId.contains("\n") || incarnation.contains("\n")) throw new IllegalArgumentException("invalid identity");
+        byte[] bytes = announcementBytes(nodeId, incarnation, uri);
+        if (bytes.length > MAX_ANNOUNCEMENT_BYTES)
+            throw new IllegalArgumentException("endpoint announcement exceeds " + MAX_ANNOUNCEMENT_BYTES + " bytes");
+        return bytes;
+    }
+
+    private static byte[] announcementBytes(String nodeId, String incarnation, URI uri) {
         return ("1\n" + nodeId + "\n" + incarnation + "\n" + uri).getBytes(StandardCharsets.UTF_8);
     }
 
     synchronized void acceptAnnouncement(String peerId, long generation, byte[] payload) {
-        if (payload.length > 4096 || generation < 0 || table.activationGeneration(peerId) != generation) return;
+        if (payload.length > MAX_ANNOUNCEMENT_BYTES || generation < 0 || table.activationGeneration(peerId) != generation) return;
         try {
             String[] fields = new String(payload, StandardCharsets.UTF_8).split("\n", -1);
             if (fields.length != 4 || !fields[0].equals("1") || !fields[1].equals(peerId)) return;

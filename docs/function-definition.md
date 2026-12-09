@@ -138,6 +138,12 @@ are resolved relative to the manifest.
 
 Loading into Docker does not populate Kubernetes's or a separate containerd's
 image store. Push to a reachable registry or use that runtime's import workflow.
+
+For a `container-local` server sharing the CLI's Docker or Podman image store,
+`nanofaas deploy -f function.yaml --local-image` registers the build's
+immutable `sha256:` image ID instead of its tag, so the provider finds the
+image locally rather than pulling the tag from a registry. It requires
+`x-cli.build.push: false` and `executionMode: DEPLOYMENT` (the default).
 HTTP/private registry configuration is also runtime-specific.
 
 ## Managed HTTP example

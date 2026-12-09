@@ -141,6 +141,20 @@ class ExecGetCommandTest {
         assertThat(server.getRequestCount()).isEqualTo(1);
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"P1Dt", "P1DT", "pt", "PT"})
+    void watchRejectsATimeSeparatorWithoutTimeComponentsBeforeContactingTheServer(String incomplete) {
+        server.enqueue(new MockResponse().setResponseCode(200).addHeader("Content-Type", "application/json")
+                .setBody("{\"executionId\":\"exec-6\",\"status\":\"success\"}"));
+        CommandLine cli = new CommandLine(new RootCommand());
+
+        assertThat(cli.execute("--endpoint", server.url("/").toString(), "exec", "get", "exec-6",
+                "--watch", "--interval", incomplete)).isNotZero();
+        assertThat(cli.execute("--endpoint", server.url("/").toString(), "exec", "get", "exec-6",
+                "--watch", "--timeout", incomplete)).isNotZero();
+        assertThat(server.getRequestCount()).isZero();
+    }
+
     @Test
     void watchDeadlineExceededExitsNonZero() {
         // Always return non-terminal status
@@ -160,5 +174,32 @@ class ExecGetCommandTest {
                 "--watch", "--interval", "PT0.05S", "--timeout", "PT0.2S"
         );
         assertThat(exit).isNotZero();
+    }
+
+    /** #327: the watch ends at its deadline: no poll after it, no full interval slept past it, no response awaited past it. */
+    @Test
+    void watchStopsAtItsDeadline() {
+        String queued = "{\"executionId\":\"synthetic\",\"status\":\"queued\"}";
+        server.enqueue(new MockResponse().addHeader("Content-Type", "application/json").setBody(queued)
+                .setHeadersDelay(3, java.util.concurrent.TimeUnit.SECONDS));
+        assertWatchTimesOut("PT0.05S");
+
+        server.enqueue(new MockResponse().addHeader("Content-Type", "application/json").setBody(queued));
+        server.enqueue(new MockResponse().addHeader("Content-Type", "application/json")
+                .setBody("{\"executionId\":\"synthetic\",\"status\":\"success\"}"));
+        assertWatchTimesOut("PT1S");
+        assertThat(server.getRequestCount()).as("no poll after the deadline").isEqualTo(2);
+    }
+
+    private void assertWatchTimesOut(String interval) {
+        var err = new java.io.StringWriter();
+        CommandLine cli = new CommandLine(new RootCommand()).setErr(new java.io.PrintWriter(err));
+        long started = System.nanoTime();
+        int exit = cli.execute("--endpoint", server.url("/").toString(), "exec", "get", "synthetic",
+                "--watch", "--interval", interval, "--timeout", "PT0.4S");
+        long elapsedMs = (System.nanoTime() - started) / 1_000_000;
+        assertThat(exit).isNotZero();
+        assertThat(err.toString()).contains("Timeout waiting for execution: synthetic");
+        assertThat(elapsedMs).isLessThan(900);
     }
 }

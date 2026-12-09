@@ -38,8 +38,7 @@ public final class ForecastController {
             byte[] bytes = new byte[buffer.readableByteCount()];
             try { buffer.read(bytes); }
             finally { DataBufferUtils.release(buffer); }
-            store.replace(expected, mapper.readValue(bytes, OracleForecastStore.Trace.class));
-            return ResponseEntity.ok(store.summary());
+            return ResponseEntity.ok(store.replace(expected, mapper.readValue(bytes, OracleForecastStore.Trace.class)));
         }).switchIfEmpty(Mono.just(ResponseEntity.badRequest().build()))
                 .onErrorResume(OracleForecastStore.RevisionConflict.class, e -> Mono.just(ResponseEntity.status(409).build()))
                 .onErrorResume(DataBufferLimitException.class, e -> Mono.just(ResponseEntity.status(413).build()))

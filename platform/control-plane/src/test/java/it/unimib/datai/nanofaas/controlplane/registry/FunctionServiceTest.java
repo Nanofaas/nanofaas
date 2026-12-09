@@ -165,6 +165,23 @@ class FunctionServiceTest {
         verify(provider).deprovision("fn");
     }
 
+    /** #308, #311, #317: a record the backend's configuration does not address is kept, and nothing is deleted. */
+    @Test
+    void remove_refusedByTheBackendsIdentityCheck_keepsTheRecordAndDeletesNothing() {
+        Map<String, String> objects = Map.of(ProvisionResult.NAMESPACE, "old-ns");
+        when(provider.provision(any())).thenReturn(new ProvisionResult("http://fn-svc:8080", "k8s", objects));
+        service.register(new FunctionSpec("fn", "img:latest", null, null, null,
+                null, null, null, null, null, ExecutionMode.DEPLOYMENT, null, null, null));
+        doThrow(new IllegalArgumentException("persisted in namespace old-ns"))
+                .when(provider).verifyDeploymentObjects("fn", objects);
+
+        assertThrows(IllegalArgumentException.class, () -> service.remove("fn"));
+
+        verify(provider).verifyDeploymentObjects("fn", objects);
+        verify(provider, never()).deprovision("fn");
+        assertTrue(service.get("fn").isPresent());
+    }
+
     private static FunctionSpec resolved(String name, String image, ExecutionMode mode) {
         return new FunctionSpec(
                 name, image,

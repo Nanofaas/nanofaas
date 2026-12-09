@@ -23,6 +23,38 @@ class ServiceProfileStoreTest {
         assertThatThrownBy(()->store.compatible(normal)).isInstanceOf(IllegalArgumentException.class);
     }
 
+    /** #322: the published schema admits exactly the list sizes the upload accepts. */
+    @Test void theSchemaPublishesTheListLimitsTheUploadEnforces() throws Exception {
+        var mapper = tools.jackson.databind.json.JsonMapper.builder().build();
+        var schema = mapper.readTree(java.nio.file.Files.readString(
+                java.nio.file.Path.of("../../../docs/contracts/one-shot/service-profile.schema.json")));
+        var functions = schema.at("/properties/functions");
+        assertThat(functions.get("maxItems").asInt()).isEqualTo(ServiceProfileStore.MAX_FUNCTIONS);
+        assertThat(functions.at("/items/properties/coLocation/maxItems").asInt()).isEqualTo(ServiceProfileStore.MAX_CO_LOCATION);
+
+        for (int size : new int[]{ServiceProfileStore.MAX_FUNCTIONS, ServiceProfileStore.MAX_FUNCTIONS + 1}) {
+            var profile = (tools.jackson.databind.node.ObjectNode) mapper.readTree(fixture());
+            var list = profile.withArray("functions");
+            var template = list.get(0);
+            list.removeAll();
+            for (int i = 0; i < size; i++) list.add(((tools.jackson.databind.node.ObjectNode) template.deepCopy()).put("function", "fn-" + i));
+            assertUpload(mapper.writeValueAsBytes(profile), size <= ServiceProfileStore.MAX_FUNCTIONS);
+        }
+        for (int size : new int[]{ServiceProfileStore.MAX_CO_LOCATION, ServiceProfileStore.MAX_CO_LOCATION + 1}) {
+            var profile = (tools.jackson.databind.node.ObjectNode) mapper.readTree(fixture());
+            var coLocation = ((tools.jackson.databind.node.ObjectNode) profile.withArray("functions").get(0)).withArray("coLocation");
+            for (int i = 0; i < size; i++) coLocation.add("peer-" + i);
+            assertUpload(mapper.writeValueAsBytes(profile), size <= ServiceProfileStore.MAX_CO_LOCATION);
+        }
+    }
+
+    private static void assertUpload(byte[] bytes, boolean accepted) {
+        var upload = (org.assertj.core.api.ThrowableAssert.ThrowingCallable)
+                () -> new ServiceProfileStore().replace("profile", 0, ServiceProfileStore.hash(bytes), bytes);
+        if (accepted) assertThatCode(upload).doesNotThrowAnyException();
+        else assertThatThrownBy(upload).hasMessageContaining("invalid");
+    }
+
     @Test void mismatchedContentHashCannotInstallAProfile() {
         var store=new ServiceProfileStore();
         assertThatThrownBy(()->store.replace("p",0,"sha256:"+"a".repeat(64),"{}".getBytes(java.nio.charset.StandardCharsets.UTF_8))).isInstanceOf(IllegalArgumentException.class);

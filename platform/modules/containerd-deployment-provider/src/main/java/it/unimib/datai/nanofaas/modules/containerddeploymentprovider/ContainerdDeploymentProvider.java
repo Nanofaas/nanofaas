@@ -5,19 +5,53 @@ import it.unimib.datai.nanofaas.containerdeployment.EndpointProbe;
 import it.unimib.datai.nanofaas.containerdeployment.LocalDeploymentSettings;
 import it.unimib.datai.nanofaas.containerdeployment.LocalManagedDeploymentProvider;
 import it.unimib.datai.nanofaas.containerdeployment.ManagedReplicaPoolFactory;
+import it.unimib.datai.nanofaas.controlplane.deployment.ProvisionResult;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.Locale;
+import java.util.Map;
 
 public final class ContainerdDeploymentProvider extends LocalManagedDeploymentProvider {
+    private final String namespace;
+    private final String unrecordedCatalogNamespace;
+
     public ContainerdDeploymentProvider(ContainerRuntimeAdapter adapter, ContainerdProperties properties,
                                         EndpointProbe endpointProbe, ManagedReplicaPoolFactory proxyFactory) {
         super("containerd", new LocalDeploymentSettings(properties.callbackUrl(),
                 properties.readinessTimeout(), properties.readinessPollInterval()),
                 adapter, endpointProbe, proxyFactory);
+        this.namespace = properties.namespace();
+        this.unrecordedCatalogNamespace = properties.unrecordedCatalogNamespace();
+    }
+
+    /**
+     * The name prefix does not carry the containerd namespace, and the adapter queries only the
+     * configured one, so the namespace is recorded with the deployment (#317).
+     */
+    @Override
+    protected Map<String, String> identityObjects() {
+        return Map.of(ProvisionResult.NAMESPACE, namespace);
+    }
+
+    @Override
+    protected void verifyIdentity(String functionName, Map<String, String> deploymentObjects) {
+        String recorded = deploymentObjects.get(ProvisionResult.NAMESPACE);
+        if (recorded == null) {
+            // A record from before namespaces were recorded: its origin is the configured assumption.
+            if (!namespace.equals(unrecordedCatalogNamespace)) {
+                throw new IllegalArgumentException("Function '" + functionName + "' was recorded without its"
+                        + " containerd namespace and is attributed to '" + unrecordedCatalogNamespace
+                        + "', not the configured '" + namespace + "'; set"
+                        + " NANOFAAS_CONTAINERD_UNRECORDEDCATALOGNAMESPACE to the namespace it was created in");
+            }
+        } else if (!recorded.equals(namespace)) {
+            throw new IllegalArgumentException("Function '" + functionName + "' was deployed in containerd namespace '"
+                    + recorded + "', but this control plane uses '" + namespace
+                    + "'; configure that namespace to recover or remove it");
+        }
     }
 
     @Override

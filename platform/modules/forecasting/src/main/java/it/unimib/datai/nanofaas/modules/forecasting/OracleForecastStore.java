@@ -28,10 +28,13 @@ public final class OracleForecastStore implements ForecastSource {
     public long revision() { Stored value = current.get(); return value == null ? 0 : value.trace().revision(); }
     public Summary summary() {
         Stored value = current.get();
-        return value == null ? new Summary(0, 0, null, null)
-                : new Summary(value.trace().revision(), value.trace().entries().size(), value.trace().nodeId(), value.trace().producedAt());
+        return value == null ? new Summary(0, 0, null, null) : summary(value.trace());
     }
-    public void replace(long expectedRevision, Trace trace) {
+    private static Summary summary(Trace trace) {
+        return new Summary(trace.revision(), trace.entries().size(), trace.nodeId(), trace.producedAt());
+    }
+    /** Returns the summary of the trace this call stored, which a later upload cannot change. */
+    public Summary replace(long expectedRevision, Trace trace) {
         Stored before = current.get();
         long revision = before == null ? 0 : before.trace().revision();
         if (expectedRevision != revision) throw new RevisionConflict();
@@ -53,6 +56,7 @@ public final class OracleForecastStore implements ForecastSource {
         });
         Stored replacement = new Stored(trace, Map.copyOf(grouped));
         if (!current.compareAndSet(before, replacement)) throw new RevisionConflict();
+        return summary(trace);
     }
     private static boolean text(String s) { return s != null && !s.isBlank() && s.length() <= 256; }
     @Override public ForecastSnapshot forecast(ForecastQuery query) {
@@ -64,22 +68,26 @@ public final class OracleForecastStore implements ForecastSource {
             return new ForecastSnapshot(query, ForecastSnapshot.Status.STALE, null, trace.revision(), "oracle", trace.producedAt());
         List<Entry> rows = value.rows().getOrDefault(new Key(query.function(), query.generation()), List.of());
         Instant cursor = query.start();
-        double totalSeconds = seconds(Duration.between(query.start(), query.end()));
-        double average = 0;
+        // Exact: the rows' decimals times their covered nanoseconds, divided once at the end. A sum of
+        // double products turned five rows at 0.1 into 0.10000000000000002, which a one-shot epoch
+        // then rejected as off its flow grid (#323).
+        java.math.BigDecimal total = java.math.BigDecimal.valueOf(Duration.between(query.start(), query.end()).toNanos());
+        java.math.BigDecimal weighted = java.math.BigDecimal.ZERO;
         for (Entry row : rows) {
             if (!row.end().isAfter(cursor)) continue;
             if (row.start().isAfter(cursor)) break;
             Instant until = row.end().isBefore(query.end()) ? row.end() : query.end();
-            average += row.rate() * (seconds(Duration.between(cursor, until)) / totalSeconds);
+            weighted = weighted.add(java.math.BigDecimal.valueOf(row.rate())
+                    .multiply(java.math.BigDecimal.valueOf(Duration.between(cursor, until).toNanos())));
             cursor = until;
             if (cursor.equals(query.end())) {
+                double average = weighted.divide(total, java.math.MathContext.DECIMAL128).doubleValue();
                 if (!Double.isFinite(average)) return missing(query, value);
                 return new ForecastSnapshot(query, ForecastSnapshot.Status.AVAILABLE, average, trace.revision(), "oracle", trace.producedAt());
             }
         }
         return missing(query, value);
     }
-    private static double seconds(Duration d) { return d.getSeconds() + d.getNano() / 1_000_000_000.0; }
     private static ForecastSnapshot missing(ForecastQuery query, Stored value) {
         return new ForecastSnapshot(query, ForecastSnapshot.Status.MISSING, null, value == null ? 0 : value.trace().revision(),
                 "oracle", value == null ? null : value.trace().producedAt());

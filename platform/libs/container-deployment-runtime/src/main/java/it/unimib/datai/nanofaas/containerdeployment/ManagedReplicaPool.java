@@ -25,6 +25,7 @@ public final class ManagedReplicaPool implements ManagedReplicaSet {
      * only turn a quick refusal into a slow one.
      */
     static final Duration RELEASE_GRACE = Duration.ofSeconds(1);
+    private static final Duration DRAIN_POLL = Duration.ofMillis(50);
     private final Map<ReplicaLease, Long> releasing = new ConcurrentHashMap<>();
     private final Map<String, OrdinarySlot> ordinary = new LinkedHashMap<>();
     private Set<String> readyBackends = Set.of();
@@ -180,7 +181,7 @@ public final class ManagedReplicaPool implements ManagedReplicaSet {
                 if (waiter != null) waiter.cancel(true);
                 readiness.cancel(false);
                 inFlight--;
-                if (ordinarySlot != null) ordinarySlot.inFlight--;
+                if (ordinarySlot != null && --ordinarySlot.inFlight == 0) ManagedReplicaPool.this.notifyAll();
                 if (physical != null && !physical.cancelBeforeDispatch()) {
                     releasing.put(physical, System.nanoTime() + RELEASE_GRACE.toNanos());
                     try { executor.execute(() -> observeUntilReleased(physical)); }
@@ -268,17 +269,52 @@ public final class ManagedReplicaPool implements ManagedReplicaSet {
     }
     @Override public boolean awaitDrained(String backendId, Duration timeout) {
         long deadline=System.nanoTime()+timeout.toNanos();
-        do {
-            for(var lease:replicaSlots.occupied()) if(lease.backend().equals(backendId))
-                lease.markReleased(executionProbe.observe(URI.create(lease.backend()),lease.executionId()));
+        while (true) {
+            if (!observeReleasesWithin(backendId, deadline)) return false;
             synchronized (this) {
                 var slot = ordinary.get(backendId);
                 if (physicalSlots.get() ? replicaSlots.drained(backendId) : slot == null || slot.inFlight == 0) return true;
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0) return false;
+                // An ordinary lease's close wakes this wait; a physical release is seen by the next probe.
+                // The last wait ends at the deadline, so the state is observed once more there.
+                try { TimeUnit.NANOSECONDS.timedWait(this, Math.min(remaining, DRAIN_POLL.toNanos())); }
+                catch(InterruptedException interrupted) { Thread.currentThread().interrupt(); return false; }
             }
-            try { Thread.sleep(50); } catch(InterruptedException interrupted) { Thread.currentThread().interrupt(); return false; }
-        } while(System.nanoTime()<deadline);
-        return false;
+        }
     }
+    /**
+     * Probes the occupied leases of {@code backendId} (all of them when null) and applies the
+     * receipts, waiting for them no later than {@code deadline} (#313). A receipt still in flight
+     * then means false, a timeout for the caller; it is applied whenever it arrives, so the lease
+     * stays fenced until a receipt proves its release.
+     */
+    private boolean observeReleasesWithin(String backendId, long deadline) {
+        List<CompletableFuture<Boolean>> receipts = new ArrayList<>();
+        for (var lease : replicaSlots.occupied()) {
+            if (backendId == null || lease.backend().equals(backendId)) {
+                receipts.add(CompletableFuture.supplyAsync(() -> lease.markReleased(
+                        executionProbe.observe(URI.create(lease.backend()), lease.executionId())), RECEIPTS));
+            }
+        }
+        if (receipts.isEmpty()) return true;
+        try {
+            CompletableFuture.allOf(receipts.toArray(CompletableFuture[]::new))
+                    .get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+            return true;
+        } catch (TimeoutException late) {
+            return false;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (ExecutionException failed) {
+            throw failed.getCause() instanceof RuntimeException runtime ? runtime : new IllegalStateException(failed.getCause());
+        }
+    }
+
+    private static final java.util.concurrent.ExecutorService RECEIPTS =
+            java.util.concurrent.Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("replica-receipt-", 0).factory());
+
     @Override
     public ReplicaSlots.QuiesceToken beginQuiesce() {
         if (closed.get() || !physicalSlots.get()) {
@@ -295,9 +331,7 @@ public final class ManagedReplicaPool implements ManagedReplicaSet {
         if (closed.get() || !physicalSlots.get()) return false;
         long deadline = System.nanoTime() + timeout.toNanos();
         do {
-            for (var lease : replicaSlots.occupied()) {
-                lease.markReleased(executionProbe.observe(URI.create(lease.backend()), lease.executionId()));
-            }
+            if (!observeReleasesWithin(null, deadline)) return false;
             if (replicaSlots.quiesced()) return true;
             try {
                 Thread.sleep(50);

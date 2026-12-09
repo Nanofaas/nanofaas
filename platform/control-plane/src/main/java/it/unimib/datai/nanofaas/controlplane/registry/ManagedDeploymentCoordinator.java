@@ -16,6 +16,7 @@ import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.time.Duration;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 import java.util.function.BooleanSupplier;
@@ -454,9 +455,15 @@ public final class ManagedDeploymentCoordinator implements ManagedReplicaControl
         return true;
     }
 
-    public void deprovision(ManagedDeploymentTarget target) {
+    /**
+     * Deprovisions the target after the backend confirmed that {@code deploymentObjects}, the
+     * objects persisted with the registration, name what its configuration would delete.
+     */
+    public void deprovision(ManagedDeploymentTarget target, Map<String, String> deploymentObjects) {
+        ManagedDeploymentProvider provider = requireProvider(target);
+        provider.verifyDeploymentObjects(target.functionName(), deploymentObjects);
         try {
-            requireProvider(target).deprovision(target.functionName());
+            provider.deprovision(target.functionName());
         } finally {
             // Even a deprovision that only partly succeeded changed what the backend holds: a
             // status cached from before it would be read as truth by the next observer.

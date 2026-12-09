@@ -83,7 +83,7 @@
               "maxLength": 256
             },
             "minItems": 0,
-            "maxItems": 100000
+            "maxItems": 128
           },
           "serviceSeconds": {
             "type": "number",
@@ -184,7 +184,7 @@
         ]
       },
       "minItems": 1,
-      "maxItems": 100000
+      "maxItems": 128
     },
     "environment": {
       "type": "object",

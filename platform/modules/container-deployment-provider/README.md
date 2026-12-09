@@ -50,7 +50,11 @@ through the provider, so a raised timeout takes effect without redeploying.
 ## Configuration (`nanofaas.container-local.*`)
 
 - `runtime-adapter` — CLI to use (e.g. `docker`)
-- `bind-host` — host to bind/reach container ports on
+- `bind-host` — host the control plane reaches published function ports on
+  (default `127.0.0.1`). An IP literal (or `localhost`, which means
+  `127.0.0.1`) is also the address the port is published on; a host name such
+  as `host.docker.internal` is only connected to, and the runtime's default
+  binding applies
 - `readiness-timeout`, `readiness-poll-interval` — instance readiness probing
 
 Backend selection: set

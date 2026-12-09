@@ -21,8 +21,14 @@ public final class ScalingDecisionCalculator {
 
         double maxRatio = 0.0;
         if (scaling.metrics() != null) {
+            // One observation per metric and evaluation: reading rps advances its dispatch sample, so a
+            // second target of the same metric read again saw a zero delta, and the decision depended
+            // on the order of the targets (#321).
+            java.util.Map<java.util.List<String>, Double> observed = new java.util.HashMap<>();
             for (ScalingMetric metric : scaling.metrics()) {
-                double currentValue = metricsReader.readMetric(spec.name(), metric);
+                double currentValue = observed.computeIfAbsent(
+                        java.util.Arrays.asList(metric.type(), metric.query()),
+                        _ -> metricsReader.readMetric(spec.name(), metric));
                 double targetValue = parseTarget(metric.target());
                 if (targetValue > 0) {
                     maxRatio = Math.max(maxRatio, currentValue / targetValue);

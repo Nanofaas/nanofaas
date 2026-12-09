@@ -168,7 +168,7 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
                         String url = container.baseUrl();
                         endpointProbe.awaitReady(url, settings.readinessTimeout(), settings.readinessPollInterval());
                         state.replicas.put(container.replicaIndex(),
-                                new ReplicaState(container.name(), url));
+                                new ReplicaState(container.name(), url, buildEnv(spec)));
                     } else {
                         adapter.removeContainer(container.name());
                         addReplica(state, container.replicaIndex());
@@ -208,11 +208,13 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
             if (state == null) {
                 return;
             }
-            // The runtimes read their deadlines from their environment once, at start.
-            boolean restart = !state.pendingRemoval && !buildEnv(state.spec).equals(buildEnv(spec));
             state.spec = spec;
             pushProxyConfig(state);
-            if (restart) {
+            // The runtimes read their deadlines from their environment once, at start, so a replica
+            // started on another environment is restarted. What is outdated is read from the replicas,
+            // not from the previous spec: a retry of a rollout that failed half-way carries the same
+            // spec and must still finish it (#316).
+            if (!state.pendingRemoval && (state.rolloutTarget > 0 || outdated(state))) {
                 replaceReplicas(state);
             }
         } finally {
@@ -224,10 +226,14 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
      * Restarts the replicas on the current spec one at a time, each published before the next goes,
      * so the others keep serving. A container name is its index, so the old one goes first.
      */
-    // ponytail: a replica that does not come back leaves its index empty, which scaleTo does not
-    // fill; highest first, so a failure that repeats (the usual kind) costs only the top replica.
+    // Highest first, so a failure that repeats (the usual kind) costs only the top replica. One that
+    // does not come back leaves its index empty and the rollout pending: the next update with this
+    // spec replaces what is still outdated and fills the index back up to the count it started with.
     private void replaceReplicas(FunctionState state) {
+        if (state.rolloutTarget == 0) state.rolloutTarget = state.replicas.size();
+        Map<String, String> env = buildEnv(state.spec);
         for (int replicaIndex : List.copyOf(state.replicas.descendingKeySet())) {
+            if (state.replicas.get(replicaIndex).env().equals(env)) continue;
             try {
                 removeReplica(state, replicaIndex);
                 addReplica(state, replicaIndex);
@@ -237,6 +243,13 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
             }
             pushProxyConfig(state);
         }
+        scaleTo(state, state.rolloutTarget);
+        state.rolloutTarget = 0;
+    }
+
+    private boolean outdated(FunctionState state) {
+        Map<String, String> env = buildEnv(state.spec);
+        return state.replicas.values().stream().anyMatch(replica -> !replica.env().equals(env));
     }
 
     /**
@@ -455,6 +468,8 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
                 log.warn("Ignoring setReplicas({}) for function '{}': its removal is pending", replicas, functionName);
                 return;
             }
+            // An explicit count supersedes the one a failed rollout was restoring.
+            state.rolloutTarget = 0;
             scaleTo(state, Math.max(0, replicas));
         } finally {
             lock.unlock();
@@ -496,13 +511,18 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
     }
 
     private void scaleTo(FunctionState state, int desiredReplicas) {
-        int currentReplicas = state.replicas.size();
         try {
-            if (desiredReplicas > currentReplicas) {
-                addReplicas(state, currentReplicas + 1, desiredReplicas);
-            } else if (desiredReplicas < currentReplicas) {
-                for (int replicaIndex = currentReplicas; replicaIndex > desiredReplicas; replicaIndex--) {
-                    removeReplica(state, replicaIndex);
+            if (desiredReplicas > state.replicas.size()) {
+                // The lowest free indexes: a failed rollout can leave one below a healthy replica,
+                // so the count is not the highest index (#315).
+                List<Integer> missing = new ArrayList<>();
+                for (int index = 1; missing.size() < desiredReplicas - state.replicas.size(); index++) {
+                    if (!state.replicas.containsKey(index)) missing.add(index);
+                }
+                addReplicas(state, missing);
+            } else {
+                while (state.replicas.size() > desiredReplicas) {
+                    removeReplica(state, state.replicas.lastKey());
                 }
             }
         } catch (RuntimeException failure) {
@@ -530,27 +550,27 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
         int perReplicaConcurrency = isOneShot(state.spec) ? 1 : state.spec.concurrency() == null
                 ? DEFAULT_CONCURRENCY
                 : Math.max(1, state.spec.concurrency());
-        int maxInFlight = Math.max(1, state.replicas.size() * perReplicaConcurrency);
+        // In long: two replicas at 2^30 each wrapped to a negative int and a global limit of one (#314).
+        int maxInFlight = (int) Math.clamp((long) state.replicas.size() * perReplicaConcurrency, 1, Integer.MAX_VALUE);
         long timeoutMs = state.spec.timeoutMs() == null ? DEFAULT_TIMEOUT_MS : state.spec.timeoutMs();
         state.proxy.updateLimits(maxInFlight, perReplicaConcurrency, Duration.ofMillis(timeoutMs));
     }
 
     /**
-     * Adds replicas {@code first..last}, all at once: each replica starts its container and waits
-     * for its own readiness concurrently with the others. Started one after another, a scale-up by
-     * N paid N container starts and N function boots end to end.
+     * Adds the replicas at {@code indexes}, in ascending order, all at once: each replica starts
+     * its container and waits for its own readiness concurrently with the others. Started one after
+     * another, a scale-up by N paid N container starts and N function boots end to end.
      *
-     * <p>Replica indexes must stay contiguous (the current count is the next index minus one), so
-     * only the ready prefix is kept, in index order: a replica that came up after one that did not
-     * is removed again, exactly as if it had never been started. A replica whose container never
-     * started has nothing to remove ({@link #startReplica} already cleaned up after itself).
+     * <p>Only the ready prefix is kept, in index order: a replica that came up after one that did
+     * not is removed again, exactly as if it had never been started, so a retry fills the same
+     * indexes. A replica whose container never started has nothing to remove ({@link #startReplica}
+     * already cleaned up after itself).
      */
-    private void addReplicas(FunctionState state, int first, int last) {
+    private void addReplicas(FunctionState state, List<Integer> indexes) {
         record Launch(ReplicaState replica, RuntimeException failure) {}
         List<java.util.concurrent.Future<Launch>> launches = new ArrayList<>();
         try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
-            for (int replicaIndex = first; replicaIndex <= last; replicaIndex++) {
-                int index = replicaIndex;
+            for (int index : indexes) {
                 launches.add(executor.submit(() -> {
                     ReplicaState replica;
                     try {
@@ -571,7 +591,7 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
         for (int offset = 0; offset < launches.size(); offset++) {
             Launch launch = launchOutcome(launches.get(offset));
             if (launch.failure() == null && firstFailure == null) {
-                state.replicas.put(first + offset, launch.replica());
+                state.replicas.put(indexes.get(offset), launch.replica());
                 continue;
             }
             if (firstFailure == null) firstFailure = launch.failure();
@@ -622,7 +642,7 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
                         REPLICA_LABEL, Integer.toString(replicaIndex))
         );
         try {
-            return new ReplicaState(containerName, adapter.runContainer(instanceSpec).baseUrl());
+            return new ReplicaState(containerName, adapter.runContainer(instanceSpec).baseUrl(), instanceSpec.env());
         } catch (RuntimeException e) {
             if (!(e instanceof ContainerNameConflictException)) {
                 suppressCleanupFailure(e, () -> {
@@ -654,6 +674,18 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
         state.replicas.remove(replicaIndex);
     }
 
+    /**
+     * Rejects a persisted container name prefix this configuration does not generate, such as one
+     * from another namespace (#311): deprovision lists and removes by the configured namespace's
+     * label, so it would remove a same-named deployment the record never owned.
+     */
+    @Override
+    public void verifyDeploymentObjects(String functionName, Map<String, String> deploymentObjects) {
+        if (deploymentObjects != null && !deploymentObjects.isEmpty()) {
+            requirePersistedPrefix(functionName, deploymentObjects);
+        }
+    }
+
     private String requirePersistedPrefix(String functionName, Map<String, String> deploymentObjects) {
         String expected = containerNamePrefix(functionName);
         String persisted = deploymentObjects == null ? null
@@ -662,7 +694,21 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
             throw new IllegalArgumentException("Persisted container name prefix '" + persisted
                     + "' does not match function '" + functionName + "'");
         }
+        verifyIdentity(functionName, deploymentObjects);
         return persisted;
+    }
+
+    /**
+     * Deployment objects that bind a record to where this backend created it, beyond the name
+     * prefix; persisted with every provision and reconcile, and checked by {@link #verifyIdentity}.
+     */
+    protected Map<String, String> identityObjects() {
+        return Map.of();
+    }
+
+    /** Rejects persisted deployment objects whose {@link #identityObjects} differ from this configuration's. */
+    protected void verifyIdentity(String functionName, Map<String, String> deploymentObjects) {
+        // The name prefix is the whole identity by default.
     }
 
     private void validateReplicaIndexes(String functionName, String prefix, List<ManagedContainer> discovered) {
@@ -744,7 +790,10 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
     }
 
     private Map<String, String> deploymentObjects(FunctionState state) {
-        return Map.of(ProvisionResult.CONTAINER_NAME_PREFIX, state.prefix, DEPLOYMENT_INSTANCE, state.instance);
+        Map<String, String> objects = new java.util.HashMap<>(identityObjects());
+        objects.put(ProvisionResult.CONTAINER_NAME_PREFIX, state.prefix);
+        objects.put(DEPLOYMENT_INSTANCE, state.instance);
+        return Map.copyOf(objects);
     }
 
     private String stateContainerName(FunctionState state, int replicaIndex) {
@@ -831,6 +880,8 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
          * removal, and the entry stays until a retry finally empties it.
          */
         private volatile boolean pendingRemoval;
+        /** The replica count a rollout restores; 0 when none is in progress. Lifecycle lock only. */
+        private int rolloutTarget;
 
         private FunctionState(FunctionSpec spec, ManagedReplicaSet proxy, String prefix) {
             this.spec = spec;
@@ -839,6 +890,7 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
         }
     }
 
-    private record ReplicaState(String containerName, String baseUrl) {
+    /** {@code env} is the environment the replica was started with; assumed to be its spec's when recovered. */
+    private record ReplicaState(String containerName, String baseUrl, Map<String, String> env) {
     }
 }

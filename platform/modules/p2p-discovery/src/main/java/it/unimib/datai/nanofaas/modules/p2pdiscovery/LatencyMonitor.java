@@ -61,17 +61,28 @@ public final class LatencyMonitor {
         return Mono.defer(() -> {
             long start = nanoClock.getAsLong();
             return wire.request(address, TOPIC, encodeLocal(), timeout)
-                    .doOnNext(reply -> onPong(id, (nanoClock.getAsLong() - start) / 1e6, reply))
+                    .doOnNext(reply -> onPong(id, address, (nanoClock.getAsLong() - start) / 1e6, reply))
                     .doOnError(e -> {
                         log.debug("ping {} failed: {}", id, e.toString());
-                        table.recordTimeout(id, timeout.toMillis());
+                        synchronized (table) {
+                            if (pinged(id, address)) table.recordTimeout(id, timeout.toMillis());
+                        }
                     })
                     .onErrorResume(e -> Mono.empty())
                     .then();
         });
     }
 
-    private void onPong(String id, double rttMs, byte[] reply) {
+    /**
+     * Whether {@code id} is still the member at the address this ping went to. A result that arrives after the
+     * peer was replaced under the same ID measured the old endpoint, not the new one (#326). Callers hold the
+     * table's lock (its methods synchronize on it), so the check and the update are one step.
+     */
+    private boolean pinged(String id, String address) {
+        return table.addressOf(id).filter(address::equals).isPresent();
+    }
+
+    private void onPong(String id, String address, double rttMs, byte[] reply) {
         if (reply.length != PAYLOAD) {
             log.debug("ignoring malformed pong from {} ({} bytes)", id, reply.length);
             return;
@@ -83,8 +94,11 @@ public final class LatencyMonitor {
             log.debug("ignoring pong from {} with non-finite coordinates", id);
             return;   // a faulty or hostile peer must not poison our coordinates
         }
-        vivaldi.update(rttMs, remote, remoteError);
-        table.recordRtt(id, rttMs, remote);
+        synchronized (table) {
+            if (!pinged(id, address)) return;
+            vivaldi.update(rttMs, remote, remoteError);
+            table.recordRtt(id, rttMs, remote);
+        }
     }
 
     private static boolean isUsable(Coord c, double error) {

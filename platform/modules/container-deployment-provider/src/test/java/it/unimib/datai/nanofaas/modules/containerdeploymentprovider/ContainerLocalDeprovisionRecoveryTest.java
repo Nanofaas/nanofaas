@@ -250,6 +250,29 @@ class ContainerLocalDeprovisionRecoveryTest {
         assertThat(trackedFunctions(provider)).isEmpty();
     }
 
+    /** #311: a catalog from namespace "old" must not let namespace "new" delete its same-named deployment. */
+    @Test
+    void anIdentityFromAnotherNamespaceIsRefusedBeforeDeprovision() {
+        ContainerRuntimeAdapter adapter = mock(ContainerRuntimeAdapter.class);
+        ContainerLocalDeploymentProvider old = namespaced(adapter, "old");
+        ContainerLocalDeploymentProvider current = namespaced(adapter, "new");
+        String oldPrefix = old.containerNamePrefix("echo");
+        assertThat(oldPrefix).startsWith("old-");
+
+        assertThatThrownBy(() -> current.verifyDeploymentObjects("echo",
+                Map.of(ProvisionResult.CONTAINER_NAME_PREFIX, oldPrefix)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining(oldPrefix);
+        current.verifyDeploymentObjects("echo", Map.of(ProvisionResult.CONTAINER_NAME_PREFIX, current.containerNamePrefix("echo")));
+        current.verifyDeploymentObjects("echo", Map.of());
+    }
+
+    private static ContainerLocalDeploymentProvider namespaced(ContainerRuntimeAdapter adapter, String namespace) {
+        return new ContainerLocalDeploymentProvider(adapter,
+                new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10),
+                        null, null, null, namespace),
+                new AlwaysReadyProbe(), mock(ManagedReplicaPoolFactory.class));
+    }
+
     // --- fixtures ---------------------------------------------------------------------------
 
     /** Hands out the given proxies in order, repeating the last one once they run out. */

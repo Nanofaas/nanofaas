@@ -15,6 +15,22 @@ class OracleForecastStoreTest {
         return new OracleForecastStore.Entry("f", generation, from, to, rate, "requests/s");
     }
     ForecastQuery query(long generation, Instant from, Instant to) { return new ForecastQuery("edge", "f", generation, from, to); }
+    /** #323: an exact mean of the rows' decimals is reported as that decimal, not a rounded sum of doubles. */
+    @Test void theTimeWeightedMeanIsExactInTheRowsDecimals() {
+        assertThat(meanOf(0.4)).isEqualTo(0.4);
+        assertThat(meanOf(0.1, 0.1, 0.1, 0.1, 0.1)).isEqualTo(0.1);
+        assertThat(meanOf(0.1, 0.7)).isEqualTo(0.4);
+        assertThat(meanOf(0.1, 0.2)).isEqualTo(0.15);
+    }
+    private double meanOf(double... rates) {
+        var store = new OracleForecastStore(clock, Duration.ofMinutes(10));
+        var rows = new java.util.ArrayList<OracleForecastStore.Entry>();
+        for (int i = 0; i < rates.length; i++) rows.add(row(1, start.plusSeconds(i), start.plusSeconds(i + 1), rates[i]));
+        store.replace(0, trace(1, rows));
+        var snapshot = store.forecast(query(1, start, start.plusSeconds(rates.length)));
+        assertThat(snapshot.status()).isEqualTo(ForecastSnapshot.Status.AVAILABLE);
+        return snapshot.rate();
+    }
     @Test void replacesAtomicallyAndDeliveredSnapshotsStayImmutable() {
         store.replace(0, trace(1, List.of(row(1, start, start.plusSeconds(300), 10))));
         var old = store.forecast(query(1, start, start.plusSeconds(300)));
@@ -23,6 +39,11 @@ class OracleForecastStoreTest {
         assertThat(store.forecast(query(1, start, start.plusSeconds(300))).rate()).isEqualTo(20);
         assertThatThrownBy(() -> store.replace(1, trace(3, List.of()))).isInstanceOf(OracleForecastStore.RevisionConflict.class);
         assertThat(store.revision()).isEqualTo(2);
+    }
+    @Test void replaceReturnsTheSummaryItPublishedEvenAfterALaterUpload() {
+        var first = store.replace(0, new OracleForecastStore.Trace(1, "edge", 1, "oracle", Instant.parse("2026-01-01T00:00:01Z"), List.of()));
+        store.replace(1, new OracleForecastStore.Trace(1, "edge", 2, "oracle", Instant.parse("2026-01-01T00:00:02Z"), List.of()));
+        assertThat(first).isEqualTo(new OracleForecastStore.Summary(1, 0, "edge", Instant.parse("2026-01-01T00:00:01Z")));
     }
     @Test void rejectsEntireInvalidTraceAndNeverLeaksAcrossGenerations() {
         var first = row(1, start, start.plusSeconds(300), 10);

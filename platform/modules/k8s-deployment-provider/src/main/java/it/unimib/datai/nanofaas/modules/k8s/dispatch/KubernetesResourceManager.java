@@ -91,7 +91,7 @@ public class KubernetesResourceManager {
     public ProvisionResult reconcile(FunctionSpec spec,
                                      int desiredReplicas,
                                      Map<String, String> deploymentObjects) {
-        ResourceNames names = requirePersistedNames(spec, deploymentObjects);
+        ResourceNames names = requirePersistedNames(spec.name(), deploymentObjects);
         KubernetesClient client = clientProvider.getObject();
 
         Deployment existingDeployment = client.apps().deployments()
@@ -124,7 +124,18 @@ public class KubernetesResourceManager {
         return provisionResult(names);
     }
 
-    private ResourceNames requirePersistedNames(FunctionSpec spec, Map<String, String> deploymentObjects) {
+    /**
+     * Rejects persisted deployment objects that name other resources than {@link #deprovision}
+     * would delete, such as the same names in another namespace (#308). An empty map is a record
+     * from before the objects were persisted and passes.
+     */
+    public void verifyDeploymentObjects(String functionName, Map<String, String> deploymentObjects) {
+        if (!deploymentObjects.isEmpty()) {
+            requirePersistedNames(functionName, deploymentObjects);
+        }
+    }
+
+    private ResourceNames requirePersistedNames(String functionName, Map<String, String> deploymentObjects) {
         String namespace = deploymentObjects.get(ProvisionResult.NAMESPACE);
         String deployment = deploymentObjects.get(ProvisionResult.DEPLOYMENT);
         String service = deploymentObjects.get(ProvisionResult.SERVICE);
@@ -133,13 +144,16 @@ public class KubernetesResourceManager {
                 || service == null || service.isBlank()) {
             throw new IllegalArgumentException("Persisted deployment objects are missing required names");
         }
-        String expectedDeployment = KubernetesDeploymentBuilder.deploymentName(spec.name());
-        String expectedService = KubernetesDeploymentBuilder.serviceName(spec.name());
-        if (!namespace.equals(resolvedNamespace)
-                || !deployment.equals(expectedDeployment)
-                || !service.equals(expectedService)) {
+        String expectedDeployment = KubernetesDeploymentBuilder.deploymentName(functionName);
+        String expectedService = KubernetesDeploymentBuilder.serviceName(functionName);
+        if (!namespace.equals(resolvedNamespace)) {
+            throw new IllegalArgumentException("Function '" + functionName + "' was deployed in namespace '"
+                    + namespace + "', but this control plane manages namespace '" + resolvedNamespace
+                    + "'; configure that namespace to recover or remove it");
+        }
+        if (!deployment.equals(expectedDeployment) || !service.equals(expectedService)) {
             throw new IllegalArgumentException(
-                    "Persisted deployment object names do not match function '" + spec.name() + "'");
+                    "Persisted deployment object names do not match function '" + functionName + "'");
         }
         return new ResourceNames(namespace, deployment, service);
     }

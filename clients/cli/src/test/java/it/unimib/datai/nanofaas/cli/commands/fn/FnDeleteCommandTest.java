@@ -41,4 +41,16 @@ class FnDeleteCommandTest {
         assertThat(req.getMethod()).isEqualTo("DELETE");
         assertThat(req.getPath()).isEqualTo("/v1/functions/echo");
     }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {".", ".."})
+    void dotOnlyNamesFailBeforeAnyRequest(String name) {
+        server.enqueue(new MockResponse().setResponseCode(404));
+
+        int exit = new CommandLine(new RootCommand())
+                .execute("--endpoint", server.url("/").toString(), "fn", "delete", name);
+
+        assertThat(exit).isNotZero();
+        assertThat(server.getRequestCount()).isZero();
+    }
 }
