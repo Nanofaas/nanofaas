@@ -713,7 +713,9 @@ public final class SchedulerEngine implements AutoCloseable, SchedulerControl {
             synchronized (gate) {
                 expired = reapExpired(now);
                 promoted = promoteDue(now);
-                claim = selectAndClaim(now);
+                // A full reap batch can leave tickets already expired at `now` in the index:
+                // selection does not check deadlines, so it waits for them to be reaped (#291).
+                claim = expiredBacklog(now) ? null : selectAndClaim(now);
             }
         } finally {
             // Even a failing promotion must deliver the expiries already removed from the store.
@@ -977,6 +979,10 @@ public final class SchedulerEngine implements AutoCloseable, SchedulerControl {
             // committed and no longer the queue's to expire.
         }
         return expired;
+    }
+
+    private boolean expiredBacklog(Instant now) {
+        return !deadlines.isEmpty() && !deadlines.first().queueDeadline().isAfter(now);
     }
 
     /** Under the gate. Exactly one eligibility location for each pending ticket. */

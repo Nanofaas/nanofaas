@@ -637,4 +637,46 @@ class SchedulerConformanceTest {
             return engine.enqueue(new PendingEntry(ticket, task));
         }
     }
+
+    /** #291: tickets expired before a pass are reaped across batches, never dispatched. */
+    @ParameterizedTest
+    @MethodSource("strategies")
+    void ticketsExpiredBeyondOneReapBatchAreNeverDispatched(SchedulingStrategy strategy) {
+        var clock = new java.util.concurrent.atomic.AtomicReference<>(NOW);
+        Clock mutable = new Clock() {
+            @Override public java.time.ZoneId getZone() { return ZoneOffset.UTC; }
+            @Override public Clock withZone(java.time.ZoneId zone) { return this; }
+            @Override public Instant instant() { return clock.get(); }
+        };
+        EngineDispatch dispatch = mock(EngineDispatch.class);
+        when(dispatch.tryAcquire(any())).thenReturn(mock(DispatchOwnership.class));
+        var expired = new AtomicInteger();
+        var submitted = new AtomicInteger();
+        doAnswer(inv -> expired.incrementAndGet()).when(dispatch).expired(any());
+        doAnswer(inv -> submitted.incrementAndGet()).when(dispatch).submit(any());
+        EngineReadiness readiness = mock(EngineReadiness.class);
+        when(readiness.runnable(any())).thenReturn(true);
+        var store = new PendingWorkStore(256);
+        var engine = new SchedulerEngine(store, new StrategyRegistry(List.of(strategy)), strategy.id(),
+                dispatch, readiness, generation -> true, mutable, () -> 0L);
+        var generation = new FunctionGeneration("fn", 1);
+        for (int i = 0; i < 65; i++) {
+            InvocationTask task = mock(InvocationTask.class);
+            when(task.functionName()).thenReturn("fn");
+            when(task.withDispatchLease(any())).thenReturn(task);
+            assertThat(engine.enqueue(new PendingEntry(new SchedulingTicket(new TicketId("e" + i, 1), generation, i,
+                    NOW, NOW, NOW.plusSeconds(1)), task))).isTrue();
+        }
+        clock.set(NOW.plusSeconds(1));
+
+        engine.tick();
+        assertThat(expired.get()).isEqualTo(64);
+        assertThat(submitted.get()).isZero();
+        assertThat(store.reservedCount()).isEqualTo(1);
+
+        engine.tick();
+        assertThat(expired.get()).isEqualTo(65);
+        assertThat(submitted.get()).isZero();
+        assertThat(store.reservedCount()).isZero();
+    }
 }
