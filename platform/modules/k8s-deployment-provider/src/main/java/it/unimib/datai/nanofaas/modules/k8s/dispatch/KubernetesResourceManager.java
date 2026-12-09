@@ -104,10 +104,16 @@ public class KubernetesResourceManager {
 
         if (existingDeployment == null) {
             createDeployment(client, spec, names, desiredReplicas);
-        } else if (!isHpaManaged(spec)
-                && !Objects.equals(existingDeployment.getSpec().getReplicas(), desiredReplicas)) {
-            client.apps().deployments().inNamespace(names.namespace())
-                    .withName(names.deployment()).scale(desiredReplicas);
+        } else {
+            // The recovered spec is the durable one: a PATCH persisted before its rollout failed
+            // must still reach the pods (#361). Unchanged environments write nothing.
+            rollOutEnvironment(client.apps().deployments().inNamespace(names.namespace()).withName(names.deployment()),
+                    existingDeployment, spec);
+            if (!isHpaManaged(spec)
+                    && !Objects.equals(existingDeployment.getSpec().getReplicas(), desiredReplicas)) {
+                client.apps().deployments().inNamespace(names.namespace())
+                        .withName(names.deployment()).scale(desiredReplicas);
+            }
         }
         if (existingService == null) {
             createService(client, spec, names);
@@ -332,11 +338,15 @@ public class KubernetesResourceManager {
      * the replica count is left alone either way.
      */
     public void updatePodEnvironment(FunctionSpec spec) {
-        List<EnvVar> env = builder.buildEnvVars(spec);
         var deployment = clientProvider.getObject().apps().deployments()
                 .inNamespace(resolvedNamespace)
                 .withName(KubernetesDeploymentBuilder.deploymentName(spec.name()));
-        Deployment current = deployment.get();
+        rollOutEnvironment(deployment, deployment.get(), spec);
+    }
+
+    private void rollOutEnvironment(io.fabric8.kubernetes.client.dsl.RollableScalableResource<Deployment> deployment,
+                                    Deployment current, FunctionSpec spec) {
+        List<EnvVar> env = builder.buildEnvVars(spec);
         if (current == null || env.equals(functionContainer(current).getEnv())) {
             return;
         }

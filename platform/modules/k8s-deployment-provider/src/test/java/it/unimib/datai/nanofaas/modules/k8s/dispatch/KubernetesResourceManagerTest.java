@@ -240,6 +240,30 @@ class KubernetesResourceManagerTest {
         assertEquals(2, failure.getSuppressed().length);
     }
 
+    /** #361: recovery gives an existing Deployment the persisted spec's environment. */
+    @Test
+    void reconcile_restoresThePersistedTimeoutOnAnExistingDeployment() {
+        var scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 1, 10,
+                List.of(new ScalingMetric("queue_depth", "5", null)));
+        var old = spec(scaling);
+        resourceManager.provision(old);
+        assertEquals("30000", deploymentTimeout());
+        var persisted = new FunctionSpec(old.name(), old.image(), old.command(), old.env(), old.resources(),
+                50000, old.concurrency(), old.queueSize(), old.maxRetries(), old.endpointUrl(),
+                old.executionMode(), old.runtimeMode(), old.runtimeCommand(), old.scalingConfig());
+
+        resourceManager.reconcile(persisted, 1, objects("default", "fn-echo", "fn-echo"));
+
+        assertEquals("50000", deploymentTimeout());
+    }
+
+    private String deploymentTimeout() {
+        return client.apps().deployments().inNamespace("default").withName("fn-echo").get()
+                .getSpec().getTemplate().getSpec().getContainers().getFirst().getEnv()
+                .stream().filter(env -> "TIMEOUT_MS".equals(env.getName()))
+                .findFirst().orElseThrow().getValue();
+    }
+
     @Test
     void replicaStatus_isZeroWhenDeploymentNotFound() {
         assertEquals(0, resourceManager.getReplicaStatus("nonexistent").readyReplicas());
