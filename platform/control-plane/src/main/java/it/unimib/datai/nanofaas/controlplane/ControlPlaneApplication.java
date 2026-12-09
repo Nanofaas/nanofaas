@@ -9,7 +9,7 @@ import it.unimib.datai.nanofaas.controlplane.config.CaffeineRuntimeHints;
 import it.unimib.datai.nanofaas.controlplane.config.NettyEpollRuntimeHints;
 import it.unimib.datai.nanofaas.controlplane.config.ProcessorMetricsRuntimeHints;
 import it.unimib.datai.nanofaas.controlplane.config.InvocationLifecycleRuntimeHints;
-import it.unimib.datai.nanofaas.controlplane.registry.FunctionCatalogRuntimeHints;
+import it.unimib.datai.nanofaas.controlplane.registry.catalog.FunctionCatalogRuntimeHints;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionDefaults;
 
 @SpringBootApplication

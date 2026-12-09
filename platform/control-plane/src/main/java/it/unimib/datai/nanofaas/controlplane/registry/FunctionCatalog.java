@@ -1,6 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.registry;
 
-import jakarta.validation.ConstraintViolation;
+import it.unimib.datai.nanofaas.controlplane.registry.catalog.FunctionCatalogCodec;
 import jakarta.validation.Validator;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -12,7 +12,6 @@ import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Component;
@@ -20,20 +19,17 @@ import tools.jackson.databind.ObjectMapper;
 
 @Component
 public class FunctionCatalog {
-    private static final int SCHEMA = 1;
     private static final Set<PosixFilePermission> DIRECTORY_PERMISSIONS = Set.of(
             PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE, PosixFilePermission.OWNER_EXECUTE);
     private static final Set<PosixFilePermission> FILE_PERMISSIONS = Set.of(
             PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE);
 
     private final Path path;
-    private final ObjectMapper objectMapper;
-    private final Validator validator;
+    private final FunctionCatalogCodec codec;
 
     public FunctionCatalog(FunctionCatalogProperties properties, ObjectMapper objectMapper, Validator validator) {
         this.path = properties.path();
-        this.objectMapper = objectMapper;
-        this.validator = validator;
+        this.codec = new FunctionCatalogCodec(objectMapper, validator);
     }
 
     public List<RegisteredFunction> load() {
@@ -41,11 +37,7 @@ public class FunctionCatalog {
             return List.of();
         }
         try {
-            FunctionCatalogSnapshot snapshot = objectMapper.readValue(Files.readAllBytes(path), FunctionCatalogSnapshot.class);
-            if (snapshot.schemaVersion() != SCHEMA) {
-                throw new IllegalStateException("Unsupported function catalog schema: " + snapshot.schemaVersion());
-            }
-            return validatedSorted(snapshot.functions());
+            return codec.decode(Files.readAllBytes(path));
         } catch (IllegalStateException exception) {
             throw exception;
         } catch (IOException | RuntimeException exception) {
@@ -58,7 +50,7 @@ public class FunctionCatalog {
     // durability guarantee; write-behind with a coalesced flush is the upgrade path if throughput
     // becomes the bottleneck.
     public void save(Collection<RegisteredFunction> functions) {
-        List<RegisteredFunction> sorted = validatedSorted(functions);
+        List<RegisteredFunction> sorted = codec.validateAndSort(functions);
         Path parent = path.toAbsolutePath().getParent();
         Path temporary = null;
         try {
@@ -67,7 +59,7 @@ public class FunctionCatalog {
             temporary = Files.createTempFile(parent, ".functions-", ".json");
             setPermissions(temporary, FILE_PERMISSIONS);
             try (FileChannel channel = FileChannel.open(temporary, StandardOpenOption.WRITE)) {
-                ByteBuffer content = ByteBuffer.wrap(objectMapper.writeValueAsBytes(new FunctionCatalogSnapshot(SCHEMA, sorted)));
+                ByteBuffer content = ByteBuffer.wrap(codec.encodeValidated(sorted));
                 while (content.hasRemaining()) {
                     channel.write(content);
                 }
@@ -85,26 +77,6 @@ public class FunctionCatalog {
                     // The original catalog is retained when a move fails.
                 }
             }
-        }
-    }
-
-    private List<RegisteredFunction> validatedSorted(Collection<RegisteredFunction> functions) {
-        try {
-            List<RegisteredFunction> sorted = functions.stream().sorted(Comparator.comparing(RegisteredFunction::name)).toList();
-            if (sorted.stream().map(RegisteredFunction::name).distinct().count() != sorted.size()) {
-                throw new IllegalStateException("Function catalog contains duplicate names");
-            }
-            for (RegisteredFunction function : sorted) {
-                Set<ConstraintViolation<Object>> violations = validator.validate(function.spec());
-                if (!violations.isEmpty()) {
-                    throw new IllegalStateException("Function catalog contains an invalid function: " + function.name());
-                }
-            }
-            return sorted;
-        } catch (IllegalStateException exception) {
-            throw exception;
-        } catch (RuntimeException exception) {
-            throw new IllegalStateException("Function catalog contains an invalid function", exception);
         }
     }
 

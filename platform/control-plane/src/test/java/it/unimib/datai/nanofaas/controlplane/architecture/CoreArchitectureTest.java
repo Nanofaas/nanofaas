@@ -68,6 +68,13 @@ class CoreArchitectureTest {
                             "..controlplane.api..", "..controlplane.registry..",
                             "..controlplane.service..", "..nanofaas.execution..");
 
+    @ArchTest
+    static final ArchRule catalog_codec_does_not_depend_on_storage_or_orchestration =
+            noClasses().that().resideInAPackage("..controlplane.registry.catalog..")
+                    .should().dependOnClassesThat().resideInAnyPackage(
+                            "java.nio.file..", "java.nio.channels..", "..controlplane.api..",
+                            "..controlplane.deployment..", "..modules..");
+
     // R3: the core never depends on the modules (SPI optionality: the core works without them).
     @ArchTest
     static final ArchRule core_does_not_depend_on_modules =
