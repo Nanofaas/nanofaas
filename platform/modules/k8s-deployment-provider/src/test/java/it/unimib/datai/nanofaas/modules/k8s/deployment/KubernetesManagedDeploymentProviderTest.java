@@ -102,6 +102,22 @@ class KubernetesManagedDeploymentProviderTest {
         }
     }
 
+    /** #301: two pods at 2^30 each must not wrap the pool's global limit down to one. */
+    @Test
+    void aVeryLargePerPodConcurrencyDoesNotCollapseTheGlobalLimit() {
+        var result = provider.provision(spec("echo", 1 << 30));
+        pods("fn-echo", ready("10.0.0.1"), ready("10.0.0.2"));
+        awaitBackends("echo", 2);
+
+        var first = acquire("echo", result, "e1");
+        var second = acquire("echo", result, "e2");
+
+        assertThat(first.target()).isNotNull();
+        assertThat(second.target()).isNotNull();
+        first.target().close();
+        second.target().close();
+    }
+
     @Test
     void aFullPoolRefuses() {
         var result = provider.provision(spec("echo", 1));

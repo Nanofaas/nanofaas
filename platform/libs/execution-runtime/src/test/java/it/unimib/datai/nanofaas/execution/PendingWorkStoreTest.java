@@ -160,6 +160,30 @@ class PendingWorkStoreTest {
         assertThat(store.offer(new PendingEntry(ticket("e2", 1), mock(InvocationTask.class)))).isTrue();
     }
 
+    /** #290: finishing a ticket that is not submitting (pending or only claimed) changes nothing. */
+    @Test void finishSubmitOfATicketThatIsNotSubmittingIsANoOp() {
+        for (boolean claimFirst : new boolean[]{false, true}) {
+            var store = new PendingWorkStore(1);
+            var t = ticket("e1", 0);
+            store.offer(new PendingEntry(t, mock(InvocationTask.class)));
+            if (claimFirst) store.claim(t.id());
+
+            store.finishSubmit(t.id());
+
+            assertThat(store.get(t.id())).as("claimed=%s", claimFirst).isNotNull();
+            assertThat(store.reservedCount()).isEqualTo(1);
+            assertThat(store.claimedCount()).isEqualTo(claimFirst ? 1 : 0);
+            assertThat(store.pendingCount()).isEqualTo(claimFirst ? 0 : 1);
+            assertThat(store.submittingCount()).isZero();
+            if (claimFirst) store.commit(t.id()); else { store.claim(t.id()); store.commit(t.id()); }
+            store.finishSubmit(t.id());
+            assertThat(store.get(t.id())).isNull();
+            assertThat(store.reservedCount()).isZero();
+            assertThat(store.pendingCount()).isZero();
+            assertThat(store.claimedCount()).isZero();
+        }
+    }
+
     @Test void claimOnSubmittingTicketReturnsNullAndLeavesClaimedCountUnchanged() {
         var store = new PendingWorkStore(1);
         var t = ticket("e1", 0);

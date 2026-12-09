@@ -10,6 +10,7 @@ import io.fabric8.kubernetes.client.dsl.base.PatchContext;
 import io.fabric8.kubernetes.client.dsl.base.PatchType;
 import io.fabric8.kubernetes.client.utils.Serialization;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
+import it.unimib.datai.nanofaas.controlplane.deployment.PartialDeprovisionException;
 import it.unimib.datai.nanofaas.controlplane.deployment.ProvisionResult;
 import it.unimib.datai.nanofaas.controlplane.deployment.ReplicaStatus;
 import it.unimib.datai.nanofaas.modules.k8s.config.KubernetesProperties;
@@ -19,6 +20,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -101,10 +104,16 @@ public class KubernetesResourceManager {
 
         if (existingDeployment == null) {
             createDeployment(client, spec, names, desiredReplicas);
-        } else if (!isHpaManaged(spec)
-                && !Objects.equals(existingDeployment.getSpec().getReplicas(), desiredReplicas)) {
-            client.apps().deployments().inNamespace(names.namespace())
-                    .withName(names.deployment()).scale(desiredReplicas);
+        } else {
+            // The recovered spec is the durable one: a PATCH persisted before its rollout failed
+            // must still reach the pods (#361). Unchanged environments write nothing.
+            rollOutEnvironment(client.apps().deployments().inNamespace(names.namespace()).withName(names.deployment()),
+                    existingDeployment, spec);
+            if (!isHpaManaged(spec)
+                    && !Objects.equals(existingDeployment.getSpec().getReplicas(), desiredReplicas)) {
+                client.apps().deployments().inNamespace(names.namespace())
+                        .withName(names.deployment()).scale(desiredReplicas);
+            }
         }
         if (existingService == null) {
             createService(client, spec, names);
@@ -287,24 +296,40 @@ public class KubernetesResourceManager {
      */
     public void deprovision(String functionName) {
         String name = KubernetesDeploymentBuilder.deploymentName(functionName);
+        String service = KubernetesDeploymentBuilder.serviceName(functionName);
         KubernetesClient client = clientProvider.getObject();
-
-        client.autoscaling().v2().horizontalPodAutoscalers()
-                .inNamespace(resolvedNamespace)
-                .withName(name)
-                .delete();
-
-        client.services()
-                .inNamespace(resolvedNamespace)
-                .withName(KubernetesDeploymentBuilder.serviceName(functionName))
-                .delete();
-
-        client.apps().deployments()
-                .inNamespace(resolvedNamespace)
-                .withName(name)
-                .delete();
-
-        log.info("Deprovisioned resources for function {}", functionName);
+        // Every delete is attempted (#298). Once one succeeded, a failure is partial: the function
+        // lost a resource, so it must stay in pending removal rather than be restored.
+        List<RuntimeException> failures = new ArrayList<>();
+        List<String> remaining = new ArrayList<>();
+        int deleted = 0;
+        Map<String, Runnable> deletes = new LinkedHashMap<>();
+        deletes.put("hpa/" + name, () -> client.autoscaling().v2().horizontalPodAutoscalers()
+                .inNamespace(resolvedNamespace).withName(name).delete());
+        deletes.put("service/" + service, () -> client.services()
+                .inNamespace(resolvedNamespace).withName(service).delete());
+        deletes.put("deployment/" + name, () -> client.apps().deployments()
+                .inNamespace(resolvedNamespace).withName(name).delete());
+        for (var delete : deletes.entrySet()) {
+            try {
+                delete.getValue().run();
+                deleted++;
+            } catch (RuntimeException failure) {
+                failures.add(failure);
+                remaining.add(delete.getKey());
+            }
+        }
+        if (failures.isEmpty()) {
+            log.info("Deprovisioned resources for function {}", functionName);
+            return;
+        }
+        if (deleted > 0) {
+            throw new PartialDeprovisionException(functionName, KubernetesManagedDeploymentProvider.BACKEND_ID,
+                    remaining, failures);
+        }
+        RuntimeException first = failures.getFirst();
+        failures.stream().skip(1).forEach(first::addSuppressed);
+        throw first;
     }
 
     /**
@@ -313,11 +338,15 @@ public class KubernetesResourceManager {
      * the replica count is left alone either way.
      */
     public void updatePodEnvironment(FunctionSpec spec) {
-        List<EnvVar> env = builder.buildEnvVars(spec);
         var deployment = clientProvider.getObject().apps().deployments()
                 .inNamespace(resolvedNamespace)
                 .withName(KubernetesDeploymentBuilder.deploymentName(spec.name()));
-        Deployment current = deployment.get();
+        rollOutEnvironment(deployment, deployment.get(), spec);
+    }
+
+    private void rollOutEnvironment(io.fabric8.kubernetes.client.dsl.RollableScalableResource<Deployment> deployment,
+                                    Deployment current, FunctionSpec spec) {
+        List<EnvVar> env = builder.buildEnvVars(spec);
         if (current == null || env.equals(functionContainer(current).getEnv())) {
             return;
         }

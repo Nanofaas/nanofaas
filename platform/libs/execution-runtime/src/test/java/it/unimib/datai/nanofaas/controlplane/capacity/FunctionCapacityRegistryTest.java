@@ -611,4 +611,92 @@ class FunctionCapacityRegistryTest {
         held.release();
         assertThat(registry.activeGeneration("fn")).isEqualTo(second);
     }
+
+    /** #288: whichever generation drains last, a fully drained retired entry leaves the map. */
+    @Test
+    void theLastRetiredGenerationToDrainRemovesTheEntry() {
+        for (boolean newerFirst : new boolean[]{true, false}) {
+            var registry = new FunctionCapacityRegistry();
+            registry.register("fn", 1);
+            var oldLease = registry.tryAcquireLease("fn", 1);
+            registry.remove("fn");
+            registry.register("fn", 1);
+            var newLease = registry.tryAcquireLease("fn", 1);
+            registry.remove("fn");
+
+            if (newerFirst) { newLease.release(); oldLease.release(); }
+            else { oldLease.release(); newLease.release(); }
+
+            assertThat(registry.state("fn")).isNull();
+            assertThat(registry.entryCount()).as("newerFirst=%s", newerFirst).isZero();
+            assertThat(registry.retiredGenerationCount()).isZero();
+        }
+    }
+
+    /** #288: an old generation draining must not take an active, idle replacement with it. */
+    @Test
+    void anOldGenerationDrainingKeepsAnActiveReplacement() {
+        var registry = new FunctionCapacityRegistry();
+        registry.register("fn", 1);
+        var oldLease = registry.tryAcquireLease("fn", 1);
+        registry.remove("fn");
+        var replacement = registry.register("fn", 1);
+
+        oldLease.release();
+
+        assertThat(registry.entryCount()).isEqualTo(1);
+        assertThat(registry.state("fn")).isSameAs(replacement);
+        assertThat(registry.retiredGenerationCount()).isZero();
+    }
+
+    /** #289: a standalone acquisition that saw no entry must not reconfigure the lifecycle registration made meanwhile. */
+    @Test
+    void aDelayedStandaloneAcquisitionKeepsTheLifecycleConcurrency() throws Exception {
+        var registry = new FunctionCapacityRegistry();
+        var observedAbsent = new java.util.concurrent.CountDownLatch(1);
+        var resume = new java.util.concurrent.CountDownLatch(1);
+        var armed = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var paused = new java.util.concurrent.ConcurrentHashMap<String, Object>() {
+            @Override
+            public Object get(Object key) {
+                Object value = super.get(key);
+                if (value == null && Thread.currentThread().getName().equals("standalone") && armed.compareAndSet(true, false)) {
+                    observedAbsent.countDown();
+                    try {
+                        resume.await(10, java.util.concurrent.TimeUnit.SECONDS);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+                return value;
+            }
+        };
+        var field = FunctionCapacityRegistry.class.getDeclaredField("entries");
+        field.setAccessible(true);
+        field.set(registry, paused);
+        var acquisition = new java.util.concurrent.FutureTask<>(() -> registry.tryAcquireLease("fn", 99));
+        var thread = new Thread(acquisition, "standalone");
+        thread.start();
+        assertThat(observedAbsent.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+        var generation = registry.register("fn", 1).generation();
+
+        resume.countDown();
+        var lease = acquisition.get(10, java.util.concurrent.TimeUnit.SECONDS);
+
+        assertThat(registry.configuredConcurrency("fn")).isEqualTo(1);
+        assertThat(lease.generation()).isEqualTo(generation);
+        lease.release();
+        thread.join(1000);
+    }
+
+    /** #289: without a lifecycle owner, standalone acquisition still configures the function. */
+    @Test
+    void standaloneOnlyAcquisitionStillUpdatesConcurrency() {
+        var registry = new FunctionCapacityRegistry();
+        registry.tryAcquireLease("fn", 2).release();
+        registry.tryAcquireLease("fn", 5).release();
+        assertThat(registry.configuredConcurrency("fn")).isEqualTo(5);
+        registry.register("fn", 3);
+        assertThat(registry.configuredConcurrency("fn")).isEqualTo(3);
+    }
 }

@@ -144,13 +144,20 @@ public class ExecutionCompletionHandler implements InvocationDispatch, AttemptOb
         });
     }
 
+    private static final long MAX_INIT_DURATION_MS = TimeUnit.HOURS.toMillis(1);
+
     private void recordAttemptTimers(String functionName, DispatchResult result,
                                      long queueWaitNanos, long serviceNanos) {
         Metrics.FunctionTimers timers = metrics.timers(functionName);
         if (result.coldStart()) {
             metrics.coldStart(functionName);
-            if (result.initDurationMs() != null) {
-                timers.initDuration().record(result.initDurationMs(), TimeUnit.MILLISECONDS);
+            Long initMs = result.initDurationMs();
+            // The runtime reports this value (an EXTERNAL one through a header): a negative or
+            // implausibly long one is dropped, since one sample near Long.MAX_VALUE wraps the
+            // exported sum negative (#295). ponytail: fixed one-hour ceiling, configurable if a
+            // runtime ever legitimately initializes for longer.
+            if (initMs != null && initMs >= 0 && initMs <= MAX_INIT_DURATION_MS) {
+                timers.initDuration().record(initMs, TimeUnit.MILLISECONDS);
             }
         } else {
             metrics.warmStart(functionName);

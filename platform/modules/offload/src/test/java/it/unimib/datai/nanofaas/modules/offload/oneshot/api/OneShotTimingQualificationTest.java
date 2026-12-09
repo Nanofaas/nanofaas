@@ -153,7 +153,9 @@ class OneShotTimingQualificationTest {
     @Test void gridCanChangeBeforeFirstAutomaticClaim() {
         var clock=new MutableClock();
         try(var f=new Fixture(clock)) {
-            f.qualify(); var s=grid(f.config,Instant.EPOCH.plusSeconds(1),f.config.period(),true);
+            // No background tick may claim epoch 0 between the two changes: that claim would
+            // rightly freeze the grid, which is what this test is not about (#356).
+            f.pauseTicks(); f.qualify(); var s=grid(f.config,Instant.EPOCH.plusSeconds(1),f.config.period(),true);
             assertThat(f.operations.configure(1,s).settings()).isEqualTo(s);
             var changed=grid(s,Instant.EPOCH.plusSeconds(2),s.period().plusSeconds(1),true);
             assertThat(f.operations.configure(2,changed).settings()).isEqualTo(changed);

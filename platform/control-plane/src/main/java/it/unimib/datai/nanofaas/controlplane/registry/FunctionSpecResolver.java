@@ -71,7 +71,11 @@ public class FunctionSpecResolver {
 
     private ScalingConfig resolveScalingConfig(ScalingConfig config, ExecutionMode mode) {
         if (mode != ExecutionMode.DEPLOYMENT) {
-            return config;
+            // Replicas are not ours to scale here, but the governor still runs the concurrency
+            // control, so it gets the same defaults (a missing mode is FIXED, #296).
+            return config == null || config.concurrencyControl() == null ? config
+                    : new ScalingConfig(config.strategy(), config.minReplicas(), config.maxReplicas(),
+                            config.metrics(), normalizeConcurrencyControl(config.concurrencyControl()));
         }
         if (config == null) {
             return new ScalingConfig(

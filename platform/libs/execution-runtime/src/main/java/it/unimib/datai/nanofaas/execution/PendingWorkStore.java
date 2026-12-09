@@ -94,9 +94,16 @@ public final class PendingWorkStore {
         return entries.get(id);
     }
 
-    /** Drops the entry and its reservation once its dispatch has been submitted. */
+    /**
+     * Drops the entry and its reservation once its dispatch has been submitted. Only a committed
+     * ticket can finish: for a pending or merely claimed one this is a no-op, since dropping its
+     * entry left its claim behind and drove the pending count negative (#290). A repeated finish
+     * is a no-op too.
+     */
     public void finishSubmit(TicketId id) {
-        submitting.remove(id);
+        if (!submitting.remove(id)) {
+            return;
+        }
         releaseReservation(entries.remove(id));
     }
 

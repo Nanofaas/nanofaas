@@ -122,4 +122,17 @@ class SloDemandEstimatorTest {
 
         assertThat(estimator.estimate(function, 100, 100_000, 40).desired()).isLessThan(40);
     }
+
+    /** #297: a floor above the configured concurrency is bounded by it instead of throwing. */
+    @Test
+    void a_floor_above_the_configured_concurrency_is_bounded_by_it() {
+        var control = new it.unimib.datai.nanofaas.common.model.ConcurrencyControlConfig(
+                it.unimib.datai.nanofaas.common.model.ConcurrencyControlMode.BUDGETED,
+                null, 10, null, null, null, null, null, 250L, 1.0);
+        FunctionSpec function = spec("echo", 4, control);
+
+        ConcurrencyDemand demand = estimator.estimate(function, 0, 0, 0);
+
+        assertThat(demand.desired()).isBetween(1, 4);
+    }
 }

@@ -76,9 +76,11 @@ public class SloDemandEstimator {
                 ? null
                 : spec.scalingConfig().concurrencyControl();
         int ceiling = Math.max(1, spec.concurrency());
+        // Bounded by the configured concurrency first: a larger minimum must not invert the
+        // clamps below (#297).
         int floor = control == null || control.minTargetInFlightPerPod() == null
                 ? 1
-                : Math.max(1, control.minTargetInFlightPerPod());
+                : Math.clamp(control.minTargetInFlightPerPod(), 1, ceiling);
         if (control != null && control.maxTargetInFlightPerPod() != null) {
             ceiling = Math.clamp(control.maxTargetInFlightPerPod(), floor, ceiling);
         }

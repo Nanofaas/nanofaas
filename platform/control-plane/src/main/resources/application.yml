@@ -201,4 +201,7 @@ sync-queue:
 logging:
   level:
     it.unimib.datai.nanofaas.execution.QueueObservation: "OFF"
+    # Fabric8 8.0.0 logs a failed exec credential helper's whole output, token included, at WARN
+    # from this class, and parse failures with exceptions that can quote it (#303).
+    io.fabric8.kubernetes.client.internal.KubeConfigUtils: ERROR
   config: ${LOGGING_CONFIG:classpath:logback-spring.xml}

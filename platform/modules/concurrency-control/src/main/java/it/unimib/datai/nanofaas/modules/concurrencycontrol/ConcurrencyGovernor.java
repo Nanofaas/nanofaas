@@ -173,8 +173,9 @@ public class ConcurrencyGovernor implements SmartLifecycle {
     }
 
     private static ConcurrencyControlMode modeOf(FunctionSpec spec) {
-        if (spec.scalingConfig() == null || spec.scalingConfig().concurrencyControl() == null) {
-            return ConcurrencyControlMode.FIXED;
+        if (spec.scalingConfig() == null || spec.scalingConfig().concurrencyControl() == null
+                || spec.scalingConfig().concurrencyControl().mode() == null) {
+            return ConcurrencyControlMode.FIXED; // A null mode must not abort the tick for every function.
         }
         return spec.scalingConfig().concurrencyControl().mode();
     }

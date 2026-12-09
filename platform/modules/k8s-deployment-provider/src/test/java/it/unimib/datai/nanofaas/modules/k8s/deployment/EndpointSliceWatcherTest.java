@@ -79,6 +79,27 @@ class EndpointSliceWatcherTest {
         assertThat(changes.poll(5, TimeUnit.SECONDS)).isEqualTo("fn-echo");
     }
 
+    /** #300: a slice relabelled to another Service reports both, so the old one drops its backends. */
+    @Test
+    void relabellingASliceReportsThePreviousServiceToo() throws Exception {
+        start();
+        create(slice("slice-x", "fn-a", "IPv4", endpoint("10.0.0.2", true, null)));
+        assertThat(changes.poll(5, TimeUnit.SECONDS)).isEqualTo("fn-a");
+        awaitBackends("fn-a", List.of("http://10.0.0.2:8080"));
+        changes.clear();
+
+        create(slice("slice-x", "fn-b", "IPv4", endpoint("10.0.0.2", true, null)));
+
+        var reported = new java.util.HashSet<String>();
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (!reported.containsAll(List.of("fn-a", "fn-b")) && System.nanoTime() < deadline) {
+            String change = changes.poll(100, TimeUnit.MILLISECONDS);
+            if (change != null) reported.add(change);
+        }
+        assertThat(reported).contains("fn-a", "fn-b");
+        assertThat(watcher.readyBackends("fn-a")).isEmpty();
+    }
+
     @Test
     void deletingTheLastSliceLeavesNoBackends() {
         create(slice("fn-echo-a", "fn-echo", "IPv4", endpoint("10.0.0.1", true, null)));

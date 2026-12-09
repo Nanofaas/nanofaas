@@ -176,13 +176,14 @@ public class SojournConcurrencyController {
                     ? null
                     : spec.scalingConfig().concurrencyControl();
             int ceiling = Math.max(1, spec.concurrency());
+            // Bounded by the configured concurrency before the ceiling clamp, which a larger
+            // minimum would invert (#297).
             int floor = control == null || control.minTargetInFlightPerPod() == null
                     ? 1
-                    : Math.max(1, control.minTargetInFlightPerPod());
+                    : Math.clamp(control.minTargetInFlightPerPod(), 1, ceiling);
             if (control != null && control.maxTargetInFlightPerPod() != null) {
                 ceiling = Math.clamp(control.maxTargetInFlightPerPod(), floor, ceiling);
             }
-            floor = Math.min(floor, ceiling);
             long targetMs = control == null || control.targetLatencyMs() == null
                     ? 0L
                     : control.targetLatencyMs();

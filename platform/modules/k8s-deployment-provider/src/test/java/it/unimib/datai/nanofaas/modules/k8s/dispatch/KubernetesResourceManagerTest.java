@@ -201,6 +201,69 @@ class KubernetesResourceManagerTest {
         assertNull(client.services().inNamespace("default").withName("fn-echo").get());
     }
 
+    /** #298: a failed delete after another succeeded is partial, and the rest is still attempted. */
+    @Test
+    void deprovision_attemptsEveryDeleteAndReportsWhatIsLeft() {
+        ScalingConfig scaling = new ScalingConfig(ScalingStrategy.HPA, 1, 5,
+                List.of(new ScalingMetric("cpu", "80", null)));
+        resourceManager.provision(spec(scaling));
+        server.expect().delete().withPath("/api/v1/namespaces/default/services/fn-echo")
+                .andReturn(403, "forbidden").always();
+
+        var partial = org.junit.jupiter.api.Assertions.assertThrows(
+                it.unimib.datai.nanofaas.controlplane.deployment.PartialDeprovisionException.class,
+                () -> resourceManager.deprovision("echo"));
+
+        assertEquals(List.of("service/fn-echo"), partial.remainingResources());
+        assertNull(client.autoscaling().v2().horizontalPodAutoscalers().inNamespace("default").withName("fn-echo").get());
+        assertNull(client.apps().deployments().inNamespace("default").withName("fn-echo").get());
+        assertNotNull(client.services().inNamespace("default").withName("fn-echo").get());
+    }
+
+    /** #298: when nothing could be deleted, nothing was lost: an ordinary failure, so the caller may restore. */
+    @Test
+    void deprovision_thatDeletesNothingFailsOrdinarily() {
+        resourceManager.provision(spec(new ScalingConfig(ScalingStrategy.HPA, 1, 5,
+                List.of(new ScalingMetric("cpu", "80", null)))));
+        for (String path : List.of(
+                "/apis/autoscaling/v2/namespaces/default/horizontalpodautoscalers/fn-echo",
+                "/api/v1/namespaces/default/services/fn-echo",
+                "/apis/apps/v1/namespaces/default/deployments/fn-echo")) {
+            server.expect().delete().withPath(path).andReturn(403, "forbidden").always();
+        }
+
+        var failure = org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
+                () -> resourceManager.deprovision("echo"));
+
+        org.junit.jupiter.api.Assertions.assertFalse(
+                failure instanceof it.unimib.datai.nanofaas.controlplane.deployment.PartialDeprovisionException);
+        assertEquals(2, failure.getSuppressed().length);
+    }
+
+    /** #361: recovery gives an existing Deployment the persisted spec's environment. */
+    @Test
+    void reconcile_restoresThePersistedTimeoutOnAnExistingDeployment() {
+        var scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 1, 10,
+                List.of(new ScalingMetric("queue_depth", "5", null)));
+        var old = spec(scaling);
+        resourceManager.provision(old);
+        assertEquals("30000", deploymentTimeout());
+        var persisted = new FunctionSpec(old.name(), old.image(), old.command(), old.env(), old.resources(),
+                50000, old.concurrency(), old.queueSize(), old.maxRetries(), old.endpointUrl(),
+                old.executionMode(), old.runtimeMode(), old.runtimeCommand(), old.scalingConfig());
+
+        resourceManager.reconcile(persisted, 1, objects("default", "fn-echo", "fn-echo"));
+
+        assertEquals("50000", deploymentTimeout());
+    }
+
+    private String deploymentTimeout() {
+        return client.apps().deployments().inNamespace("default").withName("fn-echo").get()
+                .getSpec().getTemplate().getSpec().getContainers().getFirst().getEnv()
+                .stream().filter(env -> "TIMEOUT_MS".equals(env.getName()))
+                .findFirst().orElseThrow().getValue();
+    }
+
     @Test
     void replicaStatus_isZeroWhenDeploymentNotFound() {
         assertEquals(0, resourceManager.getReplicaStatus("nonexistent").readyReplicas());
