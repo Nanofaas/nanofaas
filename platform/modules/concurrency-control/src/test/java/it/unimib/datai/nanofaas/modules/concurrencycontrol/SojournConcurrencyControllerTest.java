@@ -200,4 +200,14 @@ class SojournConcurrencyControllerTest {
             effective.put(functionName, value);
         }
     }
+
+    /** #297: a floor above the configured concurrency (and the ceiling) is bounded instead of throwing. */
+    @Test
+    void a_floor_above_the_configured_concurrency_is_bounded_by_it() {
+        FunctionSpec fn = spec("fn", 4, sojournControl(50, 10, 6));
+
+        int limit = tick(fn, 1, 0, 10, 1.0, 5);
+
+        assertThat(limit).isBetween(1, 4);
+    }
 }
