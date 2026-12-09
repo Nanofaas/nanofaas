@@ -40,6 +40,15 @@ class PeerClusterCodecTest {
     }
 
     @Test
+    void writesTheSameApplicationBytesAsScaleCube() throws Exception {
+        Message message = Message.withQualifier("p2p.msg").header("topic", "t")
+                .sender("a:1").data(new byte[]{1, 2, 3}).build();
+        var actual = new ByteArrayOutputStream();
+        codec.serialize(message, actual);
+        assertThat(actual.toByteArray()).containsExactly(encode(message));
+    }
+
+    @Test
     void scalecubeSystemTypesStillPass() throws Exception {
         Member member = new Member("id", "alias", "ns", "127.0.0.1:1");
         Message out = decode(encode(Message.withQualifier("sc/membership/sync").data(member).build()));
@@ -101,7 +110,7 @@ class PeerClusterCodecTest {
     @Test
     void nestedMessageHeadersAreBoundedToo() throws Exception {
         var nested = Message.withQualifier("nested");
-        for (int i = 0; i < PeerClusterCodec.MAX_HEADERS; i++) {
+        for (int i = 0; i < 16; i++) {
             nested.header("h" + i, "v");
         }
         byte[] frame = encode(Message.withQualifier("q").data(nested.build()).build());
