@@ -207,7 +207,9 @@ public class KubernetesManagedDeploymentProvider implements ManagedDeploymentPro
             // pod and raise it only after the pool has one, so it never counts an unreachable pod.
             pods.backends = Math.min(pods.backends, backends.size());
             pods.pool.updateBackends(backends);
-            pods.pool.updateLimits(Math.max(1, backends.size() * perPod), perPod, timeout(pods.spec));
+            // In long, as the local provider does (#314): two pods at 2^30 each wrapped negative (#301).
+            int global = (int) Math.clamp((long) backends.size() * perPod, 1, Integer.MAX_VALUE);
+            pods.pool.updateLimits(global, perPod, timeout(pods.spec));
             pods.backends = backends.size();
         }
     }
