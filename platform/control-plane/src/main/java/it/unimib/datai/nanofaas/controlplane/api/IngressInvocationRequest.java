@@ -1,6 +1,7 @@
 package it.unimib.datai.nanofaas.controlplane.api;
 
 import it.unimib.datai.nanofaas.common.model.RawJson;
+import it.unimib.datai.nanofaas.controlplane.json.RawJsonDeserializer;
 import tools.jackson.databind.annotation.JsonDeserialize;
 
 import java.util.Collections;

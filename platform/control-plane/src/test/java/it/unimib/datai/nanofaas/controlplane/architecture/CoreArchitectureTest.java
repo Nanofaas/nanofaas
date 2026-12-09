@@ -61,6 +61,13 @@ class CoreArchitectureTest {
                     .should().dependOnClassesThat().resideInAPackage("..controlplane.api..")
                     .as("the api layer is the entry point: lower layers must not reach back into it");
 
+    @ArchTest
+    static final ArchRule raw_json_does_not_depend_on_control_plane_orchestration =
+            noClasses().that().resideInAPackage("..controlplane.json..")
+                    .should().dependOnClassesThat().resideInAnyPackage(
+                            "..controlplane.api..", "..controlplane.registry..",
+                            "..controlplane.service..", "..nanofaas.execution..");
+
     // R3: the core never depends on the modules (SPI optionality: the core works without them).
     @ArchTest
     static final ArchRule core_does_not_depend_on_modules =

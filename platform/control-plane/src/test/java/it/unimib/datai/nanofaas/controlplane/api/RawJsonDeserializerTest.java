@@ -2,6 +2,7 @@ package it.unimib.datai.nanofaas.controlplane.api;
 
 import it.unimib.datai.nanofaas.common.model.RawJson;
 import it.unimib.datai.nanofaas.controlplane.input.RetainedInputEstimator;
+import it.unimib.datai.nanofaas.controlplane.json.RawJsonDeserializer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;

@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.api;
 
+import it.unimib.datai.nanofaas.controlplane.json.RawJsonDeserializer;
 import it.unimib.datai.nanofaas.forecastingapi.ExternalArrivalObserver;
 import it.unimib.datai.nanofaas.forecastingapi.ExternalArrival;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
