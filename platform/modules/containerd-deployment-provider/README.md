@@ -31,7 +31,7 @@ containerd resources.
 For registry-specific endpoints, mirrors or CA trust, set
 `nanofaas.containerd.registry-hosts-directory` (canonical environment variable:
 `NANOFAAS_CONTAINERD_REGISTRYHOSTSDIRECTORY`). The absolute directory is read by
-the daemon in its own filesystem and forwarded by `containerd-java` 0.25.0 in
+the daemon in its own filesystem and forwarded by `containerd-java` 0.26.0 in
 Transfer requests. Unset means the default resolver; authentication credentials
 are not supplied by this setting.
 

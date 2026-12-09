@@ -19,9 +19,9 @@ containerd makes explicit-resource catalog round trips safe.
 
 ## Build with published libraries
 
-Gradle resolves `io.github.nanofaas:containerd-java:0.25.0`,
-`io.github.nanofaas:containerd-java-cni:0.25.0`, and the transitive
-`io.github.nanofaas:libcni-java:0.24.0` from Maven Central without credentials.
+Gradle resolves `io.github.nanofaas:containerd-java:0.26.0`,
+`io.github.nanofaas:containerd-java-cni:0.26.0`, and the transitive
+`io.github.nanofaas:libcni-java:0.25.0` from Maven Central without credentials.
 The Java package names remain `io.nanofaas.containerd` and `io.libcni`.
 The [library publishing guide](https://github.com/Nanofaas/libcni-java/blob/master/docs/publishing.md)
 documents the namespace, signing key and GitHub Actions release workflow.
@@ -129,7 +129,7 @@ builds with `-PcontainerdMavenLocal=true` and
 `-Dmaven.repo.local=<remote repository>`. Point it at an isolated bootstrap
 output; do not stage an entire personal Maven cache. The runner's staging
 allowlist must include group `io.github.nanofaas`, `containerd-java` and
-`containerd-java-cni` 0.25.0, with `libcni-java` 0.24.0. NanoLab runners whose
+`containerd-java-cni` 0.26.0, with `libcni-java` 0.25.0. NanoLab runners whose
 allowlist still uses the previous groups or versions require an update before
 using the new bootstrap output. The NanoLab scenario
 revision in `dependencies.env` is pinned to the exact scenario checkout used by
@@ -185,7 +185,7 @@ Function images must be pushed to a registry reachable *inside* RootlessKit;
 Docker's local image store is separate. For HTTP endpoints, custom CA trust or
 mirrors, set `nanofaas.containerd.registry-hosts-directory` (environment:
 `NANOFAAS_CONTAINERD_REGISTRYHOSTSDIRECTORY`) to the absolute daemon-side directory
-containing registry-specific `hosts.toml` files. The pinned `containerd-java` 0.25.0
+containing registry-specific `hosts.toml` files. The pinned `containerd-java` 0.26.0
 passes this directory in `OCIRegistry.resolver.host_dir` for Transfer pulls.
 The path must be readable in containerd's filesystem and mount namespace;
 NanoFaaS does not check its existence against the JVM's filesystem. Leaving it
