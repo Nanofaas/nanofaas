@@ -27,7 +27,6 @@ public record ContainerdProperties(
         String cgroupsPath,
         String cpuset,
         String callbackUrl,
-        String bindHost,
         Duration readinessTimeout,
         Duration readinessPollInterval,
         Path registryHostsDirectory
@@ -48,7 +47,6 @@ public record ContainerdProperties(
         runtimeBinary = defaultString(runtimeBinary, "crun");
         networkName = defaultString(networkName, "nanofaas");
         cgroupsPath = defaultString(cgroupsPath, "user.slice");
-        bindHost = defaultString(bindHost, "127.0.0.1");
         cniPluginTimeout = positive(cniPluginTimeout, Duration.ofSeconds(30), "cniPluginTimeout");
         stopTimeout = positive(stopTimeout, Duration.ofSeconds(10), "stopTimeout");
         availabilityTimeout = positive(availabilityTimeout, Duration.ofSeconds(3), "availabilityTimeout");
@@ -77,7 +75,7 @@ public record ContainerdProperties(
         return new ContainerdProperties(runtime + "/containerd/containerd.sock", null, null, null,
                 null, Path.of(home, ".config/cni/net.d"), Path.of(home, ".local/share/nanofaas/cni"),
                 Path.of(home, ".local/share/nanofaas/containerd"), null, null, null, null, null,
-                null, null, null, null, null, null);
+                null, null, null, null, null);
     }
 
     /** Called once by the selected module's Spring configuration; the client is shared by all replicas. */

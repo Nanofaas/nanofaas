@@ -190,7 +190,8 @@ public final class NanofaasRuntime {
         private Supplier<CallbackClient> callbackClientFactory;
         private Supplier<ExecutorService> serverExecutorFactory = Executors::newVirtualThreadPerTaskExecutor;
         private ExecutorService injectedServerExecutor;
-        private Duration shutdownTimeout = DEFAULT_SHUTDOWN_TIMEOUT;
+        /** Null: NANOFAAS_SHUTDOWN_TIMEOUT_MS, as the invoke handler loads it. */
+        private Duration shutdownTimeout;
         private ShutdownHooks shutdownHooks = ShutdownHooks.jvm();
 
         private Builder() {}
@@ -279,14 +280,16 @@ public final class NanofaasRuntime {
                 server.createContext("/metrics", new MetricsHandler(metrics.getRegistry()));
 
                 return new NanofaasRuntime(server, server.getAddress().getPort(), effectiveName, invokeHandler, callbackClient,
-                        serverExecutor, ownsServerExecutor, shutdownTimeout, shutdownHooks);
+                        serverExecutor, ownsServerExecutor,
+                        shutdownTimeout != null ? shutdownTimeout : invokeHandler.configuredShutdownTimeout(),
+                        shutdownHooks);
             } catch (IOException e) {
                 cleanupPartialBuild(server, invokeHandler, callbackClient, serverExecutor,
-                        ownsServerExecutor, shutdownTimeout);
+                        ownsServerExecutor, shutdownTimeout != null ? shutdownTimeout : DEFAULT_SHUTDOWN_TIMEOUT);
                 throw new RuntimeException("Failed to create HTTP server on port " + port, e);
             } catch (RuntimeException e) {
                 cleanupPartialBuild(server, invokeHandler, callbackClient, serverExecutor,
-                        ownsServerExecutor, shutdownTimeout);
+                        ownsServerExecutor, shutdownTimeout != null ? shutdownTimeout : DEFAULT_SHUTDOWN_TIMEOUT);
                 throw e;
             }
         }

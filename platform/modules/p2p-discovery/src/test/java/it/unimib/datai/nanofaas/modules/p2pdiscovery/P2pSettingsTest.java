@@ -74,4 +74,20 @@ class P2pSettingsTest {
         assertThatThrownBy(() -> s.setBase(-1, null)).isInstanceOf(IllegalArgumentException.class);
         assertThat(s.effective().maxNeighbors()).isEqualTo(1);   // a rejected base leaves the old one in place
     }
+
+    /** #334: an overflowed threshold must be refused before the patch touches any field. */
+    @org.junit.jupiter.api.Test
+    void anInfiniteLatencyThresholdIsRejectedAndPriorOverridesSurvive() {
+        var settings = new P2pSettings(5, 50.0);
+        settings.patch(java.util.Map.of("maxNeighbors", 2, "shareImages", true));
+        var patch = new java.util.HashMap<String, Object>();
+        patch.put("maxLatencyMs", Double.POSITIVE_INFINITY);
+        patch.put("maxNeighbors", 3);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> settings.patch(patch))
+                .isInstanceOf(IllegalArgumentException.class);
+        org.assertj.core.api.Assertions.assertThat(settings.overrides())
+                .isEqualTo(java.util.Map.of("maxNeighbors", 2, "shareImages", true));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new P2pSettings(5, Double.POSITIVE_INFINITY))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }

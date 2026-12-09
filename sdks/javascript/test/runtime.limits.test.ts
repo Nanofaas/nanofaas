@@ -1252,3 +1252,30 @@ test("a pending callback holds its serialized size rather than the maximum paylo
         await close(callbackServer);
     }
 });
+
+test("documented NANOFAAS_* limits apply when createRuntime omits them (#354)", async () => {
+    const saved = process.env.NANOFAAS_MAX_INPUT_BYTES;
+    process.env.NANOFAAS_MAX_INPUT_BYTES = "512";
+    let runtime: ReturnType<typeof createRuntime>;
+    try {
+        runtime = createRuntime({ port: 0 });
+    } finally {
+        if (saved === undefined) delete process.env.NANOFAAS_MAX_INPUT_BYTES;
+        else process.env.NANOFAAS_MAX_INPUT_BYTES = saved;
+    }
+    runtime.register("echo", async () => null);
+    await runtime.start();
+    try {
+        const response = await invoke(runtime.baseUrl, "env-input-large", "a".repeat(560));
+        assert.equal(response.status, 413);
+    } finally {
+        await runtime.stop();
+    }
+    process.env.NANOFAAS_MAX_INPUT_BYTES = "zero";
+    try {
+        assert.throws(() => createRuntime({ port: 0 }), /NANOFAAS_MAX_INPUT_BYTES/);
+    } finally {
+        if (saved === undefined) delete process.env.NANOFAAS_MAX_INPUT_BYTES;
+        else process.env.NANOFAAS_MAX_INPUT_BYTES = saved;
+    }
+});

@@ -156,6 +156,67 @@ class DeployCommandTest {
         assertThat(req.getBody().readUtf8()).contains("\"name\":\"echo\"");
     }
 
+    /** #346: a container-local server must not pull a tag that exists only in the local store. */
+    @Test
+    void localImageDeployRegistersTheBuildsImmutableId() throws Exception {
+        Path ctx = tmp.resolve("local-ctx");
+        Files.createDirectories(ctx);
+        Files.writeString(ctx.resolve("Dockerfile"), "FROM scratch\nLABEL probe=local-image\n");
+        Path fn = tmp.resolve("function.yaml");
+        Files.writeString(fn, """
+                name: echo
+                image: nanofaas-test-local:latest
+                executionMode: DEPLOYMENT
+                x-cli:
+                  build:
+                    context: %s
+                    dockerfile: %s/Dockerfile
+                    push: false
+                """.formatted(ctx, ctx));
+        server.enqueue(new MockResponse().setResponseCode(201)
+                .addHeader("Content-Type", "application/json").setBody("{\"name\":\"echo\"}"));
+
+        int exit = new CommandLine(new RootCommand()).execute(
+                "--endpoint", server.url("/").toString(), "deploy", "-f", fn.toString(), "--local-image");
+
+        assertThat(exit).isZero();
+        assertThat(server.takeRequest().getBody().readUtf8())
+                .containsPattern("\"image\":\"sha256:[0-9a-f]{64}\"");
+    }
+
+    @ParameterizedTest
+    @MethodSource("localImageIneligibleYamls")
+    void localImageRefusesAPushOrANonDeploymentFunctionBeforeBuilding(String yaml) throws Exception {
+        Path fn = tmp.resolve("function.yaml");
+        Files.writeString(fn, yaml.formatted(tmp.resolve("missing-context")));
+
+        int exit = new CommandLine(new RootCommand()).execute(
+                "--endpoint", server.url("/").toString(), "deploy", "-f", fn.toString(), "--local-image");
+
+        assertThat(exit).isNotZero();
+        assertThat(server.getRequestCount()).isZero();
+    }
+
+    private static Stream<String> localImageIneligibleYamls() {
+        return Stream.of("""
+                name: echo
+                image: nanofaas-test-local:latest
+                x-cli:
+                  build:
+                    context: %s
+                    push: true
+                """, """
+                name: echo
+                image: nanofaas-test-local:latest
+                executionMode: EXTERNAL
+                endpointUrl: http://127.0.0.1:1/invoke
+                x-cli:
+                  build:
+                    context: %s
+                    push: false
+                """);
+    }
+
     @Test
     void deployOn409ChangedImageRequiresReplace() throws Exception {
         Path ctx = tmp.resolve("build-ctx2");

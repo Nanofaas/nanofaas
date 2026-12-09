@@ -19,9 +19,9 @@ containerd makes explicit-resource catalog round trips safe.
 
 ## Build with published libraries
 
-Gradle resolves `io.github.nanofaas:containerd-java:0.25.0`,
-`io.github.nanofaas:containerd-java-cni:0.25.0`, and the transitive
-`io.github.nanofaas:libcni-java:0.24.0` from Maven Central without credentials.
+Gradle resolves `io.github.nanofaas:containerd-java:0.26.0`,
+`io.github.nanofaas:containerd-java-cni:0.26.0`, and the transitive
+`io.github.nanofaas:libcni-java:0.25.0` from Maven Central without credentials.
 The Java package names remain `io.nanofaas.containerd` and `io.libcni`.
 The [library publishing guide](https://github.com/Nanofaas/libcni-java/blob/master/docs/publishing.md)
 documents the namespace, signing key and GitHub Actions release workflow.
@@ -129,7 +129,7 @@ builds with `-PcontainerdMavenLocal=true` and
 `-Dmaven.repo.local=<remote repository>`. Point it at an isolated bootstrap
 output; do not stage an entire personal Maven cache. The runner's staging
 allowlist must include group `io.github.nanofaas`, `containerd-java` and
-`containerd-java-cni` 0.25.0, with `libcni-java` 0.24.0. NanoLab runners whose
+`containerd-java-cni` 0.26.0, with `libcni-java` 0.25.0. NanoLab runners whose
 allowlist still uses the previous groups or versions require an update before
 using the new bootstrap output. The NanoLab scenario
 revision in `dependencies.env` is pinned to the exact scenario checkout used by
@@ -151,7 +151,7 @@ names):
 | Environment variable | Meaning / default |
 | --- | --- |
 | `NANOFAAS_DEPLOYMENT_DEFAULTBACKEND` | `containerd` for new managed functions |
-| `SERVER_ADDRESS`, `SERVER_PORT`, `MANAGEMENT_SERVER_PORT` | `0.0.0.0`, `8080`, `8081` in the rootless service |
+| `SERVER_ADDRESS`, `SERVER_PORT`, `MANAGEMENT_SERVER_PORT` | `0.0.0.0`, `8080`, `8081` in the rootless service; `SERVER_ADDRESS` is the control-plane bind address (the provider has no listener of its own, and a replica is reached at its task's CNI address) |
 | `NANOFAAS_CONTAINERD_SOCKETPATH` | Absolute UDS; default `$XDG_RUNTIME_DIR/containerd/containerd.sock` |
 | `NANOFAAS_CONTAINERD_NAMESPACE` | Containerd namespace; default `nanofaas` |
 | `NANOFAAS_CONTAINERD_RUNTIMEBINARY` | `crun` |
@@ -162,7 +162,6 @@ names):
 | `NANOFAAS_CONTAINERD_STATEDIRECTORY` | Absolute writable client state; default `$HOME/.local/share/nanofaas/containerd` |
 | `NANOFAAS_CONTAINERD_REGISTRYHOSTSDIRECTORY` | Optional absolute registry hosts directory, read by the daemon; unset by default |
 | `NANOFAAS_CONTAINERD_CALLBACKURL` | Reachable function-to-control-plane URL, e.g. `http://10.90.0.1:8080` |
-| `NANOFAAS_CONTAINERD_BINDHOST` | Local bind host; default `127.0.0.1` |
 | `NANOFAAS_CONTAINERD_SYSTEMDCGROUP`, `NANOFAAS_CONTAINERD_CGROUPSPATH` | `true`; parent systemd slice `user.slice` (or parent cgroup directory when systemd cgroups are disabled) |
 | `NANOFAAS_CONTAINERD_CPUSET` | Optional cpuset string, subject to delegated CPUs |
 | `NANOFAAS_CONTAINERD_CNIPLUGINTIMEOUT` | CNI plugin timeout; default `30s` |
@@ -186,7 +185,7 @@ Function images must be pushed to a registry reachable *inside* RootlessKit;
 Docker's local image store is separate. For HTTP endpoints, custom CA trust or
 mirrors, set `nanofaas.containerd.registry-hosts-directory` (environment:
 `NANOFAAS_CONTAINERD_REGISTRYHOSTSDIRECTORY`) to the absolute daemon-side directory
-containing registry-specific `hosts.toml` files. The pinned `containerd-java` 0.25.0
+containing registry-specific `hosts.toml` files. The pinned `containerd-java` 0.26.0
 passes this directory in `OCIRegistry.resolver.host_dir` for Transfer pulls.
 The path must be readable in containerd's filesystem and mount namespace;
 NanoFaaS does not check its existence against the JVM's filesystem. Leaving it

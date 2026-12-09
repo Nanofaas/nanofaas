@@ -48,7 +48,7 @@ def handle(input_data):
 
 All count and byte limits must be positive integers. Timeouts must be finite and positive.
 The single-callback limit cannot exceed the aggregate pending-callback-byte limit.
-Final callback-delivery exhaustion increments
+A callback that is not delivered (attempts exhausted, or a permanent 4xx) increments
 `runtime_callback_delivery_failures_total{function=...}`; its only label is the
 process-local function name, keeping callback failure cardinality bounded.
 

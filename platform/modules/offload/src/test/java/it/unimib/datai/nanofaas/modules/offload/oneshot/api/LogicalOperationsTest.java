@@ -167,6 +167,36 @@ class LogicalOperationsTest {
         }
     }
 
+    @Test void administrativeReleaseRetiresTheReplayableActivationButKeepsTheEpochFence() {
+        try (var f = new Fixture()) {
+            f.configure();
+            when(f.actuator.drainAndRelease()).thenReturn(Mono.just(true));
+            assertThat(f.operations.prepareLogical("session", 0, f.window()).block().status())
+                    .isEqualTo(PlanActivation.Status.NEGOTIATED);
+            assertThat(f.operations.activate("session", 0).block().status()).isEqualTo(PlanActivation.Status.PREPARED);
+            assertThat(f.operations.activate("session", 0).block().status()).isEqualTo(PlanActivation.Status.PREPARED);
+
+            assertThat(f.operations.drainAndRelease().block()).isTrue();
+
+            assertThatThrownBy(() -> f.operations.activate("session", 0).block())
+                    .isInstanceOf(IllegalStateException.class).hasMessage("logical epoch is not staged");
+            assertThatThrownBy(() -> f.operations.prepareLogical("session", 0, f.window()).block())
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("not monotonic");
+            verify(f.actuator, times(1)).activate("session", 0);
+        }
+    }
+
+    @Test void anIncompleteReleaseKeepsTheActivationReplayable() {
+        try (var f = new Fixture()) {
+            f.configure();
+            when(f.actuator.drainAndRelease()).thenReturn(Mono.just(false));
+            f.operations.prepareLogical("session", 0, f.window()).block();
+            f.operations.activate("session", 0).block();
+            assertThat(f.operations.drainAndRelease().block()).isFalse();
+            assertThat(f.operations.activate("session", 0).block().status()).isEqualTo(PlanActivation.Status.PREPARED);
+        }
+    }
+
     @Test void stopDuringInputPinningCannotStageAPlanAfterRestart() {
         try(var f=new Fixture()) {
             f.configure();

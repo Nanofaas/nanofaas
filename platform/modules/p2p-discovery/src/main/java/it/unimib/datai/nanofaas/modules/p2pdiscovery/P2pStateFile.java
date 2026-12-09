@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.util.regex.Pattern;
 
 /** Loads the YAML file at boot and rewrites only its {@code state} section, atomically. */
 public final class P2pStateFile {
@@ -20,6 +21,8 @@ public final class P2pStateFile {
     // strict: a misspelled operator key is an error (warned, and the text backed up before any rewrite), not silence
     private static final YAMLMapper YAML = YAMLMapper.builder()
             .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
+
+    private static final String TEMP_SUFFIX = ".tmp";
 
     private final Path path;
 
@@ -66,13 +69,19 @@ public final class P2pStateFile {
         return candidate;
     }
 
-    /** Deletes temporary files a killed process left next to the file; call at startup, before any save. */
+    /**
+     * Deletes temporary files a killed process left next to the file; call at startup, before any save.
+     * Only names {@link #saveState} itself creates ({@code <file>.~<digits>.tmp}) are touched: a prefix
+     * match alone also caught the operator's files and those of another state path such as {@code <file>-peer}.
+     */
     public void removeStaleTempFiles() {
         Path dir = path.toAbsolutePath().getParent();
         if (dir == null || !Files.isDirectory(dir)) {
             return;
         }
-        try (DirectoryStream<Path> stale = Files.newDirectoryStream(dir, path.getFileName() + "*.tmp")) {
+        Pattern owned = Pattern.compile(Pattern.quote(tempPrefix()) + "\\d+" + Pattern.quote(TEMP_SUFFIX));
+        try (DirectoryStream<Path> stale = Files.newDirectoryStream(dir,
+                p -> owned.matcher(String.valueOf(p.getFileName())).matches())) {
             for (Path p : stale) {
                 Files.deleteIfExists(p);
             }
@@ -81,13 +90,18 @@ public final class P2pStateFile {
         }
     }
 
+    /** The digits {@link Files#createTempFile} appends follow this separator, so no other path's prefix matches. */
+    private String tempPrefix() {
+        return path.getFileName() + ".~";
+    }
+
     /** Keeps the operator's {@code config}, replaces {@code state}; write temp file then atomic move. */
     public synchronized void saveState(P2pFile.State state) {
         try {
             Path dir = path.toAbsolutePath().getParent();
             Files.createDirectories(dir);
             P2pFile out = new P2pFile(existingOrBackedUp().config(), state);
-            Path tmp = Files.createTempFile(dir, path.getFileName().toString(), ".tmp");
+            Path tmp = Files.createTempFile(dir, tempPrefix(), TEMP_SUFFIX);
             try {
                 YAML.writeValue(tmp.toFile(), out);
                 try (FileChannel ch = FileChannel.open(tmp, StandardOpenOption.WRITE)) {

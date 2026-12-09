@@ -404,6 +404,38 @@ class ManagedReplicaPoolTest {
         }
     }
 
+    /** #343: an ordinary lease closed inside the budget must end the drain wait as success. */
+    @Test void anOrdinaryDrainSucceedsWhenTheLastLeaseClosesWithinTheBudget() throws Exception {
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor(); var pool = pool(executor, new Probe())) {
+            pool.updateBackends(List.of("http://a"));
+            var lease = pool.acquire("work", "1");
+            assertThat(lease.markDispatched()).isTrue();
+            pool.beginDrain("http://a");
+            var result = new CompletableFuture<Boolean>();
+            long started = System.nanoTime();
+            var waiter = Thread.ofPlatform().start(() -> result.complete(pool.awaitDrained("http://a", Duration.ofMillis(40))));
+            while (waiter.getState() != Thread.State.TIMED_WAITING && !result.isDone()) Thread.onSpinWait();
+            lease.close();
+            long releasedAfter = System.nanoTime() - started;
+            org.junit.jupiter.api.Assumptions.assumeTrue(releasedAfter < Duration.ofMillis(40).toNanos(), "release within budget");
+            assertThat(result.get(2, TimeUnit.SECONDS)).isTrue();
+        }
+    }
+
+    @Test void anOrdinaryDrainTimesOutWhileTheLeaseIsStillHeld() throws Exception {
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor(); var pool = pool(executor, new Probe())) {
+            pool.updateBackends(List.of("http://a"));
+            var lease = pool.acquire("work", "1");
+            assertThat(lease.markDispatched()).isTrue();
+            pool.beginDrain("http://a");
+            long started = System.nanoTime();
+            assertThat(pool.awaitDrained("http://a", Duration.ofMillis(40))).isFalse();
+            assertThat(System.nanoTime() - started).isGreaterThanOrEqualTo(Duration.ofMillis(40).toNanos());
+            lease.close();
+            assertThat(pool.awaitDrained("http://a", Duration.ofMillis(40))).isTrue();
+        }
+    }
+
     private static ManagedReplicaPool pool(Executor executor, RuntimeExecutionProbe probe) {
         return new ManagedReplicaPool(probe, executor, Duration.ofSeconds(1));
     }

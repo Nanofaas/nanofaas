@@ -60,4 +60,35 @@ class NodeInformationCodecTest {
         json = "{\"futureField\":true," + json.substring(1);
         assertThat(codec.decode(json.getBytes(StandardCharsets.UTF_8), "a").nodeId()).isEqualTo("a");
     }
+
+    /** #345: the 16,384 UTF-16-unit value limit must not depend on what the decoder read before. */
+    @Test void stringValueLimitIsIndependentOfDecoderHistory() {
+        String sparse = new String(codec.encode(snapshot(List.of())), StandardCharsets.UTF_8);
+        java.util.function.Function<String, String> unknown = value -> "{\"future\":\"" + value + "\"," + sparse.substring(1);
+        java.util.function.Function<String, String> known = value -> new String(codec.encode(snapshot(
+                List.of(new FunctionInfo("fn", "LOCAL", value, null)))), StandardCharsets.UTF_8);
+        var cases = new java.util.LinkedHashMap<String, Boolean>();
+        cases.put(unknown.apply("x".repeat(16_384)), true);
+        cases.put(unknown.apply("x".repeat(16_385)), false);
+        cases.put(known.apply("x".repeat(16_384)), true);
+        // encode() would replace an oversized category, so the over-limit value is spliced in.
+        cases.put(known.apply("x".repeat(16_384)).replace("x".repeat(16_384), "x".repeat(16_385)), false);
+        cases.put(known.apply("\u00e8".repeat(9_000)), true);
+        cases.put(unknown.apply("\ud83d\ude00".repeat(8_192)), true);
+        cases.put(unknown.apply("\ud83d\ude00".repeat(8_193)), false);
+        cases.put("{\"" + "k".repeat(17_000) + "\":null," + sparse.substring(1), true);
+        cases.put(sparse + " {}", false);
+        var reused = new NodeInformationCodec();
+        for (int warm = 0; warm < 3; warm++) {
+            for (var c : cases.entrySet()) {
+                byte[] bytes = c.getKey().getBytes(StandardCharsets.UTF_8);
+                assertThat(accepts(new NodeInformationCodec(), bytes)).as("fresh, %s", c.getKey().length()).isEqualTo(c.getValue());
+                assertThat(accepts(reused, bytes)).as("reused, %s", c.getKey().length()).isEqualTo(c.getValue());
+            }
+        }
+    }
+
+    private static boolean accepts(NodeInformationCodec codec, byte[] bytes) {
+        try { codec.decode(bytes, "a"); return true; } catch (IllegalArgumentException e) { return false; }
+    }
 }

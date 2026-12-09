@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Publishes what the internal autoscaler decided, so a run can be explained afterwards.
@@ -38,7 +39,8 @@ public class ScalingDecisionMetrics {
         // Ratios are continuous; the gauges are integers, so the ratio is scaled by 1000
         // rather than rounded away — at target 100 and 365 req/s it is 3.65, which would
         // otherwise be reported as 3 or 4.
-        values.ratioMilli.set((int) Math.round(decision.maxRatio() * 1000));
+        // A tiny valid target can push the scaled ratio past the int range, hence the long.
+        values.ratioMilli.set(Math.round(decision.maxRatio() * 1000));
         values.recommended.set(decision.recommendedReplicas());
         values.desired.set(decision.desiredReplicas());
         values.limited.set(decision.limited() ? 1 : 0);
@@ -56,12 +58,13 @@ public class ScalingDecisionMetrics {
         AtomicInteger recommended = new AtomicInteger();
         AtomicInteger desired = new AtomicInteger();
         AtomicInteger limited = new AtomicInteger();
-        AtomicInteger ratioMilli = new AtomicInteger();
+        AtomicLong ratioMilli = new AtomicLong();
 
         ids.add(gauge("function_scaling_recommended_replicas", recommended, functionName));
         ids.add(gauge("function_scaling_desired_replicas", desired, functionName));
         ids.add(gauge("function_scaling_limited", limited, functionName));
-        ids.add(gauge("function_scaling_ratio_milli", ratioMilli, functionName));
+        ids.add(Gauge.builder("function_scaling_ratio_milli", ratioMilli, AtomicLong::get)
+                .tag("function", functionName).register(registry).getId());
 
         return new Values(recommended, desired, limited, ratioMilli, ids);
     }
@@ -76,7 +79,7 @@ public class ScalingDecisionMetrics {
     private record Values(AtomicInteger recommended,
                           AtomicInteger desired,
                           AtomicInteger limited,
-                          AtomicInteger ratioMilli,
+                          AtomicLong ratioMilli,
                           List<Meter.Id> meterIds) {
     }
 }

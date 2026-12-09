@@ -123,14 +123,16 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
             var period=Duration.between(startsAt,endsAt);
             if(period.compareTo(Duration.ofDays(1))>0 || timing==null && startsAt.isAfter(now.get().plus(Duration.ofDays(1))) || selected.auctionBudget().toNanos()>period.toNanos()*selected.maxAuctionFraction())
                 return Mono.just(failure(epoch,started,"auction budget too large for period"));
-            long untilStart=timing==null?Duration.between(now.get(),startsAt).toNanos():timing.activationDeadline()-nanos.getAsLong();
+            long afterFreeze=nanos.getAsLong();
+            long untilStart=timing==null?Duration.between(now.get(),startsAt).toNanos():timing.activationDeadline()-afterFreeze;
             if(untilStart<=0) return Mono.just(new EpochOutcome(epoch,EpochOutcome.Status.DEADLINE,null,nanos.getAsLong()-started,0,0,"epoch started during input freeze"));
             var peers=new LinkedHashMap<String,PeerEndpoint>();
             for(var peer:transport.activeNeighbors()) if(!peer.peerId().equals(local.peerId())) {
                 if(peers.put(peer.peerId(),peer)!=null) return Mono.just(failure(epoch,started,"duplicate peer identity"));
             }
             if(peers.size()>selected.maxPeers()) return Mono.just(failure(epoch,started,"peer bound exceeded"));
-            var run=new Run(local,peers,epoch,startsAt,endsAt,started,timing==null?started+Math.min(untilStart,selected.auctionBudget().toNanos()):timing.auctionDeadline(selected.auctionBudget()),selected.queueCapacity());
+            // V1: the time left until the start is measured after the freeze, so it counts from there.
+            var run=new Run(local,peers,epoch,startsAt,endsAt,started,timing==null?Math.min(started+selected.auctionBudget().toNanos(),afterFreeze+untilStart):timing.auctionDeadline(selected.auctionBudget()),selected.queueCapacity());
             run.input=frozen;run.settings=selected;run.timing=timing;
             synchronized(this) {
                 if(!running || token!=lifecycle) return Mono.just(failure(epoch,started,"coordinator stopped during preparation"));

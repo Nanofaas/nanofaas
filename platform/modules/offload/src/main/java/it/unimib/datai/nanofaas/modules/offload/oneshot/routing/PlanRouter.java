@@ -78,6 +78,8 @@ public final class PlanRouter {
         // text is read into a tree here - the one place the control plane looks inside it.
         Object input=task.request().input();
         if(input instanceof it.unimib.datai.nanofaas.common.model.RawJson raw) input=mapper.readValue(raw.json(),Object.class);
+        // An overflowed number reads as an infinity, which the writer emits as the string "Infinity".
+        if(!finite(input)) return PlannedInvocationRoute.reject("workload input has a number outside the finite range");
         if(!ServiceProfileStore.hash(mapper.writeValueAsBytes(input)).equals(configured.inputHash())) return PlannedInvocationRoute.reject("workload input differs from calibration");
         var metadata=context.metadata();
         if(context.offloadedHop() && (metadata==null || peers.activeNeighbors().stream().noneMatch(p->p.peerId().equals(metadata.origin()) && p.incarnation().equals(metadata.originIncarnation()))))
@@ -115,6 +117,15 @@ public final class PlanRouter {
         var peer=peers.activeNeighbors().stream().filter(p->p.peerId().equals(assignment.sellerId()) && p.incarnation().equals(assignment.sellerIncarnation())).findFirst();
         if(peer.isEmpty()) return cloud(settings.get(),plan.epoch());
         return remote(peer.get().invocationUri().toString(),peer.get().peerId(),plan.epoch(),assignment.id(),plan.nodeId(),plan.incarnation());
+    }
+    private static boolean finite(Object value) {
+        return switch(value) {
+            case Double d -> Double.isFinite(d);
+            case Float f -> Float.isFinite(f);
+            case Map<?,?> map -> map.values().stream().allMatch(PlanRouter::finite);
+            case Collection<?> items -> items.stream().allMatch(PlanRouter::finite);
+            case null, default -> true;
+        };
     }
     private PlannedInvocationRoute cloud(OneShotSettings settings,long epoch) {
         var local=peers.localEndpoint().orElse(null);if(local==null) return PlannedInvocationRoute.reject("origin endpoint unavailable");

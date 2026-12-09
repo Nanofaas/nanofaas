@@ -170,6 +170,16 @@ function resolveHandlerTimeoutMs(timeout?: number): number {
     return parsed;
 }
 
+/** An explicit option wins; otherwise the NANOFAAS_* variable the other SDKs read; otherwise the default. */
+function fromEnv(option: number | undefined, name: string, fallback: number): number {
+    if (option !== undefined) return option;
+    const raw = readEnvString(name);
+    if (!raw) return fallback;
+    const parsed = Number(raw);
+    if (!Number.isInteger(parsed) || parsed <= 0) throw new Error(`Invalid ${name} value: ${raw}`);
+    return parsed;
+}
+
 function finitePositive(name: string, value: number, integer = false): number {
     if (!Number.isFinite(value) || value <= 0 || (integer && !Number.isInteger(value))) {
         throw new Error(`${name} must be a finite positive ${integer ? "integer" : "number"}`);
@@ -183,7 +193,7 @@ function resolveOptions(options: RuntimeOptions): ResolvedRuntimeOptions {
     );
     const maxCallbackPayloadBytes = finitePositive(
         "maxCallbackPayloadBytes",
-        options.maxCallbackPayloadBytes ?? DEFAULT_MAX_CALLBACK_PAYLOAD_BYTES,
+        fromEnv(options.maxCallbackPayloadBytes, "NANOFAAS_MAX_CALLBACK_PAYLOAD_BYTES", DEFAULT_MAX_CALLBACK_PAYLOAD_BYTES),
         true,
     );
     if (maxCallbackPayloadBytes < MIN_CALLBACK_PAYLOAD_BYTES) {
@@ -192,7 +202,7 @@ function resolveOptions(options: RuntimeOptions): ResolvedRuntimeOptions {
         );
     }
     const maxOutputBytes = finitePositive(
-        "maxOutputBytes", options.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES, true,
+        "maxOutputBytes", fromEnv(options.maxOutputBytes, "NANOFAAS_MAX_OUTPUT_BYTES", DEFAULT_MAX_OUTPUT_BYTES), true,
     );
     if (maxOutputBytes < MIN_OUTPUT_PAYLOAD_BYTES) {
         throw new Error(`maxOutputBytes must be at least ${MIN_OUTPUT_PAYLOAD_BYTES} bytes`);
@@ -205,17 +215,17 @@ function resolveOptions(options: RuntimeOptions): ResolvedRuntimeOptions {
         callbackQueueSize,
         maxConcurrentHandlers: finitePositive(
             "maxConcurrentHandlers",
-            options.maxConcurrentHandlers ?? DEFAULT_MAX_CONCURRENT_HANDLERS,
+            fromEnv(options.maxConcurrentHandlers, "NANOFAAS_MAX_CONCURRENT_HANDLERS", DEFAULT_MAX_CONCURRENT_HANDLERS),
             true,
         ),
         maxInputBytes: finitePositive(
-            "maxInputBytes", options.maxInputBytes ?? DEFAULT_MAX_INPUT_BYTES, true,
+            "maxInputBytes", fromEnv(options.maxInputBytes, "NANOFAAS_MAX_INPUT_BYTES", DEFAULT_MAX_INPUT_BYTES), true,
         ),
         maxOutputBytes,
         maxCallbackPayloadBytes,
         maxPendingCallbackBytes: finitePositive(
             "maxPendingCallbackBytes",
-            options.maxPendingCallbackBytes ?? DEFAULT_MAX_PENDING_CALLBACK_BYTES,
+            fromEnv(options.maxPendingCallbackBytes, "NANOFAAS_MAX_PENDING_CALLBACK_BYTES", DEFAULT_MAX_PENDING_CALLBACK_BYTES),
             true,
         ),
         bodyReadTimeoutMs: finitePositive(
@@ -226,7 +236,7 @@ function resolveOptions(options: RuntimeOptions): ResolvedRuntimeOptions {
             options.callbackAttemptTimeoutMs ?? DEFAULT_CALLBACK_ATTEMPT_TIMEOUT_MS,
         ),
         callbackMaxAttempts: finitePositive(
-            "callbackMaxAttempts", options.callbackMaxAttempts ?? DEFAULT_CALLBACK_MAX_ATTEMPTS, true,
+            "callbackMaxAttempts", fromEnv(options.callbackMaxAttempts, "NANOFAAS_CALLBACK_MAX_ATTEMPTS", DEFAULT_CALLBACK_MAX_ATTEMPTS), true,
         ),
         shutdownTimeoutMs: finitePositive(
             "shutdownTimeoutMs", options.shutdownTimeoutMs ?? DEFAULT_SHUTDOWN_TIMEOUT_MS,
