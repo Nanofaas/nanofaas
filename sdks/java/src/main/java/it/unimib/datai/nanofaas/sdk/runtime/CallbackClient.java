@@ -63,7 +63,6 @@ public class CallbackClient {
      * @param attemptIndex zero-based index of the attempt just completed (0 = first retry delay)
      */
     protected void sleepBeforeRetry(int attemptIndex) throws InterruptedException {
-        // Attempts beyond the table keep its last delay; NANOFAAS_CALLBACK_MAX_ATTEMPTS may exceed it.
         Thread.sleep(RETRY_DELAYS_MS[Math.min(attemptIndex, RETRY_DELAYS_MS.length - 1)]);
     }
 
@@ -154,13 +153,11 @@ public class CallbackClient {
             request.header("X-Dispatch-Attempt", dispatchAttempt);
         }
 
-        var status = request.body(payload)
+        var response = request.body(payload)
                 .retrieve()
-                .toBodilessEntity()
-                .getStatusCode();
-        if (!status.is2xxSuccessful()) {
-            // The default handler accepts a 3xx; only a 2xx is delivery, and a redirect is retried.
-            throw new RestClientException("Callback answered " + status.value());
+                .toBodilessEntity();
+        if (!response.getStatusCode().is2xxSuccessful()) {
+            throw new RestClientException("Unexpected callback HTTP status " + response.getStatusCode().value());
         }
     }
 

@@ -19,10 +19,16 @@ import (
 
 func TestSharedFailureWireCorpus(t *testing.T) {
 	var corpus struct {
-		SuccessOutput map[string]any
-		Config        struct {
+		SuccessOutput      map[string]any
+		InvocationEnvelope struct {
+			Valid     json.RawMessage
+			Malformed string
+		}
+		Config struct {
 			DeadlineMS, BodyReadTimeoutMS, CallbackAttemptTimeoutMS, CallbackMaxAttempts, DispatchAttempt int
 			ExecutionID, TraceID                                                                          string
+			CallbackBasePath                                                                              string
+			MaxCallbackPayloadBytes                                                                       int64
 		}
 		ContractDefinitions map[string]struct {
 			HTTPStatus        int
@@ -52,17 +58,23 @@ func TestSharedFailureWireCorpus(t *testing.T) {
 			type callback struct {
 				Payload              map[string]any
 				Attempt, Trace, Path string
+				Size                 int
 			}
 			var calls []callback
 			release := make(chan struct{})
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				body, err := io.ReadAll(r.Body)
+				if err != nil {
+					t.Error(err)
+					return
+				}
 				var payload map[string]any
-				if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+				if err := json.Unmarshal(body, &payload); err != nil {
 					t.Error(err)
 					return
 				}
 				mu.Lock()
-				calls = append(calls, callback{payload, r.Header.Get("X-Dispatch-Attempt"), r.Header.Get("X-Trace-Id"), r.URL.Path})
+				calls = append(calls, callback{payload, r.Header.Get("X-Dispatch-Attempt"), r.Header.Get("X-Trace-Id"), r.URL.Path, len(body)})
 				mu.Unlock()
 				if name == "callback-io-timeout" {
 					select {
@@ -79,7 +91,12 @@ func TestSharedFailureWireCorpus(t *testing.T) {
 			}))
 			defer server.Close()
 			defer close(release)
-			rt := newLimitedTestRuntime(RuntimeSettings{CallbackURL: server.URL, CallbackMaxAttempts: corpus.Config.CallbackMaxAttempts, BodyReadTimeout: time.Duration(corpus.Config.BodyReadTimeoutMS) * time.Millisecond, CallbackAttemptTimeout: time.Duration(corpus.Config.CallbackAttemptTimeoutMS) * time.Millisecond})
+			rt := newLimitedTestRuntime(RuntimeSettings{
+				CallbackURL: server.URL + corpus.Config.CallbackBasePath, CallbackMaxAttempts: corpus.Config.CallbackMaxAttempts,
+				MaxCallbackPayloadBytes: corpus.Config.MaxCallbackPayloadBytes,
+				BodyReadTimeout:         time.Duration(corpus.Config.BodyReadTimeoutMS) * time.Millisecond,
+				CallbackAttemptTimeout:  time.Duration(corpus.Config.CallbackAttemptTimeoutMS) * time.Millisecond,
+			})
 			rt.callbackClient.retryDelays = make([]int, corpus.Config.CallbackMaxAttempts)
 			var started atomic.Bool
 			rt.Register("failure", func(context.Context, InvocationRequest) (any, error) {
@@ -87,11 +104,16 @@ func TestSharedFailureWireCorpus(t *testing.T) {
 				if name == "envelope-serialization-failure" {
 					return HandlerResponse{Output: func() {}, StatusCode: 201}, nil
 				}
+				if name == "callback-payload-too-large" {
+					return strings.Repeat("x", int(corpus.Config.MaxCallbackPayloadBytes)), nil
+				}
 				return corpus.SuccessOutput, nil
 			})
-			var body io.Reader = strings.NewReader(`{"input":null}`)
+			var body io.Reader = strings.NewReader(string(corpus.InvocationEnvelope.Valid))
 			if name == "ingress-io-timeout" {
 				body = &blockingBody{closed: make(chan struct{})}
+			} else if name == "malformed-invocation-json" {
+				body = strings.NewReader(corpus.InvocationEnvelope.Malformed)
 			}
 			req := httptest.NewRequest("POST", "/invoke", body)
 			req.Header.Set("X-Execution-Id", corpus.Config.ExecutionID)
@@ -155,7 +177,10 @@ func TestSharedFailureWireCorpus(t *testing.T) {
 				t.Fatalf("attempts=%d want=%d", len(calls), expected.CallbackAttempts)
 			}
 			for _, call := range calls {
-				if !strings.Contains(call.Path, corpus.Config.ExecutionID) {
+				if int64(call.Size) > corpus.Config.MaxCallbackPayloadBytes {
+					t.Fatalf("callback size=%d", call.Size)
+				}
+				if call.Path != "/callbacks/"+corpus.Config.ExecutionID+":complete" {
 					t.Fatalf("callback path=%s", call.Path)
 				}
 				if call.Attempt != strconv.Itoa(corpus.Config.DispatchAttempt) || call.Trace != corpus.Config.TraceID {

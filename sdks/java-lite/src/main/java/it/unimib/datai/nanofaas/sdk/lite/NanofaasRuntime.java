@@ -185,12 +185,11 @@ public final class NanofaasRuntime {
 
     public static final class Builder {
         private FunctionHandler handler;
-        private int port = 8080;
+        private Integer port;
         private String functionName;
         private Supplier<CallbackClient> callbackClientFactory;
         private Supplier<ExecutorService> serverExecutorFactory = Executors::newVirtualThreadPerTaskExecutor;
         private ExecutorService injectedServerExecutor;
-        /** Null: NANOFAAS_SHUTDOWN_TIMEOUT_MS, as the invoke handler loads it. */
         private Duration shutdownTimeout;
         private ShutdownHooks shutdownHooks = ShutdownHooks.jvm();
 
@@ -248,6 +247,10 @@ public final class NanofaasRuntime {
                 throw new IllegalStateException("FunctionHandler must be set");
             }
 
+            String environmentPort = System.getenv("PORT");
+            int effectivePort = port != null ? port
+                    : environmentPort == null || environmentPort.isBlank() ? 8080
+                    : Integer.parseInt(environmentPort.strip());
             String effectiveName = functionName;
             if (effectiveName == null || effectiveName.isBlank()) {
                 effectiveName = System.getenv("FUNCTION_NAME");
@@ -267,29 +270,29 @@ public final class NanofaasRuntime {
             ExecutorService serverExecutor = null;
             HttpServer server = null;
             InvokeHandler invokeHandler = null;
+            Duration effectiveShutdownTimeout = shutdownTimeout == null ? DEFAULT_SHUTDOWN_TIMEOUT : shutdownTimeout;
             try {
                 serverExecutor = ownsServerExecutor
                         ? serverExecutorFactory.get()
                         : injectedServerExecutor;
-                server = HttpServer.create(new InetSocketAddress(port), 0);
+                server = HttpServer.create(new InetSocketAddress(effectivePort), 0);
                 server.setExecutor(serverExecutor);
                 invokeHandler = new InvokeHandler(
                         handler, callbackClient, metrics, objectMapper, effectiveName);
+                if (shutdownTimeout == null) effectiveShutdownTimeout = invokeHandler.configuredShutdownTimeout();
                 server.createContext("/invoke", invokeHandler);
                 server.createContext("/health", new HealthHandler());
                 server.createContext("/metrics", new MetricsHandler(metrics.getRegistry()));
 
                 return new NanofaasRuntime(server, server.getAddress().getPort(), effectiveName, invokeHandler, callbackClient,
-                        serverExecutor, ownsServerExecutor,
-                        shutdownTimeout != null ? shutdownTimeout : invokeHandler.configuredShutdownTimeout(),
-                        shutdownHooks);
+                        serverExecutor, ownsServerExecutor, effectiveShutdownTimeout, shutdownHooks);
             } catch (IOException e) {
                 cleanupPartialBuild(server, invokeHandler, callbackClient, serverExecutor,
-                        ownsServerExecutor, shutdownTimeout != null ? shutdownTimeout : DEFAULT_SHUTDOWN_TIMEOUT);
+                        ownsServerExecutor, effectiveShutdownTimeout);
                 throw new RuntimeException("Failed to create HTTP server on port " + port, e);
             } catch (RuntimeException e) {
                 cleanupPartialBuild(server, invokeHandler, callbackClient, serverExecutor,
-                        ownsServerExecutor, shutdownTimeout != null ? shutdownTimeout : DEFAULT_SHUTDOWN_TIMEOUT);
+                        ownsServerExecutor, effectiveShutdownTimeout);
                 throw e;
             }
         }

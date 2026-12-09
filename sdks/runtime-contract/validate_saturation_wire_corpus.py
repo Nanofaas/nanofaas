@@ -377,20 +377,38 @@ def apply_size_relation(size: int, limit: int, relation: str,
 
 def validate_failure_document(document: Any) -> None:
     finite_json(document, "$")
-    root = exact_keys(document, {"schemaVersion", "contractDefinitions", "config", "finalCounters", "knownDifferences", "successOutput"}, "$")
+    root = exact_keys(document, {"schemaVersion", "contractDefinitions", "config", "invocationEnvelope",
+        "finalCounters", "knownDifferences", "successOutput"}, "$")
     if root["successOutput"] != {"result": "ok"}:
         fail("$/successOutput", "contradicts the shared success output")
     config = exact_keys(root["config"], {"deadlineMs", "bodyReadTimeoutMs", "callbackAttemptTimeoutMs",
-        "callbackMaxAttempts", "executionId", "dispatchAttempt", "traceId"}, "$/config")
+        "callbackMaxAttempts", "maxCallbackPayloadBytes", "callbackBasePath", "executionId", "dispatchAttempt", "traceId"}, "$/config")
     for key in ("deadlineMs", "bodyReadTimeoutMs", "callbackAttemptTimeoutMs", "callbackMaxAttempts", "dispatchAttempt"):
         integer(config[key], f"$/config/{key}", minimum=1)
     for key in ("executionId", "traceId"):
         string(config[key], f"$/config/{key}")
+    integer(config["maxCallbackPayloadBytes"], "$/config/maxCallbackPayloadBytes", minimum=256)
+    if config["callbackBasePath"] != "/callbacks/seed:complete":
+        fail("$/config/callbackBasePath", "must exercise completion suffix replacement")
     if config["deadlineMs"] <= config["callbackAttemptTimeoutMs"] * config["callbackMaxAttempts"]:
         fail("$/config/deadlineMs", "must allow all finite callback attempts")
+    envelope = exact_keys(root["invocationEnvelope"],
+        {"valid", "malformed", "malformedCallbackRuntimes"}, "$/invocationEnvelope")
+    valid = exact_keys(envelope["valid"], {"input", "metadata", "headers"}, "$/invocationEnvelope/valid")
+    for field in ("metadata", "headers"):
+        for key, value in object_map(valid[field], f"$/invocationEnvelope/valid/{field}", nonempty=True).items():
+            string(value, f"$/invocationEnvelope/valid/{field}/{key}")
+    if envelope["malformed"] != "{":
+        fail("$/invocationEnvelope/malformed", "must contain incomplete JSON")
+    if envelope["malformedCallbackRuntimes"] != ["java-lite", "javascript", "python"]:
+        fail("$/invocationEnvelope/malformedCallbackRuntimes", "must list runtimes retaining a callback on JSON rejection")
     expected = {
         "envelope-serialization-failure": (500, "OUTPUT_SERIALIZATION_ERROR", True, True, 1, True, None),
         "callback-http-rejected": (200, None, True, True, config["callbackMaxAttempts"], False, 503),
+        "callback-http-redirect": (200, None, True, True, config["callbackMaxAttempts"], False, 302),
+        "callback-http-permanent": (200, None, True, True, 1, False, 400),
+        "callback-payload-too-large": (500, "RUNTIME_OUTPUT_TOO_LARGE", True, True, 1, True, 204),
+        "malformed-invocation-json": (400, None, False, False, 0, False, None),
         "ingress-io-timeout": (408, "RUNTIME_BODY_READ_TIMEOUT", False, False, 0, False, None),
         "callback-io-timeout": (200, None, True, True, config["callbackMaxAttempts"], False, None),
     }

@@ -1,6 +1,8 @@
 package it.unimib.datai.nanofaas.sdk.runtime;
 
 import static it.unimib.datai.nanofaas.common.logging.LogSanitizer.singleLine;
+import static it.unimib.datai.nanofaas.sdk.runtime.CallbackPayload.OUTPUT_TOO_LARGE_CODE;
+import static it.unimib.datai.nanofaas.sdk.runtime.CallbackPayload.OUTPUT_TOO_LARGE_MESSAGE;
 
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
@@ -220,19 +222,16 @@ public class CallbackDispatcher {
                     reservation, executionId, serialized, traceId, dispatchAttempt);
             return execute(task, executionId);
         } catch (BoundedJson.PayloadTooLargeException _) {
-            // The contract still owes the control plane a terminal callback, so an error replaces it.
-            try {
-                byte[] error = callbackClient.serializeBounded(CallbackPayload.error(
-                        "RUNTIME_OUTPUT_TOO_LARGE", "Runtime output exceeds configured byte limit"), maxCallbackBytes);
-                reservation.shrinkTo(error.length);
-                SubmitResult sent = execute(new CallbackTask(reservation, executionId, error, traceId, dispatchAttempt),
-                        executionId);
-                return sent == SubmitResult.ACCEPTED ? SubmitResult.PAYLOAD_TOO_LARGE : sent;
-            } catch (BoundedJson.PayloadTooLargeException | BoundedJson.SerializationException _) {
+            if (payload.success()) {
+                // The original reservation still owns this invocation's terminal callback.
+                submit(reservation, executionId, CallbackPayload.error(OUTPUT_TOO_LARGE_CODE, OUTPUT_TOO_LARGE_MESSAGE),
+                        traceId, dispatchAttempt);
+            } else {
                 reservation.close();
-                recordRejection(executionId);
-                return SubmitResult.PAYLOAD_TOO_LARGE;
+                recordDeliveryFailure();
+                log.warn("Rejecting oversized error callback for execution {}", singleLine(executionId));
             }
+            return SubmitResult.PAYLOAD_TOO_LARGE;
         } catch (BoundedJson.SerializationException ex) {
             reservation.close();
             recordRejection(executionId);
@@ -255,6 +254,10 @@ public class CallbackDispatcher {
     private void recordRejection(String executionId) {
         log.warn("Rejecting callback for execution {} because dispatcher capacity is full",
                 singleLine(executionId)); // NOSONAR (java:S2629): warn/error logging is always on; singleLine is a bounded sanitizer
+        recordDeliveryFailure();
+    }
+
+    private void recordDeliveryFailure() {
         if (runtimeMetrics != null) {
             runtimeMetrics.recordCallbackFailure();
         }

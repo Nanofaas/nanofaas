@@ -24,13 +24,16 @@ def test_shared_failure_case(case, monkeypatch):
     if difference:
         expected['errorCode'] = difference['errorCode']
     config = CORPUS['config']
+    invocation = CORPUS['invocationEnvelope']
+    if case == 'malformed-invocation-json' and 'python' in invocation['malformedCallbackRuntimes']:
+        expected.update(errorCode='INVALID_JSON', callbackAttempts=1, callbackDelivered=True)
     calls = []
     release = threading.Event()
 
     class Callback(BaseHTTPRequestHandler):
         def do_POST(self):
-            payload = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
-            calls.append((payload, self.headers.get('X-Dispatch-Attempt'), self.headers.get('X-Trace-Id'), self.path))
+            body = self.rfile.read(int(self.headers['Content-Length']))
+            calls.append((json.loads(body), len(body), self.headers.get('X-Dispatch-Attempt'), self.headers.get('X-Trace-Id'), self.path))
             if case == 'callback-io-timeout':
                 release.wait(config['deadlineMs'] / 1000)
                 return
@@ -42,8 +45,9 @@ def test_shared_failure_case(case, monkeypatch):
     server.daemon_threads = True
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    monkeypatch.setenv('CALLBACK_URL', f'http://127.0.0.1:{server.server_port}')
+    monkeypatch.setenv('CALLBACK_URL', f"http://127.0.0.1:{server.server_port}{config['callbackBasePath']}")
     monkeypatch.setenv('NANOFAAS_CALLBACK_MAX_ATTEMPTS', str(config['callbackMaxAttempts']))
+    monkeypatch.setenv('NANOFAAS_MAX_CALLBACK_PAYLOAD_BYTES', str(config['maxCallbackPayloadBytes']))
     monkeypatch.setenv('NANOFAAS_CALLBACK_ATTEMPT_TIMEOUT', str(config['callbackAttemptTimeoutMs']))
     monkeypatch.setenv('NANOFAAS_BODY_READ_TIMEOUT', str(config['bodyReadTimeoutMs']))
     runtime = importlib.reload(runtime_app)
@@ -55,15 +59,20 @@ def test_shared_failure_case(case, monkeypatch):
         started.append(True)
         if case == 'envelope-serialization-failure':
             return HandlerResponse(object(), status_code=201)
+        if case == 'callback-payload-too-large':
+            return 'x' * config['maxCallbackPayloadBytes']
         return CORPUS['successOutput']
 
     class Request:
         headers = {}
         async def stream(self):
-            yield b'{"input":'
             if case == 'ingress-io-timeout':
+                yield b'{"input":'
                 await asyncio.Event().wait()
-            yield b'null}'
+            elif case == 'malformed-invocation-json':
+                yield invocation['malformed'].encode()
+            else:
+                yield json.dumps(invocation['valid']).encode()
 
     async def run():
         try:
@@ -81,8 +90,9 @@ def test_shared_failure_case(case, monkeypatch):
             assert snapshot.pending_callbacks == snapshot.pending_callback_bytes == snapshot.active_handlers == snapshot.active_callback_workers == 0
             assert runtime.RUNTIME_CALLBACK_DELIVERY_FAILURES_TOTAL.labels(function=runtime.FUNCTION_NAME)._value.get() - failures_before == int(expected['callbackAttempts'] > 0 and not expected['callbackDelivered'])
             assert len(calls) == expected['callbackAttempts']
-            for payload, attempt, trace, path in calls:
-                assert config['executionId'] in path
+            for payload, size, attempt, trace, path in calls:
+                assert size <= config['maxCallbackPayloadBytes']
+                assert path == f"/callbacks/{config['executionId']}:complete"
                 assert attempt == str(config['dispatchAttempt'])
                 assert trace == config['traceId']
                 if expected['errorCode']:

@@ -1,6 +1,8 @@
 package it.unimib.datai.nanofaas.sdk.runtime;
 
 import static it.unimib.datai.nanofaas.common.logging.LogSanitizer.singleLine;
+import static it.unimib.datai.nanofaas.sdk.runtime.CallbackPayload.OUTPUT_TOO_LARGE_CODE;
+import static it.unimib.datai.nanofaas.sdk.runtime.CallbackPayload.OUTPUT_TOO_LARGE_MESSAGE;
 
 import tools.jackson.databind.JsonNode;
 import it.unimib.datai.nanofaas.common.model.InvocationRequest;
@@ -35,7 +37,6 @@ public class InvokeController {
     private static final String RUNTIME_STOPPING_CODE = "RUNTIME_STOPPING";
     private static final String MESSAGE_KEY = "message";
     private static final String OUTPUT_SERIALIZATION_ERROR_CODE = "OUTPUT_SERIALIZATION_ERROR";
-    private static final String OUTPUT_TOO_LARGE_CODE = "RUNTIME_OUTPUT_TOO_LARGE";
 
     private final CallbackDispatcher callbackDispatcher;
     private final HandlerRegistry handlerRegistry;
@@ -193,12 +194,10 @@ public class InvokeController {
         try {
             output = payloadLimits.normalize(outputForSerialization);
         } catch (BoundedJson.PayloadTooLargeException _) {
-            String message = "Runtime output exceeds configured byte limit";
             submitCallback(callbackReservation, executionId,
-                    CallbackPayload.error(OUTPUT_TOO_LARGE_CODE, message),
+                    CallbackPayload.error(OUTPUT_TOO_LARGE_CODE, OUTPUT_TOO_LARGE_MESSAGE),
                     runtimeContext.traceId(), dispatchAttempt);
-            return ResponseEntity.status(500).body(Map.of(
-                    ERROR_KEY, Map.of("code", OUTPUT_TOO_LARGE_CODE, MESSAGE_KEY, message)));
+            return ResponseEntity.status(500).body(errorBody(OUTPUT_TOO_LARGE_CODE, OUTPUT_TOO_LARGE_MESSAGE));
         }
 
         CallbackDispatcher.SubmitResult handoff = submitCallback(callbackReservation,
@@ -283,7 +282,7 @@ public class InvokeController {
     private static ResponseEntity<Object> callbackHandoffFailure(CallbackDispatcher.SubmitResult result) {
         if (result == CallbackDispatcher.SubmitResult.PAYLOAD_TOO_LARGE) {
             return ResponseEntity.status(500).body(errorBody(
-                    OUTPUT_TOO_LARGE_CODE, "Runtime output exceeds configured byte limit"));
+                    OUTPUT_TOO_LARGE_CODE, OUTPUT_TOO_LARGE_MESSAGE));
         }
         if (result == CallbackDispatcher.SubmitResult.SERIALIZATION_FAILED) {
             return ResponseEntity.status(500).body(errorBody(

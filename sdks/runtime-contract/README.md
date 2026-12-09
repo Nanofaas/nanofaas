@@ -35,6 +35,18 @@ through a bounded-cardinality failure metric and structured log,
 and must release callback count, bytes and serialized body. Health remains independent enough to
 report while invoke admission is saturated.
 
+A final HTTP 2xx completes callback delivery. A final redirect without a successful response
+uses the configured retry budget. HTTP 4xx responses other than 408 and 429 end delivery after
+one attempt and increment the same delivery-failure counter as retry exhaustion. If a
+successful result exceeds the callback payload limit, the runtime returns
+`500 RUNTIME_OUTPUT_TOO_LARGE` and uses the existing reservation to deliver a bounded error
+callback. Configure a limit large enough for the platform error envelope.
+
+Use an HTTP base URL without a query string or fragment. When the base ends in
+`/<id>:complete`, the runtime replaces that final segment with the current execution's
+completion path. JavaScript and Python also accept the legacy per-request
+`X-Callback-Url` override. The portable deployment setting is `CALLBACK_URL`.
+
 The corpus `deadlineMs` values are finite harness deadlines, not production defaults. Ordered
 actions use named barriers; P16b/P17/P18 runtime harnesses must implement them with latches,
 events, contexts or abort signals. Elapsed sleep is not ordering evidence.
@@ -43,7 +55,23 @@ events, contexts or abort signals. Elapsed sleep is not ordering evidence.
 
 The historical P16a inventory is preserved in [ADR 238](../../docs/architecture/adr-238-engine-boundaries.md#historical-p16a-inventory). Its parser-only descriptions are not statements about the current runtimes. The saturation adapters now execute production runtime paths, including the existing callback saturation and exhaustion scenarios.
 
-`failure-wire-corpus.json` is a companion to saturation/v3. Its `contractDefinitions` supply the four named lifecycles; `config` supplies deadlines, callback attempts and stable execution/dispatch/trace identities; `finalCounters` requires physical drain. The same validator validates both documents. Test adapters execute the fixture explicitly with real callback servers returning 503 or holding their responses. They assert HTTP outcome, callback payload/identity, attempt count and physical resource release before shutdown. The control plane remains the sole redispatch owner.
+`failure-wire-corpus.json` is a companion to saturation/v3. Its `contractDefinitions` specify
+the failure lifecycles, and `config` supplies deadlines, callback attempts, the payload limit and
+stable execution, dispatch and trace identities. `finalCounters` requires physical drain. The
+same validator validates both documents. Adapters exercise the production invoke paths with
+local callback servers. They check HTTP outcomes, callback bytes and identity, attempts,
+failure metrics and physical resource release. The control plane remains the sole redispatch owner.
+
+### Invocation envelope
+
+A portable invocation sends one JSON object with the function argument in `input`. Optional
+`metadata` and `headers` fields are objects with string values. A JSON `null` inside `input`
+is distinct from a top-level `null`. The shared fixture sends the portable shape and verifies
+that syntactically malformed JSON returns 400 before the handler runs. With a known execution
+ID and a configured callback, Java Lite, JavaScript and Python use the callback reservation
+obtained before parsing to deliver `INVALID_JSON`. Spring, Go and Rust report that rejection
+through the HTTP response. Handling of other shapes varies by runtime. Send the portable
+shape when the same producer targets more than one runtime.
 
 | Runtime | Envelope failure | Callback rejection / I/O deadline | Ingress deadline |
 | --- | --- | --- | --- |
@@ -66,6 +94,35 @@ Python callback attempts use asynchronous HTTPX streaming. The attempt deadline
 includes callback-worker admission and the entire redirect chain. Response bodies
 are discarded by closing the response; cancellation closes the transport before
 releasing reserved capacity. Handler threads remain separately bounded.
+
+### Deployment settings and observability
+
+`NANOFAAS_BODY_READ_TIMEOUT` and `NANOFAAS_CALLBACK_ATTEMPT_TIMEOUT` accept milliseconds
+across SDKs. The JVM SDKs also accept their established `_MS` names, which take precedence
+over the portable environment names. JavaScript accepts either, with the portable name taking
+precedence. Configure an explicit value when a deployment requires the same deadline across
+runtimes. For Java Lite, the builder takes precedence over `PORT` and over
+`NANOFAAS_SHUTDOWN_TIMEOUT_MS` (whose portable alias is `NANOFAAS_SHUTDOWN_TIMEOUT`).
+The defaults are port 8080 and a shutdown budget of five seconds. JavaScript runtime options
+take precedence over environment settings.
+
+| Runtime | Callback delivery-failure metric |
+| --- | --- |
+| Java Spring and Java Lite | `runtime_callback_failures_total` |
+| Go and Rust | `nanofaas_runtime_callback_drops_total` |
+| JavaScript | `runtime_callback_failures` |
+| Python | `runtime_callback_delivery_failures_total` |
+
+Use each runtime's metric and labels when aggregating delivery failures. Handler selection
+by name is available in Java Spring, Go, JavaScript and Rust. Java Lite and Python register
+one handler per runtime. Python handlers can access envelope metadata through
+`nanofaas.sdk.context.get_metadata()`. Java Lite resolves `X-Trace-Id` before `TRACE_ID`
+for both the handler and the callback.
+
+Rust exposes `/runtime/status` and `/runtime/executions/{executionId}` for qualified one-shot
+execution. Runtimes without these endpoints cannot provide the occupancy proof required by
+the Rust control plane. Extending that protocol requires tracking physical release per
+execution and dispatch attempt, in addition to the aggregate counters verified here.
 
 ## Shared logging contract
 

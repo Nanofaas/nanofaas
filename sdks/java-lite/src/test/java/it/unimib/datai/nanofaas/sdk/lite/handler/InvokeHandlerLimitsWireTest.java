@@ -6,6 +6,8 @@ import it.unimib.datai.nanofaas.common.runtime.FunctionHandler;
 import it.unimib.datai.nanofaas.sdk.lite.callback.CallbackClient;
 import it.unimib.datai.nanofaas.sdk.lite.metrics.RuntimeMetrics;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -23,6 +25,17 @@ import java.util.function.BooleanSupplier;
 import static org.junit.jupiter.api.Assertions.*;
 
 class InvokeHandlerLimitsWireTest {
+    @ParameterizedTest
+    @ValueSource(strings = {"null", "{} {}"})
+    void invalidEnvelopeReturns400AndDoesNotHoldAdmission(String body) throws Exception {
+        RuntimeLimits limits = new RuntimeLimits(1, 1, 512, 64, 64, 512);
+        try (Harness harness = new Harness(_ -> Map.of("ok", true), limits)) {
+            assertEquals(400, harness.invoke(body).statusCode());
+            await(() -> limits.pendingCallbacks() == 0 && limits.pendingCallbackBytes() == 0);
+            assertEquals(200, harness.invoke("{}").statusCode());
+        }
+    }
+
     @Test
     void inputAndOutputCapsUseCanonicalWireOutcomes() throws Exception {
         try (Harness input = new Harness(_ -> Map.of("ok", true),
@@ -224,6 +237,7 @@ class InvokeHandlerLimitsWireTest {
         HttpResponse<String> invoke(HttpRequest.BodyPublisher body) throws Exception {
             return client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:"
                             + server.getAddress().getPort() + "/invoke"))
+                    .timeout(Duration.ofSeconds(2))
                     .header("Content-Type", "application/json").header("X-Execution-Id", "exec")
                     .POST(body).build(), HttpResponse.BodyHandlers.ofString());
         }

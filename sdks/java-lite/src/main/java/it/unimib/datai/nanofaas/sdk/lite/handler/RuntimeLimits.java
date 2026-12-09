@@ -67,10 +67,15 @@ final class RuntimeLimits {
                 setting("nanofaas.input.max.bytes", "NANOFAAS_MAX_INPUT_BYTES", DEFAULT_INPUT_BYTES),
                 setting("nanofaas.output.max.bytes", "NANOFAAS_MAX_OUTPUT_BYTES", DEFAULT_OUTPUT_BYTES),
                 setting("nanofaas.callback.max.payload.bytes", "NANOFAAS_MAX_CALLBACK_PAYLOAD_BYTES", DEFAULT_CALLBACK_BYTES),
-                setting("nanofaas.body.read.timeout.ms", "NANOFAAS_BODY_READ_TIMEOUT_MS", DEFAULT_BODY_READ_TIMEOUT_MS),
-                setting("nanofaas.callback.attempt.timeout.ms", "NANOFAAS_CALLBACK_ATTEMPT_TIMEOUT_MS", DEFAULT_CALLBACK_ATTEMPT_TIMEOUT_MS),
+                setting("nanofaas.body.read.timeout.ms", durationEnv("NANOFAAS_BODY_READ_TIMEOUT"), DEFAULT_BODY_READ_TIMEOUT_MS),
+                setting("nanofaas.callback.attempt.timeout.ms", durationEnv("NANOFAAS_CALLBACK_ATTEMPT_TIMEOUT"), DEFAULT_CALLBACK_ATTEMPT_TIMEOUT_MS),
                 setting("nanofaas.callback.max.attempts", "NANOFAAS_CALLBACK_MAX_ATTEMPTS", DEFAULT_CALLBACK_MAX_ATTEMPTS),
-                setting("nanofaas.shutdown.timeout.ms", "NANOFAAS_SHUTDOWN_TIMEOUT_MS", DEFAULT_SHUTDOWN_TIMEOUT_MS));
+                setting("nanofaas.shutdown.timeout.ms", durationEnv("NANOFAAS_SHUTDOWN_TIMEOUT"), DEFAULT_SHUTDOWN_TIMEOUT_MS));
+    }
+
+    private static String durationEnv(String portableName) {
+        String legacyName = portableName + "_MS";
+        return System.getenv(legacyName) == null ? portableName : legacyName;
     }
 
     synchronized Reservation tryReserveHandler() {

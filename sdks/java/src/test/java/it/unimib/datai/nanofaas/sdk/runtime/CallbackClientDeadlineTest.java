@@ -15,6 +15,30 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CallbackClientDeadlineTest {
     @Test
+    void fifthConfiguredAttemptUsesTheLastBackoffAndDelivers() throws Exception {
+        try (MockWebServer server = new MockWebServer()) {
+            for (int attempt = 0; attempt < 4; attempt++) {
+                server.enqueue(new MockResponse().setResponseCode(503));
+            }
+            server.enqueue(new MockResponse().setResponseCode(204));
+            server.start();
+            HttpClientConfig config = new HttpClientConfig(1000);
+            try (HttpClient http = config.callbackHttpClient()) {
+                CallbackClient client = new CallbackClient(config.restClient(http),
+                        new RuntimeSettings(null, null, server.url("/callbacks").toString(), "handler"),
+                        new ObjectMapper(), 1024, 5);
+                assertTrue(client.sendResult("execution", CallbackPayload.error("ERR", "failed"), "trace", "3"));
+                assertEquals(5, server.getRequestCount());
+                for (int i = 0; i < 5; i++) {
+                    var request = server.takeRequest(1, TimeUnit.SECONDS);
+                    assertEquals("/callbacks/execution:complete", request.getPath());
+                    assertEquals("3", request.getHeader("X-Dispatch-Attempt"));
+                }
+            }
+        }
+    }
+
+    @Test
     void configuredAttemptCountAndReadDeadlineBoundCallbackRetention() throws Exception {
         try (MockWebServer server = new MockWebServer()) {
             server.enqueue(new MockResponse().setResponseCode(500));

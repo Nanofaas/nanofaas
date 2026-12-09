@@ -19,6 +19,42 @@
       "callbackDelivered": false,
       "callbackStatus": 503
     },
+    "callback-http-redirect": {
+      "httpStatus": 200,
+      "errorCode": null,
+      "handlerStarted": true,
+      "callbackRequired": true,
+      "callbackAttempts": 2,
+      "callbackDelivered": false,
+      "callbackStatus": 302
+    },
+    "callback-http-permanent": {
+      "httpStatus": 200,
+      "errorCode": null,
+      "handlerStarted": true,
+      "callbackRequired": true,
+      "callbackAttempts": 1,
+      "callbackDelivered": false,
+      "callbackStatus": 400
+    },
+    "callback-payload-too-large": {
+      "httpStatus": 500,
+      "errorCode": "RUNTIME_OUTPUT_TOO_LARGE",
+      "handlerStarted": true,
+      "callbackRequired": true,
+      "callbackAttempts": 1,
+      "callbackDelivered": true,
+      "callbackStatus": 204
+    },
+    "malformed-invocation-json": {
+      "httpStatus": 400,
+      "errorCode": null,
+      "handlerStarted": false,
+      "callbackRequired": false,
+      "callbackAttempts": 0,
+      "callbackDelivered": false,
+      "callbackStatus": null
+    },
     "ingress-io-timeout": {
       "httpStatus": 408,
       "errorCode": "RUNTIME_BODY_READ_TIMEOUT",
@@ -43,9 +79,20 @@
     "bodyReadTimeoutMs": 40,
     "callbackAttemptTimeoutMs": 40,
     "callbackMaxAttempts": 2,
+    "maxCallbackPayloadBytes": 512,
+    "callbackBasePath": "/callbacks/seed:complete",
     "executionId": "failure-contract",
     "dispatchAttempt": 7,
     "traceId": "failure-trace"
+  },
+  "invocationEnvelope": {
+    "valid": {
+      "input": null,
+      "metadata": {"source": "contract"},
+      "headers": {"x-example": "forwarded"}
+    },
+    "malformed": "{",
+    "malformedCallbackRuntimes": ["java-lite", "javascript", "python"]
   },
   "finalCounters": {
     "activeHandlers": 0,

@@ -266,7 +266,7 @@ RUNTIME_ACTIVE_CALLBACK_WORKERS = _collector(
 RUNTIME_CALLBACK_DELIVERY_FAILURES_TOTAL = _collector(
     Counter,
     "runtime_callback_delivery_failures_total",
-    "Callbacks not delivered: attempts exhausted or permanently rejected",
+    "Callbacks that exhausted all configured delivery attempts",
     ["function"],
 )
 
@@ -875,7 +875,8 @@ async def send_callback(
         stripped automatically.
     :type callback_url: str
     :param execution_id: Unique identifier of the execution being completed;
-        appended to *callback_url* as ``/<execution_id>:complete``.
+        appended to *callback_url* as ``/<execution_id>:complete``, replacing an existing
+        completion suffix.
     :type execution_id: str
     :param trace_id: Optional distributed-tracing ID forwarded as the
         ``X-Trace-Id`` request header.
@@ -889,7 +890,10 @@ async def send_callback(
     if not callback_url:
         return
 
-    url = f"{callback_url.rstrip('/')}/{execution_id}:complete"
+    base = callback_url.rstrip("/")
+    if base.endswith(":complete"):
+        base = base.rsplit("/", 1)[0]
+    url = f"{base}/{execution_id}:complete"
     headers = _callback_headers(trace_id, dispatch_attempt)
 
     reservation = callback_reservation
@@ -904,7 +908,6 @@ async def send_callback(
 
         logger.debug("Sending callback")
         if not await _post_callback_with_retries(url, serialized_result, headers, reservation):
-            logger.error("Callback failed after all retries")
             RUNTIME_CALLBACK_DELIVERY_FAILURES_TOTAL.labels(function=FUNCTION_NAME).inc()
     finally:
         if reservation is not None:
@@ -931,7 +934,7 @@ def _serialize_callback_result(result: dict | bytes) -> bytes:
 async def _post_callback_with_retries(
     url: str, serialized_result: bytes, headers: dict[str, str], reservation: CallbackReservation
 ) -> bool:
-    """Deliver the callback: True only for a 2xx; a permanent 4xx ends at once, False."""
+    """Deliver the callback; return True only for a final 2xx response."""
     delays = [0.1, 0.5, 2.0]
     for attempt in range(CALLBACK_MAX_ATTEMPTS):
         try:
@@ -944,7 +947,6 @@ async def _post_callback_with_retries(
             if 200 <= status < 300:
                 logger.debug("Callback sent successfully")
                 return True
-            # A redirect is not delivery; it is retried like a 5xx (Lite, Go and Rust agree).
             if 400 <= status < 500 and status not in (408, 429):
                 logger.warning(f"Permanent callback failure with status {status}")
                 return False
@@ -955,6 +957,7 @@ async def _post_callback_with_retries(
             logger.warning(f"Callback error: {e} (attempt {attempt + 1})")
         if attempt + 1 < CALLBACK_MAX_ATTEMPTS:
             await asyncio.sleep(delays[min(attempt, len(delays) - 1)])
+    logger.error("Callback failed after all retries")
     return False
 
 
@@ -1206,7 +1209,7 @@ def _reserve_invocation_callback(callback_url: str | None) -> CallbackReservatio
 
 
 def _handler_input(payload):
-    """Return the handler input and publish the forwarded request headers to the context."""
+    """Return the handler input and expose envelope fields in the context."""
     # Keep the Python runtime aligned with the Java InvocationRequest contract.
     # Handlers receive the input field rather than the transport envelope.
     if not isinstance(payload, dict):
@@ -1215,6 +1218,7 @@ def _handler_input(payload):
     # Request headers are captured and filtered by the control plane and ride in the
     # body; this runtime's own HTTP headers belong to the control-plane hop.
     context.set_headers(payload.get("headers"))
+    context._set_metadata(payload.get("metadata"))
     return payload.get("input")
 
 

@@ -31,7 +31,7 @@ public class HttpClientConfig {
 
     @Autowired
     public HttpClientConfig(
-            @Value("${nanofaas.callback.attempt.timeout-ms:${NANOFAAS_CALLBACK_ATTEMPT_TIMEOUT_MS:10000}}") long readTimeoutMs) {
+            @Value("${nanofaas.callback.attempt.timeout-ms:${NANOFAAS_CALLBACK_ATTEMPT_TIMEOUT_MS:${NANOFAAS_CALLBACK_ATTEMPT_TIMEOUT:10000}}}") long readTimeoutMs) {
         if (readTimeoutMs <= 0) throw new IllegalArgumentException("callback attempt timeout must be positive");
         this.readTimeoutMs = readTimeoutMs;
     }
