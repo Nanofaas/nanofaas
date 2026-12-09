@@ -648,4 +648,55 @@ class FunctionCapacityRegistryTest {
         assertThat(registry.state("fn")).isSameAs(replacement);
         assertThat(registry.retiredGenerationCount()).isZero();
     }
+
+    /** #289: a standalone acquisition that saw no entry must not reconfigure the lifecycle registration made meanwhile. */
+    @Test
+    void aDelayedStandaloneAcquisitionKeepsTheLifecycleConcurrency() throws Exception {
+        var registry = new FunctionCapacityRegistry();
+        var observedAbsent = new java.util.concurrent.CountDownLatch(1);
+        var resume = new java.util.concurrent.CountDownLatch(1);
+        var armed = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var paused = new java.util.concurrent.ConcurrentHashMap<String, Object>() {
+            @Override
+            public Object get(Object key) {
+                Object value = super.get(key);
+                if (value == null && Thread.currentThread().getName().equals("standalone") && armed.compareAndSet(true, false)) {
+                    observedAbsent.countDown();
+                    try {
+                        resume.await(10, java.util.concurrent.TimeUnit.SECONDS);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+                return value;
+            }
+        };
+        var field = FunctionCapacityRegistry.class.getDeclaredField("entries");
+        field.setAccessible(true);
+        field.set(registry, paused);
+        var acquisition = new java.util.concurrent.FutureTask<>(() -> registry.tryAcquireLease("fn", 99));
+        var thread = new Thread(acquisition, "standalone");
+        thread.start();
+        assertThat(observedAbsent.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+        var generation = registry.register("fn", 1).generation();
+
+        resume.countDown();
+        var lease = acquisition.get(10, java.util.concurrent.TimeUnit.SECONDS);
+
+        assertThat(registry.configuredConcurrency("fn")).isEqualTo(1);
+        assertThat(lease.generation()).isEqualTo(generation);
+        lease.release();
+        thread.join(1000);
+    }
+
+    /** #289: without a lifecycle owner, standalone acquisition still configures the function. */
+    @Test
+    void standaloneOnlyAcquisitionStillUpdatesConcurrency() {
+        var registry = new FunctionCapacityRegistry();
+        registry.tryAcquireLease("fn", 2).release();
+        registry.tryAcquireLease("fn", 5).release();
+        assertThat(registry.configuredConcurrency("fn")).isEqualTo(5);
+        registry.register("fn", 3);
+        assertThat(registry.configuredConcurrency("fn")).isEqualTo(3);
+    }
 }

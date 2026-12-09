@@ -88,7 +88,9 @@ public final class FunctionCapacityRegistry implements DispatchCapacity {
                 } else {
                     // An update (FunctionService replays registration) may raise a full generation.
                     boolean wasDispatchable = current.canDispatch();
-                    current.concurrency(configuredConcurrency);
+                    // A standalone call that found no entry, delayed past a lifecycle registration,
+                    // must not replace the configuration that registration owns (#289).
+                    if (lifecycleOwned || !entry.lifecycleOwned) current.concurrency(configuredConcurrency);
                     opened = !wasDispatchable && current.canDispatch();
                     registered = current;
                 }
