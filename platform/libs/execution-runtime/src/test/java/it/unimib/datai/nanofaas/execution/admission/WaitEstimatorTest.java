@@ -282,4 +282,30 @@ class WaitEstimatorTest {
         }
         return global == 0 ? Double.POSITIVE_INFINITY : depth / (global / seconds);
     }
+
+    /** #294: a sample long expired must not reappear when its 32-bit bucket tag and slot wrap. */
+    @Test
+    void anExpiredSampleStaysExpiredAfterTheBucketTagWraps() {
+        var estimator = new WaitEstimator(java.time.Duration.ofNanos(30), 2, 1);
+        estimator.recordDispatch("work", java.time.Instant.EPOCH);
+        estimator.maintain(java.time.Instant.EPOCH.plusNanos(31));
+
+        var alias = java.time.Instant.EPOCH.plusNanos(31L * (1L << 32));
+        org.assertj.core.api.Assertions.assertThat(estimator.estimateWaitSeconds("work", 1, alias))
+                .isInfinite();
+    }
+
+    /** #294: a new sample half a tag cycle later must not be dropped as older. */
+    @Test
+    void aNewSampleIsCountedHalfATagCycleLater() {
+        var estimator = new WaitEstimator(java.time.Duration.ofNanos(30), 2, 1);
+        estimator.recordDispatch("work", java.time.Instant.EPOCH);
+        estimator.maintain(java.time.Instant.EPOCH.plusNanos(31));
+        long later = (((1L << 31) + 30) / 31) * 31;
+        var now = java.time.Instant.EPOCH.plusNanos(later);
+
+        estimator.recordDispatch("work", now);
+
+        org.assertj.core.api.Assertions.assertThat(estimator.estimateWaitSeconds("work", 1, now)).isEqualTo(1.0);
+    }
 }

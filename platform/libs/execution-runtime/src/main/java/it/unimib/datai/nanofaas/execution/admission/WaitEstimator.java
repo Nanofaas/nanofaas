@@ -6,15 +6,16 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.concurrent.atomic.AtomicLongArray;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 
 /**
  * Sync-queue wait estimate from windowed dispatch throughput, counted in a ring of buckets per
  * function plus one global ring. The window is split into {@value #BUCKETS} buckets of
  * {@code window / BUCKETS} (rounded up to a whole nanosecond): one second at the default 30 s
  * window, about 3.3 ms at a 100 ms one. Recording and estimating touch a constant
- * {@value #BUCKETS} + 1 slots, allocate nothing per dispatch, and use memory proportional to the
- * number of function states, never to throughput.
+ * {@value #BUCKETS} + 1 slots, allocate only when a slot moves on to a new bucket (never per
+ * dispatch within one), and use memory proportional to the number of function states, never to
+ * throughput.
  *
  * <h2>Rounding</h2>
  * The exact estimate counts the dispatches in {@code [now - window, now]}. The bucket straddling
@@ -30,8 +31,10 @@ import java.util.concurrent.atomic.AtomicLongArray;
  * global throughput (never lower than a function's own) just below the per-function threshold.
  *
  * <h2>Concurrency</h2>
- * No lock on either path. Each slot is one packed {@code long} (bucket number, count) updated by
- * CAS, and {@code estimateWaitSeconds} only reads. Idle function states are dropped by
+ * No lock on either path. Each slot carries its full bucket number and a counter: a dispatch
+ * increments the counter of its own bucket or CAS-installs a fresh slot for it, and
+ * {@code estimateWaitSeconds} only reads. The full number never wraps, so an expired slot cannot
+ * alias a current bucket and a new bucket is never mistaken for an older one (#294). Idle function states are dropped by
  * {@link #maintain}, and by eviction when the state table is full, through a per-state retire
  * protocol: a dispatch landing on a state being retired either cancels the retirement or records
  * itself again into a fresh state, so none is lost or counted twice.
@@ -43,7 +46,6 @@ public final class WaitEstimator {
     private static final int DEFAULT_MAX_FUNCTION_STATES = 8_192;
     /** Instants are counted in epoch nanoseconds clamped to +-this (years 1824 to 2116). */
     private static final long MAX_NANOS = Long.MAX_VALUE / 2;
-    private static final long LOW_32 = 0xFFFF_FFFFL;
     private static final int LIVE = 0;
     private static final int RETIRING = 1;
     private static final int RETIRED = 2;
@@ -267,27 +269,36 @@ public final class WaitEstimator {
      * ({@code bucketNanos * BUCKETS >= window}). A slot packs the low 32 bits of its bucket
      * number with that bucket's count.
      */
+    /**
+     * One bucket's dispatch count. An increment racing the slot's replacement lands on the
+     * replaced bucket, which is at least {@value #SLOTS} buckets old and out of every window.
+     */
+    @SuppressWarnings("serial") // never serialized
+    private static final class Slot extends AtomicLong {
+        private final long bucket;
+
+        Slot(long bucket) {
+            super(1);
+            this.bucket = bucket;
+        }
+    }
+
     private static final class Ring {
-        private final AtomicLongArray slots = new AtomicLongArray(SLOTS);
+        private final AtomicReferenceArray<Slot> slots = new AtomicReferenceArray<>(SLOTS);
         private final AtomicInteger phase = new AtomicInteger(LIVE);
 
         void add(long bucket) {
             int index = (int) Math.floorMod(bucket, SLOTS);
-            long tag = bucket & LOW_32;
             while (true) {
-                long current = slots.get(index);
-                long next;
-                if (current != 0 && current >>> 32 == tag) {
-                    if ((current & LOW_32) == LOW_32) {
-                        return; // ponytail: 4e9 dispatches in one bucket saturate rather than wrap
-                    }
-                    next = current + 1;
-                } else if (current != 0 && (int) (tag - (current >>> 32)) < 0) {
-                    return; // The slot already holds a newer bucket: this one left every window.
-                } else {
-                    next = tag << 32 | 1;
+                Slot current = slots.get(index);
+                if (current != null && current.bucket == bucket) {
+                    current.incrementAndGet();
+                    return;
                 }
-                if (slots.compareAndSet(index, current, next)) {
+                if (current != null && current.bucket > bucket) {
+                    return; // The slot already holds a newer bucket: this one left every window.
+                }
+                if (slots.compareAndSet(index, current, new Slot(bucket))) {
                     return;
                 }
             }
@@ -307,8 +318,8 @@ public final class WaitEstimator {
         }
 
         private long countOf(long bucket) {
-            long value = slots.get((int) Math.floorMod(bucket, SLOTS));
-            return value != 0 && value >>> 32 == (bucket & LOW_32) ? value & LOW_32 : 0;
+            Slot slot = slots.get((int) Math.floorMod(bucket, SLOTS));
+            return slot != null && slot.bucket == bucket ? slot.get() : 0;
         }
 
         /** After an increment: is this still the live state, cancelling a retirement in flight? */
