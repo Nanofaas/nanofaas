@@ -244,4 +244,21 @@ class FunctionSpecResolverTest {
 
         assertTrue(thrown.getMessage().contains("Unsupported INTERNAL scaling metric"));
     }
+
+    /** #296: a concurrency-control block with no mode resolves to FIXED in every execution mode. */
+    @Test
+    void resolve_givesAModelessConcurrencyControlTheFixedDefaultOutsideDeployment() {
+        for (ExecutionMode mode : new ExecutionMode[]{ExecutionMode.EXTERNAL, ExecutionMode.LOCAL}) {
+            var scaling = new ScalingConfig(null, null, null, null,
+                    new ConcurrencyControlConfig(null, null, null, null, null, null, null, null));
+            FunctionSpec spec = new FunctionSpec("fn", "img:latest", null, null, null,
+                    5000, 12, 50, 1, mode == ExecutionMode.EXTERNAL ? "http://svc" : null, mode,
+                    null, null, scaling);
+
+            FunctionSpec resolved = resolver.resolve(spec);
+
+            assertEquals(ConcurrencyControlMode.FIXED,
+                    resolved.scalingConfig().concurrencyControl().mode(), mode.name());
+        }
+    }
 }
