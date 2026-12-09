@@ -178,8 +178,13 @@ function finitePositive(name: string, value: number, integer = false): number {
 }
 
 function readEnvNumber(name: string, alias?: string): number | undefined {
-    const raw = readEnvString(name) ?? (alias === undefined ? undefined : readEnvString(alias));
-    return raw === undefined ? undefined : Number(raw);
+    const source = readEnvString(name) !== undefined || alias === undefined ? name : alias;
+    const raw = readEnvString(source);
+    if (raw === undefined) return undefined;
+    const value = Number(raw);
+    // Name the variable: the option it feeds is not what the operator set.
+    if (Number.isNaN(value)) throw new Error(`Invalid ${source} value: ${raw}`);
+    return value;
 }
 
 function resolveOptions(options: RuntimeOptions): ResolvedRuntimeOptions {
