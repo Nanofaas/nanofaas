@@ -52,10 +52,16 @@ class DirectManagedDispatchTest {
     @Test void timeoutDuringBodyAndCallerCancellationCloseExactlyOnce() throws Exception {
         for (boolean cancel : new boolean[]{false, true}) {
             try (var server = new MockWebServer()) {
+                server.enqueue(new MockResponse().setResponseCode(200).setBody("{}"));
                 server.enqueue(new MockResponse().setBody("{\"value\":1}").addHeader("Content-Type", "application/json")
                         .setBodyDelay(1, TimeUnit.SECONDS)); server.start();
+                var dispatcher = new ExternalDispatcher(WebClient.create());
+                // A first request in a fresh JVM spends longer than 100 ms starting the HTTP client,
+                // so the deadline fired before the POST was sent: warm the path first (#360).
+                dispatcher.dispatch(task(5000), new Target(server.url("/invoke").toString())).get(5, TimeUnit.SECONDS);
+                assertThat(server.takeRequest(1, TimeUnit.SECONDS)).isNotNull();
                 var target = new Target(server.url("/invoke").toString());
-                var future = new ExternalDispatcher(WebClient.create()).dispatch(task(cancel ? 2000 : 100), target);
+                var future = dispatcher.dispatch(task(cancel ? 2000 : 100), target);
                 assertThat(server.takeRequest(1, TimeUnit.SECONDS)).isNotNull();
                 if (cancel) future.cancel(true); else assertThat(future.get(2, TimeUnit.SECONDS).result().success()).isFalse();
                 awaitClosed(target); assertThat(target.sent.get()).isEqualTo(1);
