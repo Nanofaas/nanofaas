@@ -22,7 +22,14 @@ public class KubernetesClientConfig {
         Config config = Config.autoConfigure(null);
         ExecCommandPath.repair(config, System.getenv("PATH"));
         OidcTokenProvider.install(config);
-        HttpClient httpClient = new JdkHttpClientFactory().newBuilder(config).build();
+        return kubernetesClient(config);
+    }
+
+    static KubernetesClient kubernetesClient(Config config) {
+        HttpClient httpClient = new JdkHttpClientFactory().newBuilder(config)
+                .addOrReplaceInterceptor(RetryAfterInterceptor.NAME,
+                        new RetryAfterInterceptor(config.getRequestTimeout()))
+                .build();
         return new KubernetesClientImpl(httpClient, config);
     }
 }
