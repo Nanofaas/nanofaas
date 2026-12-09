@@ -119,14 +119,19 @@ class DirectManagedDispatchTest {
      */
     @Test void anAnswerReceivedInTimeIsNotLostToTheExecutionCheck() throws Exception {
         try (var server = new MockWebServer()) {
+            server.enqueue(new MockResponse().setResponseCode(200).setBody("{}"));
             server.enqueue(new MockResponse().setResponseCode(500).setBody("handler failed")
                     .setHeadersDelay(150, TimeUnit.MILLISECONDS));
             server.start();
+            var dispatcher = new ExternalDispatcher(WebClient.create());
+            // The 400 ms budget leaves 250 ms past the delayed headers: a first request in a fresh
+            // JVM spends that starting the HTTP client, so the path is warmed before (#359).
+            dispatcher.dispatch(task(5000), new Target(server.url("/invoke").toString())).get(5, TimeUnit.SECONDS);
             var target = new Target(server.url("/invoke").toString());
             target.evidence = true;
             target.evidenceDelayMs = 330;
 
-            var result = new ExternalDispatcher(WebClient.create()).dispatch(task(400), target).get(3, TimeUnit.SECONDS);
+            var result = dispatcher.dispatch(task(400), target).get(3, TimeUnit.SECONDS);
 
             assertThat(result.result().statusCode()).isEqualTo(502);
             assertThat(result.result().error().code()).isEqualTo("EXTERNAL_ERROR");
