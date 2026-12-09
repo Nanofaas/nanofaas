@@ -323,8 +323,9 @@ public class IdempotencyStore {
         cache.cleanUp();
     }
 
+    /** Length-prefixed, so a colon in either part cannot make two pairs collide (#292). */
     private String compose(String functionName, String key) {
-        return functionName + ":" + key;
+        return functionName.length() + ":" + functionName + ":" + key;
     }
 
     private String pendingToken() {

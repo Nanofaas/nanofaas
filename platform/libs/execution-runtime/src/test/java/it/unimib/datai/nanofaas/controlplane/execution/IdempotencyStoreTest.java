@@ -118,4 +118,20 @@ class IdempotencyStoreTest {
         assertThat(ExecutionFixtures.boundExecutionId(store, "fn1", "keyB")).hasValue("exec2");
         assertThat(ExecutionFixtures.boundExecutionId(store, "fn2", "keyA")).hasValue("exec3");
     }
+
+    /** #292: ("a:b", "c") and ("a", "b:c") are distinct bindings, not one colliding key. */
+    @Test
+    void colonsInFunctionNamesOrKeysDoNotMergeBindings() {
+        store = ExecutionFixtures.keys(Duration.ofMinutes(15));
+        var first = store.acquireOrGet("a:b", "c");
+        var other = store.acquireOrGet("a", "b:c");
+        assertThat(first.state()).isEqualTo(IdempotencyStore.AcquireResult.State.CLAIMED);
+        assertThat(other.state()).isEqualTo(IdempotencyStore.AcquireResult.State.CLAIMED);
+
+        store.publishClaim("a:b", "c", first.executionIdOrToken(), "exec-ab");
+        store.publishClaim("a", "b:c", other.executionIdOrToken(), "exec-a");
+
+        assertThat(store.acquireOrGet("a:b", "c").executionIdOrToken()).isEqualTo("exec-ab");
+        assertThat(store.acquireOrGet("a", "b:c").executionIdOrToken()).isEqualTo("exec-a");
+    }
 }
