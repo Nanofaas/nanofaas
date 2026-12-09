@@ -313,6 +313,34 @@ class ExecutionCompletionHandlerTest {
 
     // ─── queue-full retry tests ────────────────────────────────────────────────
 
+    /** #293: a retry whose input cannot be retained concludes with the failed attempt's error. */
+    @Test
+    void retryWhoseInputCannotBeRetainedCompletesWithTheAttemptError() {
+        when(enqueuer.enqueue(any(), any(), any())).thenReturn(true);
+        var generations = new it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry();
+        generations.register(testSpec.name(), 1);
+        // One reference: the canonical owner holds it, so the retry's queue owner is refused.
+        var capacity = new it.unimib.datai.nanofaas.controlplane.capacity.InvocationCapacity(
+                generations, Long.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE, 1);
+        var admission = capacity.reserve(testSpec.name(), 7);
+        admission.publish();
+        InvocationTask task = new InvocationTask("exec-noretain", testSpec.name(), testSpec,
+                new InvocationRequest("payload", null), null, null, Instant.now(), 1, InvocationKind.SYNC);
+        ExecutionRecord executionRecord = ExecutionRecord.withInputResources("exec-noretain", task, admission);
+        executionStore.put(executionRecord);
+        executionRecord.markRunning();
+
+        assertThatCode(() -> completionHandler.completeExecution("exec-noretain",
+                InvocationResult.error("ERROR", "First attempt failed"))).doesNotThrowAnyException();
+
+        assertThat(executionRecord.completion().isDone()).isTrue();
+        assertThat(executionRecord.state()).isEqualTo(ExecutionState.ERROR);
+        assertThat(executionRecord.completion().join().error().code()).isEqualTo("ERROR");
+        verify(enqueuer, never()).enqueue(any(), any(), any());
+        assertThat(capacity.executionReservedGlobally()).isZero();
+        assertThat(capacity.inputReservedGlobally()).isZero();
+    }
+
     @Test
     void retryWithQueueFull_completesFutureWithError() {
         when(enqueuer.enqueue(any(), any(), any())).thenReturn(false);

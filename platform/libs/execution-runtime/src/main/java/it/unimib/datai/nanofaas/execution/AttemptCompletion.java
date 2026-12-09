@@ -106,7 +106,15 @@ final class AttemptCompletion {
                 log.debug("Retry execution {} failedAttempt={} nextAttempt={} notBefore={} hintPresent={}",
                         executionRecord.executionId(), currentTask.attempt(), currentTask.attempt() + 1,
                         due, dispatchResult.retryNotBefore() != null);
-                return Conclusion.of(prepareRetry(executionRecord, currentTask, result, generation, due));
+                try {
+                    return Conclusion.of(prepareRetry(executionRecord, currentTask, result, generation, due));
+                } catch (RuntimeException ex) {
+                    // The next attempt's input owner was refused (reader limit): no retry exists
+                    // to publish, so conclude as a refused publication does, with this error (#293).
+                    log.warn("Retry preparation failed for execution {}, completing with error: {}",
+                            executionRecord.executionId(), ex.toString());
+                    return Conclusion.of(retryExhaustedUnderLock(executionRecord, functionName, result, generation));
+                }
             }
             log.debug("Execution {} concludes with attempt {}: its retry, due {}, could not start before the execution expires",
                     executionRecord.executionId(), currentTask.attempt(), due);
