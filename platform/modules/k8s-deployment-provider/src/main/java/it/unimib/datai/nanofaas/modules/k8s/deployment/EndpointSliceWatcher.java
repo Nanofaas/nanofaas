@@ -41,7 +41,12 @@ final class EndpointSliceWatcher implements AutoCloseable {
                 .withLabel(SERVICE_NAME_LABEL)
                 .inform(new ResourceEventHandler<>() {
                     @Override public void onAdd(EndpointSlice slice) { report(slice); }
-                    @Override public void onUpdate(EndpointSlice previous, EndpointSlice slice) { report(slice); }
+                    @Override public void onUpdate(EndpointSlice previous, EndpointSlice slice) {
+                        // A slice relabelled to another Service leaves the previous one too (#300).
+                        String before = serviceOf(previous);
+                        if (before != null && !before.equals(serviceOf(slice))) changedService.accept(before);
+                        report(slice);
+                    }
                     @Override public void onDelete(EndpointSlice slice, boolean finalStateUnknown) { report(slice); }
                 }, RESYNC_MILLIS);
     }
