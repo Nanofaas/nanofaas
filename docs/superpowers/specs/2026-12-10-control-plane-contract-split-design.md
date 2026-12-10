@@ -22,7 +22,10 @@ implementazioni (`NoOp*`, `QueuedInputLease`, `SchedulerLifecycleSupport`).
 
 ## Convenzione generale (contesto, fuori ambito qui)
 
-- Una libreria `X-api` per ogni modulo, con interfacce e tipi di dati
+- Una sola libreria `X-api` per ogni modulo, con tutto il suo contratto in
+  entrambe le direzioni: le funzionalità che offre e i punti di aggancio che
+  chiama. Solo il core, che ha molti contratti nelle due direzioni, li divide
+  in `-spi` e `-api`. Il contenuto: interfacce e tipi di dati
   (record, enum, eccezioni) e al più controlli di validità nei costruttori. Il
   modulo implementa; l’implementazione arriva a runtime come bean. Chi usa
   `X-api` dichiara `requires.strong=X` o `requires.weak=X`.
@@ -148,6 +151,9 @@ Una regola nuova, insieme alle regole sui moduli esistenti, verifica:
 3. ogni libreria di contratto dipende solo da `common` e dalle librerie di
    contratto previste dalla tabella.
 
+La coerenza tra dipendenze Gradle e requisiti dei descrittori è verificata dal
+test di build descritto in «Dipendenze dei moduli».
+
 Le regole esistenti che distinguono core e libreria di contratto per
 sorgente, perché oggi condividono i package, si semplificano: il package basta.
 
@@ -172,8 +178,18 @@ com’è, aggiornata ai nuovi nomi; risolverla è fuori ambito.
 Ogni `build.gradle` dichiara `control-plane-spi`, `control-plane-api`,
 `runtime-config-api` secondo i tipi che il modulo usa. Ci si aspetta che i tre
 provider dichiarino solo `control-plane-spi`; il builder lo verifica sul
-codice. Un modulo che dichiara `runtime-config-api` per contribuire parametri
-mantiene il suo requisito su `runtime-config` (oggi `requires.weak`).
+codice.
+
+Un modulo che usa il contratto di un altro modulo ne dichiara il requisito:
+`requires.strong` se senza quel modulo non funziona, `requires.weak` se ne fa a
+meno. Per `runtime-config-api` i contributori sono `forecasting`, che dichiara
+già `requires.weak=runtime-config`, e `sync-queue`, che oggi non dichiara nulla
+e riceve `requires.weak=runtime-config`. Entrambi funzionano senza
+`runtime-config`: i loro parametri non diventano modificabili a caldo.
+
+Un test di build verifica la coerenza tra `build.gradle` e descrittori: se un
+modulo dipende da `X-api` di un altro modulo, il suo `module.properties` deve
+dichiarare `X` in `requires.strong` o `requires.weak`.
 
 ## Vincoli
 
