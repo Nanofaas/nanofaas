@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.modules.concurrencycontrol;
 
+import it.unimib.datai.nanofaas.forecastingapi.HoltWeights;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -36,27 +37,22 @@ final class LoadForecast {
      */
     private static final double DAMPING = 0.8;
 
-    private record State(double level, double trend) {
-    }
+    private static final HoltWeights WEIGHTS = new HoltWeights(LEVEL_WEIGHT, TREND_WEIGHT, DAMPING);
 
-    private final Map<String, State> states = new ConcurrentHashMap<>();
+    private final Map<String, HoltWeights.State> states = new ConcurrentHashMap<>();
 
     /**
      * @param observedRps the rate just measured
      * @return the rate expected next, never negative
      */
     double next(String functionName, double observedRps) {
-        State updated = states.compute(functionName, (name, previous) -> {
+        HoltWeights.State updated = states.compute(functionName, (name, previous) -> {
             if (previous == null) {
                 // One reading is a level and no trend: a slope needs two points, and inventing one
                 // would have the first interval of every function predicting a ramp.
-                return new State(observedRps, 0);
+                return new HoltWeights.State(observedRps, 0);
             }
-            double projected = previous.level() + DAMPING * previous.trend();
-            double level = LEVEL_WEIGHT * observedRps + (1 - LEVEL_WEIGHT) * projected;
-            double trend = TREND_WEIGHT * (level - previous.level())
-                    + (1 - TREND_WEIGHT) * DAMPING * previous.trend();
-            return new State(level, trend);
+            return WEIGHTS.update(previous, observedRps);
         });
         return Math.max(0.0, updated.level() + DAMPING * updated.trend());
     }

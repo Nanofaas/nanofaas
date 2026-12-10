@@ -18,6 +18,8 @@ dependencies {
     implementation project(':common')
     implementation project(':control-plane-spi')
     implementation project(':workload-metrics')
+    // Shared Holt update; a contract library, not the forecasting module.
+    implementation project(':forecasting-api')
 
     implementation 'org.springframework.boot:spring-boot-starter'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
