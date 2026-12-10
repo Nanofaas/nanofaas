@@ -1,7 +1,8 @@
 # Forecasting future external arrivals
 
-Build the optional `forecasting` module with `-PcontrolPlaneModules=all` or an explicit
-module selection. It is excluded from the default build and inert unless enabled.
+The `forecasting` module is in the default build because `concurrency-control` requires it.
+It is inert unless enabled, except for the `HoltUpdate` bean: the damped Holt update, declared in
+`forecasting-api` and implemented here, which SOJOURN uses regardless of `nanofaas.forecasting.enabled`.
 It depends on `forecasting-api` and core registration contracts, never offload or
 P2P implementation classes.
 

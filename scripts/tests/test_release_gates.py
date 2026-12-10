@@ -66,4 +66,4 @@ def test_python_sdk_gate_selects_the_installed_interpreter():
 
 def test_async_governor_composition_is_scheduled():
     commands = '\n'.join(step.get('run', '') for step in workflow()['jobs']['test-java']['steps'])
-    assert ':control-plane-modules:concurrency-control:test -PcontrolPlaneModules=async-queue,concurrency-control,runtime-config' in commands
+    assert ':control-plane-modules:concurrency-control:test -PcontrolPlaneModules=async-queue,concurrency-control,forecasting,runtime-config' in commands

@@ -10,6 +10,7 @@ import it.unimib.datai.nanofaas.controlplane.registry.ManagedReplicaControl;
 import it.unimib.datai.nanofaas.controlplane.registry.RegisteredFunction;
 import it.unimib.datai.nanofaas.controlplane.scheduler.SchedulerLifecycleSupport;
 import it.unimib.datai.nanofaas.controlplane.service.InvocationObservations;
+import it.unimib.datai.nanofaas.forecastingapi.HoltUpdate;
 import it.unimib.datai.nanofaas.workloadmetrics.WorkloadCapacityController;
 import it.unimib.datai.nanofaas.workloadmetrics.WorkloadMetricsSource;
 import java.time.InstantSource;
@@ -62,9 +63,10 @@ public class ConcurrencyGovernor implements SmartLifecycle {
                                ManagedReplicaControl deploymentCoordinator,
                                WorkloadMetricsSource metricsSource,
                                WorkloadCapacityController capacityController,
-                               ConcurrencyControlMetrics concurrencyMetrics) {
+                               ConcurrencyControlMetrics concurrencyMetrics,
+                               HoltUpdate holt) {
         this(registry, metrics,
-                new ConcurrencyControllers(coordinator, new BudgetedConcurrencyController()),
+                new ConcurrencyControllers(coordinator, new BudgetedConcurrencyController(), holt),
                 properties, deploymentCoordinator, metricsSource, capacityController, concurrencyMetrics,
                 InstantSource.system());
     }
@@ -80,8 +82,8 @@ public class ConcurrencyGovernor implements SmartLifecycle {
             SojournConcurrencyController sojourn
     ) {
         public ConcurrencyControllers(
-                ConcurrencyControlCoordinator perFunction, BudgetedConcurrencyController budgeted) {
-            this(perFunction, budgeted, new SojournConcurrencyController());
+                ConcurrencyControlCoordinator perFunction, BudgetedConcurrencyController budgeted, HoltUpdate holt) {
+            this(perFunction, budgeted, new SojournConcurrencyController(holt));
         }
     }
 

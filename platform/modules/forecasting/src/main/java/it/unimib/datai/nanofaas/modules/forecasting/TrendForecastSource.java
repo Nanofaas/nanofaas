@@ -105,10 +105,11 @@ public final class TrendForecastSource extends WindowedForecastSource<TrendForec
         }
         return total / (until - from);
     }
+    private static final HoltUpdate HOLT = new DampedHoltUpdate();
     static double[] holt(Holt model, double[] rates, int steps) {
-        var weights = new HoltWeights(model.level(), model.trend(), model.damping());
-        var state = new HoltWeights.State(rates[0], 0);
-        for (int i = 1; i < rates.length; i++) state = weights.update(state, rates[i]);
+        var weights = new HoltUpdate.Weights(model.level(), model.trend(), model.damping());
+        var state = new HoltUpdate.State(rates[0], 0);
+        for (int i = 1; i < rates.length; i++) state = HOLT.update(weights, state, rates[i]);
         double level = state.level(), slope = state.trend();
         double[] path = new double[steps];
         double damped = 0, factor = 1;

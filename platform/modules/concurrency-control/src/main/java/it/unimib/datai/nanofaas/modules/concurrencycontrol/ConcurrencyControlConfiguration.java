@@ -5,6 +5,7 @@ import it.unimib.datai.nanofaas.controlplane.registry.ManagedReplicaControl;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionRegistrationListener;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionCatalogView;
 import it.unimib.datai.nanofaas.controlplane.service.InvocationObservations;
+import it.unimib.datai.nanofaas.forecastingapi.HoltUpdate;
 import it.unimib.datai.nanofaas.workloadmetrics.WorkloadCapacityController;
 import it.unimib.datai.nanofaas.workloadmetrics.WorkloadMetricsSource;
 import org.springframework.beans.factory.ObjectProvider;
@@ -57,10 +58,11 @@ public class ConcurrencyControlConfiguration {
                                             WorkloadMetricsSource metricsSource,
                                             WorkloadCapacityController capacityController,
                                             ConcurrencyControlMetrics concurrencyMetrics,
-                                            ObjectProvider<ManagedReplicaControl> deploymentCoordinatorProvider) {
+                                            ObjectProvider<ManagedReplicaControl> deploymentCoordinatorProvider,
+                                            HoltUpdate holt) {
         return new ConcurrencyGovernor(registry, metrics, coordinator, properties,
                 deploymentCoordinatorProvider.getIfAvailable(), metricsSource, capacityController,
-                concurrencyMetrics);
+                concurrencyMetrics, holt);
     }
 
     @Bean
