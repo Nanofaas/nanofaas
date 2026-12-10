@@ -16,16 +16,20 @@ mescola due direzioni opposte.
 - **Servizi del core**: interfacce che il core implementa e i moduli chiamano
   (catalogo, controllo delle repliche, osservazioni, capacità, accodamento).
 
-In più `control-plane-spi` contiene `RuntimeConfigExtension`, che è il
-contratto del modulo `runtime-config` e non del core, e alcune
+In più `control-plane-spi` contiene `RuntimeConfigExtension`, con cui gli
+altri moduli usano la funzionalità di `runtime-config` (parametri modificabili a
+caldo) e che il core non usa, e alcune
 implementazioni (`NoOp*`, `QueuedInputLease`, `SchedulerLifecycleSupport`).
 
 ## Convenzione generale (contesto, fuori ambito qui)
 
-- Una sola libreria `X-api` per ogni modulo, con tutto il suo contratto in
-  entrambe le direzioni: le funzionalità che offre e i punti di aggancio che
-  chiama. Solo il core, che ha molti contratti nelle due direzioni, li divide
-  in `-spi` e `-api`. Il contenuto: interfacce e tipi di dati
+- Direzione dei contratti. Una `-spi` stabilisce i contratti che i moduli
+  devono rispettare per essere usati dal core; esiste solo per il core. Una
+  `X-api` espone a terzi le funzionalità di `X`; chi usa `X` lo fa solo
+  tramite `X-api`. Se per usare una funzionalità il terzo deve fornire
+  un’implementazione (per esempio un’estensione di `runtime-config`),
+  quell’interfaccia fa parte di `X-api`.
+- Una sola libreria `X-api` per ogni modulo. Il contenuto: interfacce e tipi di dati
   (record, enum, eccezioni) e al più controlli di validità nei costruttori. Il
   modulo implementa; l’implementazione arriva a runtime come bean. Chi usa
   `X-api` dichiara `requires.strong=X` o `requires.weak=X`.
