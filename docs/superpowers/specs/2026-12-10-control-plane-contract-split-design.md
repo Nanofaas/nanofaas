@@ -29,6 +29,10 @@ implementazioni (`NoOp*`, `QueuedInputLease`, `SchedulerLifecycleSupport`).
   tramite `X-api`. Se per usare una funzionalità il terzo deve fornire
   un’implementazione (per esempio un’estensione di `runtime-config`),
   quell’interfaccia fa parte di `X-api`.
+- Il core può usare un `X-api` solo in modo facoltativo (bean ricevuto con
+  `ObjectProvider` o `@Nullable`), con un comportamento definito quando il
+  modulo manca; mai come dipendenza obbligatoria, perché il core deve
+  funzionare senza moduli. Oggi il core non usa nessun `X-api`.
 - Una sola libreria `X-api` per ogni modulo. Il contenuto: interfacce e tipi di dati
   (record, enum, eccezioni) e al più controlli di validità nei costruttori. Il
   modulo implementa; l’implementazione arriva a runtime come bean. Chi usa
