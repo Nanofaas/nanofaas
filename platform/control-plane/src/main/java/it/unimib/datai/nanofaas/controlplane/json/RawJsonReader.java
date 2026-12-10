@@ -52,7 +52,7 @@ public final class RawJsonReader {
      * number or literal (too small to be worth it) or the parser's positions do not line up with
      * {@code source}; the caller then copies the tokens instead.
      */
-    public static RawJson slice(JsonParser parser, byte[] source) {
+    static RawJson slice(JsonParser parser, byte[] source) {
         JsonToken token = parser.currentToken();
         long start = parser.currentTokenLocation().getByteOffset();
         if (token == JsonToken.START_OBJECT || token == JsonToken.START_ARRAY) {
@@ -91,7 +91,7 @@ public final class RawJsonReader {
      *
      * @return nodes, depth and width, in that order
      */
-    public static int[] shape(JsonParser parser, JsonGenerator copyTo) {
+    static int[] shape(JsonParser parser, JsonGenerator copyTo) {
         int[] members = new int[16];
         boolean[] object = new boolean[16];
         int level = 0;

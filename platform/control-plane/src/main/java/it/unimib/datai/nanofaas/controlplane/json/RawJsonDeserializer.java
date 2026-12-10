@@ -1,7 +1,6 @@
-package it.unimib.datai.nanofaas.controlplane.api;
+package it.unimib.datai.nanofaas.controlplane.json;
 
 import it.unimib.datai.nanofaas.common.model.RawJson;
-import it.unimib.datai.nanofaas.controlplane.json.RawJsonReader;
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.core.JsonParser;
 import tools.jackson.databind.DeserializationContext;
@@ -18,9 +17,9 @@ import java.io.ByteArrayOutputStream;
  * them - a stream, or a mapper used directly - the tokens are copied instead: numbers keep their
  * digits, strings are re-encoded and whitespace is dropped, at about the cost of a parse.
  */
-final class RawJsonDeserializer extends ValueDeserializer<RawJson> {
+public final class RawJsonDeserializer extends ValueDeserializer<RawJson> {
     /** Reader attribute holding the {@code byte[]} the parser is reading from. */
-    static final Object SOURCE = RawJsonDeserializer.class;
+    public static final Object SOURCE = RawJsonDeserializer.class;
 
     private static final JsonMapper GENERATORS = JsonMapper.shared();
 

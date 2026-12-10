@@ -65,7 +65,7 @@
     <!-- The ObjectMapper is the application's configured Spring singleton: a copy would serialize
          the catalog with different settings from the rest of the application. -->
     <Match>
-        <Class name="it.unimib.datai.nanofaas.controlplane.registry.FunctionCatalog"/>
+        <Class name="it.unimib.datai.nanofaas.controlplane.registry.catalog.FunctionCatalogCodec"/>
         <Field name="objectMapper"/>
         <Method name="&lt;init&gt;"/>
         <Bug pattern="EI_EXPOSE_REP2"/>

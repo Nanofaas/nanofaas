@@ -1,4 +1,6 @@
-package it.unimib.datai.nanofaas.controlplane.registry;
+package it.unimib.datai.nanofaas.controlplane.registry.catalog;
+
+import it.unimib.datai.nanofaas.controlplane.registry.RegisteredFunction;
 
 import java.util.List;
 

@@ -1,4 +1,4 @@
-package it.unimib.datai.nanofaas.controlplane.registry;
+package it.unimib.datai.nanofaas.controlplane.registry.catalog;
 
 import org.springframework.aot.hint.BindingReflectionHintsRegistrar;
 import org.springframework.aot.hint.RuntimeHints;

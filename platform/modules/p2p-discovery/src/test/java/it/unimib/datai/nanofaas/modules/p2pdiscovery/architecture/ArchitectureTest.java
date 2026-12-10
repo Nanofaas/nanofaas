@@ -27,6 +27,7 @@ class ArchitectureTest {
             noClasses()
                     .that().haveNameNotMatching(".*\\.PeerCluster[\\w$]*")
                     .and().resideInAPackage("..modules.p2pdiscovery..")
+                    .and().resideOutsideOfPackage("..modules.p2pdiscovery.wire..")
                     .should().dependOnClassesThat(resideInAPackage("io.scalecube.."))
-                    .as("scalecube is confined to PeerCluster so the engine stays replaceable");
+                    .as("scalecube is confined to PeerCluster and the wire codec so the engine stays replaceable");
 }
