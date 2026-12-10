@@ -32,6 +32,14 @@ jobs:
           distribution: 'temurin'
           java-version: '25'
           cache: 'gradle'
+          # A cache key of its own: test-native-artifact finishes first and would otherwise save
+          # the shared key without the test dependencies, which this job then downloads from
+          # Maven Central on every run (HTTP 429). gradle.properties carries the Spring Boot version.
+          cache-dependency-path: |
+            **/*.gradle*
+            **/gradle-wrapper.properties
+            gradle.properties
+            .github/workflows/gitops.yml
       - name: Set up Helm
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
