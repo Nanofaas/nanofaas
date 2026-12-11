@@ -7,7 +7,7 @@ import it.unimib.datai.nanofaas.common.model.OffloadPolicy;
 import it.unimib.datai.nanofaas.common.model.ResourceSpec;
 import it.unimib.datai.nanofaas.common.model.RuntimeMode;
 import it.unimib.datai.nanofaas.common.model.ScalingConfig;
-import it.unimib.datai.nanofaas.controlplane.registry.RegisteredFunction;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
 
 import java.util.List;
 import java.util.Map;

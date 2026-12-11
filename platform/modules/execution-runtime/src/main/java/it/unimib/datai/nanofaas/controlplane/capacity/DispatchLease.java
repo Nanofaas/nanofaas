@@ -1,5 +1,7 @@
 package it.unimib.datai.nanofaas.controlplane.capacity;
 
+import it.unimib.datai.nanofaas.executionruntimeapi.DispatchOwnership;
+import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**

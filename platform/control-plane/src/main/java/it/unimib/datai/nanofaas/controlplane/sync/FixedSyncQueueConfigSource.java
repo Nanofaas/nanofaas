@@ -1,6 +1,7 @@
 package it.unimib.datai.nanofaas.controlplane.sync;
 
-import it.unimib.datai.nanofaas.controlplane.config.SyncQueueRuntimeDefaults;
+import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueConfigSource;
+import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRuntimeDefaults;
 
 import java.time.Duration;
 

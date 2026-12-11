@@ -1,6 +1,7 @@
 package it.unimib.datai.nanofaas.controlplane.sync;
 
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
+import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueGateway;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 
 /** The core's {@link SyncQueueGateway} when the sync-queue module is not selected. */
 public enum NoOpSyncQueueGateway implements SyncQueueGateway {

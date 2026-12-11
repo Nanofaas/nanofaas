@@ -2,9 +2,9 @@ package it.unimib.datai.nanofaas.execution;
 
 import it.unimib.datai.nanofaas.common.model.InvocationResult;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
-import it.unimib.datai.nanofaas.controlplane.capacity.FunctionGeneration;
+import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchResult;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

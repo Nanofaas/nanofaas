@@ -1,5 +1,8 @@
 package it.unimib.datai.nanofaas.controlplane.capacity;
 
+import it.unimib.datai.nanofaas.controlplaneapi.capacity.DispatchCapacity;
+import it.unimib.datai.nanofaas.executionruntimeapi.DispatchOwnership;
+import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;

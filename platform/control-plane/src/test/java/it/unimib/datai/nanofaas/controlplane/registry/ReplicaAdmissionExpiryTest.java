@@ -1,5 +1,9 @@
 package it.unimib.datai.nanofaas.controlplane.registry;
 
+import it.unimib.datai.nanofaas.controlplaneapi.deployment.ManagedDeploymentTarget;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.DeploymentMetadata;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.ReplicaQuiesceToken;
 import it.unimib.datai.nanofaas.controlplane.deployment.*;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaAdmissionToken;

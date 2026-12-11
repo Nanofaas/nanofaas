@@ -1,5 +1,7 @@
 package it.unimib.datai.nanofaas.controlplane.capacity;
 
+import it.unimib.datai.nanofaas.controlplaneapi.capacity.InvocationQuotaExceededException;
+import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;

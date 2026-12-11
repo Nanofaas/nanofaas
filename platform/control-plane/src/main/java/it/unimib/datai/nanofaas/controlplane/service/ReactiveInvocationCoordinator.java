@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplaneapi.service.InvocationEnqueuer;
 import it.unimib.datai.nanofaas.controlplane.execution.PhysicalInput;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.common.model.InvocationResponse;
@@ -7,16 +8,16 @@ import it.unimib.datai.nanofaas.common.model.InvocationResult;
 import it.unimib.datai.nanofaas.controlplane.capacity.WaiterCapacity;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
 import it.unimib.datai.nanofaas.controlplane.execution.Outcome;
-import it.unimib.datai.nanofaas.controlplane.offload.OffloadContext;
-import it.unimib.datai.nanofaas.controlplane.offload.OffloadFailedException;
+import it.unimib.datai.nanofaas.offloadapi.OffloadContext;
+import it.unimib.datai.nanofaas.offloadapi.OffloadFailedException;
 import it.unimib.datai.nanofaas.controlplane.offload.NoOpOffloadGateway;
-import it.unimib.datai.nanofaas.controlplane.offload.OffloadGateway;
-import it.unimib.datai.nanofaas.controlplane.offload.OffloadTrigger;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
+import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
+import it.unimib.datai.nanofaas.offloadapi.OffloadTrigger;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import it.unimib.datai.nanofaas.controlplane.sync.NoOpSyncQueueGateway;
-import it.unimib.datai.nanofaas.controlplane.sync.SyncQueueGateway;
-import it.unimib.datai.nanofaas.controlplane.sync.SyncQueueRejectReason;
-import it.unimib.datai.nanofaas.controlplane.sync.SyncQueueRejectedException;
+import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueGateway;
+import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRejectReason;
+import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRejectedException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.lang.Nullable;
@@ -181,24 +182,24 @@ public final class ReactiveInvocationCoordinator {
                        AtomicReference<String> offloadedTarget) {
         var route = offloadGateway.planRoute(executionRecord.task(), context);
         // Existing external gateways and Mockito mocks may have no planned decision.
-        if(route!=null && route.kind()!=it.unimib.datai.nanofaas.controlplane.offload.PlannedInvocationRoute.Kind.LEGACY) {
+        if(route!=null && route.kind()!=it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute.Kind.LEGACY) {
             executionRecord.pinPlannedRoute(route);
             switch(route.kind()) {
-                case REJECT -> throw new it.unimib.datai.nanofaas.controlplane.offload.PlannedRouteRejectedException(route.reason());
+                case REJECT -> throw new it.unimib.datai.nanofaas.offloadapi.PlannedRouteRejectedException(route.reason());
                 case LOCAL -> admitLocally(executionRecord);
                 case LOCAL_THEN_CLOUD -> {
-                    if(context.offloadedHop()) throw new it.unimib.datai.nanofaas.controlplane.offload.PlannedRouteRejectedException("second hop forbidden");
+                    if(context.offloadedHop()) throw new it.unimib.datai.nanofaas.offloadapi.PlannedRouteRejectedException("second hop forbidden");
                     try {
                         admitLocally(executionRecord);
                     } catch(SyncQueueRejectedException ex) {
                         if(pressureTrigger(ex.reason())==null) throw ex;
                         startOffload(executionRecord,spec,pressureTrigger(ex.reason()),context,offloadedTarget);
-                    } catch(it.unimib.datai.nanofaas.controlplane.queue.QueueFullException ex) {
+                    } catch(it.unimib.datai.nanofaas.controlplaneapi.capacity.QueueFullException ex) {
                         startOffload(executionRecord,spec,OffloadTrigger.DEPTH,context,offloadedTarget);
                     }
                 }
                 case REMOTE -> {
-                    if(context.offloadedHop()) throw new it.unimib.datai.nanofaas.controlplane.offload.PlannedRouteRejectedException("second hop forbidden");
+                    if(context.offloadedHop()) throw new it.unimib.datai.nanofaas.offloadapi.PlannedRouteRejectedException("second hop forbidden");
                     startOffload(executionRecord,spec,OffloadTrigger.EAGER,context,offloadedTarget);
                 }
                 default -> throw new IllegalStateException("unexpected planned route");
@@ -271,8 +272,8 @@ public final class ReactiveInvocationCoordinator {
                               OffloadContext context,
                               AtomicReference<String> offloadedTarget) {
         var decision=executionRecord.plannedRoute();
-        var route=decision!=null && decision.kind()==it.unimib.datai.nanofaas.controlplane.offload.PlannedInvocationRoute.Kind.LOCAL_THEN_CLOUD?decision.cloudFallback():decision;
-        String target = route!=null && route.kind()==it.unimib.datai.nanofaas.controlplane.offload.PlannedInvocationRoute.Kind.REMOTE?route.targetUrl():offloadGateway.targetUrl(spec);
+        var route=decision!=null && decision.kind()==it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute.Kind.LOCAL_THEN_CLOUD?decision.cloudFallback():decision;
+        String target = route!=null && route.kind()==it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute.Kind.REMOTE?route.targetUrl():offloadGateway.targetUrl(spec);
         offloadedTarget.set(target);
         // Bypasses the local queue entirely: no local concurrency slots are consumed,
         // so completion goes through the offload-specific path (no slot release, no retry).
@@ -285,7 +286,7 @@ public final class ReactiveInvocationCoordinator {
         }
         java.util.concurrent.CompletableFuture<InvocationResult> remote;
         try {
-            remote = route!=null && route.kind()==it.unimib.datai.nanofaas.controlplane.offload.PlannedInvocationRoute.Kind.REMOTE
+            remote = route!=null && route.kind()==it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute.Kind.REMOTE
                 ?offloadGateway.invokePlannedRemote(physicalInput.task(),route,context,spec.timeoutMs()).map(answer->{
                     if(route.executionNode().equals(answer.executionNode())) executionRecord.attributeExecutionNode(answer.executionNode());
                     return answer.result();

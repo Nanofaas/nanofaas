@@ -2,11 +2,11 @@ package it.unimib.datai.nanofaas.controlplane.execution;
 
 import it.unimib.datai.nanofaas.common.model.ErrorInfo;
 import it.unimib.datai.nanofaas.common.model.InvocationResult;
-import it.unimib.datai.nanofaas.controlplane.capacity.FunctionGeneration;
+import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
 import it.unimib.datai.nanofaas.controlplane.capacity.InvocationCapacity;
-import it.unimib.datai.nanofaas.controlplane.offload.PlannedInvocationRoute;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationKind;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
+import it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

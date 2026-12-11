@@ -1,5 +1,7 @@
 package it.unimib.datai.nanofaas.controlplane.capacity;
 
+import it.unimib.datai.nanofaas.controlplaneapi.capacity.InvocationQuotaExceededException;
+import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
 import java.util.Objects;
 
 /** Core aggregate admission authority for logical executions and retained input bytes. */

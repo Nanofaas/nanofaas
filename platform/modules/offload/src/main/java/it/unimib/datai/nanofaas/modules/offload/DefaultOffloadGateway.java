@@ -7,12 +7,12 @@ import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.common.model.InvocationResponse;
 import it.unimib.datai.nanofaas.common.model.InvocationResult;
 import it.unimib.datai.nanofaas.common.model.OffloadPolicy;
-import it.unimib.datai.nanofaas.controlplane.offload.OffloadContext;
-import it.unimib.datai.nanofaas.controlplane.offload.OffloadFailedException;
-import it.unimib.datai.nanofaas.controlplane.offload.OffloadGateway;
-import it.unimib.datai.nanofaas.controlplane.offload.OffloadTrigger;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
-import it.unimib.datai.nanofaas.controlplane.offload.OffloadMeters;
+import it.unimib.datai.nanofaas.offloadapi.OffloadContext;
+import it.unimib.datai.nanofaas.offloadapi.OffloadFailedException;
+import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
+import it.unimib.datai.nanofaas.offloadapi.OffloadTrigger;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
+import it.unimib.datai.nanofaas.offloadapi.OffloadMeters;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.reactive.function.client.ClientResponse;
@@ -87,7 +87,7 @@ public class DefaultOffloadGateway implements OffloadGateway {
 
     private it.unimib.datai.nanofaas.modules.offload.oneshot.routing.PlanRouter planRouter;
     public void plannedRouting(it.unimib.datai.nanofaas.modules.offload.oneshot.routing.PlanRouter router) { this.planRouter=router; }
-    @Override public it.unimib.datai.nanofaas.controlplane.offload.PlannedInvocationRoute planRoute(InvocationTask task,OffloadContext context) {
+    @Override public it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute planRoute(InvocationTask task,OffloadContext context) {
         return planRouter==null?OffloadGateway.super.planRoute(task,context):planRouter.route(task,context);
     }
     @Override public boolean hasPlannedRouting(FunctionSpec spec) { return planRouter!=null && planRouter.manages(spec.name()); }
@@ -171,13 +171,13 @@ public class DefaultOffloadGateway implements OffloadGateway {
 
     @Override
     public Mono<InvocationResult> invokeRemote(InvocationTask task, OffloadTrigger trigger, OffloadContext context, int timeoutBudgetMs) {
-        return invokeAtTarget(task,trigger,context,timeoutBudgetMs,targetUrl(task.functionSpec()),Map.of()).map(it.unimib.datai.nanofaas.controlplane.offload.PlannedRemoteResult::result);
+        return invokeAtTarget(task,trigger,context,timeoutBudgetMs,targetUrl(task.functionSpec()),Map.of()).map(it.unimib.datai.nanofaas.offloadapi.PlannedRemoteResult::result);
     }
-    @Override public Mono<it.unimib.datai.nanofaas.controlplane.offload.PlannedRemoteResult> invokePlannedRemote(InvocationTask task,it.unimib.datai.nanofaas.controlplane.offload.PlannedInvocationRoute route,OffloadContext context,int budget) {
-        if(context.offloadedHop() || route.kind()!=it.unimib.datai.nanofaas.controlplane.offload.PlannedInvocationRoute.Kind.REMOTE) return Mono.error(new OffloadFailedException(route.targetUrl(),false,"second hop or invalid planned route"));
+    @Override public Mono<it.unimib.datai.nanofaas.offloadapi.PlannedRemoteResult> invokePlannedRemote(InvocationTask task,it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute route,OffloadContext context,int budget) {
+        if(context.offloadedHop() || route.kind()!=it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute.Kind.REMOTE) return Mono.error(new OffloadFailedException(route.targetUrl(),false,"second hop or invalid planned route"));
         return invokeAtTarget(task,OffloadTrigger.EAGER,context,budget,route.targetUrl(),route.headers());
     }
-    private Mono<it.unimib.datai.nanofaas.controlplane.offload.PlannedRemoteResult> invokeAtTarget(InvocationTask task,OffloadTrigger trigger,OffloadContext context,int timeoutBudgetMs,String target,Map<String,String> nativeHeaders) {
+    private Mono<it.unimib.datai.nanofaas.offloadapi.PlannedRemoteResult> invokeAtTarget(InvocationTask task,OffloadTrigger trigger,OffloadContext context,int timeoutBudgetMs,String target,Map<String,String> nativeHeaders) {
 
         String uri = target + "/v1/functions/" + task.functionName() + ":invoke";
         long timeoutMs = Math.max(1, timeoutBudgetMs - TIMEOUT_MARGIN_MS);
@@ -195,7 +195,7 @@ public class DefaultOffloadGateway implements OffloadGateway {
                 .exchangeToMono(response -> {
                     String node=response.headers().asHttpHeaders().getFirst(it.unimib.datai.nanofaas.common.runtime.ResponseHeaderPolicy.EXECUTION_NODE_HEADER);
                     String attributed=node!=null && !node.isBlank() && node.length()<=256?node:null;
-                    return readRemoteResponse(response,target,task.functionName()).map(result->new it.unimib.datai.nanofaas.controlplane.offload.PlannedRemoteResult(result,attributed));
+                    return readRemoteResponse(response,target,task.functionName()).map(result->new it.unimib.datai.nanofaas.offloadapi.PlannedRemoteResult(result,attributed));
                 })
                 .timeout(Duration.ofMillis(timeoutMs))
                 .onErrorMap(TimeoutException.class, ex ->

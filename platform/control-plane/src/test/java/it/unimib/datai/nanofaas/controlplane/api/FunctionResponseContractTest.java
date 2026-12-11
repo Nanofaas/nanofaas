@@ -4,8 +4,8 @@ import tools.jackson.databind.ObjectMapper;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult;
-import it.unimib.datai.nanofaas.controlplane.registry.DeploymentMetadata;
-import it.unimib.datai.nanofaas.controlplane.registry.RegisteredFunction;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.DeploymentMetadata;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

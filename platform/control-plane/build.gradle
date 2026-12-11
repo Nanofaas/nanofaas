@@ -25,7 +25,10 @@ if (selectedOptionalControlPlaneModuleNames.contains('containerd-deployment-prov
 dependencies {
     implementation project(':common')
     implementation project(':logging-runtime')
-    implementation project(':control-plane-spi')
+    implementation project(':control-plane-api')
+    implementation project(':execution-runtime-api')
+    implementation project(':offload-api')
+    implementation project(':sync-queue-api')
     implementation project(':deployment-provider-api')
     implementation project(':forecasting-api')
     // api, not implementation (Task 10 step 4, issue #208): control-plane's own PUBLIC types

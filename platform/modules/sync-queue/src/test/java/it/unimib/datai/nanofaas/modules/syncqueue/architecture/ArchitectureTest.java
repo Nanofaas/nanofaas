@@ -26,8 +26,8 @@ class ArchitectureTest {
     //
     // P21 removed the one exemption this rule used to carry. The runtime-config bridge was
     // excluded by class name because RuntimeConfigExtension lived in the runtime-config module's
-    // package; the contract now lives in the SPI, so the bridge depends on a contract like every
-    // other consumer and no production class in this module needs an exemption.
+    // package; the contract now lives in :runtime-config-api, so the bridge depends on a contract
+    // like every other consumer and no production class in this module needs an exemption.
     //
     // The rule is scoped to production classes, because the exemption it replaces was hiding a
     // second, legitimate case: this module's integration test drives the real RuntimeConfigService

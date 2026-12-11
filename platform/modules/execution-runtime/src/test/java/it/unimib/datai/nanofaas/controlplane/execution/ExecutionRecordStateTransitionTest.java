@@ -1,8 +1,8 @@
 package it.unimib.datai.nanofaas.controlplane.execution;
 
 import it.unimib.datai.nanofaas.common.model.ErrorInfo;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationKind;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;

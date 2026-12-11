@@ -27,14 +27,6 @@ class ArchitectureTest {
     static final ArchRule does_not_depend_on_core_implementations =
             noClasses()
                     .should().dependOnClassesThat()
-                    .haveNameMatching("it\\.unimib\\.datai\\.nanofaas\\.controlplane\\."
-                            + "(execution\\..*"
-                            + "|service\\.(Metrics|InvocationService|ReactiveInvocationCoordinator"
-                            + "|ExecutionCompletionHandler|RateLimiter)"
-                            + "|capacity\\.(FunctionCapacityRegistry|FunctionCapacityState|DispatchLease"
-                            + "|InvocationCapacity|WaiterCapacity|ResourceQuota)"
-                            + "|registry\\.(FunctionRegistry|FunctionService|FunctionCatalog"
-                            + "|ManagedDeploymentCoordinator)"
-                            + "|deployment\\.(ReplicaStatusSnapshot|DeploymentWakeUpCoordinator))")
+                    .resideInAnyPackage("it.unimib.datai.nanofaas.controlplane..", "it.unimib.datai.nanofaas.execution..")
                     .as("a module consumes contracts and ports, never core implementations");
 }

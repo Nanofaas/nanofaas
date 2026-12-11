@@ -2,13 +2,13 @@ package it.unimib.datai.nanofaas.modules.syncqueue;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
-import it.unimib.datai.nanofaas.controlplane.capacity.DispatchCapacity;
-import it.unimib.datai.nanofaas.controlplane.config.SyncQueueRuntimeDefaults;
-import it.unimib.datai.nanofaas.controlplane.registry.FunctionRegistrationListener;
-import it.unimib.datai.nanofaas.controlplane.scheduler.SchedulingStrategy;
+import it.unimib.datai.nanofaas.controlplaneapi.capacity.DispatchCapacity;
+import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRuntimeDefaults;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionRegistrationListener;
+import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
 import it.unimib.datai.nanofaas.controlplane.service.EngineInvocationEnqueuer.AdmissionProfile;
 import it.unimib.datai.nanofaas.controlplane.service.EngineSyncQueueGateway;
-import it.unimib.datai.nanofaas.controlplane.sync.SyncQueueConfigSource;
+import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueConfigSource;
 import it.unimib.datai.nanofaas.execution.PendingWorkStore;
 import it.unimib.datai.nanofaas.execution.SchedulerEngine;
 import it.unimib.datai.nanofaas.execution.admission.SyncQueueAdmissionController;

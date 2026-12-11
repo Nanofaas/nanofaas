@@ -1,6 +1,6 @@
 package it.unimib.datai.nanofaas.execution.admission;
 
-import it.unimib.datai.nanofaas.controlplane.sync.SyncQueueRejectReason;
+import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRejectReason;
 
 public record SyncQueueAdmissionResult(
         boolean accepted,

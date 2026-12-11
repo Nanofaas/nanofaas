@@ -1,8 +1,8 @@
 package it.unimib.datai.nanofaas.execution.admission;
 
-import it.unimib.datai.nanofaas.controlplane.config.SyncQueueRuntimeDefaults;
-import it.unimib.datai.nanofaas.controlplane.sync.SyncQueueConfigSource;
-import it.unimib.datai.nanofaas.controlplane.sync.SyncQueueRejectReason;
+import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRuntimeDefaults;
+import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueConfigSource;
+import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRejectReason;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * {@link SyncQueueAdmissionController}. Fixture values are built directly from
  * {@link SyncQueueRuntimeDefaults} rather than the module's own {@code SyncQueueProperties} record
  * this test used before the move: {@code execution-runtime} must not depend on an optional
- * module, even in tests, and {@code SyncQueueRuntimeDefaults} (control-plane-spi) is the exact
+ * module, even in tests, and {@code SyncQueueRuntimeDefaults} (sync-queue-api) is the exact
  * same data the module's {@code SyncQueueProperties.runtimeDefaults()} used to hand to the
  * core's fixed config source. {@link #configSource} is a local stand-in for that source, which
  * this module cannot see. Every literal value below is unchanged from the original.

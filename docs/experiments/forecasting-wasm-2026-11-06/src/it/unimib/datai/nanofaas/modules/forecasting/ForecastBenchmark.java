@@ -1,7 +1,7 @@
 package it.unimib.datai.nanofaas.modules.forecasting;
 
 import it.unimib.datai.nanofaas.controlplane.ControlPlaneApplication;
-import it.unimib.datai.nanofaas.controlplane.registry.FunctionCatalogView;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.forecastingapi.*;
 import org.springframework.boot.SpringApplication;

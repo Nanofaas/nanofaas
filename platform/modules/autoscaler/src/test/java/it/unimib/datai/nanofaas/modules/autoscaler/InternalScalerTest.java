@@ -1,18 +1,18 @@
 package it.unimib.datai.nanofaas.modules.autoscaler;
 
 import it.unimib.datai.nanofaas.common.model.*;
-import it.unimib.datai.nanofaas.controlplane.capacity.FunctionGeneration;
+import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
 import it.unimib.datai.nanofaas.controlplane.registry.ManagedDeploymentCoordinator;
-import it.unimib.datai.nanofaas.controlplane.deployment.ManagedDeploymentTarget;
+import it.unimib.datai.nanofaas.controlplaneapi.deployment.ManagedDeploymentTarget;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentWakeUpCoordinator;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentWakeUpProperties;
-import it.unimib.datai.nanofaas.controlplane.deployment.ReplicaObservation;
+import it.unimib.datai.nanofaas.controlplaneapi.deployment.ReplicaObservation;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaStatus;
-import it.unimib.datai.nanofaas.controlplane.registry.DeploymentMetadata;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.DeploymentMetadata;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionRegistry;
-import it.unimib.datai.nanofaas.controlplane.registry.RegisteredFunction;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationKind;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import it.unimib.datai.nanofaas.controlplane.service.DeploymentWakeUpGate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.AfterEach;

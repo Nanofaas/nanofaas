@@ -14,11 +14,17 @@ import com.tngtech.archunit.lang.SimpleConditionEvent;
 
 import it.unimib.datai.nanofaas.controlplane.api.FunctionController;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
-import it.unimib.datai.nanofaas.controlplane.registry.FunctionCatalogView;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView;
+import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
+import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
+import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueGateway;
 
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Predicate;
 
 import static com.tngtech.archunit.base.DescribedPredicate.not;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
@@ -41,9 +47,19 @@ import static org.assertj.core.api.Assertions.assertThat;
  * They are green with them today, and that is the strict direction — a module that trips one is
  * looking at a rule the core already obeys — but it is a widening, not a no-op: a module author
  * can now hit a rule the module's own architecture test never mentions.
+ *
+ * <p>The four contract namespaces ({@code controlplaneapi}, {@code executionruntimeapi},
+ * {@code offloadapi}, {@code syncqueueapi}) are imported too, so that their ownership rule (R7)
+ * has subjects. They are distinct from the core's implementation packages; the core and the
+ * execution runtime still share {@code controlplane..} package names, which is why ownership
+ * there (R6) is checked by origin rather than by package.
  */
 @AnalyzeClasses(packages = {
         "it.unimib.datai.nanofaas.controlplane..",
+        "it.unimib.datai.nanofaas.controlplaneapi..",
+        "it.unimib.datai.nanofaas.executionruntimeapi..",
+        "it.unimib.datai.nanofaas.offloadapi..",
+        "it.unimib.datai.nanofaas.syncqueueapi..",
         "it.unimib.datai.nanofaas.modules.."},
         importOptions = {ImportOption.DoNotIncludeTests.class, CoreArchitectureTest.DoNotIncludeTestFixtures.class})
 class CoreArchitectureTest {
@@ -120,37 +136,57 @@ class CoreArchitectureTest {
                                                                     + ".execution.ExecutionRecord")))))
                     .as("only the execution package may publish a terminal state");
 
-    // R6: the controlplane namespace belongs to the core, to the mandatory contract library, and
-    // to the mandatory execution runtime, and to nothing else. P21 split it deliberately: the
-    // contracts the optional modules compile against moved to :control-plane-spi under their
-    // existing names, so that AOT hints, reflect-config, package rules and module descriptors keep
-    // addressing them as before. Task 9 (issue #208) split it further: execution ownership (the
-    // store, capacity and input classes) moved into :execution-runtime, the mandatory library that
-    // owns lifecycle/resources/pending work regardless of which scheduler strategy is active,
-    // again under their existing names for the same reason. An optional module, an SDK or a
-    // service claiming a package in this namespace is still a violation, which is what this rule
-    // exists to catch.
+    // R6: the controlplane namespace belongs to the core and to the mandatory execution runtime,
+    // and to nothing else. Task 9 (issue #208) moved execution ownership (the store, capacity and
+    // input classes) into :execution-runtime under their existing package names, so the two still
+    // share packages and ownership is decided by origin. The contracts no longer live here: the
+    // core's own are in controlplaneapi.., the engine's, offload's and sync-queue's in their
+    // owners' flat packages (R7). An optional module, an SDK, a service or a contract library
+    // claiming a package in this namespace is a violation, which is what this rule exists to catch.
     @ArchTest
     static final ArchRule controlplane_namespace_is_owned_by_core =
             classes()
                     .that().resideInAPackage("it.unimib.datai.nanofaas.controlplane..")
-                    .should(haveSourceInCoreOrContractModule())
+                    .should(haveSourceIn("the control-plane module or its execution runtime",
+                            CoreArchitectureTest::isCoreSource, CoreArchitectureTest::isRuntimeSource))
                     .as("classes in the controlplane namespace must live in the control-plane "
-                            + "module, its mandatory contract library, or its mandatory execution runtime");
+                            + "module or its mandatory execution runtime");
 
-    private static ArchCondition<JavaClass> haveSourceInCoreOrContractModule() {
-        return new ArchCondition<>("have their class file under the control-plane module, its "
-                + "contract library or its execution runtime") {
+    /**
+     * R7: each contract namespace belongs to exactly one artifact, the one its owner publishes.
+     * Each artifact is identified by the code source of one of its own types, so a class in
+     * {@code offloadapi..} compiled into the core or into a module fails here even though its
+     * package looks right.
+     */
+    private static final Map<String, Class<?>> CONTRACT_NAMESPACES = Map.of(
+            "it.unimib.datai.nanofaas.controlplaneapi..", FunctionCatalogView.class,
+            "it.unimib.datai.nanofaas.executionruntimeapi..", SchedulingStrategy.class,
+            "it.unimib.datai.nanofaas.offloadapi..", OffloadGateway.class,
+            "it.unimib.datai.nanofaas.syncqueueapi..", SyncQueueGateway.class);
+
+    @ArchTest
+    static void contract_namespaces_are_owned_by_their_artifact(JavaClasses classes) {
+        CONTRACT_NAMESPACES.forEach((namespace, marker) -> {
+            URI owner = codeSourceOf(marker);
+            classes()
+                    .that().resideInAPackage(namespace)
+                    .should(haveSourceIn("the artifact that publishes " + marker.getSimpleName(),
+                            uri -> isFromCodeSource(uri, owner)))
+                    .check(classes);
+        });
+    }
+
+    @SafeVarargs
+    private static ArchCondition<JavaClass> haveSourceIn(String owners, Predicate<URI>... origins) {
+        return new ArchCondition<>("have their class file under " + owners) {
             @Override
             public void check(JavaClass item, ConditionEvents events) {
                 // ArchUnit 1.4.1 dropped SourceCodeLocation's source-path accessor, so read the
                 // source URI instead; it can point to either a classes directory or a JAR.
                 URI source = item.getSource().map(Source::getUri).orElse(null);
-                if (source == null
-                        || !(isCoreSource(source) || isContractSource(source) || isRuntimeSource(source))) {
+                if (source == null || Arrays.stream(origins).noneMatch(origin -> origin.test(source))) {
                     events.add(SimpleConditionEvent.violated(item,
-                            item.getDescription() + " lives in neither the control-plane module, its"
-                                    + " contract library, nor its execution runtime (" + source + ")"));
+                            item.getDescription() + " does not live in " + owners + " (" + source + ")"));
                 }
             }
         };
@@ -177,17 +213,17 @@ class CoreArchitectureTest {
      * {@code StrategyRegistry}'s constructor.
      */
     @ArchTest
-    static final ArchRule scheduling_policies_depend_on_the_spi_alone =
+    static final ArchRule scheduling_policies_depend_on_the_execution_runtime_api_alone =
             classes().that(scheduling_policy_types())
                     .should().onlyDependOnClassesThat(scheduling_policy_dependencies())
-                    .as("a scheduling strategy depends on the scheduling SPI and the values it "
+                    .as("a scheduling strategy depends on execution-runtime-api and the values it "
                             + "names, never on the runtime, a mutable store or Spring")
                     // A core-only profile selects no queue module, hence no strategy; the subjects
                     // guard below pins them per profile, so an empty set here is checked, not silent.
                     .allowEmptyShould(true);
 
     /**
-     * What a policy is allowed to name: the SPI contracts it implements, the value types those
+     * What a policy is allowed to name: the execution-runtime-api contracts it implements, the value types those
      * contracts carry ({@code FunctionGeneration}), the JDK — and the indexes it is a factory for,
      * which is how {@code newIndex()} constructs its own nested index. Naming the indexes rather
      * than the modules they live in keeps the rest of each module out (a queue manager, a gateway,
@@ -195,22 +231,22 @@ class CoreArchitectureTest {
      * later without anyone having to extend a package list.
      */
     private static DescribedPredicate<JavaClass> scheduling_policy_dependencies() {
-        return resideInAPackage("it.unimib.datai.nanofaas.controlplane.scheduler..")
-                .or(resideInAPackage("it.unimib.datai.nanofaas.controlplane.capacity.."))
+        return resideInAPackage("it.unimib.datai.nanofaas.executionruntimeapi..")
                 .or(resideInAPackage("java.."))
                 .or(resideInAPackage("javax.."))
-                .or(assignableTo("it.unimib.datai.nanofaas.controlplane.scheduler.SchedulingIndex")
+                .or(assignableTo("it.unimib.datai.nanofaas.executionruntimeapi.SchedulingIndex")
                         .and(resideInAPackage("it.unimib.datai.nanofaas.modules..")))
-                .as("the scheduling SPI, the values it names, the JDK, and the indexes a policy builds");
+                .as("execution-runtime-api (the scheduling contracts and the values they name), "
+                        + "the JDK, and the indexes a policy builds");
     }
 
     private static DescribedPredicate<JavaClass> scheduling_policy_types() {
-        return assignableTo("it.unimib.datai.nanofaas.controlplane.scheduler.SchedulingStrategy")
-                .or(assignableTo("it.unimib.datai.nanofaas.controlplane.scheduler.SchedulingIndex"))
-                // The SPI's own package is where those contracts live; the rule is about the
+        return assignableTo("it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy")
+                .or(assignableTo("it.unimib.datai.nanofaas.executionruntimeapi.SchedulingIndex"))
+                // execution-runtime-api is where those contracts live; the rule is about the
                 // implementations of them.
-                .and(not(resideInAPackage("it.unimib.datai.nanofaas.controlplane.scheduler..")))
-                .as("types implementing the scheduling SPI outside the SPI's own package");
+                .and(not(resideInAPackage("it.unimib.datai.nanofaas.executionruntimeapi..")))
+                .as("types implementing the scheduling contracts outside execution-runtime-api");
     }
 
     /**

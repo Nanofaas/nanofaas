@@ -2,7 +2,7 @@ package it.unimib.datai.nanofaas.controlplane.service;
 
 import it.unimib.datai.nanofaas.controlplane.capacity.InvocationCapacity;
 import it.unimib.datai.nanofaas.controlplane.capacity.WaiterCapacity;
-import it.unimib.datai.nanofaas.controlplane.registry.FunctionRegistrationListener;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionRegistrationListener;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 

@@ -1,6 +1,8 @@
 package it.unimib.datai.nanofaas.controlplane.sync;
 
-import it.unimib.datai.nanofaas.controlplane.config.SyncQueueRuntimeDefaults;
+import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueConfigSource;
+import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueGateway;
+import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRuntimeDefaults;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
@@ -24,7 +26,7 @@ class SyncQueueDefaultsConfigurationTest {
     void doesNotOverrideExplicitGateway() {
         SyncQueueGateway customGateway = new SyncQueueGateway() {
             @Override
-            public void enqueueOrThrow(it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask task) {
+            public void enqueueOrThrow(it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask task) {
                 // no-op: the stub gateway never enqueues
             }
 

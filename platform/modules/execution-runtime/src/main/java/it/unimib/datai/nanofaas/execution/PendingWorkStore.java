@@ -1,6 +1,6 @@
 package it.unimib.datai.nanofaas.execution;
 
-import it.unimib.datai.nanofaas.controlplane.scheduler.TicketId;
+import it.unimib.datai.nanofaas.executionruntimeapi.TicketId;
 
 import java.util.Comparator;
 import java.util.LinkedHashMap;

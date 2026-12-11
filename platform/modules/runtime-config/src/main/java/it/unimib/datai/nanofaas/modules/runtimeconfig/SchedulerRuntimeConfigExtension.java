@@ -2,8 +2,8 @@ package it.unimib.datai.nanofaas.modules.runtimeconfig;
 
 import it.unimib.datai.nanofaas.runtimeconfigapi.PreparedRuntimeConfigChange;
 import it.unimib.datai.nanofaas.runtimeconfigapi.PreparedRuntimeConfigExtension;
-import it.unimib.datai.nanofaas.controlplane.scheduler.SchedulerControl;
-import it.unimib.datai.nanofaas.controlplane.scheduler.SchedulerSelection;
+import it.unimib.datai.nanofaas.executionruntimeapi.SchedulerControl;
+import it.unimib.datai.nanofaas.executionruntimeapi.SchedulerSelection;
 
 import java.util.ArrayList;
 import java.util.List;

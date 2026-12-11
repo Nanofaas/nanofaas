@@ -1,6 +1,6 @@
 package it.unimib.datai.nanofaas.modules.autoscaler;
 
-import it.unimib.datai.nanofaas.controlplane.capacity.FunctionGeneration;
+import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
 
 import java.time.Instant;
 import java.util.Map;

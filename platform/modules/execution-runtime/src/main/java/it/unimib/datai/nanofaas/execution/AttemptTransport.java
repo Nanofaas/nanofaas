@@ -1,6 +1,6 @@
 package it.unimib.datai.nanofaas.execution;
 
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 
 /**
  * Submits one already-admitted attempt to whatever actually executes it:

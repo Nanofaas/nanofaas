@@ -10,7 +10,7 @@
     <init>();
 }
 
-# Callers/contract: ExecutorBackedInvocationEnqueuer.java:231, InvocationEnqueuerAutoConfiguration.java:45.
+# Callers/contract: ExecutorBackedInvocationEnqueuer.java:231, InvocationEnqueuerAutoConfiguration.java:56.
 -keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.controlplane.service.ExecutorBackedInvocationEnqueuer {
     void shutdown();
 }
@@ -68,7 +68,7 @@
 # Callers/contract: ResourceQuotaTest.java:99, ResourceQuotaRuntimeLimitsTest.java:30.
 -keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.controlplane.capacity.ResourceQuota {
     public long reservedForFunction(java.lang.String);
-    public long reservedForGeneration(it.unimib.datai.nanofaas.controlplane.capacity.FunctionGeneration);
+    public long reservedForGeneration(it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration);
 }
 
 # Callers/contract: ResourceQuotaTest.java:36, ResourceQuotaTest.java:37.
@@ -81,7 +81,7 @@
 -keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.controlplane.capacity.WaiterCapacity {
     public long reservedGlobally();
     public long reservedForFunction(java.lang.String);
-    public long reservedForGeneration(it.unimib.datai.nanofaas.controlplane.capacity.FunctionGeneration);
+    public long reservedForGeneration(it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration);
 }
 
 # Callers/contract: DeploymentWakeUpCoordinatorTest.java:67, DeploymentWakeUpCoordinatorTest.java:80.
@@ -174,7 +174,7 @@
 
 # Callers/contract: EngineSyncQueueGatewaySettlementTest.java:103.
 -keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.controlplane.service.EngineSyncQueueGateway {
-    public boolean enqueue(it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask,java.time.Instant);
+    public boolean enqueue(it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask,java.time.Instant);
 }
 
 # Callers/contract: InvocationServiceDispatchTest.java:889.
@@ -310,31 +310,31 @@
 
 # Documented API/SPI contracts and their implementation methods.
 # Callers/contract: CapacityView.java:6, FunctionCapacityState.java:93, FunctionCapacityRegistry.java:230, CapacityView.java:7.
--keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.controlplane.capacity.CapacityView {
+-keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.controlplaneapi.capacity.CapacityView {
     public abstract int inFlight();
     public abstract int configuredConcurrency();
     public abstract int effectiveConcurrency();
 }
 
 # Callers/contract: DispatchCapacity.java:13, FunctionCapacityRegistry.java:230, DispatchCapacity.java:7.
--keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.controlplane.capacity.DispatchCapacity {
+-keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.controlplaneapi.capacity.DispatchCapacity {
     public abstract int configuredConcurrency(java.lang.String);
 }
 
 # Callers/contract: ReplicaObservation.java:34, ReplicaObservation.java:54, ReplicaObservation.java:68, ReplicaPlanActuator.java:113.
--keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.controlplane.deployment.ReplicaObservation {
-    public abstract it.unimib.datai.nanofaas.controlplane.deployment.ReplicaObservation$State state();
+-keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.controlplaneapi.deployment.ReplicaObservation {
+    public abstract it.unimib.datai.nanofaas.controlplaneapi.deployment.ReplicaObservation$State state();
     public abstract java.time.Instant observedAt();
     public java.time.Duration age(java.time.Instant);
 }
 
 # Common dispatch contract implemented by LocalDispatcher and ExternalDispatcher.
 -keep,includedescriptorclasses interface it.unimib.datai.nanofaas.controlplane.dispatch.Dispatcher {
-    public abstract java.util.concurrent.CompletableFuture dispatch(it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask);
+    public abstract java.util.concurrent.CompletableFuture dispatch(it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask);
 }
 
 # Callers/contract: SchedulingIndex.java:67, SchedulerSwitchBenchmark.java:256, SchedulerEngineDeadlineGuardRegressionTest.java:141.
--keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.controlplane.scheduler.SchedulingIndex {
+-keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.executionruntimeapi.SchedulingIndex {
     public abstract int size();
 }
 
@@ -408,6 +408,10 @@
 }
 
 -keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.controlplane.api.ApiErrorResponses {
+    private <init>();
+}
+
+-keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.controlplane.api.OffloadContextHeaders {
     private <init>();
 }
 

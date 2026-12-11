@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.scheduler;
 
+import it.unimib.datai.nanofaas.controlplaneapi.scheduler.SchedulerExecutors;
 import org.slf4j.Logger;
 
 import java.util.concurrent.ArrayBlockingQueue;

@@ -1,13 +1,13 @@
 package it.unimib.datai.nanofaas.execution;
 
 import it.unimib.datai.nanofaas.common.model.InvocationResult;
-import it.unimib.datai.nanofaas.controlplane.capacity.FunctionGeneration;
+import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchResult;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
-import it.unimib.datai.nanofaas.controlplane.offload.PlannedInvocationRoute;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
-import it.unimib.datai.nanofaas.controlplane.service.RetryScheduler;
+import it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
+import it.unimib.datai.nanofaas.controlplaneapi.service.RetryScheduler;
 import java.time.Instant;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;

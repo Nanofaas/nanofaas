@@ -13,11 +13,11 @@ import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchResult;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationKind;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
-import it.unimib.datai.nanofaas.controlplane.scheduler.SchedulingIndex;
-import it.unimib.datai.nanofaas.controlplane.scheduler.SchedulingStrategy;
-import it.unimib.datai.nanofaas.controlplane.service.RetryScheduler;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
+import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingIndex;
+import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
+import it.unimib.datai.nanofaas.controlplaneapi.service.RetryScheduler;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -54,7 +54,7 @@ class AttemptCoordinatorTest {
         var store = ExecutionFixtures.store(); store.put(record);
         var coordinator = AttemptFixtures.coordinator(store, new FunctionCapacityRegistry(),
                 (_, _, _) -> false, mock(AttemptTransport.class), mock(AttemptObserver.class));
-        var failure = new it.unimib.datai.nanofaas.controlplane.offload.OffloadFailedException(
+        var failure = new it.unimib.datai.nanofaas.offloadapi.OffloadFailedException(
                 "http://peer", 429, "1", "admission rejected");
         coordinator.failOffloadedExecution("remote-reject", failure);
         assertThat(record.completion().isCompletedExceptionally()).isTrue();
@@ -89,8 +89,8 @@ class AttemptCoordinatorTest {
             var spec=new FunctionSpec("fn","image",null,null,null,30000,1,10,0,null,ExecutionMode.LOCAL,null,null,null);
             var task=new InvocationTask(path,"fn",spec,new InvocationRequest("input",null),null,null,Instant.now(),1,InvocationKind.SYNC);
             var record=ExecutionFixtures.record(path,task);
-            var remote=new it.unimib.datai.nanofaas.controlplane.offload.PlannedInvocationRoute(it.unimib.datai.nanofaas.controlplane.offload.PlannedInvocationRoute.Kind.REMOTE,"http://cloud","cloud",1,"cloud",Map.of(),null);
-            record.pinPlannedRoute(it.unimib.datai.nanofaas.controlplane.offload.PlannedInvocationRoute.localThenCloud("edge",remote));
+            var remote=new it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute(it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute.Kind.REMOTE,"http://cloud","cloud",1,"cloud",Map.of(),null);
+            record.pinPlannedRoute(it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute.localThenCloud("edge",remote));
             record.markRunning();
             if(path.equals("local")) record.transportOwnsCapacity();
             if(path.equals("cloud")) record.attributeExecutionNode("cloud");
@@ -109,7 +109,7 @@ class AttemptCoordinatorTest {
             var spec=new FunctionSpec("fn","image",null,null,null,30000,1,10,0,null,ExecutionMode.LOCAL,null,null,null);
             var task=new InvocationTask("error-"+executed,"fn",spec,new InvocationRequest("input",null),null,null,Instant.now(),1,InvocationKind.SYNC);
             var record=ExecutionFixtures.record(task.executionId(),task);
-            record.pinPlannedRoute(it.unimib.datai.nanofaas.controlplane.offload.PlannedInvocationRoute.local("edge-b"));
+            record.pinPlannedRoute(it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute.local("edge-b"));
             record.markRunning();
             var store=ExecutionFixtures.store();store.put(record);
             var coordinator=AttemptFixtures.coordinator(store,new FunctionCapacityRegistry(),(_, _, _) -> false,mock(AttemptTransport.class),mock(AttemptObserver.class));

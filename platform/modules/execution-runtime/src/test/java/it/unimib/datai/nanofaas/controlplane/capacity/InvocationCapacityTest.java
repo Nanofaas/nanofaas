@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.capacity;
 
+import it.unimib.datai.nanofaas.controlplaneapi.capacity.InvocationQuotaExceededException;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;

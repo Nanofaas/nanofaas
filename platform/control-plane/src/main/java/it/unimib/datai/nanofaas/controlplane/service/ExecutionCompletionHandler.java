@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplaneapi.service.RetryScheduler;
 import it.unimib.datai.nanofaas.common.model.InvocationResult;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.config.RetryProperties;
@@ -8,10 +9,10 @@ import it.unimib.datai.nanofaas.controlplane.dispatch.AttemptTransportAdapter;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchResult;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatcherRouter;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
-import it.unimib.datai.nanofaas.controlplane.offload.OffloadFailedException;
-import it.unimib.datai.nanofaas.controlplane.queue.QueueFullException;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationDispatch;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
+import it.unimib.datai.nanofaas.offloadapi.OffloadFailedException;
+import it.unimib.datai.nanofaas.controlplaneapi.capacity.QueueFullException;
+import it.unimib.datai.nanofaas.controlplaneapi.scheduler.InvocationDispatch;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import it.unimib.datai.nanofaas.execution.AttemptCoordinator;
 import it.unimib.datai.nanofaas.execution.AttemptObserver;
 import it.unimib.datai.nanofaas.execution.AttemptTransport;

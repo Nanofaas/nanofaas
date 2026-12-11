@@ -1,9 +1,9 @@
 package it.unimib.datai.nanofaas.controlplane;
 
-import it.unimib.datai.nanofaas.controlplane.scheduler.SchedulerControl;
-import it.unimib.datai.nanofaas.controlplane.scheduler.SchedulingStrategy;
-import it.unimib.datai.nanofaas.controlplane.service.InvocationEnqueuer;
-import it.unimib.datai.nanofaas.controlplane.service.RetryScheduler;
+import it.unimib.datai.nanofaas.executionruntimeapi.SchedulerControl;
+import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
+import it.unimib.datai.nanofaas.controlplaneapi.service.InvocationEnqueuer;
+import it.unimib.datai.nanofaas.controlplaneapi.service.RetryScheduler;
 import it.unimib.datai.nanofaas.execution.SchedulerEngine;
 import it.unimib.datai.nanofaas.workloadmetrics.WorkloadCapacityController;
 import org.junit.jupiter.api.Test;

@@ -1,8 +1,11 @@
 package it.unimib.datai.nanofaas.modules.offload.oneshot.api;
+import it.unimib.datai.nanofaas.controlplane.registry.*;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.DeploymentMetadata;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.ManagedReplicaControl;
 import org.junit.jupiter.api.Test;
 import it.unimib.datai.nanofaas.common.model.*;
-import it.unimib.datai.nanofaas.controlplane.registry.*;
-import it.unimib.datai.nanofaas.controlplane.capacity.FunctionGeneration;
+import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
 import it.unimib.datai.nanofaas.forecastingapi.*;
 import it.unimib.datai.nanofaas.p2papi.*;
 import java.time.*;

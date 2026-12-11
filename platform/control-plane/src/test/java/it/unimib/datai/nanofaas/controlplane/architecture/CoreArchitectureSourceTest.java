@@ -2,7 +2,7 @@ package it.unimib.datai.nanofaas.controlplane.architecture;
 
 import it.unimib.datai.nanofaas.controlplane.api.FunctionController;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
-import it.unimib.datai.nanofaas.controlplane.registry.FunctionCatalogView;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;

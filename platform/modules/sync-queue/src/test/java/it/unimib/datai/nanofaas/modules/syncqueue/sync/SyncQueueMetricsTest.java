@@ -17,7 +17,7 @@ class SyncQueueMetricsTest {
         var metrics = new SyncQueueMetrics(registry, () -> 0, name -> 0);
         metrics.registerFunction("a", 2);
         metrics.registerFunction("b", 7);
-        metrics.rejected("a", it.unimib.datai.nanofaas.controlplane.sync.SyncQueueRejectReason.DEPTH);
+        metrics.rejected("a", it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRejectReason.DEPTH);
         assertThat(registry.get("sync_queue_capacity").tag("function", "a").gauge().value()).isEqualTo(2);
         assertThat(registry.get("sync_queue_capacity").tag("function", "b").gauge().value()).isEqualTo(7);
         assertThat(registry.get("sync_queue_rejected_by_reason_total").tags("function", "a", "reason", "depth").counter().count()).isEqualTo(1);
@@ -58,7 +58,7 @@ class SyncQueueMetricsTest {
         metrics.registerFunction("echo", 20);
 
         metrics.admitted("echo");
-        metrics.rejected("echo", it.unimib.datai.nanofaas.controlplane.sync.SyncQueueRejectReason.DEPTH);
+        metrics.rejected("echo", it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRejectReason.DEPTH);
 
         assertThat(registry.find("sync_queue_depth").tag("function", "echo").gauge()).isNotNull();
         assertThat(registry.find("sync_queue_admitted_total").tag("function", "echo").counter()).isNotNull();
@@ -81,7 +81,7 @@ class SyncQueueMetricsTest {
         metrics.admitted("echo");
         metrics.removeFunctionState("echo");
 
-        metrics.rejected("echo", it.unimib.datai.nanofaas.controlplane.sync.SyncQueueRejectReason.DEPTH);
+        metrics.rejected("echo", it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRejectReason.DEPTH);
 
         assertThat(registry.find("sync_queue_rejected_total").tag("function", "echo").counter()).isNull();
 
@@ -128,7 +128,7 @@ class SyncQueueMetricsTest {
             assertThat(insideRegistration.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
             java.util.concurrent.CompletableFuture.runAsync(() -> {
                 metrics.admitted("a");
-                metrics.rejected("a", it.unimib.datai.nanofaas.controlplane.sync.SyncQueueRejectReason.DEPTH);
+                metrics.rejected("a", it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRejectReason.DEPTH);
             }).get(1, java.util.concurrent.TimeUnit.SECONDS);
         } finally {
             release.countDown();

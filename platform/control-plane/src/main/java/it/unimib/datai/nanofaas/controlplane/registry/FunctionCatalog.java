@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.registry;
 
+import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
 import it.unimib.datai.nanofaas.controlplane.registry.catalog.FunctionCatalogCodec;
 import jakarta.validation.Validator;
 import java.io.IOException;

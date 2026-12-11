@@ -4,7 +4,7 @@ import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.execution.OverridableExecutionStore;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationKind;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
 
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;

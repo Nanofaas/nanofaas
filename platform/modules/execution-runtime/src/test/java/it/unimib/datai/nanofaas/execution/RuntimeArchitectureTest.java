@@ -2,11 +2,13 @@ package it.unimib.datai.nanofaas.execution;
 
 import static com.tngtech.archunit.base.DescribedPredicate.not;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.belongToAnyOf;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
+import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -58,5 +60,24 @@ class RuntimeArchitectureTest {
                 .resideInAnyPackage(
                         "org.springframework..", "io.fabric8..", "it.unimib.datai.nanofaas.modules..")
                 .check(importedClasses);
+    }
+
+    /**
+     * The engine's contract library sits below every other contract: control-plane-api,
+     * offload-api and sync-queue-api depend on it, so it must name none of them (nor the core,
+     * the engine or a module), or the graph would gain a cycle. Gradle already refuses that
+     * dependency; this checks the artifact itself, selected by origin rather than by package.
+     */
+    @Test
+    void executionRuntimeApiNamesOnlyItsOwnTypesTheWireModelsAndTheJdk() {
+        JavaClasses api = new ClassFileImporter()
+                .importUrl(SchedulingStrategy.class.getProtectionDomain().getCodeSource().getLocation());
+        assertThat(api.contain(SchedulingStrategy.class.getName())).isTrue();
+
+        classes().should().onlyDependOnClassesThat().resideInAnyPackage(
+                        "it.unimib.datai.nanofaas.executionruntimeapi..",
+                        "it.unimib.datai.nanofaas.common..",
+                        "java..")
+                .check(api);
     }
 }

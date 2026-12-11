@@ -1,7 +1,7 @@
 package it.unimib.datai.nanofaas.modules.offload.oneshot.actuation;
 
 import it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaAdmissionToken;
-import it.unimib.datai.nanofaas.controlplane.registry.ReplicaQuiesceToken;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.ReplicaQuiesceToken;
 import it.unimib.datai.nanofaas.modules.offload.oneshot.auction.Assignment;
 import it.unimib.datai.nanofaas.modules.offload.oneshot.coordination.*;
 import it.unimib.datai.nanofaas.p2papi.*;

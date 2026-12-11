@@ -1,7 +1,7 @@
 package it.unimib.datai.nanofaas.modules.forecasting;
 
-import it.unimib.datai.nanofaas.controlplane.registry.FunctionCatalogView;
-import it.unimib.datai.nanofaas.controlplane.registry.ManagedReplicaControl;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.ManagedReplicaControl;
 import org.springframework.context.SmartLifecycle;
 import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
@@ -30,7 +30,7 @@ public final class ForecastObservationLifecycle implements SmartLifecycle {
         // A registered function whose generation cannot be read now (its registry entry was
         // replaced since the listing, as a replica change does) keeps its history.
         var unresolved = new HashSet<String>();
-        var generations = new java.util.ArrayList<it.unimib.datai.nanofaas.controlplane.capacity.FunctionGeneration>();
+        var generations = new java.util.ArrayList<it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration>();
         for (var function : catalog.listRegistered()) {
             var generation = replicas.generationOf(function);
             if (generation == null) { unresolved.add(function.name()); continue; }

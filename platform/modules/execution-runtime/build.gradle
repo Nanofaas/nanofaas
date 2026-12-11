@@ -12,13 +12,19 @@ dependencyManagement {
     }
 }
 
-// The scheduling engine module. It compiles against the SPI's scheduling contracts only,
-// plus Caffeine/Micrometer for the execution/capacity components extracted from the
+// The scheduling engine module. It owns ':execution-runtime-api' (strategies, index, tickets,
+// shared work types) and compiles against the contract libraries of the components it calls:
+// the core's ':control-plane-api' (capacity, queue lifecycle, retry), ':offload-api' (planned
+// routes, offload errors) and ':sync-queue-api' (sync admission configuration and rejection
+// causes), plus Caffeine/Micrometer for the execution/capacity components extracted from the
 // control plane (issue #208, Task 9): no Spring, no fabric8, no queue modules. The
 // RuntimeArchitectureTest ArchUnit check enforces this at build time.
-// ':control-plane-spi' brings ':common' transitively (InvocationRequest et al.).
+// All four are api: the engine's public constructors and records name their types.
 dependencies {
-    api project(':control-plane-spi')
+    api project(':execution-runtime-api')
+    api project(':control-plane-api')
+    api project(':offload-api')
+    api project(':sync-queue-api')
     // api, not implementation: ExecutionStore's and IdempotencyStore's public constructors
     // expose Caffeine Scheduler/Ticker and Micrometer MeterRegistry, so both are part of this
     // module's ABI and belong on a consumer's compile classpath (Task 10 carry-forward,
@@ -44,8 +50,8 @@ dependencies {
     // testImplementation only — and verifyNoForbiddenDependencies (Task 9) still guards main's
     // compile/runtime classpath.
     //
-    // transitive = false: both strategy classes compile against control-plane-spi only (already
-    // on this module's classpath via `api project(':control-plane-spi')` above) and touch
+    // transitive = false: both strategy classes compile against the contract libraries only (already
+    // on this module's classpath via the api dependencies above) and touch
     // neither Spring nor :control-plane. Left transitive, these project dependencies would also
     // drag in both modules' Spring starters, and any runtime edge from them to :control-plane
     // (sync-queue's is compileOnly today) would put :control-plane's own Spring-annotated classes

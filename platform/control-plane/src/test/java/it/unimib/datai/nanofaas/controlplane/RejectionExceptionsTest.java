@@ -1,8 +1,8 @@
 package it.unimib.datai.nanofaas.controlplane;
 
-import it.unimib.datai.nanofaas.controlplane.queue.QueueFullException;
-import it.unimib.datai.nanofaas.controlplane.sync.SyncQueueRejectReason;
-import it.unimib.datai.nanofaas.controlplane.sync.SyncQueueRejectedException;
+import it.unimib.datai.nanofaas.controlplaneapi.capacity.QueueFullException;
+import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRejectReason;
+import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRejectedException;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;

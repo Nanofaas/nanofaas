@@ -2,7 +2,7 @@ package it.unimib.datai.nanofaas.execution;
 
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
-import it.unimib.datai.nanofaas.controlplane.service.RetryScheduler;
+import it.unimib.datai.nanofaas.controlplaneapi.service.RetryScheduler;
 
 import io.netty.util.HashedWheelTimer;
 import io.netty.util.Timer;

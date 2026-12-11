@@ -3,7 +3,7 @@ package it.unimib.datai.nanofaas.controlplane.api;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionService;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionUpdateRequest;
-import it.unimib.datai.nanofaas.controlplane.registry.ReplicaOwnershipException;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.ReplicaOwnershipException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;

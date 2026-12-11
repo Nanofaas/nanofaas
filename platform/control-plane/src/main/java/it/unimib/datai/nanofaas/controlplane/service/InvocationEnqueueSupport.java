@@ -1,8 +1,8 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
-import it.unimib.datai.nanofaas.controlplane.queue.QueueFullException;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
+import it.unimib.datai.nanofaas.controlplaneapi.capacity.QueueFullException;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 
 import java.util.function.Predicate;
 

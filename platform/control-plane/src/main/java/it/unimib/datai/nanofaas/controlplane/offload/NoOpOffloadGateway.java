@@ -1,8 +1,12 @@
 package it.unimib.datai.nanofaas.controlplane.offload;
 
+import it.unimib.datai.nanofaas.offloadapi.OffloadContext;
+import it.unimib.datai.nanofaas.offloadapi.OffloadFailedException;
+import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
+import it.unimib.datai.nanofaas.offloadapi.OffloadTrigger;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.common.model.InvocationResult;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import reactor.core.publisher.Mono;
 
 /** The core's {@link OffloadGateway} when the offload module is not selected. */

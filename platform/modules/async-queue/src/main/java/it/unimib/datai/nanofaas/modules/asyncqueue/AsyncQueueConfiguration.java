@@ -1,6 +1,6 @@
 package it.unimib.datai.nanofaas.modules.asyncqueue;
 
-import it.unimib.datai.nanofaas.controlplane.scheduler.SchedulingStrategy;
+import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.context.annotation.Bean;
 

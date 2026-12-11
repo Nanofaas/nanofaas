@@ -1,10 +1,10 @@
 package it.unimib.datai.nanofaas.controlplane.execution;
 
 import it.unimib.datai.nanofaas.controlplane.capacity.InvocationCapacity;
-import it.unimib.datai.nanofaas.controlplane.capacity.FunctionGeneration;
-import it.unimib.datai.nanofaas.controlplane.capacity.QueuedInputLease;
+import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
+import it.unimib.datai.nanofaas.executionruntimeapi.QueuedInputLease;
 import it.unimib.datai.nanofaas.controlplane.capacity.RetainedInputLease;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 
 /** Capacity ownership attached to one logical execution without duplicating generation identity. */
 final class ExecutionInputResources {

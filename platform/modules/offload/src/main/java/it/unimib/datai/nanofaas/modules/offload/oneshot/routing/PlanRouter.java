@@ -1,10 +1,11 @@
 package it.unimib.datai.nanofaas.modules.offload.oneshot.routing;
+import it.unimib.datai.nanofaas.offloadapi.OffloadContext;
+import it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute;
 import it.unimib.datai.nanofaas.modules.offload.oneshot.actuation.ActiveRoutingPlan;
 import it.unimib.datai.nanofaas.modules.offload.oneshot.actuation.AllocationTransition;
 import it.unimib.datai.nanofaas.modules.offload.oneshot.api.*;
 import it.unimib.datai.nanofaas.modules.offload.oneshot.auction.Assignment;
-import it.unimib.datai.nanofaas.controlplane.offload.*;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import it.unimib.datai.nanofaas.p2papi.PeerTransport;
 import java.util.*;
 import java.util.function.*;

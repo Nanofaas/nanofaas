@@ -3,7 +3,7 @@ package it.unimib.datai.nanofaas.controlplane.service;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentProviderResolver;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentReadiness;
-import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentWakeUpControl;
+import it.unimib.datai.nanofaas.controlplaneapi.deployment.DeploymentWakeUpControl;
 import it.unimib.datai.nanofaas.controlplane.deployment.ReplicaStatusSnapshot;
 import it.unimib.datai.nanofaas.controlplane.deployment.UnprotectedDeploymentWakeUpControl;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionOperationLocks;

@@ -1,7 +1,7 @@
 package it.unimib.datai.nanofaas.modules.offload.oneshot.routing;
 import it.unimib.datai.nanofaas.controlplane.ControlPlaneApplication;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
-import it.unimib.datai.nanofaas.controlplane.offload.OffloadGateway;
+import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
 import it.unimib.datai.nanofaas.modules.offload.DefaultOffloadGateway;
 import it.unimib.datai.nanofaas.modules.offload.oneshot.actuation.ActiveRoutingPlan;
 import it.unimib.datai.nanofaas.modules.offload.oneshot.api.*;

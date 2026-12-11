@@ -1,5 +1,7 @@
 package it.unimib.datai.nanofaas.controlplane.capacity;
 
+import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
+
 /**
  * The three phases one {@linkplain FunctionGeneration generation} of a
  * per-function resource owner goes through (ADR 0001 §8.2).

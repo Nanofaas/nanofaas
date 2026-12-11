@@ -12,7 +12,7 @@ import it.unimib.datai.nanofaas.common.model.OffloadPolicy;
 import it.unimib.datai.nanofaas.common.model.RuntimeMode;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.capacity.InvocationCapacity;
-import it.unimib.datai.nanofaas.controlplane.capacity.InvocationQuotaExceededException;
+import it.unimib.datai.nanofaas.controlplaneapi.capacity.InvocationQuotaExceededException;
 import it.unimib.datai.nanofaas.controlplane.capacity.WaiterCapacity;
 import it.unimib.datai.nanofaas.controlplane.config.ExecutionStoreProperties;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchResult;
@@ -22,10 +22,10 @@ import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
 import it.unimib.datai.nanofaas.controlplane.execution.IdempotencyStore;
 import it.unimib.datai.nanofaas.controlplane.input.RetainedInputEstimator;
-import it.unimib.datai.nanofaas.controlplane.offload.OffloadContext;
-import it.unimib.datai.nanofaas.controlplane.offload.OffloadGateway;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationKind;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
+import it.unimib.datai.nanofaas.offloadapi.OffloadContext;
+import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Mono;
 
@@ -142,7 +142,7 @@ class P07cReviewFixTest {
         DispatcherRouter router = DispatchFixtures.router(new LocalDispatcher() {
             @Override
             public CompletableFuture<DispatchResult> dispatch(
-                    it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask task) {
+                    it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask task) {
                 throw new AssertionError("dispatcher failed");
             }
         }, null);
@@ -213,7 +213,7 @@ class P07cReviewFixTest {
         fixture.generations.register("fn", 1);
         fixture.metrics.registerFunction("fn");
 
-        remote.completeExceptionally(new it.unimib.datai.nanofaas.controlplane.offload.OffloadFailedException(
+        remote.completeExceptionally(new it.unimib.datai.nanofaas.offloadapi.OffloadFailedException(
                 "http://remote", false, "late failure"));
 
         await().atMost(Duration.ofSeconds(3)).untilAsserted(() ->

@@ -1,9 +1,13 @@
 package it.unimib.datai.nanofaas.modules.offload.oneshot.actuation;
 
-import it.unimib.datai.nanofaas.controlplane.deployment.*;
+import it.unimib.datai.nanofaas.controlplaneapi.deployment.ManagedDeploymentTarget;
+import it.unimib.datai.nanofaas.controlplaneapi.deployment.ReplicaObservation;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.ManagedReplicaControl;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.ReplicaControlLease;
 import it.unimib.datai.nanofaas.common.model.*;
-import it.unimib.datai.nanofaas.controlplane.registry.*;
-import it.unimib.datai.nanofaas.controlplane.capacity.FunctionGeneration;
+import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
 import it.unimib.datai.nanofaas.modules.offload.oneshot.auction.*;
 import it.unimib.datai.nanofaas.modules.offload.oneshot.coordination.*;
 import it.unimib.datai.nanofaas.p2papi.*;

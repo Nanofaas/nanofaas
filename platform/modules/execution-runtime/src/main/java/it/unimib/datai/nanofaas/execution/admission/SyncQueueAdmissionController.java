@@ -1,7 +1,7 @@
 package it.unimib.datai.nanofaas.execution.admission;
 
-import it.unimib.datai.nanofaas.controlplane.sync.SyncQueueConfigSource;
-import it.unimib.datai.nanofaas.controlplane.sync.SyncQueueRejectReason;
+import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueConfigSource;
+import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRejectReason;
 
 import java.time.Duration;
 import java.time.Instant;

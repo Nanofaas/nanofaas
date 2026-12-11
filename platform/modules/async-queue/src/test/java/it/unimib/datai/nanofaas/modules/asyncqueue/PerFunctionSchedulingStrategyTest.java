@@ -2,17 +2,17 @@ package it.unimib.datai.nanofaas.modules.asyncqueue;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import it.unimib.datai.nanofaas.controlplane.capacity.FunctionGeneration;
-import it.unimib.datai.nanofaas.controlplane.scheduler.SchedulingIndex;
-import it.unimib.datai.nanofaas.controlplane.scheduler.SchedulingTicket;
-import it.unimib.datai.nanofaas.controlplane.scheduler.TicketId;
+import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
+import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingIndex;
+import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingTicket;
+import it.unimib.datai.nanofaas.executionruntimeapi.TicketId;
 import java.time.Instant;
 import java.time.Clock;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
-import it.unimib.datai.nanofaas.controlplane.capacity.DispatchOwnership;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationKind;
+import it.unimib.datai.nanofaas.executionruntimeapi.DispatchOwnership;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
 import it.unimib.datai.nanofaas.execution.EngineDispatch;
 import it.unimib.datai.nanofaas.execution.PendingEntry;
 import it.unimib.datai.nanofaas.execution.PendingWorkStore;

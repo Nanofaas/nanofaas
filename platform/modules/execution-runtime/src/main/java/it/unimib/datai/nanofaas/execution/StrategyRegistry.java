@@ -1,6 +1,6 @@
 package it.unimib.datai.nanofaas.execution;
 
-import it.unimib.datai.nanofaas.controlplane.scheduler.SchedulingStrategy;
+import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
 
 import java.util.LinkedHashMap;
 import java.util.List;

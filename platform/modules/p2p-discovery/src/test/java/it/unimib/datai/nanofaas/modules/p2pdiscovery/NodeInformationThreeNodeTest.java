@@ -16,7 +16,7 @@ class NodeInformationThreeNodeTest {
     @Test void exchangesRealImagesWithReceiveOnlyNodeAndMasksAtRuntime() {
         var services = new ArrayList<P2pService>();
         var settings = new ArrayList<P2pSettings>();
-        var catalogs = new ArrayList<java.util.concurrent.CopyOnWriteArrayList<it.unimib.datai.nanofaas.controlplane.registry.RegisteredFunction>>();
+        var catalogs = new ArrayList<java.util.concurrent.CopyOnWriteArrayList<it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction>>();
         try {
             for (int index = 0; index < 3; index++) {
                 String id = "information-" + index;
@@ -27,12 +27,12 @@ class NodeInformationThreeNodeTest {
                 var config = new P2pSettings(null, null);
                 var table = new PeerTable(config::effective);
                 var meters = new SimpleMeterRegistry();
-                var catalog = new java.util.concurrent.CopyOnWriteArrayList<it.unimib.datai.nanofaas.controlplane.registry.RegisteredFunction>();
+                var catalog = new java.util.concurrent.CopyOnWriteArrayList<it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction>();
                 String functionName = "fn-" + id;
                 var spec = new it.unimib.datai.nanofaas.common.model.FunctionSpec(functionName, "actual:" + id,
                         List.of(), Map.of("SECRET", "not-published"), null, 1000, 1, 1, 0, null,
                         it.unimib.datai.nanofaas.common.model.ExecutionMode.LOCAL, null, null, null, null);
-                catalog.add(it.unimib.datai.nanofaas.controlplane.registry.RegisteredFunction.nonManaged(spec));
+                catalog.add(it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction.nonManaged(spec));
                 catalogs.add(catalog);
                 var workload = org.mockito.Mockito.mock(it.unimib.datai.nanofaas.workloadmetrics.WorkloadMetricsSource.class);
                 org.mockito.Mockito.when(workload.queueDepth(functionName)).thenReturn(index + 3);

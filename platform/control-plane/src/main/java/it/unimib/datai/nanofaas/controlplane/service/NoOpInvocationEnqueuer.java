@@ -1,6 +1,7 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
+import it.unimib.datai.nanofaas.controlplaneapi.service.InvocationEnqueuer;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 
 /** The core's {@link InvocationEnqueuer} when no queue module is selected. */
 enum NoOpInvocationEnqueuer implements InvocationEnqueuer {

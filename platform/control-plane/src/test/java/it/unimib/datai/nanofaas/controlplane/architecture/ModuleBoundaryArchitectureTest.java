@@ -12,9 +12,12 @@ import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
-import it.unimib.datai.nanofaas.controlplane.registry.FunctionCatalogView;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionService;
 import it.unimib.datai.nanofaas.controlplane.service.EngineSyncQueueGateway;
+import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
+import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
+import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueGateway;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
@@ -59,7 +62,7 @@ class ModuleBoundaryArchitectureTest {
                 .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
                 .importPackages(ROOT);
         for (String marker : Set.of(ROOT + "controlplane.api.FunctionController",
-                ROOT + "controlplane.registry.FunctionCatalogView",
+                ROOT + "controlplaneapi.registry.FunctionCatalogView",
                 ROOT + "controlplane.execution.ExecutionRecord")) {
             assertThat(production.contain(marker)).as("mandatory artifact marker %s", marker).isTrue();
         }
@@ -140,6 +143,9 @@ class ModuleBoundaryArchitectureTest {
     static final class AllowedContractFixture {
         FunctionCatalogView catalog;
         ManagedDeploymentProvider provider;
+        SchedulingStrategy strategy;
+        OffloadGateway offload;
+        SyncQueueGateway syncQueue;
     }
     static final class SyncQueueConfiguration { EngineSyncQueueGateway gateway; }
 

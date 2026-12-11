@@ -1,5 +1,8 @@
 package it.unimib.datai.nanofaas.controlplane.capacity;
 
+import it.unimib.datai.nanofaas.controlplaneapi.capacity.CapacityView;
+import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
+
 
 /**
  * The mutable per-generation capacity of one function incarnation.

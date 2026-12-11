@@ -1,8 +1,8 @@
 package it.unimib.datai.nanofaas.execution;
 
-import it.unimib.datai.nanofaas.controlplane.capacity.DispatchOwnership;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
-import it.unimib.datai.nanofaas.controlplane.scheduler.SchedulingTicket;
+import it.unimib.datai.nanofaas.executionruntimeapi.DispatchOwnership;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
+import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingTicket;
 
 /**
  * Everything the engine needs from the execution lifecycle to turn a selected ticket into a

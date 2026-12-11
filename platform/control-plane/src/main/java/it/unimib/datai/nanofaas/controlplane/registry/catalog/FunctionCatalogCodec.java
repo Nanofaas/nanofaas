@@ -1,6 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.registry.catalog;
 
-import it.unimib.datai.nanofaas.controlplane.registry.RegisteredFunction;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
 import tools.jackson.databind.ObjectMapper;

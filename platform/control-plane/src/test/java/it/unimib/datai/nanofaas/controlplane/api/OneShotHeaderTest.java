@@ -1,6 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.api;
 import it.unimib.datai.nanofaas.controlplane.offload.NoOpOffloadGateway;
-import it.unimib.datai.nanofaas.controlplane.offload.PlannedInvocationRoute;
+import it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute;
 import org.junit.jupiter.api.Test;
 import java.util.*;
 import static org.assertj.core.api.Assertions.*;

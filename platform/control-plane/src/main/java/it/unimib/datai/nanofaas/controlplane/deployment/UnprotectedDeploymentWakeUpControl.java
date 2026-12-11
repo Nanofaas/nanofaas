@@ -1,6 +1,8 @@
 package it.unimib.datai.nanofaas.controlplane.deployment;
 
-import it.unimib.datai.nanofaas.controlplane.capacity.FunctionGeneration;
+import it.unimib.datai.nanofaas.controlplaneapi.deployment.DeploymentWakeUpControl;
+import it.unimib.datai.nanofaas.controlplaneapi.deployment.ManagedDeploymentTarget;
+import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
 
 import java.util.function.BooleanSupplier;
 

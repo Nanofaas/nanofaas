@@ -1,7 +1,7 @@
 package it.unimib.datai.nanofaas.controlplane;
 
 import io.micrometer.core.instrument.MeterRegistry;
-import it.unimib.datai.nanofaas.controlplane.scheduler.SchedulingStrategy;
+import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
 import it.unimib.datai.nanofaas.execution.SchedulerEngine;
 import it.unimib.datai.nanofaas.workloadmetrics.WorkloadMetricsBinder;
 import it.unimib.datai.nanofaas.workloadmetrics.WorkloadMetricsSource;

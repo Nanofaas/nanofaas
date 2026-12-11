@@ -39,8 +39,11 @@ class RepositoryModuleDescriptorsTest {
     private static final Map<String, String> STRUCTURAL_PROJECTS = Map.of(
             ":common", "shared/java/common",
             ":logging-runtime", "shared/java/logging-runtime",
-            ":control-plane-spi", "platform/control-plane/api",
+            ":control-plane-api", "platform/control-plane/api",
             ":execution-runtime", "platform/modules/execution-runtime",
+            ":execution-runtime-api", "platform/modules/execution-runtime/api",
+            ":offload-api", "platform/modules/offload/api",
+            ":sync-queue-api", "platform/modules/sync-queue/api",
             ":container-deployment-runtime", "platform/modules/deployment-provider/container-runtime",
             ":forecasting-api", "platform/modules/forecasting/api",
             ":p2p-api", "platform/modules/p2p-discovery/api");

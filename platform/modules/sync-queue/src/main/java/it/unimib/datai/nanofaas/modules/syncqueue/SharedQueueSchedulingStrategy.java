@@ -1,10 +1,10 @@
 package it.unimib.datai.nanofaas.modules.syncqueue;
 
-import it.unimib.datai.nanofaas.controlplane.capacity.FunctionGeneration;
-import it.unimib.datai.nanofaas.controlplane.scheduler.SchedulingIndex;
-import it.unimib.datai.nanofaas.controlplane.scheduler.SchedulingStrategy;
-import it.unimib.datai.nanofaas.controlplane.scheduler.SchedulingTicket;
-import it.unimib.datai.nanofaas.controlplane.scheduler.TicketId;
+import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
+import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingIndex;
+import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
+import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingTicket;
+import it.unimib.datai.nanofaas.executionruntimeapi.TicketId;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.Comparator;

@@ -37,7 +37,8 @@ include('container-deployment-runtime'); project(':container-deployment-runtime'
 include('common');            project(':common').projectDir = file('shared/java/common')
 include('workload-metrics');  project(':workload-metrics').projectDir = file('platform/libs/workload-metrics')
 include(':sdks:java');        project(':sdks:java').projectDir = file('sdks/java')
-include('control-plane-spi'); project(':control-plane-spi').projectDir = file('platform/control-plane/api')
+include('control-plane-api'); project(':control-plane-api').projectDir = file('platform/control-plane/api')
+include('execution-runtime-api'); project(':execution-runtime-api').projectDir = file('platform/modules/execution-runtime/api')
 include('execution-runtime'); project(':execution-runtime').projectDir = file('platform/modules/execution-runtime')
 include('control-plane');     project(':control-plane').projectDir = file('platform/control-plane')
 include(':services:java:warm-echo'); project(':services:java:warm-echo').projectDir = file('services/java/warm-echo')
@@ -64,3 +65,7 @@ include('logging-runtime'); project(':logging-runtime').projectDir = file('share
 include('deployment-provider-api'); project(':deployment-provider-api').projectDir = file('platform/modules/deployment-provider/api')
 
 include('runtime-config-api'); project(':runtime-config-api').projectDir = file('platform/modules/runtime-config/api')
+
+include('offload-api'); project(':offload-api').projectDir = file('platform/modules/offload/api')
+
+include('sync-queue-api'); project(':sync-queue-api').projectDir = file('platform/modules/sync-queue/api')

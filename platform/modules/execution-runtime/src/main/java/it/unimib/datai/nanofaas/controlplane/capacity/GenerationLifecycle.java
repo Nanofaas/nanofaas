@@ -1,5 +1,7 @@
 package it.unimib.datai.nanofaas.controlplane.capacity;
 
+import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
+
 /**
  * The reusable active/retiring/closed state machine of one generation, together with
  * the count of resources that generation currently holds (ADR 0001 §8.2).

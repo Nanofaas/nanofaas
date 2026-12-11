@@ -2,7 +2,7 @@ package it.unimib.datai.nanofaas.execution;
 
 import it.unimib.datai.nanofaas.common.model.InvocationResult;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchResult;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 
 /**
  * Best-effort completion notifications from {@link AttemptCoordinator}.

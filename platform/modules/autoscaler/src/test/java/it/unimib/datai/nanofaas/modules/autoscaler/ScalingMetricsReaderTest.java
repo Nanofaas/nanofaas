@@ -33,7 +33,7 @@ class ScalingMetricsReaderTest {
     private WorkloadMetricsSource scalingMetricsSource;
 
     @Mock
-    private it.unimib.datai.nanofaas.controlplane.service.InvocationObservations observations;
+    private it.unimib.datai.nanofaas.controlplaneapi.service.InvocationObservations observations;
 
     private ScalingMetricsReader reader;
 

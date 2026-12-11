@@ -1,6 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.execution;
 
-import it.unimib.datai.nanofaas.controlplane.capacity.QueuedInputLease;
+import it.unimib.datai.nanofaas.executionruntimeapi.QueuedInputLease;
 
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;

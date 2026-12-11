@@ -1,10 +1,10 @@
 package it.unimib.datai.nanofaas.execution;
 
 import it.unimib.datai.nanofaas.common.model.InvocationRequest;
-import it.unimib.datai.nanofaas.controlplane.capacity.FunctionGeneration;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
-import it.unimib.datai.nanofaas.controlplane.scheduler.SchedulingTicket;
-import it.unimib.datai.nanofaas.controlplane.scheduler.TicketId;
+import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
+import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingTicket;
+import it.unimib.datai.nanofaas.executionruntimeapi.TicketId;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.RecordComponent;
@@ -66,7 +66,7 @@ class SchedulingTicketTest {
 
     @Test void schedulerSelectionCopiesAvailableList() {
         var mutable = new java.util.ArrayList<>(List.of("per-function", "shared-queue"));
-        var selection = new it.unimib.datai.nanofaas.controlplane.scheduler.SchedulerSelection(
+        var selection = new it.unimib.datai.nanofaas.executionruntimeapi.SchedulerSelection(
                 "per-function", mutable);
         mutable.add("mutated-after");
         assertThat(selection.available()).containsExactly("per-function", "shared-queue");
@@ -77,9 +77,9 @@ class SchedulingTicketTest {
 
     @Test void schedulerSelectionRejectsNulls() {
         var available = List.of("per-function");
-        assertThatThrownBy(() -> new it.unimib.datai.nanofaas.controlplane.scheduler.SchedulerSelection(
+        assertThatThrownBy(() -> new it.unimib.datai.nanofaas.executionruntimeapi.SchedulerSelection(
                 null, available)).isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> new it.unimib.datai.nanofaas.controlplane.scheduler.SchedulerSelection(
+        assertThatThrownBy(() -> new it.unimib.datai.nanofaas.executionruntimeapi.SchedulerSelection(
                 "per-function", null)).isInstanceOf(NullPointerException.class);
     }
 }

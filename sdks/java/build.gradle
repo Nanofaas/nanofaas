@@ -25,7 +25,7 @@ dependencies {
     testImplementation 'org.springframework.boot:spring-boot-webmvc-test'
     // Exercise the real dispatcher without importing module auto-configurations into SDK contexts.
     testImplementation files(rootProject.project(':control-plane').tasks.named('compileJava').map { it.destinationDirectory })
-    testImplementation project(':control-plane-spi')
+    testImplementation project(':execution-runtime-api')
     testImplementation project(':execution-runtime')
     testImplementation 'io.projectreactor.netty:reactor-netty-http'
     testImplementation 'org.springframework:spring-webflux'

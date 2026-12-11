@@ -1,8 +1,10 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplaneapi.service.InvocationEnqueuer;
+import it.unimib.datai.nanofaas.controlplaneapi.service.RetryScheduler;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.scheduler.BoundedSchedulerExecutors;
-import it.unimib.datai.nanofaas.controlplane.scheduler.SchedulerExecutors;
+import it.unimib.datai.nanofaas.controlplaneapi.scheduler.SchedulerExecutors;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigureOrder;
@@ -22,6 +24,10 @@ import org.springframework.core.Ordered;
  * its own {@code @Primary}. A future module that forgot that annotation would have failed the
  * context with {@code NoUniqueBeanDefinitionException}, and meanwhile every queue profile
  * carried a dead retry pool with a destroy method.
+ *
+ * <p>It also publishes the default {@link SchedulerExecutors} ({@link BoundedSchedulerExecutors}),
+ * the core service that creates the bounded executors scheduler-owned components use, for the
+ * same reason: a module that publishes its own wins, and without one the core still has it.
  *
  * <p>Ordering last, rather than naming the known modules in {@code afterName}, keeps this
  * general: a queue module added later needs no change here.
