@@ -621,7 +621,7 @@ async def invoke(
                 payload = await _read_bounded_json(request)
             except (BodyReadTimeoutError, PayloadTooLargeError) as error:
                 return _body_rejection(error)
-            except json.JSONDecodeError:
+            except (ValueError, RecursionError):  # JSONDecodeError, UnicodeDecodeError, too deep
                 payload = None
             if not _is_envelope(payload):
                 return _fail_response(

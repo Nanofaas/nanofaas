@@ -162,6 +162,22 @@ def test_malformed_json_returns_invalid_json(client):
     }
 
 
+@pytest.mark.parametrize("content", [b"{\"input\": \"\xff\"}", b"[" * 100_000], ids=["not-utf8", "too-deep"])
+def test_undecodable_json_returns_invalid_json(client, content):
+    @decorator.nanofaas_function
+    def mock_handler(input_data):
+        return input_data
+
+    response = client.post(
+        "/invoke",
+        content=content,
+        headers={"Content-Type": "application/json", "X-Execution-Id": "exec-json"},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_JSON"
+
+
 def test_handler_timeout_returns_504(client, monkeypatch):
     monkeypatch.setattr(_app, "HANDLER_TIMEOUT_SECONDS", 0.01, raising=False)
 
