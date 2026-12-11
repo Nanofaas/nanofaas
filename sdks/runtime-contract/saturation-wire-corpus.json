@@ -1,20 +1,18 @@
 {
-  "schemaVersion": "nanofaas.runtime-saturation/v3",
+  "schemaVersion": "nanofaas.runtime-saturation/v4",
   "contractDefinitions": {
-    "saturation-wire-policy-v3": {
+    "saturation-wire-policy-v4": {
       "vocabulary": {
         "scenarioKinds": [
           "success-drain",
           "input-too-large",
           "output-too-large",
-          "callback-saturated",
           "handler-saturated",
           "handler-timeout",
           "cancellation",
           "health-under-saturation",
           "stop-with-full-queue",
           "restart",
-          "callback-delivery-exhausted",
           "dispatch-retry-identity"
         ],
         "implementationOwners": [
@@ -38,19 +36,12 @@
           "block-until-cancelled",
           "not-invoked"
         ],
-        "callbackBehaviors": [
-          "succeed",
-          "retryable-failure",
-          "block-until-released",
-          "not-invoked"
-        ],
         "actors": [
           "harness",
           "client",
           "control-plane",
           "runtime",
-          "handler",
-          "callback-backend"
+          "handler"
         ],
         "actions": [
           "start-runtime",
@@ -59,15 +50,12 @@
           "await-barrier",
           "release-barrier",
           "cancel-request",
-          "fill-callback-capacity",
           "fill-handler-capacity",
           "begin-stop",
           "await-stop",
           "start-runtime-again",
           "await-response",
-          "await-callback",
           "control-plane-redispatch",
-          "drain-callbacks",
           "drain-handlers"
         ],
         "handlerTerminals": [
@@ -78,13 +66,6 @@
           "timed-out",
           "cancelled"
         ],
-        "callbackTerminals": [
-          "not-required",
-          "delivered",
-          "exhausted",
-          "cancelled",
-          "rejected-before-handler"
-        ],
         "connectionOutcomes": [
           "response",
           "client-disconnected"
@@ -94,10 +75,6 @@
           "no-wire-response",
           "handler-start",
           "handler-cancel",
-          "callback-attempt",
-          "callback-delivery",
-          "callback-failure-metric",
-          "structured-log",
           "health-response",
           "stop-complete",
           "restart-complete",
@@ -107,10 +84,7 @@
         "counterNames": [
           "activeHandlers",
           "inputBytes",
-          "outputBytes",
-          "pendingCallbacks",
-          "pendingCallbackBytes",
-          "serializedCallbackBytes"
+          "outputBytes"
         ]
       },
       "actorActionCompatibility": {
@@ -118,13 +92,10 @@
           "start-runtime",
           "await-barrier",
           "release-barrier",
-          "fill-callback-capacity",
           "fill-handler-capacity",
           "begin-stop",
           "await-stop",
           "start-runtime-again",
-          "await-callback",
-          "drain-callbacks",
           "drain-handlers"
         ],
         "client": [
@@ -139,8 +110,7 @@
           "control-plane-redispatch"
         ],
         "runtime": [],
-        "handler": [],
-        "callback-backend": []
+        "handler": []
       },
       "handlerLifecycles": {
         "not-started": {
@@ -193,74 +163,6 @@
           "not-started"
         ]
       },
-      "callbackLifecycles": {
-        "not-required": {
-          "required": false,
-          "attempted": false,
-          "delivered": false,
-          "attempts": {
-            "operator": "literal",
-            "value": 0
-          },
-          "terminal": "not-required"
-        },
-        "rejected-before-handler": {
-          "required": true,
-          "attempted": false,
-          "delivered": false,
-          "attempts": {
-            "operator": "literal",
-            "value": 0
-          },
-          "terminal": "rejected-before-handler"
-        },
-        "delivered-once": {
-          "required": true,
-          "attempted": true,
-          "delivered": true,
-          "attempts": {
-            "operator": "literal",
-            "value": 1
-          },
-          "terminal": "delivered"
-        },
-        "delivery-exhausted": {
-          "required": true,
-          "attempted": true,
-          "delivered": false,
-          "attempts": {
-            "operator": "config-field",
-            "field": "callbackMaxAttempts"
-          },
-          "terminal": "exhausted"
-        },
-        "cancelled": {
-          "required": true,
-          "attempted": true,
-          "delivered": false,
-          "attempts": {
-            "operator": "literal",
-            "value": 1
-          },
-          "terminal": "cancelled"
-        }
-      },
-      "callbackBehaviorLifecycleRefs": {
-        "succeed": [
-          "delivered-once"
-        ],
-        "retryable-failure": [
-          "delivery-exhausted"
-        ],
-        "block-until-released": [
-          "delivered-once",
-          "cancelled"
-        ],
-        "not-invoked": [
-          "not-required",
-          "rejected-before-handler"
-        ]
-      },
       "wireOutcomes": {
         "success": {
           "connectionOutcome": "response",
@@ -296,20 +198,6 @@
           },
           "requiredHeaders": {
             "content-type": "application/json"
-          }
-        },
-        "callback-saturated": {
-          "connectionOutcome": "response",
-          "status": 429,
-          "body": {
-            "error": {
-              "code": "RUNTIME_CALLBACK_SATURATED",
-              "message": "Runtime callback capacity exhausted"
-            }
-          },
-          "requiredHeaders": {
-            "content-type": "application/json",
-            "retry-after": "1"
           }
         },
         "handler-saturated": {
@@ -383,66 +271,6 @@
           }
         }
       },
-      "callbackEnvelopes": {
-        "none": {
-          "emitsRequest": false,
-          "payload": null
-        },
-        "success": {
-          "emitsRequest": true,
-          "payload": {
-            "success": true,
-            "output": {
-              "result": "ok"
-            },
-            "error": null
-          }
-        },
-        "output-too-large": {
-          "emitsRequest": true,
-          "payload": {
-            "success": false,
-            "output": null,
-            "error": {
-              "code": "RUNTIME_OUTPUT_TOO_LARGE",
-              "message": "Runtime output exceeds configured byte limit"
-            }
-          }
-        },
-        "handler-timeout": {
-          "emitsRequest": true,
-          "payload": {
-            "success": false,
-            "output": null,
-            "error": {
-              "code": "HANDLER_TIMEOUT",
-              "message": "Handler exceeded configured timeout"
-            }
-          }
-        },
-        "cancelled": {
-          "emitsRequest": true,
-          "payload": {
-            "success": false,
-            "output": null,
-            "error": {
-              "code": "INVOCATION_CANCELLED",
-              "message": "Invocation cancelled"
-            }
-          }
-        },
-        "handler-error": {
-          "emitsRequest": true,
-          "payload": {
-            "success": false,
-            "output": null,
-            "error": {
-              "code": "HANDLER_ERROR",
-              "message": "Handler failed"
-            }
-          }
-        }
-      },
       "sizeRelationOperators": {
         "below-limit": "less-than",
         "above-limit": "greater-than",
@@ -459,18 +287,37 @@
           "source": "scenario.kind",
           "expected": "requests[].id",
           "value": {
-            "success-drain": ["invoke-1"],
-            "input-too-large": ["invoke-1"],
-            "output-too-large": ["invoke-1"],
-            "callback-saturated": ["invoke-1"],
-            "handler-saturated": ["invoke-1"],
-            "handler-timeout": ["invoke-1"],
-            "cancellation": ["invoke-1"],
-            "health-under-saturation": ["health-1"],
-            "stop-with-full-queue": ["invoke-after-stop"],
-            "restart": ["invoke-after-restart"],
-            "callback-delivery-exhausted": ["invoke-1"],
-            "dispatch-retry-identity": ["attempt-1", "attempt-2"]
+            "success-drain": [
+              "invoke-1"
+            ],
+            "input-too-large": [
+              "invoke-1"
+            ],
+            "output-too-large": [
+              "invoke-1"
+            ],
+            "handler-timeout": [
+              "invoke-1"
+            ],
+            "cancellation": [
+              "invoke-1"
+            ],
+            "health-under-saturation": [
+              "health-1"
+            ],
+            "stop-with-full-queue": [
+              "invoke-after-stop"
+            ],
+            "restart": [
+              "invoke-after-restart"
+            ],
+            "dispatch-retry-identity": [
+              "attempt-1",
+              "attempt-2"
+            ],
+            "handler-saturated": [
+              "invoke-1"
+            ]
           }
         },
         {
@@ -480,18 +327,37 @@
           "source": "scenario.kind",
           "expected": "requests[].metadata.dispatchAttempt",
           "value": {
-            "success-drain": [1],
-            "input-too-large": [1],
-            "output-too-large": [1],
-            "callback-saturated": [1],
-            "handler-saturated": [1],
-            "handler-timeout": [1],
-            "cancellation": [1],
-            "health-under-saturation": [null],
-            "stop-with-full-queue": [1],
-            "restart": [1],
-            "callback-delivery-exhausted": [2],
-            "dispatch-retry-identity": [1, 2]
+            "success-drain": [
+              1
+            ],
+            "input-too-large": [
+              1
+            ],
+            "output-too-large": [
+              1
+            ],
+            "handler-timeout": [
+              1
+            ],
+            "cancellation": [
+              1
+            ],
+            "health-under-saturation": [
+              null
+            ],
+            "stop-with-full-queue": [
+              1
+            ],
+            "restart": [
+              1
+            ],
+            "dispatch-retry-identity": [
+              1,
+              2
+            ],
+            "handler-saturated": [
+              1
+            ]
           }
         },
         {
@@ -511,26 +377,10 @@
           "ignoreNull": false
         },
         {
-          "id": "callback-expectation-order-follows-requests",
-          "scope": "scenario",
-          "operator": "sequence-equals",
-          "source": "expected.callbacks[].requestId",
-          "expected": "requests[].id",
-          "ignoreNull": false
-        },
-        {
           "id": "handler-backend-order-follows-requests",
           "scope": "scenario",
           "operator": "sequence-equals",
           "source": "scenario.backend.handlers[].requestId",
-          "expected": "requests[].id",
-          "ignoreNull": false
-        },
-        {
-          "id": "callback-backend-order-follows-requests",
-          "scope": "scenario",
-          "operator": "sequence-equals",
-          "source": "scenario.backend.callbacks[].requestId",
           "expected": "requests[].id",
           "ignoreNull": false
         },
@@ -558,20 +408,6 @@
           "increment": 1
         },
         {
-          "id": "callback-retries-echo-dispatch-attempt",
-          "scope": "callback",
-          "operator": "repeat-request-field",
-          "source": "request.metadata.dispatchAttempt",
-          "expected": "callback.dispatchAttempts"
-        },
-        {
-          "id": "callback-dispatch-attempt-count-matches-delivery-attempts",
-          "scope": "callback",
-          "operator": "length-equals",
-          "source": "callback.dispatchAttempts",
-          "expected": "callback.attempts"
-        },
-        {
           "id": "runtime-never-redispatches",
           "scope": "scenario",
           "operator": "equals",
@@ -587,18 +423,73 @@
           "source": "scenario.kind",
           "expected": "actions[].action",
           "value": {
-            "success-drain": ["start-runtime", "send-request", "await-response", "await-callback"],
-            "input-too-large": ["start-runtime", "send-request", "await-response"],
-            "output-too-large": ["start-runtime", "send-request", "await-response", "await-callback"],
-            "callback-saturated": ["start-runtime", "fill-callback-capacity", "send-request", "await-response", "drain-callbacks"],
-            "handler-saturated": ["start-runtime", "fill-handler-capacity", "send-request", "await-response", "drain-handlers"],
-            "handler-timeout": ["start-runtime", "send-request", "await-barrier", "await-response", "await-callback"],
-            "cancellation": ["start-runtime", "send-request", "await-barrier", "cancel-request", "await-callback"],
-            "health-under-saturation": ["start-runtime", "fill-callback-capacity", "probe-health", "await-response", "drain-callbacks"],
-            "stop-with-full-queue": ["start-runtime", "fill-callback-capacity", "begin-stop", "await-barrier", "send-request", "await-response", "await-stop"],
-            "restart": ["start-runtime", "begin-stop", "await-stop", "start-runtime-again", "send-request", "await-response", "await-callback"],
-            "callback-delivery-exhausted": ["start-runtime", "send-request", "await-response", "await-callback"],
-            "dispatch-retry-identity": ["start-runtime", "send-request", "await-response", "await-callback", "control-plane-redispatch", "send-request", "await-response", "await-callback"]
+            "success-drain": [
+              "start-runtime",
+              "send-request",
+              "await-response"
+            ],
+            "input-too-large": [
+              "start-runtime",
+              "send-request",
+              "await-response"
+            ],
+            "output-too-large": [
+              "start-runtime",
+              "send-request",
+              "await-response"
+            ],
+            "handler-timeout": [
+              "start-runtime",
+              "send-request",
+              "await-barrier",
+              "await-response"
+            ],
+            "cancellation": [
+              "start-runtime",
+              "send-request",
+              "await-barrier",
+              "cancel-request"
+            ],
+            "health-under-saturation": [
+              "start-runtime",
+              "fill-handler-capacity",
+              "probe-health",
+              "await-response",
+              "drain-handlers"
+            ],
+            "stop-with-full-queue": [
+              "start-runtime",
+              "fill-handler-capacity",
+              "begin-stop",
+              "await-barrier",
+              "send-request",
+              "await-response",
+              "drain-handlers",
+              "await-stop"
+            ],
+            "restart": [
+              "start-runtime",
+              "begin-stop",
+              "await-stop",
+              "start-runtime-again",
+              "send-request",
+              "await-response"
+            ],
+            "dispatch-retry-identity": [
+              "start-runtime",
+              "send-request",
+              "await-response",
+              "control-plane-redispatch",
+              "send-request",
+              "await-response"
+            ],
+            "handler-saturated": [
+              "start-runtime",
+              "fill-handler-capacity",
+              "send-request",
+              "await-response",
+              "drain-handlers"
+            ]
           }
         },
         {
@@ -608,18 +499,73 @@
           "source": "scenario.kind",
           "expected": "actions[].actor",
           "value": {
-            "success-drain": ["harness", "client", "client", "harness"],
-            "input-too-large": ["harness", "client", "client"],
-            "output-too-large": ["harness", "client", "client", "harness"],
-            "callback-saturated": ["harness", "harness", "client", "client", "harness"],
-            "handler-saturated": ["harness", "harness", "client", "client", "harness"],
-            "handler-timeout": ["harness", "client", "harness", "client", "harness"],
-            "cancellation": ["harness", "client", "harness", "client", "harness"],
-            "health-under-saturation": ["harness", "harness", "client", "client", "harness"],
-            "stop-with-full-queue": ["harness", "harness", "harness", "harness", "client", "client", "harness"],
-            "restart": ["harness", "harness", "harness", "harness", "client", "client", "harness"],
-            "callback-delivery-exhausted": ["harness", "client", "client", "harness"],
-            "dispatch-retry-identity": ["harness", "control-plane", "control-plane", "harness", "control-plane", "control-plane", "control-plane", "harness"]
+            "success-drain": [
+              "harness",
+              "client",
+              "client"
+            ],
+            "input-too-large": [
+              "harness",
+              "client",
+              "client"
+            ],
+            "output-too-large": [
+              "harness",
+              "client",
+              "client"
+            ],
+            "handler-timeout": [
+              "harness",
+              "client",
+              "harness",
+              "client"
+            ],
+            "cancellation": [
+              "harness",
+              "client",
+              "harness",
+              "client"
+            ],
+            "health-under-saturation": [
+              "harness",
+              "harness",
+              "client",
+              "client",
+              "harness"
+            ],
+            "stop-with-full-queue": [
+              "harness",
+              "harness",
+              "harness",
+              "harness",
+              "client",
+              "client",
+              "harness",
+              "harness"
+            ],
+            "restart": [
+              "harness",
+              "harness",
+              "harness",
+              "harness",
+              "client",
+              "client"
+            ],
+            "dispatch-retry-identity": [
+              "harness",
+              "control-plane",
+              "control-plane",
+              "control-plane",
+              "control-plane",
+              "control-plane"
+            ],
+            "handler-saturated": [
+              "harness",
+              "harness",
+              "client",
+              "client",
+              "harness"
+            ]
           }
         },
         {
@@ -629,18 +575,73 @@
           "source": "scenario.kind",
           "expected": "actions[].requestId",
           "value": {
-            "success-drain": [null, "invoke-1", "invoke-1", "invoke-1"],
-            "input-too-large": [null, "invoke-1", "invoke-1"],
-            "output-too-large": [null, "invoke-1", "invoke-1", "invoke-1"],
-            "callback-saturated": [null, null, "invoke-1", "invoke-1", null],
-            "handler-saturated": [null, null, "invoke-1", "invoke-1", null],
-            "handler-timeout": [null, "invoke-1", "invoke-1", "invoke-1", "invoke-1"],
-            "cancellation": [null, "invoke-1", "invoke-1", "invoke-1", "invoke-1"],
-            "health-under-saturation": [null, null, "health-1", "health-1", null],
-            "stop-with-full-queue": [null, null, null, null, "invoke-after-stop", "invoke-after-stop", null],
-            "restart": [null, null, null, null, "invoke-after-restart", "invoke-after-restart", "invoke-after-restart"],
-            "callback-delivery-exhausted": [null, "invoke-1", "invoke-1", "invoke-1"],
-            "dispatch-retry-identity": [null, "attempt-1", "attempt-1", "attempt-1", "attempt-2", "attempt-2", "attempt-2", "attempt-2"]
+            "success-drain": [
+              null,
+              "invoke-1",
+              "invoke-1"
+            ],
+            "input-too-large": [
+              null,
+              "invoke-1",
+              "invoke-1"
+            ],
+            "output-too-large": [
+              null,
+              "invoke-1",
+              "invoke-1"
+            ],
+            "handler-timeout": [
+              null,
+              "invoke-1",
+              "invoke-1",
+              "invoke-1"
+            ],
+            "cancellation": [
+              null,
+              "invoke-1",
+              "invoke-1",
+              "invoke-1"
+            ],
+            "health-under-saturation": [
+              null,
+              null,
+              "health-1",
+              "health-1",
+              null
+            ],
+            "stop-with-full-queue": [
+              null,
+              null,
+              null,
+              null,
+              "invoke-after-stop",
+              "invoke-after-stop",
+              null,
+              null
+            ],
+            "restart": [
+              null,
+              null,
+              null,
+              null,
+              "invoke-after-restart",
+              "invoke-after-restart"
+            ],
+            "dispatch-retry-identity": [
+              null,
+              "attempt-1",
+              "attempt-1",
+              "attempt-2",
+              "attempt-2",
+              "attempt-2"
+            ],
+            "handler-saturated": [
+              null,
+              null,
+              "invoke-1",
+              "invoke-1",
+              null
+            ]
           }
         },
         {
@@ -650,18 +651,73 @@
           "source": "scenario.kind",
           "expected": "actions[].barrier",
           "value": {
-            "success-drain": [null, null, null, null],
-            "input-too-large": [null, null, null],
-            "output-too-large": [null, null, null, null],
-            "callback-saturated": [null, null, null, null, null],
-            "handler-saturated": [null, null, null, null, null],
-            "handler-timeout": [null, null, "handler-started", null, null],
-            "cancellation": [null, null, "handler-started", null, null],
-            "health-under-saturation": [null, null, null, null, null],
-            "stop-with-full-queue": [null, null, "stop-begun", "stop-begun", null, null, null],
-            "restart": [null, null, null, null, null, null, null],
-            "callback-delivery-exhausted": [null, null, null, null],
-            "dispatch-retry-identity": [null, null, null, null, null, null, null, null]
+            "success-drain": [
+              null,
+              null,
+              null
+            ],
+            "input-too-large": [
+              null,
+              null,
+              null
+            ],
+            "output-too-large": [
+              null,
+              null,
+              null
+            ],
+            "handler-timeout": [
+              null,
+              null,
+              "handler-started",
+              null
+            ],
+            "cancellation": [
+              null,
+              null,
+              "handler-started",
+              null
+            ],
+            "health-under-saturation": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "stop-with-full-queue": [
+              null,
+              null,
+              "stop-begun",
+              "stop-begun",
+              null,
+              null,
+              null,
+              null
+            ],
+            "restart": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "dispatch-retry-identity": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "handler-saturated": [
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
           }
         },
         {
@@ -674,15 +730,19 @@
             "success-drain": [],
             "input-too-large": [],
             "output-too-large": [],
-            "callback-saturated": [],
-            "handler-saturated": [],
-            "handler-timeout": ["handler-started"],
-            "cancellation": ["handler-started"],
+            "handler-timeout": [
+              "handler-started"
+            ],
+            "cancellation": [
+              "handler-started"
+            ],
             "health-under-saturation": [],
-            "stop-with-full-queue": ["stop-begun"],
+            "stop-with-full-queue": [
+              "stop-begun"
+            ],
             "restart": [],
-            "callback-delivery-exhausted": [],
-            "dispatch-retry-identity": []
+            "dispatch-retry-identity": [],
+            "handler-saturated": []
           }
         },
         {
@@ -695,15 +755,19 @@
             "success-drain": [],
             "input-too-large": [],
             "output-too-large": [],
-            "callback-saturated": [],
-            "handler-saturated": [],
-            "handler-timeout": ["closed"],
-            "cancellation": ["closed"],
+            "handler-timeout": [
+              "closed"
+            ],
+            "cancellation": [
+              "closed"
+            ],
             "health-under-saturation": [],
-            "stop-with-full-queue": ["closed"],
+            "stop-with-full-queue": [
+              "closed"
+            ],
             "restart": [],
-            "callback-delivery-exhausted": [],
-            "dispatch-retry-identity": []
+            "dispatch-retry-identity": [],
+            "handler-saturated": []
           }
         },
         {
@@ -713,39 +777,37 @@
           "source": "scenario.kind",
           "expected": "scenario.backend.handlers[].barrier",
           "value": {
-            "success-drain": [null],
-            "input-too-large": [null],
-            "output-too-large": [null],
-            "callback-saturated": [null],
-            "handler-saturated": [null],
-            "handler-timeout": ["handler-started"],
-            "cancellation": ["handler-started"],
-            "health-under-saturation": [null],
-            "stop-with-full-queue": [null],
-            "restart": [null],
-            "callback-delivery-exhausted": [null],
-            "dispatch-retry-identity": [null, null]
-          }
-        },
-        {
-          "id": "scenario-kind-controls-callback-barrier-producers",
-          "scope": "scenario",
-          "operator": "mapped-sequence-equals",
-          "source": "scenario.kind",
-          "expected": "scenario.backend.callbacks[].barrier",
-          "value": {
-            "success-drain": [null],
-            "input-too-large": [null],
-            "output-too-large": [null],
-            "callback-saturated": [null],
-            "handler-saturated": [null],
-            "handler-timeout": [null],
-            "cancellation": [null],
-            "health-under-saturation": [null],
-            "stop-with-full-queue": [null],
-            "restart": [null],
-            "callback-delivery-exhausted": [null],
-            "dispatch-retry-identity": [null, null]
+            "success-drain": [
+              null
+            ],
+            "input-too-large": [
+              null
+            ],
+            "output-too-large": [
+              null
+            ],
+            "handler-timeout": [
+              "handler-started"
+            ],
+            "cancellation": [
+              "handler-started"
+            ],
+            "health-under-saturation": [
+              null
+            ],
+            "stop-with-full-queue": [
+              null
+            ],
+            "restart": [
+              null
+            ],
+            "dispatch-retry-identity": [
+              null,
+              null
+            ],
+            "handler-saturated": [
+              null
+            ]
           }
         },
         {
@@ -755,47 +817,38 @@
           "source": "scenario.kind",
           "expected": "expected.responses[].outcomeRef",
           "value": {
-            "success-drain": ["success"],
-            "input-too-large": ["input-too-large"],
-            "output-too-large": ["output-too-large"],
-            "callback-saturated": ["callback-saturated"],
-            "handler-saturated": ["handler-saturated"],
-            "handler-timeout": ["handler-timeout"],
-            "cancellation": ["client-cancelled"],
-            "health-under-saturation": ["health-ok"],
-            "stop-with-full-queue": ["runtime-stopping"],
-            "restart": ["success"],
-            "callback-delivery-exhausted": ["success"],
-            "dispatch-retry-identity": ["handler-error", "success"]
+            "success-drain": [
+              "success"
+            ],
+            "input-too-large": [
+              "input-too-large"
+            ],
+            "output-too-large": [
+              "output-too-large"
+            ],
+            "handler-timeout": [
+              "handler-timeout"
+            ],
+            "cancellation": [
+              "client-cancelled"
+            ],
+            "health-under-saturation": [
+              "health-ok"
+            ],
+            "stop-with-full-queue": [
+              "runtime-stopping"
+            ],
+            "restart": [
+              "success"
+            ],
+            "dispatch-retry-identity": [
+              "handler-error",
+              "success"
+            ],
+            "handler-saturated": [
+              "handler-saturated"
+            ]
           }
-        },
-        {
-          "id": "callback-url-controls-requirement",
-          "scope": "callback",
-          "operator": "presence-equals",
-          "source": "request.metadata.callbackUrl",
-          "expected": "callback.required"
-        },
-        {
-          "id": "callback-attempted-iff-positive-attempts",
-          "scope": "callback",
-          "operator": "positive-iff",
-          "source": "callback.attempts",
-          "expected": "callback.attempted"
-        },
-        {
-          "id": "callback-delivery-requires-attempt",
-          "scope": "callback",
-          "operator": "implies",
-          "source": "callback.delivered",
-          "expected": "callback.attempted"
-        },
-        {
-          "id": "callback-request-presence-iff-attempts",
-          "scope": "callback",
-          "operator": "presence-iff-positive",
-          "source": "callback.requestProjection",
-          "expected": "callback.attempts"
         },
         {
           "id": "handler-lifecycle-controls-wire-outcome",
@@ -804,14 +857,23 @@
           "source": "handler.lifecycleRef",
           "expected": "response.outcomeRef",
           "value": {
-            "succeeded": ["success"],
-            "output-rejected": ["output-too-large"],
-            "timed-out": ["handler-timeout"],
-            "cancelled": ["client-cancelled"],
-            "failed": ["handler-error"],
+            "succeeded": [
+              "success"
+            ],
+            "output-rejected": [
+              "output-too-large"
+            ],
+            "timed-out": [
+              "handler-timeout"
+            ],
+            "cancelled": [
+              "client-cancelled"
+            ],
+            "failed": [
+              "handler-error"
+            ],
             "not-started": [
               "input-too-large",
-              "callback-saturated",
               "handler-saturated",
               "health-ok",
               "runtime-stopping"
@@ -825,18 +887,37 @@
           "source": "scenario.kind",
           "expected": "response.outcomeRef",
           "value": {
-            "success-drain": ["success"],
-            "input-too-large": ["input-too-large"],
-            "output-too-large": ["output-too-large"],
-            "callback-saturated": ["callback-saturated"],
-            "handler-saturated": ["handler-saturated"],
-            "handler-timeout": ["handler-timeout"],
-            "cancellation": ["client-cancelled"],
-            "health-under-saturation": ["health-ok"],
-            "stop-with-full-queue": ["runtime-stopping"],
-            "restart": ["success"],
-            "callback-delivery-exhausted": ["success"],
-            "dispatch-retry-identity": ["handler-error", "success"]
+            "success-drain": [
+              "success"
+            ],
+            "input-too-large": [
+              "input-too-large"
+            ],
+            "output-too-large": [
+              "output-too-large"
+            ],
+            "handler-saturated": [
+              "handler-saturated"
+            ],
+            "handler-timeout": [
+              "handler-timeout"
+            ],
+            "cancellation": [
+              "client-cancelled"
+            ],
+            "health-under-saturation": [
+              "health-ok"
+            ],
+            "stop-with-full-queue": [
+              "runtime-stopping"
+            ],
+            "restart": [
+              "success"
+            ],
+            "dispatch-retry-identity": [
+              "handler-error",
+              "success"
+            ]
           }
         },
         {
@@ -846,7 +927,9 @@
           "source": "request.payload.relationToInputLimit",
           "expected": "handler.lifecycleRef",
           "value": {
-            "above-limit": ["not-started"],
+            "above-limit": [
+              "not-started"
+            ],
             "below-limit": [
               "succeeded",
               "output-rejected",
@@ -855,7 +938,9 @@
               "failed",
               "not-started"
             ],
-            "not-applicable": ["not-started"]
+            "not-applicable": [
+              "not-started"
+            ]
           }
         },
         {
@@ -865,28 +950,18 @@
           "source": "handlerBackend.outputRelationToLimit",
           "expected": "handler.lifecycleRef",
           "value": {
-            "above-limit": ["output-rejected"],
-            "below-limit": ["succeeded"],
-            "not-applicable": ["not-started", "timed-out", "cancelled", "failed"]
-          }
-        },
-        {
-          "id": "wire-outcome-controls-callback-envelope",
-          "scope": "request",
-          "operator": "mapped-member",
-          "source": "response.outcomeRef",
-          "expected": "callback.envelopeRef",
-          "value": {
-            "success": ["success"],
-            "input-too-large": ["none"],
-            "output-too-large": ["output-too-large"],
-            "callback-saturated": ["none"],
-            "handler-saturated": ["none"],
-            "handler-timeout": ["handler-timeout"],
-            "client-cancelled": ["cancelled"],
-            "health-ok": ["none"],
-            "runtime-stopping": ["none"],
-            "handler-error": ["handler-error"]
+            "above-limit": [
+              "output-rejected"
+            ],
+            "below-limit": [
+              "succeeded"
+            ],
+            "not-applicable": [
+              "not-started",
+              "timed-out",
+              "cancelled",
+              "failed"
+            ]
           }
         },
         {
@@ -900,7 +975,6 @@
             "probe-health",
             "cancel-request",
             "await-response",
-            "await-callback",
             "control-plane-redispatch"
           ]
         },
@@ -911,13 +985,25 @@
           "source": "action.action",
           "expected": "request.role",
           "value": {
-            "send-request": ["invoke"],
-            "probe-health": ["health"],
-            "await-barrier": ["invoke"],
-            "cancel-request": ["invoke"],
-            "await-response": ["invoke", "health"],
-            "await-callback": ["invoke"],
-            "control-plane-redispatch": ["invoke"]
+            "send-request": [
+              "invoke"
+            ],
+            "probe-health": [
+              "health"
+            ],
+            "await-barrier": [
+              "invoke"
+            ],
+            "cancel-request": [
+              "invoke"
+            ],
+            "await-response": [
+              "invoke",
+              "health"
+            ],
+            "control-plane-redispatch": [
+              "invoke"
+            ]
           }
         }
       ],
@@ -925,8 +1011,6 @@
         "success-drain": [
           "wire-response",
           "handler-start",
-          "callback-attempt",
-          "callback-delivery",
           "counters-zero"
         ],
         "input-too-large": [
@@ -936,12 +1020,6 @@
         "output-too-large": [
           "wire-response",
           "handler-start",
-          "callback-attempt",
-          "callback-delivery",
-          "counters-zero"
-        ],
-        "callback-saturated": [
-          "wire-response",
           "counters-zero"
         ],
         "handler-saturated": [
@@ -952,16 +1030,12 @@
           "wire-response",
           "handler-start",
           "handler-cancel",
-          "callback-attempt",
-          "callback-delivery",
           "counters-zero"
         ],
         "cancellation": [
           "no-wire-response",
           "handler-start",
           "handler-cancel",
-          "callback-attempt",
-          "callback-delivery",
           "counters-zero"
         ],
         "health-under-saturation": [
@@ -978,108 +1052,61 @@
           "wire-response",
           "restart-complete",
           "handler-start",
-          "callback-attempt",
-          "callback-delivery",
           "counters-zero"
-        ],
-        "callback-delivery-exhausted": [
-          "wire-response",
-          "handler-start",
-          "callback-attempt",
-          "callback-failure-metric",
-          "structured-log",
-          "counters-zero",
-          "runtime-redispatch-zero"
         ],
         "dispatch-retry-identity": [
           "wire-response",
           "handler-start",
-          "callback-attempt",
-          "callback-delivery",
           "counters-zero",
           "runtime-redispatch-zero"
         ]
-      },
-      "callbackRequestTemplate": {
-        "method": "POST",
-        "url": {
-          "operator": "join-callback-url",
-          "callbackUrlPath": "request.metadata.callbackUrl",
-          "executionIdPath": "request.metadata.executionId",
-          "suffix": ":complete"
-        },
-        "headers": {
-          "content-type": {
-            "operator": "literal",
-            "value": "application/json"
-          },
-          "x-trace-id": {
-            "operator": "field",
-            "path": "request.metadata.traceId"
-          },
-          "x-dispatch-attempt": {
-            "operator": "decimal-field",
-            "path": "request.metadata.dispatchAttempt"
-          }
-        }
       }
     }
   },
   "policy": {
     "maximumScenarioDeadlineMs": 1000,
-    "definitionsRef": "saturation-wire-policy-v3"
+    "definitionsRef": "saturation-wire-policy-v4"
   },
   "runtimeConfigurations": {
     "bounded-test": {
       "maxConcurrentHandlers": 1,
       "maxInputBytes": 1024,
       "maxOutputBytes": 1024,
-      "maxPendingCallbacks": 1,
-      "maxPendingCallbackBytes": 1024,
       "handlerTimeoutMs": 50,
-      "callbackAttemptTimeoutMs": 50,
-      "callbackMaxAttempts": 3,
       "bodyReadTimeoutMs": 50,
       "shutdownTimeoutMs": 100
     }
   },
   "scenarios": [
-    {"id":"success-drain","kind":"success-drain","implementationOwners":["P16b"],"runtimeConfigRef":"bounded-test","requests":[{"id":"invoke-1","role":"invoke","method":"POST","path":"/invoke","metadata":{"executionId":"execution-a","dispatchAttempt":1,"traceId":"trace-a","callbackUrl":"http://callback.invalid"},"payload":{"inputBytes":128,"relationToInputLimit":"below-limit"}}],"backend":{"handlers":[{"requestId":"invoke-1","behavior":"succeed","outputBytes":128,"outputRelationToLimit":"below-limit","barrier":null}],"callbacks":[{"requestId":"invoke-1","behavior":"succeed","barrier":null}]},"harness":{"barriers":[],"actions":[{"sequence":1,"actor":"harness","action":"start-runtime","requestId":null,"barrier":null},{"sequence":2,"actor":"client","action":"send-request","requestId":"invoke-1","barrier":null},{"sequence":3,"actor":"client","action":"await-response","requestId":"invoke-1","barrier":null},{"sequence":4,"actor":"harness","action":"await-callback","requestId":"invoke-1","barrier":null}]},"initialCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0,"pendingCallbacks":0,"pendingCallbackBytes":0,"serializedCallbackBytes":0},"expected":{"responses":[{"requestId":"invoke-1","connectionOutcome":"response","status":200,"body":{"result":"ok"},"requiredHeaders":{"content-type":"application/json"},"outcomeRef":"success"}],"handlers":[{"requestId":"invoke-1","started":true,"cancelRequested":false,"terminal":"succeeded","lifecycleRef":"succeeded"}],"callbacks":[{"requestId":"invoke-1","required":true,"attempted":true,"delivered":true,"attempts":1,"terminal":"delivered","dispatchAttempts":[1],"lifecycleRef":"delivered-once","envelopeRef":"success","requestProjection":{"method":"POST","url":"http://callback.invalid/execution-a:complete","headers":{"content-type":"application/json","x-trace-id":"trace-a","x-dispatch-attempt":"1"},"payload":{"success":true,"output":{"result":"ok"},"error":null}}}],"identity":{"executionId":"execution-a","requestDispatchAttempts":[1],"runtimeRedispatchCount":0},"observations":["wire-response","handler-start","callback-attempt","callback-delivery","counters-zero"],"finalCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0,"pendingCallbacks":0,"pendingCallbackBytes":0,"serializedCallbackBytes":0},"observationSetRef":"success-drain"},"deadlineMs":250},
-    {"id":"input-too-large","kind":"input-too-large","implementationOwners":["P16b"],"runtimeConfigRef":"bounded-test","requests":[{"id":"invoke-1","role":"invoke","method":"POST","path":"/invoke","metadata":{"executionId":"execution-b","dispatchAttempt":1,"traceId":"trace-b","callbackUrl":"http://callback.invalid"},"payload":{"inputBytes":1025,"relationToInputLimit":"above-limit"}}],"backend":{"handlers":[{"requestId":"invoke-1","behavior":"not-invoked","outputBytes":0,"outputRelationToLimit":"not-applicable","barrier":null}],"callbacks":[{"requestId":"invoke-1","behavior":"not-invoked","barrier":null}]},"harness":{"barriers":[],"actions":[{"sequence":1,"actor":"harness","action":"start-runtime","requestId":null,"barrier":null},{"sequence":2,"actor":"client","action":"send-request","requestId":"invoke-1","barrier":null},{"sequence":3,"actor":"client","action":"await-response","requestId":"invoke-1","barrier":null}]},"initialCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0,"pendingCallbacks":0,"pendingCallbackBytes":0,"serializedCallbackBytes":0},"expected":{"responses":[{"requestId":"invoke-1","connectionOutcome":"response","status":413,"body":{"error":{"code":"RUNTIME_INPUT_TOO_LARGE","message":"Runtime input exceeds configured byte limit"}},"requiredHeaders":{"content-type":"application/json"},"outcomeRef":"input-too-large"}],"handlers":[{"requestId":"invoke-1","started":false,"cancelRequested":false,"terminal":"not-started","lifecycleRef":"not-started"}],"callbacks":[{"requestId":"invoke-1","required":true,"attempted":false,"delivered":false,"attempts":0,"terminal":"rejected-before-handler","dispatchAttempts":[],"lifecycleRef":"rejected-before-handler","envelopeRef":"none","requestProjection":null}],"identity":{"executionId":"execution-b","requestDispatchAttempts":[1],"runtimeRedispatchCount":0},"observations":["wire-response","counters-zero"],"finalCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0,"pendingCallbacks":0,"pendingCallbackBytes":0,"serializedCallbackBytes":0},"observationSetRef":"input-too-large"},"deadlineMs":250},
-    {"id":"output-too-large","kind":"output-too-large","implementationOwners":["P16b"],"runtimeConfigRef":"bounded-test","requests":[{"id":"invoke-1","role":"invoke","method":"POST","path":"/invoke","metadata":{"executionId":"execution-c","dispatchAttempt":1,"traceId":"trace-c","callbackUrl":"http://callback.invalid"},"payload":{"inputBytes":128,"relationToInputLimit":"below-limit"}}],"backend":{"handlers":[{"requestId":"invoke-1","behavior":"succeed","outputBytes":1025,"outputRelationToLimit":"above-limit","barrier":null}],"callbacks":[{"requestId":"invoke-1","behavior":"succeed","barrier":null}]},"harness":{"barriers":[],"actions":[{"sequence":1,"actor":"harness","action":"start-runtime","requestId":null,"barrier":null},{"sequence":2,"actor":"client","action":"send-request","requestId":"invoke-1","barrier":null},{"sequence":3,"actor":"client","action":"await-response","requestId":"invoke-1","barrier":null},{"sequence":4,"actor":"harness","action":"await-callback","requestId":"invoke-1","barrier":null}]},"initialCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0,"pendingCallbacks":0,"pendingCallbackBytes":0,"serializedCallbackBytes":0},"expected":{"responses":[{"requestId":"invoke-1","connectionOutcome":"response","status":500,"body":{"error":{"code":"RUNTIME_OUTPUT_TOO_LARGE","message":"Runtime output exceeds configured byte limit"}},"requiredHeaders":{"content-type":"application/json"},"outcomeRef":"output-too-large"}],"handlers":[{"requestId":"invoke-1","started":true,"cancelRequested":false,"terminal":"output-rejected","lifecycleRef":"output-rejected"}],"callbacks":[{"requestId":"invoke-1","required":true,"attempted":true,"delivered":true,"attempts":1,"terminal":"delivered","dispatchAttempts":[1],"lifecycleRef":"delivered-once","envelopeRef":"output-too-large","requestProjection":{"method":"POST","url":"http://callback.invalid/execution-c:complete","headers":{"content-type":"application/json","x-trace-id":"trace-c","x-dispatch-attempt":"1"},"payload":{"success":false,"output":null,"error":{"code":"RUNTIME_OUTPUT_TOO_LARGE","message":"Runtime output exceeds configured byte limit"}}}}],"identity":{"executionId":"execution-c","requestDispatchAttempts":[1],"runtimeRedispatchCount":0},"observations":["wire-response","handler-start","callback-attempt","callback-delivery","counters-zero"],"finalCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0,"pendingCallbacks":0,"pendingCallbackBytes":0,"serializedCallbackBytes":0},"observationSetRef":"output-too-large"},"deadlineMs":250},
-    {"id":"callback-saturated","kind":"callback-saturated","implementationOwners":["P16b"],"runtimeConfigRef":"bounded-test","requests":[{"id":"invoke-1","role":"invoke","method":"POST","path":"/invoke","metadata":{"executionId":"execution-d","dispatchAttempt":1,"traceId":"trace-d","callbackUrl":"http://callback.invalid"},"payload":{"inputBytes":128,"relationToInputLimit":"below-limit"}}],"backend":{"handlers":[{"requestId":"invoke-1","behavior":"not-invoked","outputBytes":0,"outputRelationToLimit":"not-applicable","barrier":null}],"callbacks":[{"requestId":"invoke-1","behavior":"not-invoked","barrier":null}]},"harness":{"barriers":[],"actions":[{"sequence":1,"actor":"harness","action":"start-runtime","requestId":null,"barrier":null},{"sequence":2,"actor":"harness","action":"fill-callback-capacity","requestId":null,"barrier":null},{"sequence":3,"actor":"client","action":"send-request","requestId":"invoke-1","barrier":null},{"sequence":4,"actor":"client","action":"await-response","requestId":"invoke-1","barrier":null},{"sequence":5,"actor":"harness","action":"drain-callbacks","requestId":null,"barrier":null}]},"initialCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0,"pendingCallbacks":1,"pendingCallbackBytes":512,"serializedCallbackBytes":512},"expected":{"responses":[{"requestId":"invoke-1","connectionOutcome":"response","status":429,"body":{"error":{"code":"RUNTIME_CALLBACK_SATURATED","message":"Runtime callback capacity exhausted"}},"requiredHeaders":{"content-type":"application/json","retry-after":"1"},"outcomeRef":"callback-saturated"}],"handlers":[{"requestId":"invoke-1","started":false,"cancelRequested":false,"terminal":"not-started","lifecycleRef":"not-started"}],"callbacks":[{"requestId":"invoke-1","required":true,"attempted":false,"delivered":false,"attempts":0,"terminal":"rejected-before-handler","dispatchAttempts":[],"lifecycleRef":"rejected-before-handler","envelopeRef":"none","requestProjection":null}],"identity":{"executionId":"execution-d","requestDispatchAttempts":[1],"runtimeRedispatchCount":0},"observations":["wire-response","counters-zero"],"finalCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0,"pendingCallbacks":0,"pendingCallbackBytes":0,"serializedCallbackBytes":0},"observationSetRef":"callback-saturated"},"deadlineMs":250},
-    {"id":"handler-timeout","kind":"handler-timeout","implementationOwners":["P16b","P17","P18"],"runtimeConfigRef":"bounded-test","requests":[{"id":"invoke-1","role":"invoke","method":"POST","path":"/invoke","metadata":{"executionId":"execution-e","dispatchAttempt":1,"traceId":"trace-e","callbackUrl":"http://callback.invalid"},"payload":{"inputBytes":128,"relationToInputLimit":"below-limit"}}],"backend":{"handlers":[{"requestId":"invoke-1","behavior":"block-until-cancelled","outputBytes":0,"outputRelationToLimit":"not-applicable","barrier":"handler-started"}],"callbacks":[{"requestId":"invoke-1","behavior":"succeed","barrier":null}]},"harness":{"barriers":[{"id":"handler-started","initialState":"closed"}],"actions":[{"sequence":1,"actor":"harness","action":"start-runtime","requestId":null,"barrier":null},{"sequence":2,"actor":"client","action":"send-request","requestId":"invoke-1","barrier":null},{"sequence":3,"actor":"harness","action":"await-barrier","requestId":"invoke-1","barrier":"handler-started"},{"sequence":4,"actor":"client","action":"await-response","requestId":"invoke-1","barrier":null},{"sequence":5,"actor":"harness","action":"await-callback","requestId":"invoke-1","barrier":null}]},"initialCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0,"pendingCallbacks":0,"pendingCallbackBytes":0,"serializedCallbackBytes":0},"expected":{"responses":[{"requestId":"invoke-1","connectionOutcome":"response","status":504,"body":{"error":{"code":"HANDLER_TIMEOUT","message":"Handler exceeded configured timeout"}},"requiredHeaders":{"content-type":"application/json"},"outcomeRef":"handler-timeout"}],"handlers":[{"requestId":"invoke-1","started":true,"cancelRequested":true,"terminal":"timed-out","lifecycleRef":"timed-out"}],"callbacks":[{"requestId":"invoke-1","required":true,"attempted":true,"delivered":true,"attempts":1,"terminal":"delivered","dispatchAttempts":[1],"lifecycleRef":"delivered-once","envelopeRef":"handler-timeout","requestProjection":{"method":"POST","url":"http://callback.invalid/execution-e:complete","headers":{"content-type":"application/json","x-trace-id":"trace-e","x-dispatch-attempt":"1"},"payload":{"success":false,"output":null,"error":{"code":"HANDLER_TIMEOUT","message":"Handler exceeded configured timeout"}}}}],"identity":{"executionId":"execution-e","requestDispatchAttempts":[1],"runtimeRedispatchCount":0},"observations":["wire-response","handler-start","handler-cancel","callback-attempt","callback-delivery","counters-zero"],"finalCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0,"pendingCallbacks":0,"pendingCallbackBytes":0,"serializedCallbackBytes":0},"observationSetRef":"handler-timeout"},"deadlineMs":250},
-    {"id":"cancellation","kind":"cancellation","implementationOwners":["P16b","P17","P18"],"runtimeConfigRef":"bounded-test","requests":[{"id":"invoke-1","role":"invoke","method":"POST","path":"/invoke","metadata":{"executionId":"execution-f","dispatchAttempt":1,"traceId":"trace-f","callbackUrl":"http://callback.invalid"},"payload":{"inputBytes":128,"relationToInputLimit":"below-limit"}}],"backend":{"handlers":[{"requestId":"invoke-1","behavior":"block-until-cancelled","outputBytes":0,"outputRelationToLimit":"not-applicable","barrier":"handler-started"}],"callbacks":[{"requestId":"invoke-1","behavior":"succeed","barrier":null}]},"harness":{"barriers":[{"id":"handler-started","initialState":"closed"}],"actions":[{"sequence":1,"actor":"harness","action":"start-runtime","requestId":null,"barrier":null},{"sequence":2,"actor":"client","action":"send-request","requestId":"invoke-1","barrier":null},{"sequence":3,"actor":"harness","action":"await-barrier","requestId":"invoke-1","barrier":"handler-started"},{"sequence":4,"actor":"client","action":"cancel-request","requestId":"invoke-1","barrier":null},{"sequence":5,"actor":"harness","action":"await-callback","requestId":"invoke-1","barrier":null}]},"initialCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0,"pendingCallbacks":0,"pendingCallbackBytes":0,"serializedCallbackBytes":0},"expected":{"responses":[{"requestId":"invoke-1","connectionOutcome":"client-disconnected","status":0,"body":null,"requiredHeaders":{},"outcomeRef":"client-cancelled"}],"handlers":[{"requestId":"invoke-1","started":true,"cancelRequested":true,"terminal":"cancelled","lifecycleRef":"cancelled"}],"callbacks":[{"requestId":"invoke-1","required":true,"attempted":true,"delivered":true,"attempts":1,"terminal":"delivered","dispatchAttempts":[1],"lifecycleRef":"delivered-once","envelopeRef":"cancelled","requestProjection":{"method":"POST","url":"http://callback.invalid/execution-f:complete","headers":{"content-type":"application/json","x-trace-id":"trace-f","x-dispatch-attempt":"1"},"payload":{"success":false,"output":null,"error":{"code":"INVOCATION_CANCELLED","message":"Invocation cancelled"}}}}],"identity":{"executionId":"execution-f","requestDispatchAttempts":[1],"runtimeRedispatchCount":0},"observations":["no-wire-response","handler-start","handler-cancel","callback-attempt","callback-delivery","counters-zero"],"finalCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0,"pendingCallbacks":0,"pendingCallbackBytes":0,"serializedCallbackBytes":0},"observationSetRef":"cancellation"},"deadlineMs":250},
-    {"id":"health-under-saturation","kind":"health-under-saturation","implementationOwners":["P16b","P17","P18"],"runtimeConfigRef":"bounded-test","requests":[{"id":"health-1","role":"health","method":"GET","path":"/health","metadata":{"executionId":null,"dispatchAttempt":null,"traceId":null,"callbackUrl":null},"payload":{"inputBytes":0,"relationToInputLimit":"not-applicable"}}],"backend":{"handlers":[{"requestId":"health-1","behavior":"not-invoked","outputBytes":0,"outputRelationToLimit":"not-applicable","barrier":null}],"callbacks":[{"requestId":"health-1","behavior":"not-invoked","barrier":null}]},"harness":{"barriers":[],"actions":[{"sequence":1,"actor":"harness","action":"start-runtime","requestId":null,"barrier":null},{"sequence":2,"actor":"harness","action":"fill-callback-capacity","requestId":null,"barrier":null},{"sequence":3,"actor":"client","action":"probe-health","requestId":"health-1","barrier":null},{"sequence":4,"actor":"client","action":"await-response","requestId":"health-1","barrier":null},{"sequence":5,"actor":"harness","action":"drain-callbacks","requestId":null,"barrier":null}]},"initialCounters":{"activeHandlers":1,"inputBytes":128,"outputBytes":0,"pendingCallbacks":1,"pendingCallbackBytes":512,"serializedCallbackBytes":512},"expected":{"responses":[{"requestId":"health-1","connectionOutcome":"response","status":200,"body":{"status":"ok"},"requiredHeaders":{"content-type":"application/json"},"outcomeRef":"health-ok"}],"handlers":[{"requestId":"health-1","started":false,"cancelRequested":false,"terminal":"not-started","lifecycleRef":"not-started"}],"callbacks":[{"requestId":"health-1","required":false,"attempted":false,"delivered":false,"attempts":0,"terminal":"not-required","dispatchAttempts":[],"lifecycleRef":"not-required","envelopeRef":"none","requestProjection":null}],"identity":{"executionId":null,"requestDispatchAttempts":[],"runtimeRedispatchCount":0},"observations":["wire-response","health-response","counters-zero"],"finalCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0,"pendingCallbacks":0,"pendingCallbackBytes":0,"serializedCallbackBytes":0},"observationSetRef":"health-under-saturation"},"deadlineMs":250},
-    {"id":"stop-with-full-queue","kind":"stop-with-full-queue","implementationOwners":["P16b","P17","P18"],"runtimeConfigRef":"bounded-test","requests":[{"id":"invoke-after-stop","role":"invoke","method":"POST","path":"/invoke","metadata":{"executionId":"execution-g","dispatchAttempt":1,"traceId":"trace-g","callbackUrl":"http://callback.invalid"},"payload":{"inputBytes":128,"relationToInputLimit":"below-limit"}}],"backend":{"handlers":[{"requestId":"invoke-after-stop","behavior":"not-invoked","outputBytes":0,"outputRelationToLimit":"not-applicable","barrier":null}],"callbacks":[{"requestId":"invoke-after-stop","behavior":"not-invoked","barrier":null}]},"harness":{"barriers":[{"id":"stop-begun","initialState":"closed"}],"actions":[{"sequence":1,"actor":"harness","action":"start-runtime","requestId":null,"barrier":null},{"sequence":2,"actor":"harness","action":"fill-callback-capacity","requestId":null,"barrier":null},{"sequence":3,"actor":"harness","action":"begin-stop","requestId":null,"barrier":"stop-begun"},{"sequence":4,"actor":"harness","action":"await-barrier","requestId":null,"barrier":"stop-begun"},{"sequence":5,"actor":"client","action":"send-request","requestId":"invoke-after-stop","barrier":null},{"sequence":6,"actor":"client","action":"await-response","requestId":"invoke-after-stop","barrier":null},{"sequence":7,"actor":"harness","action":"await-stop","requestId":null,"barrier":null}]},"initialCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0,"pendingCallbacks":1,"pendingCallbackBytes":512,"serializedCallbackBytes":512},"expected":{"responses":[{"requestId":"invoke-after-stop","connectionOutcome":"response","status":503,"body":{"error":{"code":"RUNTIME_STOPPING","message":"Runtime is stopping"}},"requiredHeaders":{"content-type":"application/json","retry-after":"1"},"outcomeRef":"runtime-stopping"}],"handlers":[{"requestId":"invoke-after-stop","started":false,"cancelRequested":false,"terminal":"not-started","lifecycleRef":"not-started"}],"callbacks":[{"requestId":"invoke-after-stop","required":true,"attempted":false,"delivered":false,"attempts":0,"terminal":"rejected-before-handler","dispatchAttempts":[],"lifecycleRef":"rejected-before-handler","envelopeRef":"none","requestProjection":null}],"identity":{"executionId":"execution-g","requestDispatchAttempts":[1],"runtimeRedispatchCount":0},"observations":["wire-response","stop-complete","counters-zero"],"finalCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0,"pendingCallbacks":0,"pendingCallbackBytes":0,"serializedCallbackBytes":0},"observationSetRef":"stop-with-full-queue"},"deadlineMs":250},
-    {"id":"restart","kind":"restart","implementationOwners":["P16b","P17","P18"],"runtimeConfigRef":"bounded-test","requests":[{"id":"invoke-after-restart","role":"invoke","method":"POST","path":"/invoke","metadata":{"executionId":"execution-h","dispatchAttempt":1,"traceId":"trace-h","callbackUrl":"http://callback.invalid"},"payload":{"inputBytes":128,"relationToInputLimit":"below-limit"}}],"backend":{"handlers":[{"requestId":"invoke-after-restart","behavior":"succeed","outputBytes":128,"outputRelationToLimit":"below-limit","barrier":null}],"callbacks":[{"requestId":"invoke-after-restart","behavior":"succeed","barrier":null}]},"harness":{"barriers":[],"actions":[{"sequence":1,"actor":"harness","action":"start-runtime","requestId":null,"barrier":null},{"sequence":2,"actor":"harness","action":"begin-stop","requestId":null,"barrier":null},{"sequence":3,"actor":"harness","action":"await-stop","requestId":null,"barrier":null},{"sequence":4,"actor":"harness","action":"start-runtime-again","requestId":null,"barrier":null},{"sequence":5,"actor":"client","action":"send-request","requestId":"invoke-after-restart","barrier":null},{"sequence":6,"actor":"client","action":"await-response","requestId":"invoke-after-restart","barrier":null},{"sequence":7,"actor":"harness","action":"await-callback","requestId":"invoke-after-restart","barrier":null}]},"initialCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0,"pendingCallbacks":0,"pendingCallbackBytes":0,"serializedCallbackBytes":0},"expected":{"responses":[{"requestId":"invoke-after-restart","connectionOutcome":"response","status":200,"body":{"result":"ok"},"requiredHeaders":{"content-type":"application/json"},"outcomeRef":"success"}],"handlers":[{"requestId":"invoke-after-restart","started":true,"cancelRequested":false,"terminal":"succeeded","lifecycleRef":"succeeded"}],"callbacks":[{"requestId":"invoke-after-restart","required":true,"attempted":true,"delivered":true,"attempts":1,"terminal":"delivered","dispatchAttempts":[1],"lifecycleRef":"delivered-once","envelopeRef":"success","requestProjection":{"method":"POST","url":"http://callback.invalid/execution-h:complete","headers":{"content-type":"application/json","x-trace-id":"trace-h","x-dispatch-attempt":"1"},"payload":{"success":true,"output":{"result":"ok"},"error":null}}}],"identity":{"executionId":"execution-h","requestDispatchAttempts":[1],"runtimeRedispatchCount":0},"observations":["wire-response","restart-complete","handler-start","callback-attempt","callback-delivery","counters-zero"],"finalCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0,"pendingCallbacks":0,"pendingCallbackBytes":0,"serializedCallbackBytes":0},"observationSetRef":"restart"},"deadlineMs":300},
-    {"id":"callback-delivery-exhausted","kind":"callback-delivery-exhausted","implementationOwners":["P16b","P17","P18"],"runtimeConfigRef":"bounded-test","requests":[{"id":"invoke-1","role":"invoke","method":"POST","path":"/invoke","metadata":{"executionId":"execution-i","dispatchAttempt":2,"traceId":"trace-i","callbackUrl":"http://callback.invalid"},"payload":{"inputBytes":128,"relationToInputLimit":"below-limit"}}],"backend":{"handlers":[{"requestId":"invoke-1","behavior":"succeed","outputBytes":128,"outputRelationToLimit":"below-limit","barrier":null}],"callbacks":[{"requestId":"invoke-1","behavior":"retryable-failure","barrier":null}]},"harness":{"barriers":[],"actions":[{"sequence":1,"actor":"harness","action":"start-runtime","requestId":null,"barrier":null},{"sequence":2,"actor":"client","action":"send-request","requestId":"invoke-1","barrier":null},{"sequence":3,"actor":"client","action":"await-response","requestId":"invoke-1","barrier":null},{"sequence":4,"actor":"harness","action":"await-callback","requestId":"invoke-1","barrier":null}]},"initialCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0,"pendingCallbacks":0,"pendingCallbackBytes":0,"serializedCallbackBytes":0},"expected":{"responses":[{"requestId":"invoke-1","connectionOutcome":"response","status":200,"body":{"result":"ok"},"requiredHeaders":{"content-type":"application/json"},"outcomeRef":"success"}],"handlers":[{"requestId":"invoke-1","started":true,"cancelRequested":false,"terminal":"succeeded","lifecycleRef":"succeeded"}],"callbacks":[{"requestId":"invoke-1","required":true,"attempted":true,"delivered":false,"attempts":3,"terminal":"exhausted","dispatchAttempts":[2,2,2],"lifecycleRef":"delivery-exhausted","envelopeRef":"success","requestProjection":{"method":"POST","url":"http://callback.invalid/execution-i:complete","headers":{"content-type":"application/json","x-trace-id":"trace-i","x-dispatch-attempt":"2"},"payload":{"success":true,"output":{"result":"ok"},"error":null}}}],"identity":{"executionId":"execution-i","requestDispatchAttempts":[2],"runtimeRedispatchCount":0},"observations":["wire-response","handler-start","callback-attempt","callback-failure-metric","structured-log","counters-zero","runtime-redispatch-zero"],"finalCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0,"pendingCallbacks":0,"pendingCallbackBytes":0,"serializedCallbackBytes":0},"observationSetRef":"callback-delivery-exhausted"},"deadlineMs":300},
-    {"id":"dispatch-retry-identity","kind":"dispatch-retry-identity","implementationOwners":["P16b"],"runtimeConfigRef":"bounded-test","requests":[{"id":"attempt-1","role":"invoke","method":"POST","path":"/invoke","metadata":{"executionId":"execution-j","dispatchAttempt":1,"traceId":"trace-j","callbackUrl":"http://callback.invalid"},"payload":{"inputBytes":128,"relationToInputLimit":"below-limit"}},{"id":"attempt-2","role":"invoke","method":"POST","path":"/invoke","metadata":{"executionId":"execution-j","dispatchAttempt":2,"traceId":"trace-j","callbackUrl":"http://callback.invalid"},"payload":{"inputBytes":128,"relationToInputLimit":"below-limit"}}],"backend":{"handlers":[{"requestId":"attempt-1","behavior":"fail","outputBytes":0,"outputRelationToLimit":"not-applicable","barrier":null},{"requestId":"attempt-2","behavior":"succeed","outputBytes":128,"outputRelationToLimit":"below-limit","barrier":null}],"callbacks":[{"requestId":"attempt-1","behavior":"succeed","barrier":null},{"requestId":"attempt-2","behavior":"succeed","barrier":null}]},"harness":{"barriers":[],"actions":[{"sequence":1,"actor":"harness","action":"start-runtime","requestId":null,"barrier":null},{"sequence":2,"actor":"control-plane","action":"send-request","requestId":"attempt-1","barrier":null},{"sequence":3,"actor":"control-plane","action":"await-response","requestId":"attempt-1","barrier":null},{"sequence":4,"actor":"harness","action":"await-callback","requestId":"attempt-1","barrier":null},{"sequence":5,"actor":"control-plane","action":"control-plane-redispatch","requestId":"attempt-2","barrier":null},{"sequence":6,"actor":"control-plane","action":"send-request","requestId":"attempt-2","barrier":null},{"sequence":7,"actor":"control-plane","action":"await-response","requestId":"attempt-2","barrier":null},{"sequence":8,"actor":"harness","action":"await-callback","requestId":"attempt-2","barrier":null}]},"initialCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0,"pendingCallbacks":0,"pendingCallbackBytes":0,"serializedCallbackBytes":0},"expected":{"responses":[{"requestId":"attempt-1","connectionOutcome":"response","status":500,"body":{"error":{"code":"HANDLER_ERROR","message":"Handler failed"}},"requiredHeaders":{"content-type":"application/json"},"outcomeRef":"handler-error"},{"requestId":"attempt-2","connectionOutcome":"response","status":200,"body":{"result":"ok"},"requiredHeaders":{"content-type":"application/json"},"outcomeRef":"success"}],"handlers":[{"requestId":"attempt-1","started":true,"cancelRequested":false,"terminal":"failed","lifecycleRef":"failed"},{"requestId":"attempt-2","started":true,"cancelRequested":false,"terminal":"succeeded","lifecycleRef":"succeeded"}],"callbacks":[{"requestId":"attempt-1","required":true,"attempted":true,"delivered":true,"attempts":1,"terminal":"delivered","dispatchAttempts":[1],"lifecycleRef":"delivered-once","envelopeRef":"handler-error","requestProjection":{"method":"POST","url":"http://callback.invalid/execution-j:complete","headers":{"content-type":"application/json","x-trace-id":"trace-j","x-dispatch-attempt":"1"},"payload":{"success":false,"output":null,"error":{"code":"HANDLER_ERROR","message":"Handler failed"}}}},{"requestId":"attempt-2","required":true,"attempted":true,"delivered":true,"attempts":1,"terminal":"delivered","dispatchAttempts":[2],"lifecycleRef":"delivered-once","envelopeRef":"success","requestProjection":{"method":"POST","url":"http://callback.invalid/execution-j:complete","headers":{"content-type":"application/json","x-trace-id":"trace-j","x-dispatch-attempt":"2"},"payload":{"success":true,"output":{"result":"ok"},"error":null}}}],"identity":{"executionId":"execution-j","requestDispatchAttempts":[1,2],"runtimeRedispatchCount":0},"observations":["wire-response","handler-start","callback-attempt","callback-delivery","counters-zero","runtime-redispatch-zero"],"finalCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0,"pendingCallbacks":0,"pendingCallbackBytes":0,"serializedCallbackBytes":0},"observationSetRef":"dispatch-retry-identity"},"deadlineMs":400}
-    ,{"id":"handler-saturated","kind":"handler-saturated","implementationOwners":["P16b","P17","P18"],"runtimeConfigRef":"bounded-test","requests":[{"id":"invoke-1","role":"invoke","method":"POST","path":"/invoke","metadata":{"executionId":"execution-k","dispatchAttempt":1,"traceId":"trace-k","callbackUrl":"http://callback.invalid"},"payload":{"inputBytes":128,"relationToInputLimit":"below-limit"}}],"backend":{"handlers":[{"requestId":"invoke-1","behavior":"not-invoked","outputBytes":0,"outputRelationToLimit":"not-applicable","barrier":null}],"callbacks":[{"requestId":"invoke-1","behavior":"not-invoked","barrier":null}]},"harness":{"barriers":[],"actions":[{"sequence":1,"actor":"harness","action":"start-runtime","requestId":null,"barrier":null},{"sequence":2,"actor":"harness","action":"fill-handler-capacity","requestId":null,"barrier":null},{"sequence":3,"actor":"client","action":"send-request","requestId":"invoke-1","barrier":null},{"sequence":4,"actor":"client","action":"await-response","requestId":"invoke-1","barrier":null},{"sequence":5,"actor":"harness","action":"drain-handlers","requestId":null,"barrier":null}]},"initialCounters":{"activeHandlers":1,"inputBytes":128,"outputBytes":0,"pendingCallbacks":1,"pendingCallbackBytes":1024,"serializedCallbackBytes":0},"expected":{"responses":[{"requestId":"invoke-1","connectionOutcome":"response","status":429,"body":{"error":{"code":"RUNTIME_HANDLER_SATURATED","message":"Runtime handler capacity exhausted"}},"requiredHeaders":{"content-type":"application/json","retry-after":"1"},"outcomeRef":"handler-saturated"}],"handlers":[{"requestId":"invoke-1","started":false,"cancelRequested":false,"terminal":"not-started","lifecycleRef":"not-started"}],"callbacks":[{"requestId":"invoke-1","required":true,"attempted":false,"delivered":false,"attempts":0,"terminal":"rejected-before-handler","dispatchAttempts":[],"lifecycleRef":"rejected-before-handler","envelopeRef":"none","requestProjection":null}],"identity":{"executionId":"execution-k","requestDispatchAttempts":[1],"runtimeRedispatchCount":0},"observations":["wire-response","counters-zero"],"finalCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0,"pendingCallbacks":0,"pendingCallbackBytes":0,"serializedCallbackBytes":0},"observationSetRef":"handler-saturated"},"deadlineMs":250}
+    {"id":"success-drain","kind":"success-drain","implementationOwners":["P16b"],"runtimeConfigRef":"bounded-test","requests":[{"id":"invoke-1","role":"invoke","method":"POST","path":"/invoke","metadata":{"executionId":"execution-a","dispatchAttempt":1,"traceId":"trace-a"},"payload":{"inputBytes":128,"relationToInputLimit":"below-limit"}}],"backend":{"handlers":[{"requestId":"invoke-1","behavior":"succeed","outputBytes":128,"outputRelationToLimit":"below-limit","barrier":null}]},"harness":{"barriers":[],"actions":[{"sequence":1,"actor":"harness","action":"start-runtime","requestId":null,"barrier":null},{"sequence":2,"actor":"client","action":"send-request","requestId":"invoke-1","barrier":null},{"sequence":3,"actor":"client","action":"await-response","requestId":"invoke-1","barrier":null}]},"initialCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0},"expected":{"responses":[{"requestId":"invoke-1","connectionOutcome":"response","status":200,"body":{"result":"ok"},"requiredHeaders":{"content-type":"application/json"},"outcomeRef":"success"}],"handlers":[{"requestId":"invoke-1","started":true,"cancelRequested":false,"terminal":"succeeded","lifecycleRef":"succeeded"}],"identity":{"executionId":"execution-a","requestDispatchAttempts":[1],"runtimeRedispatchCount":0},"observations":["wire-response","handler-start","counters-zero"],"finalCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0},"observationSetRef":"success-drain"},"deadlineMs":250},
+    {"id":"input-too-large","kind":"input-too-large","implementationOwners":["P16b"],"runtimeConfigRef":"bounded-test","requests":[{"id":"invoke-1","role":"invoke","method":"POST","path":"/invoke","metadata":{"executionId":"execution-b","dispatchAttempt":1,"traceId":"trace-b"},"payload":{"inputBytes":1025,"relationToInputLimit":"above-limit"}}],"backend":{"handlers":[{"requestId":"invoke-1","behavior":"not-invoked","outputBytes":0,"outputRelationToLimit":"not-applicable","barrier":null}]},"harness":{"barriers":[],"actions":[{"sequence":1,"actor":"harness","action":"start-runtime","requestId":null,"barrier":null},{"sequence":2,"actor":"client","action":"send-request","requestId":"invoke-1","barrier":null},{"sequence":3,"actor":"client","action":"await-response","requestId":"invoke-1","barrier":null}]},"initialCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0},"expected":{"responses":[{"requestId":"invoke-1","connectionOutcome":"response","status":413,"body":{"error":{"code":"RUNTIME_INPUT_TOO_LARGE","message":"Runtime input exceeds configured byte limit"}},"requiredHeaders":{"content-type":"application/json"},"outcomeRef":"input-too-large"}],"handlers":[{"requestId":"invoke-1","started":false,"cancelRequested":false,"terminal":"not-started","lifecycleRef":"not-started"}],"identity":{"executionId":"execution-b","requestDispatchAttempts":[1],"runtimeRedispatchCount":0},"observations":["wire-response","counters-zero"],"finalCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0},"observationSetRef":"input-too-large"},"deadlineMs":250},
+    {"id":"output-too-large","kind":"output-too-large","implementationOwners":["P16b"],"runtimeConfigRef":"bounded-test","requests":[{"id":"invoke-1","role":"invoke","method":"POST","path":"/invoke","metadata":{"executionId":"execution-c","dispatchAttempt":1,"traceId":"trace-c"},"payload":{"inputBytes":128,"relationToInputLimit":"below-limit"}}],"backend":{"handlers":[{"requestId":"invoke-1","behavior":"succeed","outputBytes":1025,"outputRelationToLimit":"above-limit","barrier":null}]},"harness":{"barriers":[],"actions":[{"sequence":1,"actor":"harness","action":"start-runtime","requestId":null,"barrier":null},{"sequence":2,"actor":"client","action":"send-request","requestId":"invoke-1","barrier":null},{"sequence":3,"actor":"client","action":"await-response","requestId":"invoke-1","barrier":null}]},"initialCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0},"expected":{"responses":[{"requestId":"invoke-1","connectionOutcome":"response","status":500,"body":{"error":{"code":"RUNTIME_OUTPUT_TOO_LARGE","message":"Runtime output exceeds configured byte limit"}},"requiredHeaders":{"content-type":"application/json"},"outcomeRef":"output-too-large"}],"handlers":[{"requestId":"invoke-1","started":true,"cancelRequested":false,"terminal":"output-rejected","lifecycleRef":"output-rejected"}],"identity":{"executionId":"execution-c","requestDispatchAttempts":[1],"runtimeRedispatchCount":0},"observations":["wire-response","handler-start","counters-zero"],"finalCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0},"observationSetRef":"output-too-large"},"deadlineMs":250},
+    {"id":"handler-timeout","kind":"handler-timeout","implementationOwners":["P16b","P17","P18"],"runtimeConfigRef":"bounded-test","requests":[{"id":"invoke-1","role":"invoke","method":"POST","path":"/invoke","metadata":{"executionId":"execution-e","dispatchAttempt":1,"traceId":"trace-e"},"payload":{"inputBytes":128,"relationToInputLimit":"below-limit"}}],"backend":{"handlers":[{"requestId":"invoke-1","behavior":"block-until-cancelled","outputBytes":0,"outputRelationToLimit":"not-applicable","barrier":"handler-started"}]},"harness":{"barriers":[{"id":"handler-started","initialState":"closed"}],"actions":[{"sequence":1,"actor":"harness","action":"start-runtime","requestId":null,"barrier":null},{"sequence":2,"actor":"client","action":"send-request","requestId":"invoke-1","barrier":null},{"sequence":3,"actor":"harness","action":"await-barrier","requestId":"invoke-1","barrier":"handler-started"},{"sequence":4,"actor":"client","action":"await-response","requestId":"invoke-1","barrier":null}]},"initialCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0},"expected":{"responses":[{"requestId":"invoke-1","connectionOutcome":"response","status":504,"body":{"error":{"code":"HANDLER_TIMEOUT","message":"Handler exceeded configured timeout"}},"requiredHeaders":{"content-type":"application/json"},"outcomeRef":"handler-timeout"}],"handlers":[{"requestId":"invoke-1","started":true,"cancelRequested":true,"terminal":"timed-out","lifecycleRef":"timed-out"}],"identity":{"executionId":"execution-e","requestDispatchAttempts":[1],"runtimeRedispatchCount":0},"observations":["wire-response","handler-start","handler-cancel","counters-zero"],"finalCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0},"observationSetRef":"handler-timeout"},"deadlineMs":250},
+    {"id":"cancellation","kind":"cancellation","implementationOwners":["P16b","P17","P18"],"runtimeConfigRef":"bounded-test","requests":[{"id":"invoke-1","role":"invoke","method":"POST","path":"/invoke","metadata":{"executionId":"execution-f","dispatchAttempt":1,"traceId":"trace-f"},"payload":{"inputBytes":128,"relationToInputLimit":"below-limit"}}],"backend":{"handlers":[{"requestId":"invoke-1","behavior":"block-until-cancelled","outputBytes":0,"outputRelationToLimit":"not-applicable","barrier":"handler-started"}]},"harness":{"barriers":[{"id":"handler-started","initialState":"closed"}],"actions":[{"sequence":1,"actor":"harness","action":"start-runtime","requestId":null,"barrier":null},{"sequence":2,"actor":"client","action":"send-request","requestId":"invoke-1","barrier":null},{"sequence":3,"actor":"harness","action":"await-barrier","requestId":"invoke-1","barrier":"handler-started"},{"sequence":4,"actor":"client","action":"cancel-request","requestId":"invoke-1","barrier":null}]},"initialCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0},"expected":{"responses":[{"requestId":"invoke-1","connectionOutcome":"client-disconnected","status":0,"body":null,"requiredHeaders":{},"outcomeRef":"client-cancelled"}],"handlers":[{"requestId":"invoke-1","started":true,"cancelRequested":true,"terminal":"cancelled","lifecycleRef":"cancelled"}],"identity":{"executionId":"execution-f","requestDispatchAttempts":[1],"runtimeRedispatchCount":0},"observations":["no-wire-response","handler-start","handler-cancel","counters-zero"],"finalCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0},"observationSetRef":"cancellation"},"deadlineMs":250},
+    {"id":"health-under-saturation","kind":"health-under-saturation","implementationOwners":["P16b","P17","P18"],"runtimeConfigRef":"bounded-test","requests":[{"id":"health-1","role":"health","method":"GET","path":"/health","metadata":{"executionId":null,"dispatchAttempt":null,"traceId":null},"payload":{"inputBytes":0,"relationToInputLimit":"not-applicable"}}],"backend":{"handlers":[{"requestId":"health-1","behavior":"not-invoked","outputBytes":0,"outputRelationToLimit":"not-applicable","barrier":null}]},"harness":{"barriers":[],"actions":[{"sequence":1,"actor":"harness","action":"start-runtime","requestId":null,"barrier":null},{"sequence":2,"actor":"harness","action":"fill-handler-capacity","requestId":null,"barrier":null},{"sequence":3,"actor":"client","action":"probe-health","requestId":"health-1","barrier":null},{"sequence":4,"actor":"client","action":"await-response","requestId":"health-1","barrier":null},{"sequence":5,"actor":"harness","action":"drain-handlers","requestId":null,"barrier":null}]},"initialCounters":{"activeHandlers":1,"inputBytes":128,"outputBytes":0},"expected":{"responses":[{"requestId":"health-1","connectionOutcome":"response","status":200,"body":{"status":"ok"},"requiredHeaders":{"content-type":"application/json"},"outcomeRef":"health-ok"}],"handlers":[{"requestId":"health-1","started":false,"cancelRequested":false,"terminal":"not-started","lifecycleRef":"not-started"}],"identity":{"executionId":null,"requestDispatchAttempts":[],"runtimeRedispatchCount":0},"observations":["wire-response","health-response","counters-zero"],"finalCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0},"observationSetRef":"health-under-saturation"},"deadlineMs":250},
+    {"id":"stop-with-full-queue","kind":"stop-with-full-queue","implementationOwners":["P16b","P17","P18"],"runtimeConfigRef":"bounded-test","requests":[{"id":"invoke-after-stop","role":"invoke","method":"POST","path":"/invoke","metadata":{"executionId":"execution-g","dispatchAttempt":1,"traceId":"trace-g"},"payload":{"inputBytes":128,"relationToInputLimit":"below-limit"}}],"backend":{"handlers":[{"requestId":"invoke-after-stop","behavior":"not-invoked","outputBytes":0,"outputRelationToLimit":"not-applicable","barrier":null}]},"harness":{"barriers":[{"id":"stop-begun","initialState":"closed"}],"actions":[{"sequence":1,"actor":"harness","action":"start-runtime","requestId":null,"barrier":null},{"sequence":2,"actor":"harness","action":"fill-handler-capacity","requestId":null,"barrier":null},{"sequence":3,"actor":"harness","action":"begin-stop","requestId":null,"barrier":"stop-begun"},{"sequence":4,"actor":"harness","action":"await-barrier","requestId":null,"barrier":"stop-begun"},{"sequence":5,"actor":"client","action":"send-request","requestId":"invoke-after-stop","barrier":null},{"sequence":6,"actor":"client","action":"await-response","requestId":"invoke-after-stop","barrier":null},{"sequence":7,"actor":"harness","action":"drain-handlers","requestId":null,"barrier":null},{"sequence":8,"actor":"harness","action":"await-stop","requestId":null,"barrier":null}]},"initialCounters":{"activeHandlers":1,"inputBytes":128,"outputBytes":0},"expected":{"responses":[{"requestId":"invoke-after-stop","connectionOutcome":"response","status":503,"body":{"error":{"code":"RUNTIME_STOPPING","message":"Runtime is stopping"}},"requiredHeaders":{"content-type":"application/json","retry-after":"1"},"outcomeRef":"runtime-stopping"}],"handlers":[{"requestId":"invoke-after-stop","started":false,"cancelRequested":false,"terminal":"not-started","lifecycleRef":"not-started"}],"identity":{"executionId":"execution-g","requestDispatchAttempts":[1],"runtimeRedispatchCount":0},"observations":["wire-response","stop-complete","counters-zero"],"finalCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0},"observationSetRef":"stop-with-full-queue"},"deadlineMs":250},
+    {"id":"restart","kind":"restart","implementationOwners":["P16b","P17","P18"],"runtimeConfigRef":"bounded-test","requests":[{"id":"invoke-after-restart","role":"invoke","method":"POST","path":"/invoke","metadata":{"executionId":"execution-h","dispatchAttempt":1,"traceId":"trace-h"},"payload":{"inputBytes":128,"relationToInputLimit":"below-limit"}}],"backend":{"handlers":[{"requestId":"invoke-after-restart","behavior":"succeed","outputBytes":128,"outputRelationToLimit":"below-limit","barrier":null}]},"harness":{"barriers":[],"actions":[{"sequence":1,"actor":"harness","action":"start-runtime","requestId":null,"barrier":null},{"sequence":2,"actor":"harness","action":"begin-stop","requestId":null,"barrier":null},{"sequence":3,"actor":"harness","action":"await-stop","requestId":null,"barrier":null},{"sequence":4,"actor":"harness","action":"start-runtime-again","requestId":null,"barrier":null},{"sequence":5,"actor":"client","action":"send-request","requestId":"invoke-after-restart","barrier":null},{"sequence":6,"actor":"client","action":"await-response","requestId":"invoke-after-restart","barrier":null}]},"initialCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0},"expected":{"responses":[{"requestId":"invoke-after-restart","connectionOutcome":"response","status":200,"body":{"result":"ok"},"requiredHeaders":{"content-type":"application/json"},"outcomeRef":"success"}],"handlers":[{"requestId":"invoke-after-restart","started":true,"cancelRequested":false,"terminal":"succeeded","lifecycleRef":"succeeded"}],"identity":{"executionId":"execution-h","requestDispatchAttempts":[1],"runtimeRedispatchCount":0},"observations":["wire-response","restart-complete","handler-start","counters-zero"],"finalCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0},"observationSetRef":"restart"},"deadlineMs":300},
+    {"id":"dispatch-retry-identity","kind":"dispatch-retry-identity","implementationOwners":["P16b"],"runtimeConfigRef":"bounded-test","requests":[{"id":"attempt-1","role":"invoke","method":"POST","path":"/invoke","metadata":{"executionId":"execution-j","dispatchAttempt":1,"traceId":"trace-j"},"payload":{"inputBytes":128,"relationToInputLimit":"below-limit"}},{"id":"attempt-2","role":"invoke","method":"POST","path":"/invoke","metadata":{"executionId":"execution-j","dispatchAttempt":2,"traceId":"trace-j"},"payload":{"inputBytes":128,"relationToInputLimit":"below-limit"}}],"backend":{"handlers":[{"requestId":"attempt-1","behavior":"fail","outputBytes":0,"outputRelationToLimit":"not-applicable","barrier":null},{"requestId":"attempt-2","behavior":"succeed","outputBytes":128,"outputRelationToLimit":"below-limit","barrier":null}]},"harness":{"barriers":[],"actions":[{"sequence":1,"actor":"harness","action":"start-runtime","requestId":null,"barrier":null},{"sequence":2,"actor":"control-plane","action":"send-request","requestId":"attempt-1","barrier":null},{"sequence":3,"actor":"control-plane","action":"await-response","requestId":"attempt-1","barrier":null},{"sequence":4,"actor":"control-plane","action":"control-plane-redispatch","requestId":"attempt-2","barrier":null},{"sequence":5,"actor":"control-plane","action":"send-request","requestId":"attempt-2","barrier":null},{"sequence":6,"actor":"control-plane","action":"await-response","requestId":"attempt-2","barrier":null}]},"initialCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0},"expected":{"responses":[{"requestId":"attempt-1","connectionOutcome":"response","status":500,"body":{"error":{"code":"HANDLER_ERROR","message":"Handler failed"}},"requiredHeaders":{"content-type":"application/json"},"outcomeRef":"handler-error"},{"requestId":"attempt-2","connectionOutcome":"response","status":200,"body":{"result":"ok"},"requiredHeaders":{"content-type":"application/json"},"outcomeRef":"success"}],"handlers":[{"requestId":"attempt-1","started":true,"cancelRequested":false,"terminal":"failed","lifecycleRef":"failed"},{"requestId":"attempt-2","started":true,"cancelRequested":false,"terminal":"succeeded","lifecycleRef":"succeeded"}],"identity":{"executionId":"execution-j","requestDispatchAttempts":[1,2],"runtimeRedispatchCount":0},"observations":["wire-response","handler-start","counters-zero","runtime-redispatch-zero"],"finalCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0},"observationSetRef":"dispatch-retry-identity"},"deadlineMs":400},
+    {"id":"handler-saturated","kind":"handler-saturated","implementationOwners":["P16b","P17","P18"],"runtimeConfigRef":"bounded-test","requests":[{"id":"invoke-1","role":"invoke","method":"POST","path":"/invoke","metadata":{"executionId":"execution-k","dispatchAttempt":1,"traceId":"trace-k"},"payload":{"inputBytes":128,"relationToInputLimit":"below-limit"}}],"backend":{"handlers":[{"requestId":"invoke-1","behavior":"not-invoked","outputBytes":0,"outputRelationToLimit":"not-applicable","barrier":null}]},"harness":{"barriers":[],"actions":[{"sequence":1,"actor":"harness","action":"start-runtime","requestId":null,"barrier":null},{"sequence":2,"actor":"harness","action":"fill-handler-capacity","requestId":null,"barrier":null},{"sequence":3,"actor":"client","action":"send-request","requestId":"invoke-1","barrier":null},{"sequence":4,"actor":"client","action":"await-response","requestId":"invoke-1","barrier":null},{"sequence":5,"actor":"harness","action":"drain-handlers","requestId":null,"barrier":null}]},"initialCounters":{"activeHandlers":1,"inputBytes":128,"outputBytes":0},"expected":{"responses":[{"requestId":"invoke-1","connectionOutcome":"response","status":429,"body":{"error":{"code":"RUNTIME_HANDLER_SATURATED","message":"Runtime handler capacity exhausted"}},"requiredHeaders":{"content-type":"application/json","retry-after":"1"},"outcomeRef":"handler-saturated"}],"handlers":[{"requestId":"invoke-1","started":false,"cancelRequested":false,"terminal":"not-started","lifecycleRef":"not-started"}],"identity":{"executionId":"execution-k","requestDispatchAttempts":[1],"runtimeRedispatchCount":0},"observations":["wire-response","counters-zero"],"finalCounters":{"activeHandlers":0,"inputBytes":0,"outputBytes":0},"observationSetRef":"handler-saturated"},"deadlineMs":250}
   ],
   "mutationTests": [
-    {"id":"missing-required-boolean","operation":"remove","path":"/scenarios/0/expected/callbacks/0/required","value":null},
+    {"id":"missing-required-boolean","operation":"remove","path":"/scenarios/0/expected/handlers/0/started","value":null},
     {"id":"missing-required-headers","operation":"remove","path":"/scenarios/1/expected/responses/0/requiredHeaders","value":null},
-    {"id":"missing-observations","operation":"remove","path":"/scenarios/9/expected/observations","value":null},
+    {"id":"missing-observations","operation":"remove","path":"/scenarios/8/expected/observations","value":null},
     {"id":"zero-deadline","operation":"replace","path":"/scenarios/0/deadlineMs","value":0},
-    {"id":"unbounded-limit-notion","operation":"replace","path":"/runtimeConfigurations/bounded-test/maxPendingCallbacks","value":"Infinity"},
+    {"id":"unbounded-limit-notion","operation":"replace","path":"/runtimeConfigurations/bounded-test/maxConcurrentHandlers","value":"Infinity"},
     {"id":"contradictory-handler-state","operation":"replace","path":"/scenarios/1/expected/handlers/0/terminal","value":"succeeded"},
-    {"id":"arbitrary-identity-rule","operation":"replace","path":"/contractDefinitions/saturation-wire-policy-v3/identityRules/2/operator","value":"arbitrary-policy"},
-    {"id":"delivered-without-attempt","operation":"replace","path":"/scenarios/0/expected/callbacks/0/attempted","value":false},
-    {"id":"missing-exhaustion-observation","operation":"remove-value","path":"/scenarios/9/expected/observations","value":"callback-failure-metric"},
+    {"id":"arbitrary-identity-rule","operation":"replace","path":"/contractDefinitions/saturation-wire-policy-v4/identityRules/2/operator","value":"arbitrary-policy"},
+    {"id":"missing-redispatch-observation","operation":"remove-value","path":"/scenarios/8/expected/observations","value":"runtime-redispatch-zero"},
     {"id":"output-rejection-without-handler","operation":"replace","path":"/scenarios/2/expected/handlers/0/started","value":false},
     {"id":"handler-failure-with-success-outcome","operation":"replace","path":"/scenarios/0/backend/handlers/0/behavior","value":"fail"},
-    {"id":"callback-success-with-exhausted-lifecycle","operation":"replace","path":"/scenarios/9/backend/callbacks/0/behavior","value":"succeed"},
     {"id":"handler-actor-sends-request","operation":"replace","path":"/scenarios/0/harness/actions/1/actor","value":"handler"},
-    {"id":"callback-required-without-url","operation":"replace","path":"/scenarios/0/requests/0/metadata/callbackUrl","value":null},
+    {"id":"warm-callback-expectation","operation":"replace","path":"/scenarios/0/expected/observations/2","value":"callback-delivery"},
     {"id":"arbitrary-success-body","operation":"replace","path":"/scenarios/0/expected/responses/0/body/result","value":"arbitrary"},
     {"id":"arbitrary-error-message","operation":"replace","path":"/scenarios/1/expected/responses/0/body/error/message","value":"arbitrary"},
     {"id":"noncanonical-content-type","operation":"replace","path":"/scenarios/0/expected/responses/0/requiredHeaders/content-type","value":"text/plain"},
     {"id":"unknown-wire-outcome-ref","operation":"replace","path":"/scenarios/0/expected/responses/0/outcomeRef","value":"missing-outcome"},
     {"id":"unknown-handler-lifecycle-ref","operation":"replace","path":"/scenarios/0/expected/handlers/0/lifecycleRef","value":"missing-lifecycle"},
-    {"id":"unknown-callback-envelope-ref","operation":"replace","path":"/scenarios/0/expected/callbacks/0/envelopeRef","value":"missing-envelope"},
-    {"id":"callback-projected-payload-drift","operation":"replace","path":"/scenarios/0/expected/callbacks/0/requestProjection/payload/output/result","value":"drift"},
-    {"id":"callback-request-projection-missing","operation":"replace","path":"/scenarios/9/expected/callbacks/0/requestProjection","value":null},
-    {"id":"identity-request-projection-drift","operation":"replace","path":"/scenarios/10/expected/identity/requestDispatchAttempts/1","value":3}
+    {"id":"identity-request-projection-drift","operation":"replace","path":"/scenarios/8/expected/identity/requestDispatchAttempts/1","value":3}
   ]
 }

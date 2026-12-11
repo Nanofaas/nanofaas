@@ -20,19 +20,16 @@ class ContractError(ValueError):
 
 VOCABULARY_KEYS = {
     "scenarioKinds", "implementationOwners", "requestRoles", "sizeRelations",
-    "handlerBehaviors", "callbackBehaviors", "actors", "actions", "handlerTerminals",
-    "callbackTerminals", "connectionOutcomes", "observations", "counterNames",
+    "handlerBehaviors", "actors", "actions", "handlerTerminals",
+    "connectionOutcomes", "observations", "counterNames",
 }
 CONFIG_KEYS = {
-    "maxConcurrentHandlers", "maxInputBytes", "maxOutputBytes", "maxPendingCallbacks",
-    "maxPendingCallbackBytes", "handlerTimeoutMs", "callbackAttemptTimeoutMs",
-    "callbackMaxAttempts", "bodyReadTimeoutMs", "shutdownTimeoutMs",
+    "maxConcurrentHandlers", "maxInputBytes", "maxOutputBytes", "handlerTimeoutMs",
+    "bodyReadTimeoutMs", "shutdownTimeoutMs",
 }
 DEFINITION_KEYS = {
     "vocabulary", "actorActionCompatibility", "handlerLifecycles",
-    "handlerBehaviorLifecycleRefs", "callbackLifecycles",
-    "callbackBehaviorLifecycleRefs", "wireOutcomes", "callbackEnvelopes",
-    "callbackRequestTemplate", "sizeRelationOperators", "finalCountersRule",
+    "handlerBehaviorLifecycleRefs", "wireOutcomes", "sizeRelationOperators", "finalCountersRule",
     "identityRules", "crossFieldRules",
     "observationSets",
 }
@@ -145,7 +142,7 @@ def validate_rule(rule_value: Any, path: str) -> dict[str, Any]:
     string(rule["id"], f"{path}/id")
     member(
         rule["scope"],
-        ["scenario", "request", "callback", "action", "request-action"],
+        ["scenario", "request", "action", "request-action"],
         f"{path}/scope",
     )
     string(rule["source"], f"{path}/source")
@@ -168,39 +165,6 @@ def validate_rule(rule_value: Any, path: str) -> dict[str, Any]:
         unique_strings(rule["value"], f"{path}/value", nonempty=True)
     finite_json(rule.get("value"), f"{path}/value")
     return rule
-
-
-def validate_expression(value: Any, path: str) -> None:
-    expression = object_map(value, path)
-    operator = string(expression.get("operator"), f"{path}/operator")
-    if operator == "literal":
-        exact_keys(expression, {"operator", "value"}, path)
-        finite_json(expression["value"], f"{path}/value")
-    elif operator in {"field", "decimal-field"}:
-        exact_keys(expression, {"operator", "path"}, path)
-        string(expression["path"], f"{path}/path")
-    elif operator == "join-callback-url":
-        exact_keys(expression, {"operator", "callbackUrlPath", "executionIdPath", "suffix"}, path)
-        string(expression["callbackUrlPath"], f"{path}/callbackUrlPath")
-        string(expression["executionIdPath"], f"{path}/executionIdPath")
-        string(expression["suffix"], f"{path}/suffix")
-    else:
-        fail(f"{path}/operator", "is not a supported generic projection operator")
-
-
-def validate_template(value: Any, path: str) -> None:
-    if isinstance(value, dict):
-        if "operator" in value:
-            validate_expression(value, path)
-            return
-        for key, item in value.items():
-            string(key, f"{path} key")
-            validate_template(item, f"{path}/{key}")
-    elif isinstance(value, list):
-        for index, item in enumerate(value):
-            validate_template(item, f"{path}/{index}")
-    else:
-        finite_json(value, path)
 
 
 def validate_definitions(value: Any, path: str) -> tuple[dict[str, Any], dict[str, list[str]]]:
@@ -239,41 +203,6 @@ def validate_definitions(value: Any, path: str) -> tuple[dict[str, Any], dict[st
         handler_lifecycles, f"{path}/handlerBehaviorLifecycleRefs",
     )
 
-    callback_lifecycles = object_map(
-        definitions["callbackLifecycles"], f"{path}/callbackLifecycles", nonempty=True
-    )
-    for name, lifecycle_value in callback_lifecycles.items():
-        lifecycle = exact_keys(
-            lifecycle_value, {"required", "attempted", "delivered", "attempts", "terminal"},
-            f"{path}/callbackLifecycles/{name}",
-        )
-        for flag in ("required", "attempted", "delivered"):
-            boolean(lifecycle[flag], f"{path}/callbackLifecycles/{name}/{flag}")
-        attempt_rule = object_map(
-            lifecycle["attempts"], f"{path}/callbackLifecycles/{name}/attempts"
-        )
-        operator = string(attempt_rule.get("operator"),
-                          f"{path}/callbackLifecycles/{name}/attempts/operator")
-        if operator == "literal":
-            exact_keys(attempt_rule, {"operator", "value"},
-                       f"{path}/callbackLifecycles/{name}/attempts")
-            integer(attempt_rule["value"],
-                    f"{path}/callbackLifecycles/{name}/attempts/value")
-        elif operator == "config-field":
-            exact_keys(attempt_rule, {"operator", "field"},
-                       f"{path}/callbackLifecycles/{name}/attempts")
-            member(attempt_rule["field"], list(CONFIG_KEYS),
-                   f"{path}/callbackLifecycles/{name}/attempts/field")
-        else:
-            fail(f"{path}/callbackLifecycles/{name}/attempts/operator",
-                 "is not a supported generic value operator")
-        member(lifecycle["terminal"], vocabulary["callbackTerminals"],
-               f"{path}/callbackLifecycles/{name}/terminal")
-    validate_compatibility_map(
-        definitions["callbackBehaviorLifecycleRefs"], vocabulary["callbackBehaviors"],
-        callback_lifecycles, f"{path}/callbackBehaviorLifecycleRefs",
-    )
-
     outcomes = object_map(definitions["wireOutcomes"], f"{path}/wireOutcomes", nonempty=True)
     for name, outcome_value in outcomes.items():
         outcome = exact_keys(
@@ -286,34 +215,6 @@ def validate_definitions(value: Any, path: str) -> tuple[dict[str, Any], dict[st
         finite_json(outcome["body"], f"{path}/wireOutcomes/{name}/body")
         validate_string_map(outcome["requiredHeaders"],
                             f"{path}/wireOutcomes/{name}/requiredHeaders")
-
-    request_template = exact_keys(
-        definitions["callbackRequestTemplate"], {"method", "url", "headers"},
-        f"{path}/callbackRequestTemplate",
-    )
-    string(request_template["method"], f"{path}/callbackRequestTemplate/method")
-    validate_expression(request_template["url"], f"{path}/callbackRequestTemplate/url")
-    template_headers = object_map(
-        request_template["headers"], f"{path}/callbackRequestTemplate/headers", nonempty=True
-    )
-    for header, expression in template_headers.items():
-        string(header, f"{path}/callbackRequestTemplate/headers key")
-        validate_expression(expression, f"{path}/callbackRequestTemplate/headers/{header}")
-
-    envelopes = object_map(
-        definitions["callbackEnvelopes"], f"{path}/callbackEnvelopes", nonempty=True
-    )
-    for name, envelope_value in envelopes.items():
-        envelope = exact_keys(
-            envelope_value, {"emitsRequest", "payload"}, f"{path}/callbackEnvelopes/{name}"
-        )
-        emits_request = boolean(
-            envelope["emitsRequest"], f"{path}/callbackEnvelopes/{name}/emitsRequest"
-        )
-        if not emits_request and envelope["payload"] is not None:
-            fail(f"{path}/callbackEnvelopes/{name}/payload",
-                 "must be null when no request is emitted")
-        validate_template(envelope["payload"], f"{path}/callbackEnvelopes/{name}/payload")
 
     relations = exact_keys(
         definitions["sizeRelationOperators"], set(vocabulary["sizeRelations"]),
@@ -375,56 +276,67 @@ def apply_size_relation(size: int, limit: int, relation: str,
         fail(path, f"does not satisfy referenced {operator} relation")
 
 
+SATURATION_SCHEMA = "nanofaas.runtime-saturation/v4"
+FAILURE_SCHEMA = "nanofaas.runtime-failures/v2"
+FAILURE_CASES = {
+    "success": (200, None, True),
+    "handler-error": (500, "HANDLER_ERROR", True),
+    "handler-timeout": (504, "HANDLER_TIMEOUT", True),
+    "output-too-large": (500, "RUNTIME_OUTPUT_TOO_LARGE", True),
+    "envelope-serialization-failure": (500, "OUTPUT_SERIALIZATION_ERROR", True),
+    "malformed-invocation-json": (400, "INVALID_JSON", False),
+    "ingress-io-timeout": (408, "RUNTIME_BODY_READ_TIMEOUT", False),
+}
+
+
 def validate_failure_document(document: Any) -> None:
+    """Warm runtimes complete over the invoke HTTP response; no case may send a callback."""
     finite_json(document, "$")
-    root = exact_keys(document, {"schemaVersion", "contractDefinitions", "config", "invocationEnvelope",
-        "finalCounters", "knownDifferences", "successOutput"}, "$")
+    root = exact_keys(document, {"schemaVersion", "completion", "callbackSources", "contractDefinitions",
+        "followUpCase", "config", "invocationEnvelope", "finalCounters", "knownDifferences",
+        "successOutput"}, "$")
+    if root["completion"] != "http-response":
+        fail("$/completion", "warm runtimes complete over the invoke HTTP response")
+    if root["callbackSources"] != ["none", "env", "header", "both"]:
+        fail("$/callbackSources", "must cover no destination, CALLBACK_URL, X-Callback-Url and both")
     if root["successOutput"] != {"result": "ok"}:
         fail("$/successOutput", "contradicts the shared success output")
-    config = exact_keys(root["config"], {"deadlineMs", "bodyReadTimeoutMs", "callbackAttemptTimeoutMs",
-        "callbackMaxAttempts", "maxCallbackPayloadBytes", "callbackBasePath", "executionId", "dispatchAttempt", "traceId"}, "$/config")
-    for key in ("deadlineMs", "bodyReadTimeoutMs", "callbackAttemptTimeoutMs", "callbackMaxAttempts", "dispatchAttempt"):
+    if root["followUpCase"] != "success":
+        fail("$/followUpCase", "a valid request after every failure must succeed")
+    config = exact_keys(root["config"], {"deadlineMs", "bodyReadTimeoutMs", "handlerTimeoutMs",
+        "maxOutputBytes", "legacyCallbackPath", "executionId", "dispatchAttempt", "traceId"}, "$/config")
+    for key in ("deadlineMs", "bodyReadTimeoutMs", "handlerTimeoutMs", "dispatchAttempt"):
         integer(config[key], f"$/config/{key}", minimum=1)
+    integer(config["maxOutputBytes"], "$/config/maxOutputBytes", minimum=256)
     for key in ("executionId", "traceId"):
         string(config[key], f"$/config/{key}")
-    integer(config["maxCallbackPayloadBytes"], "$/config/maxCallbackPayloadBytes", minimum=256)
-    if config["callbackBasePath"] != "/callbacks/seed:complete":
-        fail("$/config/callbackBasePath", "must exercise completion suffix replacement")
-    if config["deadlineMs"] <= config["callbackAttemptTimeoutMs"] * config["callbackMaxAttempts"]:
-        fail("$/config/deadlineMs", "must allow all finite callback attempts")
-    envelope = exact_keys(root["invocationEnvelope"],
-        {"valid", "malformed", "malformedCallbackRuntimes"}, "$/invocationEnvelope")
+    if config["legacyCallbackPath"] != "/callbacks/seed:complete":
+        fail("$/config/legacyCallbackPath", "must look like a configured completion destination")
+    for key in ("bodyReadTimeoutMs", "handlerTimeoutMs"):
+        if config[key] >= config["deadlineMs"]:
+            fail(f"$/config/{key}", "must expire within the harness deadline")
+    envelope = exact_keys(root["invocationEnvelope"], {"valid", "malformed", "malformedExecutionIds"},
+        "$/invocationEnvelope")
     valid = exact_keys(envelope["valid"], {"input", "metadata", "headers"}, "$/invocationEnvelope/valid")
     for field in ("metadata", "headers"):
         for key, value in object_map(valid[field], f"$/invocationEnvelope/valid/{field}", nonempty=True).items():
             string(value, f"$/invocationEnvelope/valid/{field}/{key}")
     if envelope["malformed"] != "{":
         fail("$/invocationEnvelope/malformed", "must contain incomplete JSON")
-    if envelope["malformedCallbackRuntimes"] != ["java-lite", "javascript", "python"]:
-        fail("$/invocationEnvelope/malformedCallbackRuntimes", "must list runtimes retaining a callback on JSON rejection")
-    expected = {
-        "envelope-serialization-failure": (500, "OUTPUT_SERIALIZATION_ERROR", True, True, 1, True, None),
-        "callback-http-rejected": (200, None, True, True, config["callbackMaxAttempts"], False, 503),
-        "callback-http-redirect": (200, None, True, True, config["callbackMaxAttempts"], False, 302),
-        "callback-http-permanent": (200, None, True, True, 1, False, 400),
-        "callback-payload-too-large": (500, "RUNTIME_OUTPUT_TOO_LARGE", True, True, 1, True, 204),
-        "malformed-invocation-json": (400, None, False, False, 0, False, None),
-        "ingress-io-timeout": (408, "RUNTIME_BODY_READ_TIMEOUT", False, False, 0, False, None),
-        "callback-io-timeout": (200, None, True, True, config["callbackMaxAttempts"], False, None),
-    }
-    definitions = exact_keys(root["contractDefinitions"], set(expected), "$/contractDefinitions")
-    keys = ("httpStatus", "errorCode", "handlerStarted", "callbackRequired", "callbackAttempts", "callbackDelivered", "callbackStatus")
-    for name, values in expected.items():
-        definition = exact_keys(definitions[name], set(keys), f"$/contractDefinitions/{name}")
-        integer(definition["httpStatus"], f"$/contractDefinitions/{name}/httpStatus", minimum=100)
-        integer(definition["callbackAttempts"], f"$/contractDefinitions/{name}/callbackAttempts", minimum=0)
-        if definition["callbackStatus"] is not None:
-            integer(definition["callbackStatus"], f"$/contractDefinitions/{name}/callbackStatus", minimum=100)
-        for key in ("handlerStarted", "callbackRequired", "callbackDelivered"):
-            boolean(definition[key], f"$/contractDefinitions/{name}/{key}")
+    if envelope["malformedExecutionIds"] != ["present", "absent"]:
+        fail("$/invocationEnvelope/malformedExecutionIds", "must cover a present and an absent execution ID")
+    definitions = exact_keys(root["contractDefinitions"], set(FAILURE_CASES), "$/contractDefinitions")
+    keys = ("httpStatus", "errorCode", "handlerStarted")
+    for name, values in FAILURE_CASES.items():
+        path = f"$/contractDefinitions/{name}"
+        definition = exact_keys(definitions[name], {*keys, "callbackRequests"}, path)
+        integer(definition["httpStatus"], f"{path}/httpStatus", minimum=100)
+        boolean(definition["handlerStarted"], f"{path}/handlerStarted")
+        if integer(definition["callbackRequests"], f"{path}/callbackRequests") != 0:
+            fail(f"{path}/callbackRequests", "a warm runtime sends no completion callback")
         for key, value in zip(keys, values, strict=True):
             if definition[key] != value:
-                fail(f"$/contractDefinitions/{name}/{key}", "contradicts the failure lifecycle")
+                fail(f"{path}/{key}", "contradicts the failure lifecycle")
     differences = exact_keys(root["knownDifferences"], {"python", "javascript", "java-lite"}, "$/knownDifferences")
     known = {"java-lite": {"envelope-serialization-failure": "HANDLER_ERROR"}, "python": {"envelope-serialization-failure": "RUNTIME_OUTPUT_TOO_LARGE"},
              "javascript": {"envelope-serialization-failure": "RUNTIME_OUTPUT_TOO_LARGE",
@@ -436,14 +348,13 @@ def validate_failure_document(document: Any) -> None:
             if difference["errorCode"] != code:
                 fail(f"$/knownDifferences/{runtime}/{case}", "must characterize the existing error classification")
             string(difference["reason"], f"$/knownDifferences/{runtime}/{case}/reason")
-    names = ("activeHandlers", "inputBytes", "outputBytes", "pendingCallbacks", "pendingCallbackBytes", "serializedCallbackBytes")
-    counters = validate_counters(root["finalCounters"], list(names), "$/finalCounters")
+    counters = validate_counters(root["finalCounters"], ["activeHandlers", "inputBytes", "outputBytes"], "$/finalCounters")
     if any(counters.values()):
         fail("$/finalCounters", "physical ownership must drain")
 
 
 def validate_document(document: Any) -> None:
-    if isinstance(document, dict) and document.get("schemaVersion") == "nanofaas.runtime-failures/v1":
+    if isinstance(document, dict) and document.get("schemaVersion") == FAILURE_SCHEMA:
         validate_failure_document(document)
         return
     finite_json(document, "$")
@@ -453,7 +364,7 @@ def validate_document(document: Any) -> None:
          "scenarios", "mutationTests"},
         "$",
     )
-    if root["schemaVersion"] != "nanofaas.runtime-saturation/v3":
+    if root["schemaVersion"] != SATURATION_SCHEMA:
         fail("$/schemaVersion", "unsupported schema version")
 
     definition_sets = object_map(
@@ -557,14 +468,13 @@ def validate_requests(value: Any, config: dict[str, Any], definitions: dict[str,
         string(request["path"], f"{path}/path")
         metadata = exact_keys(
             request["metadata"],
-            {"executionId", "dispatchAttempt", "traceId", "callbackUrl"},
+            {"executionId", "dispatchAttempt", "traceId"},
             f"{path}/metadata",
         )
         string(metadata["executionId"], f"{path}/metadata/executionId", nullable=True)
         if metadata["dispatchAttempt"] is not None:
             integer(metadata["dispatchAttempt"], f"{path}/metadata/dispatchAttempt", minimum=1)
         string(metadata["traceId"], f"{path}/metadata/traceId", nullable=True)
-        string(metadata["callbackUrl"], f"{path}/metadata/callbackUrl", nullable=True)
         payload = exact_keys(
             request["payload"], {"inputBytes", "relationToInputLimit"}, f"{path}/payload"
         )
@@ -618,12 +528,9 @@ def validate_backend(value: Any, requests: list[dict[str, Any]], request_ids: se
                      config: dict[str, Any], barriers: set[str],
                      definitions: dict[str, Any], vocabulary: dict[str, list[str]],
                      scenario_path: str) -> dict[str, dict[str, dict[str, Any]]]:
-    backend = exact_keys(value, {"handlers", "callbacks"}, f"{scenario_path}/backend")
+    backend = exact_keys(value, {"handlers"}, f"{scenario_path}/backend")
     result: dict[str, dict[str, dict[str, Any]]] = {}
-    for family, behavior_key, relation_limit in (
-        ("handlers", "handlerBehaviors", "maxOutputBytes"),
-        ("callbacks", "callbackBehaviors", None),
-    ):
+    for family, behavior_key, relation_limit in (("handlers", "handlerBehaviors", "maxOutputBytes"),):
         entries = array(backend[family], f"{scenario_path}/backend/{family}", nonempty=True)
         by_request: dict[str, dict[str, Any]] = {}
         for index, entry_value in enumerate(entries):
@@ -658,24 +565,12 @@ def validate_backend(value: Any, requests: list[dict[str, Any]], request_ids: se
 
 def validate_initial_bounds(initial: dict[str, int], config: dict[str, int],
                             scenario_kind: str, scenario_path: str) -> None:
-    pairs = (
-        ("activeHandlers", "maxConcurrentHandlers"),
-        ("pendingCallbacks", "maxPendingCallbacks"),
-        ("pendingCallbackBytes", "maxPendingCallbackBytes"),
-    )
-    for counter, limit in pairs:
-        if initial[counter] > config[limit]:
-            fail(f"{scenario_path}/initialCounters/{counter}", f"exceeds {limit}")
-    if scenario_kind == "handler-saturated":
-        expected = {
-            "pendingCallbacks": 1,
-            "pendingCallbackBytes": config["maxPendingCallbackBytes"],
-            "serializedCallbackBytes": 0,
-        }
-        for counter, value in expected.items():
-            if initial[counter] != value:
-                fail(f"{scenario_path}/initialCounters/{counter}",
-                     "must include the pre-handler callback reservation")
+    if initial["activeHandlers"] > config["maxConcurrentHandlers"]:
+        fail(f"{scenario_path}/initialCounters/activeHandlers", "exceeds maxConcurrentHandlers")
+    if scenario_kind in {"handler-saturated", "health-under-saturation", "stop-with-full-queue"} \
+            and initial["activeHandlers"] != config["maxConcurrentHandlers"]:
+        fail(f"{scenario_path}/initialCounters/activeHandlers",
+             "must fill handler capacity before the measured request")
 
 
 def validate_expected(scenario: dict[str, Any], requests: list[dict[str, Any]],
@@ -685,7 +580,7 @@ def validate_expected(scenario: dict[str, Any], requests: list[dict[str, Any]],
                       scenario_path: str) -> None:
     expected = exact_keys(
         scenario["expected"],
-        {"responses", "handlers", "callbacks", "identity", "observationSetRef",
+        {"responses", "handlers", "identity", "observationSetRef",
          "observations", "finalCounters"},
         f"{scenario_path}/expected",
     )
@@ -728,49 +623,7 @@ def validate_expected(scenario: dict[str, Any], requests: list[dict[str, Any]],
         if lifecycle_ref not in definitions["handlerBehaviorLifecycleRefs"][behavior]:
             fail(path, "handler behavior is incompatible with referenced lifecycle")
 
-    callbacks = indexed_expected(
-        expected["callbacks"], request_ids,
-        {"requestId", "lifecycleRef", "envelopeRef", "required", "attempted", "delivered",
-         "attempts", "terminal", "dispatchAttempts", "requestProjection"},
-        f"{scenario_path}/expected/callbacks",
-    )
     request_by_id = {request["id"]: request for request in requests}
-    for request_id, callback in callbacks.items():
-        path = f"{scenario_path}/expected/callbacks/{request_id}"
-        lifecycle_ref = string(callback["lifecycleRef"], f"{path}/lifecycleRef")
-        lifecycle = definitions["callbackLifecycles"].get(lifecycle_ref)
-        if lifecycle is None:
-            fail(f"{path}/lifecycleRef", "does not name a callback lifecycle")
-        expected_attempts = evaluate_value_rule(
-            lifecycle["attempts"], config, f"{path}/attempts"
-        )
-        projected = {key: callback[key] for key in ("required", "attempted", "delivered", "terminal")}
-        canonical = {key: lifecycle[key] for key in ("required", "attempted", "delivered", "terminal")}
-        if projected != canonical or callback["attempts"] != expected_attempts:
-            fail(path, "does not exactly match referenced callback lifecycle")
-        behavior = backend["callbacks"][request_id]["behavior"]
-        if lifecycle_ref not in definitions["callbackBehaviorLifecycleRefs"][behavior]:
-            fail(path, "callback behavior is incompatible with referenced lifecycle")
-        envelope_ref = string(callback["envelopeRef"], f"{path}/envelopeRef")
-        envelope = definitions["callbackEnvelopes"].get(envelope_ref)
-        if envelope is None:
-            fail(f"{path}/envelopeRef", "does not name a callback envelope")
-        request_projection = callback["requestProjection"]
-        if envelope["emitsRequest"]:
-            template = {
-                **definitions["callbackRequestTemplate"],
-                "payload": envelope["payload"],
-            }
-            rendered = render_template(
-                template, {"request": request_by_id[request_id]}, f"{path}/requestProjection"
-            )
-            if request_projection != rendered:
-                fail(f"{path}/requestProjection",
-                     "does not match referenced callback transport and envelope")
-            validate_callback_request(request_projection, f"{path}/requestProjection")
-        elif request_projection is not None:
-            fail(f"{path}/requestProjection", "must be null when envelope emits no request")
-
     identity = exact_keys(
         expected["identity"],
         {"executionId", "requestDispatchAttempts", "runtimeRedispatchCount"},
@@ -811,10 +664,8 @@ def validate_expected(scenario: dict[str, Any], requests: list[dict[str, Any]],
             "scenario": scenario,
             "request": request_by_id[request_id],
             "handlerBackend": backend["handlers"][request_id],
-            "callbackBackend": backend["callbacks"][request_id],
             "response": responses[request_id],
             "handler": handlers[request_id],
-            "callback": callbacks[request_id],
         }
         for request_id in request_by_id
     ]
@@ -826,7 +677,6 @@ def validate_expected(scenario: dict[str, Any], requests: list[dict[str, Any]],
             "expected": expected,
         }],
         "request": request_contexts,
-        "callback": request_contexts,
         "action": [{"action": action} for action in actions],
         "request-action": [
             {"action": action, "request": request_by_id[action["requestId"]]}
@@ -876,42 +726,6 @@ def resolve_path(context: Any, path: str) -> Any:
             continue
         current = current[part]
     return current
-
-
-def render_template(value: Any, context: dict[str, Any], path: str) -> Any:
-    if isinstance(value, dict) and "operator" in value:
-        operator = value["operator"]
-        if operator == "literal":
-            return copy.deepcopy(value["value"])
-        if operator == "field":
-            return resolve_path(context, value["path"])
-        if operator == "decimal-field":
-            source = resolve_path(context, value["path"])
-            if isinstance(source, bool) or not isinstance(source, int):
-                fail(path, "decimal-field source must be an integer")
-            return str(source)
-        if operator == "join-callback-url":
-            callback_url = resolve_path(context, value["callbackUrlPath"])
-            execution_id = resolve_path(context, value["executionIdPath"])
-            if not isinstance(callback_url, str) or not isinstance(execution_id, str):
-                fail(path, "join-callback-url sources must be strings")
-            return f"{callback_url.rstrip('/')}/{quote(execution_id, safe='')}{value['suffix']}"
-        fail(path, "uses an unsupported projection operator")
-    if isinstance(value, dict):
-        return {key: render_template(item, context, f"{path}/{key}")
-                for key, item in value.items()}
-    if isinstance(value, list):
-        return [render_template(item, context, f"{path}/{index}")
-                for index, item in enumerate(value)]
-    return copy.deepcopy(value)
-
-
-def validate_callback_request(value: Any, path: str) -> None:
-    request = exact_keys(value, {"method", "url", "headers", "payload"}, path)
-    string(request["method"], f"{path}/method")
-    string(request["url"], f"{path}/url")
-    validate_string_map(request["headers"], f"{path}/headers")
-    finite_json(request["payload"], f"{path}/payload")
 
 
 def apply_final_rule(counters: dict[str, int], rule: dict[str, Any],

@@ -1,86 +1,63 @@
 {
-  "schemaVersion": "nanofaas.runtime-failures/v1",
+  "schemaVersion": "nanofaas.runtime-failures/v2",
+  "completion": "http-response",
+  "callbackSources": [
+    "none",
+    "env",
+    "header",
+    "both"
+  ],
   "contractDefinitions": {
+    "success": {
+      "httpStatus": 200,
+      "errorCode": null,
+      "handlerStarted": true,
+      "callbackRequests": 0
+    },
+    "handler-error": {
+      "httpStatus": 500,
+      "errorCode": "HANDLER_ERROR",
+      "handlerStarted": true,
+      "callbackRequests": 0
+    },
+    "handler-timeout": {
+      "httpStatus": 504,
+      "errorCode": "HANDLER_TIMEOUT",
+      "handlerStarted": true,
+      "callbackRequests": 0
+    },
+    "output-too-large": {
+      "httpStatus": 500,
+      "errorCode": "RUNTIME_OUTPUT_TOO_LARGE",
+      "handlerStarted": true,
+      "callbackRequests": 0
+    },
     "envelope-serialization-failure": {
       "httpStatus": 500,
       "errorCode": "OUTPUT_SERIALIZATION_ERROR",
       "handlerStarted": true,
-      "callbackRequired": true,
-      "callbackAttempts": 1,
-      "callbackDelivered": true,
-      "callbackStatus": null
-    },
-    "callback-http-rejected": {
-      "httpStatus": 200,
-      "errorCode": null,
-      "handlerStarted": true,
-      "callbackRequired": true,
-      "callbackAttempts": 2,
-      "callbackDelivered": false,
-      "callbackStatus": 503
-    },
-    "callback-http-redirect": {
-      "httpStatus": 200,
-      "errorCode": null,
-      "handlerStarted": true,
-      "callbackRequired": true,
-      "callbackAttempts": 2,
-      "callbackDelivered": false,
-      "callbackStatus": 302
-    },
-    "callback-http-permanent": {
-      "httpStatus": 200,
-      "errorCode": null,
-      "handlerStarted": true,
-      "callbackRequired": true,
-      "callbackAttempts": 1,
-      "callbackDelivered": false,
-      "callbackStatus": 400
-    },
-    "callback-payload-too-large": {
-      "httpStatus": 500,
-      "errorCode": "RUNTIME_OUTPUT_TOO_LARGE",
-      "handlerStarted": true,
-      "callbackRequired": true,
-      "callbackAttempts": 1,
-      "callbackDelivered": true,
-      "callbackStatus": 204
+      "callbackRequests": 0
     },
     "malformed-invocation-json": {
       "httpStatus": 400,
-      "errorCode": null,
+      "errorCode": "INVALID_JSON",
       "handlerStarted": false,
-      "callbackRequired": false,
-      "callbackAttempts": 0,
-      "callbackDelivered": false,
-      "callbackStatus": null
+      "callbackRequests": 0
     },
     "ingress-io-timeout": {
       "httpStatus": 408,
       "errorCode": "RUNTIME_BODY_READ_TIMEOUT",
       "handlerStarted": false,
-      "callbackRequired": false,
-      "callbackAttempts": 0,
-      "callbackDelivered": false,
-      "callbackStatus": null
-    },
-    "callback-io-timeout": {
-      "httpStatus": 200,
-      "errorCode": null,
-      "handlerStarted": true,
-      "callbackRequired": true,
-      "callbackAttempts": 2,
-      "callbackDelivered": false,
-      "callbackStatus": null
+      "callbackRequests": 0
     }
   },
+  "followUpCase": "success",
   "config": {
     "deadlineMs": 3000,
     "bodyReadTimeoutMs": 40,
-    "callbackAttemptTimeoutMs": 40,
-    "callbackMaxAttempts": 2,
-    "maxCallbackPayloadBytes": 512,
-    "callbackBasePath": "/callbacks/seed:complete",
+    "handlerTimeoutMs": 100,
+    "maxOutputBytes": 512,
+    "legacyCallbackPath": "/callbacks/seed:complete",
     "executionId": "failure-contract",
     "dispatchAttempt": 7,
     "traceId": "failure-trace"
@@ -88,19 +65,23 @@
   "invocationEnvelope": {
     "valid": {
       "input": null,
-      "metadata": {"source": "contract"},
-      "headers": {"x-example": "forwarded"}
+      "metadata": {
+        "source": "contract"
+      },
+      "headers": {
+        "x-example": "forwarded"
+      }
     },
     "malformed": "{",
-    "malformedCallbackRuntimes": ["java-lite", "javascript", "python"]
+    "malformedExecutionIds": [
+      "present",
+      "absent"
+    ]
   },
   "finalCounters": {
     "activeHandlers": 0,
     "inputBytes": 0,
-    "outputBytes": 0,
-    "pendingCallbacks": 0,
-    "pendingCallbackBytes": 0,
-    "serializedCallbackBytes": 0
+    "outputBytes": 0
   },
   "knownDifferences": {
     "python": {

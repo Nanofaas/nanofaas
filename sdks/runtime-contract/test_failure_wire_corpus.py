@@ -15,17 +15,49 @@ def test_failure_corpus_is_valid():
     validate_document(corpus())
 
 
-@pytest.mark.parametrize('mutation', ['status', 'callback', 'attempt', 'deadline', 'counters', 'body', 'error', 'missing-callback', 'boolean-status', 'boolean-attempt'])
+def test_failure_corpus_completes_warm_invocations_over_http_only():
+    data = corpus()
+    assert data['schemaVersion'] == 'nanofaas.runtime-failures/v2'
+    assert data['completion'] == 'http-response'
+    assert data['callbackSources'] == ['none', 'env', 'header', 'both']
+    assert set(data['contractDefinitions']) == {
+        'success', 'handler-error', 'handler-timeout', 'output-too-large',
+        'envelope-serialization-failure', 'malformed-invocation-json', 'ingress-io-timeout'}
+    assert all(case['callbackRequests'] == 0 for case in data['contractDefinitions'].values())
+    malformed = data['contractDefinitions']['malformed-invocation-json']
+    assert (malformed['httpStatus'], malformed['errorCode'], malformed['handlerStarted']) == (400, 'INVALID_JSON', False)
+    assert data['invocationEnvelope']['malformedExecutionIds'] == ['present', 'absent']
+    assert 'malformedCallbackRuntimes' not in data['invocationEnvelope']
+
+
+MUTATIONS = {
+    'status': lambda d: d['contractDefinitions']['envelope-serialization-failure'].update(httpStatus=200),
+    'callback-request': lambda d: d['contractDefinitions']['success'].update(callbackRequests=1),
+    'malformed-code': lambda d: d['contractDefinitions']['malformed-invocation-json'].update(errorCode=None),
+    'malformed-started': lambda d: d['contractDefinitions']['malformed-invocation-json'].update(handlerStarted=True),
+    'completion': lambda d: d.update(completion='callback'),
+    'missing-source': lambda d: d['callbackSources'].remove('none'),
+    'legacy-runtime-list': lambda d: d['invocationEnvelope'].update(malformedCallbackRuntimes=['java-lite']),
+    'missing-absent-id': lambda d: d['invocationEnvelope']['malformedExecutionIds'].remove('absent'),
+    'callback-definition': lambda d: d['contractDefinitions'].update({'callback-io-timeout': {
+        'httpStatus': 200, 'errorCode': None, 'handlerStarted': True, 'callbackRequests': 0}}),
+    'attempt': lambda d: d['config'].update(dispatchAttempt=0),
+    'deadline': lambda d: d['config'].update(deadlineMs=float('inf')),
+    'timeout-after-deadline': lambda d: d['config'].update(handlerTimeoutMs=d['config']['deadlineMs']),
+    'legacy-path': lambda d: d['config'].update(legacyCallbackPath='/callbacks'),
+    'counters': lambda d: d['finalCounters'].update(activeHandlers=1),
+    'body': lambda d: d.update(successOutput={'result': 'wrong'}),
+    'error': lambda d: d['contractDefinitions']['envelope-serialization-failure'].update(errorCode=None),
+    'missing-callback-requests': lambda d: d['contractDefinitions']['handler-error'].pop('callbackRequests'),
+    'boolean-status': lambda d: d['contractDefinitions']['envelope-serialization-failure'].update(httpStatus=True),
+    'boolean-requests': lambda d: d['contractDefinitions']['success'].update(callbackRequests=False),
+    'follow-up': lambda d: d.update(followUpCase='handler-error'),
+}
+
+
+@pytest.mark.parametrize('mutation', sorted(MUTATIONS))
 def test_failure_corpus_rejects_contradictions(mutation):
     data = copy.deepcopy(corpus())
-    if mutation == 'status': data['contractDefinitions']['envelope-serialization-failure']['httpStatus'] = 200
-    if mutation == 'callback': data['contractDefinitions']['envelope-serialization-failure']['callbackRequired'] = False
-    if mutation == 'attempt': data['config']['dispatchAttempt'] = 0
-    if mutation == 'deadline': data['config']['deadlineMs'] = float('inf')
-    if mutation == 'counters': data['finalCounters']['activeHandlers'] = 1
-    if mutation == 'body': data['successOutput'] = {'result': 'wrong'}
-    if mutation == 'error': data['contractDefinitions']['envelope-serialization-failure']['errorCode'] = None
-    if mutation == 'missing-callback': del data['contractDefinitions']['callback-io-timeout']['callbackRequired']
-    if mutation == 'boolean-status': data['contractDefinitions']['envelope-serialization-failure']['httpStatus'] = True
-    if mutation == 'boolean-attempt': data['contractDefinitions']['envelope-serialization-failure']['callbackAttempts'] = True
-    with pytest.raises(ContractError): validate_document(data)
+    MUTATIONS[mutation](data)
+    with pytest.raises(ContractError):
+        validate_document(data)
