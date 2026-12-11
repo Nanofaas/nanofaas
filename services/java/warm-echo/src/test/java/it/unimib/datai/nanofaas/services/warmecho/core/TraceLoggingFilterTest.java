@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 class TraceLoggingFilterTest {
     @Test
     void issue016_traceIdStoredInMdc() throws ServletException, IOException {
-        TraceLoggingFilter filter = new TraceLoggingFilter(new RuntimeSettings(null, null, null, null));
+        TraceLoggingFilter filter = new TraceLoggingFilter(new RuntimeSettings(null, null, null));
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("X-Trace-Id", "trace-123");
         MockHttpServletResponse response = new MockHttpServletResponse();

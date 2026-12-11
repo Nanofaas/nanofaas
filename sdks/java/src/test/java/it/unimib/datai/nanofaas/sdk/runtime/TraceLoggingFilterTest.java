@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class TraceLoggingFilterTest {
 
     private final TraceLoggingFilter filter = new TraceLoggingFilter(
-            new RuntimeSettings("env-exec-id", "env-trace-id", "http://callback", "handler"));
+            new RuntimeSettings("env-exec-id", "env-trace-id", "handler"));
 
     @Test
     void bothHeaders_populatesMDC() throws ServletException, IOException {
@@ -44,7 +44,7 @@ class TraceLoggingFilterTest {
     @Test
     void noHeaders_mdcRemainsEmpty() throws ServletException, IOException {
         TraceLoggingFilter filterWithoutDefaults = new TraceLoggingFilter(
-                new RuntimeSettings(null, null, "http://callback", "handler"));
+                new RuntimeSettings(null, null, "handler"));
         MockHttpServletRequest request = new MockHttpServletRequest();
 
         AtomicReference<String> capturedTrace = new AtomicReference<>();
@@ -99,7 +99,7 @@ class TraceLoggingFilterTest {
     @Test
     void blankExecutionHeader_fallsBackToEnvExecutionId() throws ServletException, IOException {
         TraceLoggingFilter filterWithEnv = new TraceLoggingFilter(
-                new RuntimeSettings("env-exec-id", "env-trace-id", "http://callback", "handler"));
+                new RuntimeSettings("env-exec-id", "env-trace-id", "handler"));
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("X-Execution-Id", "   ");
 
@@ -131,7 +131,7 @@ class TraceLoggingFilterTest {
     void restoresParentContextAfterNestedRequestAndFailure() {
         MDC.put("executionId", "parent"); MDC.put("traceId", "parent-trace");
         try {
-            var noDefaults = new TraceLoggingFilter(new RuntimeSettings(null, null, null, null));
+            var noDefaults = new TraceLoggingFilter(new RuntimeSettings(null, null, null));
             var request = new MockHttpServletRequest(); request.addHeader("X-Execution-Id", "child");
             assertThrows(ServletException.class, () -> noDefaults.doFilterInternal(request, new MockHttpServletResponse(), (req, res) -> {
                 assertEquals("child", MDC.get("executionId")); assertNull(MDC.get("traceId"));

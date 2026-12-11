@@ -22,8 +22,7 @@ public class NanofaasAutoConfiguration {
     RuntimeSettings runtimeSettings(
             @Value("${EXECUTION_ID:}") String executionId,
             @Value("${TRACE_ID:}") String traceId,
-            @Value("${CALLBACK_URL:}") String callbackUrl,
             @Value("${FUNCTION_HANDLER:}") String functionHandler) {
-        return new RuntimeSettings(executionId, traceId, callbackUrl, functionHandler);
+        return new RuntimeSettings(executionId, traceId, functionHandler);
     }
 }

@@ -11,8 +11,7 @@ import java.util.Map;
  *
  * <p>This endpoint exists because the function container is often probed by generic watchdogs that
  * should not need Spring Actuator conventions. It depends on no other runtime state and is intended
- * to stay alive for the full life of the container, independent of handler registration or callback
- * success.</p>
+ * to stay alive for the full life of the container, independent of handler registration.</p>
  */
 @RestController
 public class HealthController {

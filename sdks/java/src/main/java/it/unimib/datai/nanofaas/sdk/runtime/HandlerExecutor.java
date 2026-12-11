@@ -45,7 +45,7 @@ public class HandlerExecutor {
         this(timeoutMs, 32);
     }
 
-    /** Select the admission outcome before reserving callback capacity; execute still acquires atomically. */
+    /** Select the admission outcome before running the handler; execute still acquires atomically. */
     void checkAvailability() {
         if (!accepting.get()) throw new RuntimeStoppingException();
         if (admission.availablePermits() == 0) throw new HandlerSaturatedException();

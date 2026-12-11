@@ -5,7 +5,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import it.unimib.datai.nanofaas.sdk.lite.callback.CallbackClient;
 
 import java.io.IOException;
 import java.net.ServerSocket;
@@ -90,7 +89,7 @@ class NanofaasRuntimeOwnershipTest {
         } finally {
             releaseAdd.countDown();
             runtime.stop();
-            executor.shutdownNow();
+
             startThread.interrupt();
             stopThread.interrupt();
             startThread.join(TimeUnit.SECONDS.toMillis(2));
@@ -101,8 +100,6 @@ class NanofaasRuntimeOwnershipTest {
     @Test
     void shutdownHookRegistrationFailureCleansAlreadyOwnedResources() throws Exception {
         ExecutorService executor = Executors.newSingleThreadExecutor();
-        CallbackClient callbackClient = new CallbackClient(new ObjectMapper(), "http://127.0.0.1:1");
-        HttpClient ownedHttpClient = httpClientOf(callbackClient);
         int port = availablePort();
         NanofaasRuntime.ShutdownHooks rejectingHooks = new NanofaasRuntime.ShutdownHooks() {
             @Override
@@ -116,7 +113,6 @@ class NanofaasRuntimeOwnershipTest {
             }
         };
         NanofaasRuntime runtime = baseBuilder(port, "hook-registration-failure")
-                .callbackClientFactory(() -> callbackClient)
                 .serverExecutorFactory(() -> executor)
                 .shutdownHooks(rejectingHooks)
                 .build();
@@ -125,7 +121,6 @@ class NanofaasRuntimeOwnershipTest {
 
         assertEquals("hook registration rejected", failure.getMessage());
         await().atMost(2, TimeUnit.SECONDS).until(executor::isTerminated);
-        await().atMost(2, TimeUnit.SECONDS).until(ownedHttpClient::isTerminated);
         try (HttpClient client = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofMillis(250))
                 .build()) {
@@ -137,8 +132,6 @@ class NanofaasRuntimeOwnershipTest {
                     HttpResponse.BodyHandlers.discarding()));
         } finally {
             runtime.stop();
-            executor.shutdownNow();
-            callbackClient.close();
         }
     }
 
@@ -167,7 +160,7 @@ class NanofaasRuntimeOwnershipTest {
             await().atMost(2, TimeUnit.SECONDS).until(() -> !worker.get().isAlive());
         } finally {
             runtime.stop();
-            executor.shutdownNow();
+
             startThread.interrupt();
             startThread.join(TimeUnit.SECONDS.toMillis(2));
         }
@@ -206,7 +199,7 @@ class NanofaasRuntimeOwnershipTest {
                                 HttpResponse.BodyHandlers.discarding())));
             } finally {
                 runtime.stop();
-                executor.shutdownNow();
+
                 startThread.interrupt();
                 startThread.join(TimeUnit.SECONDS.toMillis(2));
             }
@@ -238,42 +231,15 @@ class NanofaasRuntimeOwnershipTest {
     }
 
     @Test
-    void bindFailureClosesResourcesCreatedBeforeTheServer() throws Exception {
-        CallbackClient callbackClient = new CallbackClient(
-                new ObjectMapper(), "http://127.0.0.1:1");
-        HttpClient ownedHttpClient = httpClientOf(callbackClient);
+    void bindFailureIsReported() throws Exception {
         try (ServerSocket occupied = new ServerSocket(0)) {
             NanofaasRuntime.Builder builder = NanofaasRuntime.builder()
                     .handler(request -> Map.of("ok", true))
                     .functionName("bind-failure-test")
                     .port(occupied.getLocalPort());
-            Method factoryMethod = builder.getClass()
-                    .getDeclaredMethod("callbackClientFactory", Supplier.class);
-            factoryMethod.setAccessible(true);
-            factoryMethod.invoke(builder, (Supplier<CallbackClient>) () -> callbackClient);
 
             assertThrows(RuntimeException.class, builder::build);
-
-            await().atMost(2, TimeUnit.SECONDS).until(ownedHttpClient::isTerminated);
-        } finally {
-            callbackClient.close();
         }
-    }
-
-    @Test
-    void partialBuildFailureClosesTheAlreadyCreatedCallbackClient() throws Exception {
-        CallbackClient callbackClient = new CallbackClient(
-                new ObjectMapper(), "http://127.0.0.1:1");
-        HttpClient ownedHttpClient = httpClientOf(callbackClient);
-        NanofaasRuntime.Builder builder = baseBuilder(availablePort(), "partial-build-failure")
-                .callbackClientFactory(() -> callbackClient)
-                .serverExecutorFactory(() -> {
-                    throw new IllegalStateException("executor factory failed");
-                });
-
-        assertThrows(IllegalStateException.class, builder::build);
-
-        await().atMost(2, TimeUnit.SECONDS).until(ownedHttpClient::isTerminated);
     }
 
     @Test
@@ -483,7 +449,7 @@ class NanofaasRuntimeOwnershipTest {
                             HttpResponse.BodyHandlers.discarding())));
         } finally {
             runtime.stop();
-            executor.shutdownNow();
+
             startThread.interrupt();
             startThread.join(TimeUnit.SECONDS.toMillis(2));
         }
@@ -520,9 +486,4 @@ class NanofaasRuntimeOwnershipTest {
         });
     }
 
-    private static HttpClient httpClientOf(CallbackClient callbackClient) throws Exception {
-        Field field = CallbackClient.class.getDeclaredField("httpClient");
-        field.setAccessible(true);
-        return (HttpClient) field.get(callbackClient);
-    }
 }

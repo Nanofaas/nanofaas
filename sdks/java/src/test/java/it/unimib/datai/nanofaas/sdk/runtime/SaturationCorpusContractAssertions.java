@@ -24,13 +24,6 @@ final class SaturationCorpusContractAssertions {
             for (String field : List.of("started", "cancelRequested", "terminal"))
                 checks.add(() -> same(handler.path(field), actual.path(field), call.id + " handler." + field));
         }
-        for (JsonNode callback : expected.path("callbacks")) {
-            var call = observed.calls.get(callback.path("requestId").asText());
-            var actual = observed.observedCallbacks(call);
-            for (String field : List.of("required", "attempted", "delivered", "attempts",
-                    "terminal", "dispatchAttempts", "requestProjection"))
-                checks.add(() -> same(callback.path(field), actual.path(field), call.id + " callback." + field));
-        }
         checks.add(() -> same(expected.path("identity"), observed.observedIdentity(), "identity"));
         for (JsonNode observation : expected.path("observations"))
             checks.add(() -> assertTrue(observed.observations.contains(observation.asText()),

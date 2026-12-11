@@ -21,13 +21,11 @@ public final class RuntimeMetricsFilter extends OncePerRequestFilter {
 
     private final MeterRegistry registry;
     private final Counter coldStarts;
-    private final Counter callbackFailures;
     private final AtomicInteger inFlight = new AtomicInteger();
 
     public RuntimeMetricsFilter(MeterRegistry registry) {
         this.registry = registry;
         this.coldStarts = registry.counter("runtime_cold_start");
-        this.callbackFailures = registry.counter("runtime_callback_failures");
         Gauge.builder("runtime_in_flight", inFlight, AtomicInteger::get).register(registry);
         Timer.builder("runtime_invocation_duration_seconds").register(registry);
         registry.counter(INVOCATIONS_COUNTER, SUCCESS_TAG, "true");
@@ -57,7 +55,4 @@ public final class RuntimeMetricsFilter extends OncePerRequestFilter {
         }
     }
 
-    public void recordCallbackFailure() {
-        callbackFailures.increment();
-    }
 }

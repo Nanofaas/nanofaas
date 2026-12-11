@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import it.unimib.datai.nanofaas.common.model.InvocationRequest;
 import it.unimib.datai.nanofaas.common.runtime.FunctionHandler;
-import it.unimib.datai.nanofaas.sdk.lite.callback.CallbackClient;
 import it.unimib.datai.nanofaas.sdk.lite.metrics.RuntimeMetrics;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,13 +48,8 @@ class InvokeHandlerTest {
     }
 
     private void startServer(FunctionHandler handler) throws IOException {
-        CallbackClient callbackClient = new CallbackClient(objectMapper, null);
-        startServer(handler, callbackClient);
-    }
-
-    private void startServer(FunctionHandler handler, CallbackClient callbackClient) throws IOException {
         RuntimeMetrics metrics = new RuntimeMetrics("test-fn");
-        InvokeHandler invokeHandler = new InvokeHandler(handler, callbackClient, metrics, objectMapper, "test-fn");
+        InvokeHandler invokeHandler = new InvokeHandler(handler, metrics, objectMapper, "test-fn");
 
         server = HttpServer.create(new InetSocketAddress(0), 0);
         server.createContext("/invoke", invokeHandler);
@@ -82,41 +76,6 @@ class InvokeHandlerTest {
         HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
         assertEquals(200, response.statusCode());
         assertTrue(response.body().contains("Hello World"));
-    }
-
-    @Test
-    void successfulInvocation_sendsDispatchAttemptOnCallback() throws Exception {
-        AtomicReference<String> dispatchAttempt = new AtomicReference<>();
-        ArrayBlockingQueue<Boolean> callbackReceived = new ArrayBlockingQueue<>(1);
-        HttpServer callbackServer = HttpServer.create(new InetSocketAddress(0), 0);
-        callbackServer.createContext("/", exchange -> {
-            dispatchAttempt.set(exchange.getRequestHeaders().getFirst("X-Dispatch-Attempt"));
-            callbackReceived.offer(true);
-            exchange.sendResponseHeaders(204, -1);
-            exchange.close();
-        });
-        callbackServer.start();
-        try { // NOSONAR (java:S2093): HttpServer is not AutoCloseable; teardown order matters
-            String callbackUrl = "http://localhost:" + callbackServer.getAddress().getPort();
-            startServer(req -> Map.of("ok", true), new CallbackClient(objectMapper, callbackUrl));
-
-            String body = objectMapper.writeValueAsString(new InvocationRequest(Map.of(), null));
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create("http://localhost:" + port + "/invoke"))
-                    .header("Content-Type", "application/json")
-                    .header("X-Execution-Id", "exec-attempt")
-                    .header("X-Dispatch-Attempt", "3")
-                    .POST(HttpRequest.BodyPublishers.ofString(body))
-                    .build();
-
-            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-
-            assertEquals(200, response.statusCode());
-            assertTrue(callbackReceived.poll(2, TimeUnit.SECONDS));
-            assertEquals("3", dispatchAttempt.get());
-        } finally {
-            callbackServer.stop(0);
-        }
     }
 
     @Test
@@ -245,55 +204,6 @@ class InvokeHandlerTest {
         }
     }
 
-    @Test
-    void callbackDispatchUsesBoundedWorkerAndQueue() throws Exception {
-        System.setProperty("nanofaas.callback.worker.count", "1");
-        System.setProperty("nanofaas.callback.queue.capacity", "1");
-        CountDownLatch release = new CountDownLatch(1);
-        AtomicInteger started = new AtomicInteger();
-        HttpServer callbackServer = HttpServer.create(new InetSocketAddress(0), 0);
-        callbackServer.createContext("/", exchange -> {
-            started.incrementAndGet();
-            try {
-                release.await(2, TimeUnit.SECONDS);
-            } catch (InterruptedException _) {
-                Thread.currentThread().interrupt();
-            }
-            exchange.sendResponseHeaders(204, -1);
-            exchange.close();
-        });
-        callbackServer.setExecutor(java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor());
-        callbackServer.start();
-        try { // NOSONAR (java:S2093): HttpServer is not AutoCloseable; teardown order matters
-            startServer(
-                    req -> Map.of("ok", true),
-                    new CallbackClient(objectMapper, "http://localhost:" + callbackServer.getAddress().getPort()));
-            String body = objectMapper.writeValueAsString(new InvocationRequest(Map.of(), null));
-            for (int i = 0; i < 3; i++) {
-                HttpRequest request = HttpRequest.newBuilder()
-                        .uri(URI.create("http://localhost:" + port + "/invoke"))
-                        .header("Content-Type", "application/json")
-                        .header("X-Execution-Id", "exec-queue-" + i)
-                        .POST(HttpRequest.BodyPublishers.ofString(body))
-                        .build();
-                HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-                if (i < 2) {
-                    assertEquals(200, response.statusCode());
-                } else {
-                    assertEquals(503, response.statusCode());
-                    assertEquals("1", response.headers().firstValue("Retry-After").orElseThrow());
-                }
-            }
-            // single callback worker + bounded queue: only one callback may be in flight
-            await().atMost(2, TimeUnit.SECONDS).untilAsserted(() ->
-                    assertEquals(1, started.get()));
-        } finally {
-            release.countDown();
-            callbackServer.stop(0);
-            System.clearProperty("nanofaas.callback.worker.count");
-            System.clearProperty("nanofaas.callback.queue.capacity");
-        }
-    }
     @Test
     void handlerThreadReceivesIdentityForEachInvocation() throws Exception {
         startServer(req -> Map.of("executionId", it.unimib.datai.nanofaas.sdk.lite.FunctionContext.getExecutionId(),

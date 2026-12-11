@@ -7,7 +7,6 @@ import com.fasterxml.jackson.databind.SerializerProvider;
 import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.sun.net.httpserver.HttpServer;
 import it.unimib.datai.nanofaas.common.runtime.FunctionHandler;
-import it.unimib.datai.nanofaas.sdk.lite.callback.CallbackClient;
 import it.unimib.datai.nanofaas.sdk.lite.metrics.RuntimeMetrics;
 import org.junit.jupiter.api.Test;
 
@@ -31,39 +30,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class InvokeHandlerCriticalTest {
-    @Test
-    void malformedJsonTransfersReservationUntilPhysicalCallbackExit() throws Exception {
-        CountDownLatch callbackEntered = new CountDownLatch(1);
-        CountDownLatch releaseCallback = new CountDownLatch(1);
-        try (Harness harness = Harness.withCallback(_ -> Map.of("unused", true), new ObjectMapper(),
-                callbackEntered, releaseCallback)) {
-            HttpResponse<String> response = harness.invoke("{");
-
-            assertEquals(400, response.statusCode());
-            assertTrue(callbackEntered.await(1, TimeUnit.SECONDS));
-            assertEquals(1, harness.limits.pendingCallbacks(),
-                    "the callback owns the reservation after malformed JSON handoff");
-
-            releaseCallback.countDown();
-            await(() -> harness.limits.pendingCallbacks() == 0);
-        } finally {
-            releaseCallback.countDown();
-        }
-    }
-
-    @Test
-    void callbackQueueRejectionAfterHandlerNeverReturnsSuccess() throws Exception {
-        try (Harness harness = Harness.withoutCallback(_ -> Map.of("result", "ok"), new ObjectMapper())) {
-            harness.callbacks.shutdown();
-
-            HttpResponse<String> response = harness.invoke("{\"input\":{}}");
-
-            assertEquals(503, response.statusCode());
-            assertEquals("RUNTIME_STOPPING", harness.code(response));
-            assertEquals(0, harness.limits.pendingCallbacks());
-        }
-    }
-
     @Test
     void customOutputIsRejectedBeforeUnlimitedTraversalOrTreeMaterialization() throws Exception {
         AtomicInteger emitted = new AtomicInteger();
@@ -101,62 +67,24 @@ class InvokeHandlerCriticalTest {
     private static final class Harness implements AutoCloseable {
         private final ObjectMapper mapper;
         private final ExecutorService requests = Executors.newVirtualThreadPerTaskExecutor();
-        private final ThreadPoolExecutor callbacks = new ThreadPoolExecutor(
-                1, 1, 0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(2));
         private final RuntimeLimits limits;
         private final InvokeHandler handler;
         private final HttpServer invokeServer;
-        private final HttpServer callbackServer;
-        private final ExecutorService callbackServerExecutor;
-        private final CallbackClient callbackClient;
 
-        private Harness(FunctionHandler function, ObjectMapper mapper, int outputLimit,
-                        CountDownLatch callbackEntered, CountDownLatch releaseCallback) throws Exception {
+        private Harness(FunctionHandler function, ObjectMapper mapper, int outputLimit) throws Exception {
             this.mapper = mapper;
-            this.limits = new RuntimeLimits(1, 2, 2_048, 128, outputLimit, 1_024);
-            if (callbackEntered == null) {
-                callbackServer = null;
-                callbackServerExecutor = null;
-                callbackClient = new CallbackClient(mapper, null);
-            } else {
-                callbackServerExecutor = Executors.newVirtualThreadPerTaskExecutor();
-                callbackServer = HttpServer.create(new InetSocketAddress(0), 0);
-                callbackServer.setExecutor(callbackServerExecutor);
-                callbackServer.createContext("/", exchange -> {
-                    callbackEntered.countDown();
-                    try {
-                        releaseCallback.await();
-                        exchange.sendResponseHeaders(204, -1);
-                    } catch (InterruptedException _) {
-                        Thread.currentThread().interrupt();
-                    } finally {
-                        exchange.close();
-                    }
-                });
-                callbackServer.start();
-                callbackClient = new CallbackClient(mapper,
-                        "http://127.0.0.1:" + callbackServer.getAddress().getPort());
-            }
-            handler = new InvokeHandler(function, callbackClient, new RuntimeMetrics("critical"), mapper,
-                    "critical", callbacks, 1_000, limits);
+            this.limits = new RuntimeLimits(1, 128, outputLimit);
+            handler = new InvokeHandler(function, new RuntimeMetrics("critical"), mapper,
+                    "critical", 1_000, limits);
             invokeServer = HttpServer.create(new InetSocketAddress(0), 0);
             invokeServer.setExecutor(requests);
             invokeServer.createContext("/invoke", handler);
             invokeServer.start();
         }
 
-        static Harness withoutCallback(FunctionHandler function, ObjectMapper mapper) throws Exception {
-            return withoutCallback(function, mapper, 128);
-        }
-
         static Harness withoutCallback(FunctionHandler function, ObjectMapper mapper, int outputLimit)
                 throws Exception {
-            return new Harness(function, mapper, outputLimit, null, null);
-        }
-
-        static Harness withCallback(FunctionHandler function, ObjectMapper mapper,
-                                    CountDownLatch entered, CountDownLatch release) throws Exception {
-            return new Harness(function, mapper, 128, entered, release);
+            return new Harness(function, mapper, outputLimit);
         }
 
         HttpResponse<String> invoke(String body) throws Exception {
@@ -176,11 +104,7 @@ class InvokeHandlerCriticalTest {
         public void close() {
             invokeServer.stop(0);
             handler.shutdown(java.time.Duration.ofSeconds(1));
-            callbackClient.close(java.time.Duration.ofSeconds(1));
-            callbacks.shutdownNow();
             requests.shutdownNow();
-            if (callbackServer != null) callbackServer.stop(0);
-            if (callbackServerExecutor != null) callbackServerExecutor.shutdownNow();
         }
     }
 }

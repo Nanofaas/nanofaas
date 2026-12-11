@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import it.unimib.datai.nanofaas.common.runtime.FunctionHandler;
-import it.unimib.datai.nanofaas.sdk.lite.callback.CallbackClient;
 import it.unimib.datai.nanofaas.sdk.lite.handler.HealthHandler;
 import it.unimib.datai.nanofaas.sdk.lite.handler.InvokeHandler;
 import it.unimib.datai.nanofaas.sdk.lite.handler.MetricsHandler;
@@ -29,7 +28,6 @@ public final class NanofaasRuntime {
     private final int port;
     private final String functionName;
     private final InvokeHandler invokeHandler;
-    private final CallbackClient callbackClient;
     private final ExecutorService serverExecutor;
     private final boolean ownsServerExecutor;
     private final Duration shutdownTimeout;
@@ -42,14 +40,13 @@ public final class NanofaasRuntime {
     private final Thread shutdownHook;
 
     private NanofaasRuntime(HttpServer server, int port, String functionName, InvokeHandler invokeHandler, // NOSONAR (java:S107): composition constructor; each argument is an injected collaborator or limit
-                            CallbackClient callbackClient, ExecutorService serverExecutor,
+                            ExecutorService serverExecutor,
                             boolean ownsServerExecutor, Duration shutdownTimeout,
                             ShutdownHooks shutdownHooks) {
         this.server = server;
         this.port = port;
         this.functionName = functionName;
         this.invokeHandler = invokeHandler;
-        this.callbackClient = callbackClient;
         this.serverExecutor = serverExecutor;
         this.ownsServerExecutor = ownsServerExecutor;
         this.shutdownTimeout = shutdownTimeout;
@@ -121,7 +118,6 @@ public final class NanofaasRuntime {
                 log.warn("Shutdown deadline reached with physical work still active for function '{}'",
                         functionName);
             }
-            callbackClient.close(remaining(deadline));
             if (ownsServerExecutor) {
                 shutdownExecutor(serverExecutor, deadline);
             }
@@ -187,7 +183,6 @@ public final class NanofaasRuntime {
         private FunctionHandler handler;
         private Integer port;
         private String functionName;
-        private Supplier<CallbackClient> callbackClientFactory;
         private Supplier<ExecutorService> serverExecutorFactory = Executors::newVirtualThreadPerTaskExecutor;
         private ExecutorService injectedServerExecutor;
         private Duration shutdownTimeout;
@@ -207,11 +202,6 @@ public final class NanofaasRuntime {
 
         public Builder functionName(String functionName) {
             this.functionName = functionName;
-            return this;
-        }
-
-        Builder callbackClientFactory(Supplier<CallbackClient> callbackClientFactory) {
-            this.callbackClientFactory = callbackClientFactory;
             return this;
         }
 
@@ -261,10 +251,6 @@ public final class NanofaasRuntime {
 
             ObjectMapper objectMapper = new ObjectMapper()
                     .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
-            String callbackUrl = System.getenv("CALLBACK_URL");
-            CallbackClient callbackClient = callbackClientFactory == null
-                    ? new CallbackClient(objectMapper, callbackUrl)
-                    : callbackClientFactory.get();
             RuntimeMetrics metrics = new RuntimeMetrics(effectiveName);
             boolean ownsServerExecutor = injectedServerExecutor == null;
             ExecutorService serverExecutor = null;
@@ -278,27 +264,26 @@ public final class NanofaasRuntime {
                 server = HttpServer.create(new InetSocketAddress(effectivePort), 0);
                 server.setExecutor(serverExecutor);
                 invokeHandler = new InvokeHandler(
-                        handler, callbackClient, metrics, objectMapper, effectiveName);
+                        handler, metrics, objectMapper, effectiveName);
                 if (shutdownTimeout == null) effectiveShutdownTimeout = invokeHandler.configuredShutdownTimeout();
                 server.createContext("/invoke", invokeHandler);
                 server.createContext("/health", new HealthHandler());
                 server.createContext("/metrics", new MetricsHandler(metrics.getRegistry()));
 
-                return new NanofaasRuntime(server, server.getAddress().getPort(), effectiveName, invokeHandler, callbackClient,
+                return new NanofaasRuntime(server, server.getAddress().getPort(), effectiveName, invokeHandler,
                         serverExecutor, ownsServerExecutor, effectiveShutdownTimeout, shutdownHooks);
             } catch (IOException e) {
-                cleanupPartialBuild(server, invokeHandler, callbackClient, serverExecutor,
+                cleanupPartialBuild(server, invokeHandler, serverExecutor,
                         ownsServerExecutor, effectiveShutdownTimeout);
                 throw new RuntimeException("Failed to create HTTP server on port " + port, e);
             } catch (RuntimeException e) {
-                cleanupPartialBuild(server, invokeHandler, callbackClient, serverExecutor,
+                cleanupPartialBuild(server, invokeHandler, serverExecutor,
                         ownsServerExecutor, effectiveShutdownTimeout);
                 throw e;
             }
         }
 
         private static void cleanupPartialBuild(HttpServer server, InvokeHandler invokeHandler,
-                                                CallbackClient callbackClient,
                                                 ExecutorService serverExecutor,
                                                 boolean ownsServerExecutor,
                                                 Duration timeout) {
@@ -309,7 +294,6 @@ public final class NanofaasRuntime {
             if (invokeHandler != null) {
                 invokeHandler.shutdown(remaining(deadline));
             }
-            callbackClient.close(remaining(deadline));
             if (ownsServerExecutor && serverExecutor != null) {
                 shutdownExecutor(serverExecutor, deadline);
             }

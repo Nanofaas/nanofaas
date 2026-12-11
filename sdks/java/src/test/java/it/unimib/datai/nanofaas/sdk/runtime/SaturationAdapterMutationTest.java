@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class SaturationAdapterMutationTest {
     @ParameterizedTest(name = "structurally valid {0} mutation must fail runtime comparison")
-    @ValueSource(strings = {"status", "outcome", "callback", "attempts", "counters", "observations"})
+    @ValueSource(strings = {"status", "outcome", "counters", "observations"})
     void rejectsSelfConsistentCorpusMutations(String mutation) throws Exception {
         var corpus = CorpusTestSupport.load();
         CorpusTestSupport.mutate(corpus, mutation);

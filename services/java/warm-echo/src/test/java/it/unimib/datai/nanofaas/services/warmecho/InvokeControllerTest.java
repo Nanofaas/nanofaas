@@ -17,16 +17,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
-import java.nio.charset.StandardCharsets;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -37,7 +33,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class InvokeControllerTest {
     private static final int CALLBACK_TIMEOUT_MS = 2_000;
-    private static final int MAX_CALLBACK_BYTES = 2 * 1024 * 1024;
     private static final BlockingQueue<CallbackRequest> CALLBACKS = new LinkedBlockingQueue<>();
     private static final BlockingQueue<Throwable> ASYNC_FAILURES = new LinkedBlockingQueue<>();
     private static HttpServer callbackServer;
@@ -67,10 +62,11 @@ class InvokeControllerTest {
         });
     }
 
+    /** Warm invocations answer over HTTP only, even with CALLBACK_URL configured. */
     @AfterEach
-    void assertNoAsyncFailureOrExtraCallback() {
+    void assertNoCallback() throws InterruptedException {
         assertNoAsyncFailure();
-        assertNull(CALLBACKS.poll(), "unexpected additional callback");
+        assertNull(CALLBACKS.poll(200, TimeUnit.MILLISECONDS), "a warm invocation sent a callback");
     }
 
     @AfterAll
@@ -97,8 +93,6 @@ class InvokeControllerTest {
                         .content("{\"input\":{\"message\":\"hi\"}}"))
                 .andExpect(status().isOk())
                 .andExpect(content().json("{\"message\":\"hi\"}"));
-
-        assertSerializedCallback("test-execution", null, "1", "{\"message\":\"hi\"}");
     }
 
     @Test
@@ -109,8 +103,6 @@ class InvokeControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"input\": \"test\", \"metadata\": {}}"))
                 .andExpect(status().isOk());
-
-        assertSerializedCallback("header-exec-123", null, "2", "\"test\"");
     }
 
     @Test
@@ -120,8 +112,6 @@ class InvokeControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"input\": \"test\", \"metadata\": {}}"))
                 .andExpect(status().isOk());
-
-        assertSerializedCallback("test-execution", null, "3", "\"test\"");
     }
 
     @Test
@@ -132,12 +122,10 @@ class InvokeControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"input\": \"test\", \"metadata\": {}}"))
                 .andExpect(status().isOk());
-
-        assertSerializedCallback("header-takes-precedence", null, "4", "\"test\"");
     }
 
     @Test
-    void invokePropagatesTraceIdToCallback() throws Exception {
+    void invokeAcceptsTraceIdHeader() throws Exception {
         mockMvc.perform(post("/invoke")
                         .header("X-Execution-Id", "exec-123")
                         .header("X-Trace-Id", "trace-456")
@@ -145,37 +133,16 @@ class InvokeControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"input\": \"test\", \"metadata\": {}}"))
                 .andExpect(status().isOk());
-
-        assertSerializedCallback("exec-123", "trace-456", "5", "\"test\"");
     }
 
     @Test
-    void invokePropagatesNullTraceIdWhenHeaderNotProvided() throws Exception {
+    void invokeAcceptsMissingTraceIdHeader() throws Exception {
         mockMvc.perform(post("/invoke")
                         .header("X-Execution-Id", "exec-789")
                         .header("X-Dispatch-Attempt", "6")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"input\": \"test\", \"metadata\": {}}"))
                 .andExpect(status().isOk());
-
-        assertSerializedCallback("exec-789", null, "6", "\"test\"");
-    }
-
-    private void assertSerializedCallback(String executionId, String traceId, String dispatchAttempt,
-                                          String expectedOutput) throws Exception {
-        CallbackRequest callback = CALLBACKS.poll(CALLBACK_TIMEOUT_MS, TimeUnit.MILLISECONDS);
-        assertNotNull(callback, "callback delivery did not complete");
-        assertEquals("POST", callback.method());
-        assertEquals("/callbacks/" + executionId + ":complete", callback.path());
-        assertEquals("application/json", callback.contentType());
-        assertEquals(traceId, callback.traceId());
-        assertEquals(dispatchAttempt, callback.dispatchAttempt());
-
-        byte[] expectedBody = ("{\"success\":true,\"output\":" + expectedOutput + ",\"error\":null}")
-                .getBytes(StandardCharsets.UTF_8);
-        assertTrue(callback.body().length <= MAX_CALLBACK_BYTES, "callback body exceeded configured bound");
-        assertArrayEquals(expectedBody, callback.body());
-        assertNoAsyncFailure();
     }
 
     private static void startCallbackServer() {

@@ -1,51 +1,25 @@
 package it.unimib.datai.nanofaas.sdk.runtime;
 
 import it.unimib.datai.nanofaas.common.model.InvocationRequest;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
-import org.springframework.web.client.RestClient;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
-import java.net.http.HttpClient;
-import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class CorpusRuntimeDriver implements AutoCloseable {
     final SaturationRuntimeHarness h;
-    final CorpusCallbackExecutor callbacks = new CorpusCallbackExecutor();
     final HandlerExecutor handlers;
-    final CallbackDispatcher dispatcher;
-    final SimpleMeterRegistry metrics = new SimpleMeterRegistry();
-    final HttpClient http = HttpClient.newHttpClient();
     final MockMvc mvc;
-    final CountDownLatch callbackRelease = new CountDownLatch(1);
-    final CountDownLatch callbackBlocked = new CountDownLatch(1);
-    final int maxHandlers;
     CorpusRuntimeDriver(SaturationRuntimeHarness h) {
         this.h = h;
         var config = h.config;
-        maxHandlers = config.path("maxConcurrentHandlers").asInt();
-        handlers = new HandlerExecutor(config.path("handlerTimeoutMs").asLong(), maxHandlers);
-        RuntimeSettings settings = new RuntimeSettings(null, null, h.callbackUrl(), "handler");
-        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(http);
-        factory.setReadTimeout(Duration.ofMillis(config.path("callbackAttemptTimeoutMs").asLong()));
-        CallbackClient client = new CallbackClient(RestClient.builder().requestFactory(factory).build(),
-                settings, CorpusTestSupport.MAPPER, config.path("maxPendingCallbackBytes").asInt(),
-                config.path("callbackMaxAttempts").asInt()) {
-            @Override protected void sleepBeforeRetry(int attemptIndex) { /* deterministic retry scheduler */ }
-        };
-        assertTrue(client.sendResult("fixture", CallbackPayload.success(
-                CorpusTestSupport.MAPPER.valueToTree(Map.of("result", "ok"))), null, "1"), "transport warm-up");
-        dispatcher = new CallbackDispatcher(client, callbacks, new RuntimeMetricsFilter(metrics),
-                config.path("maxPendingCallbacks").asInt(), config.path("maxPendingCallbackBytes").asLong(),
-                config.path("maxPendingCallbackBytes").asInt(),
-                Duration.ofMillis(config.path("shutdownTimeoutMs").asLong()));
-        var controller = new InvokeController(dispatcher, new HandlerRegistry(Map.of("handler", h::handle), settings),
+        handlers = new HandlerExecutor(config.path("handlerTimeoutMs").asLong(),
+                config.path("maxConcurrentHandlers").asInt());
+        RuntimeSettings settings = new RuntimeSettings(null, null, "handler");
+        var controller = new InvokeController(new HandlerRegistry(Map.of("handler", h::handle), settings),
                 new InvocationRuntimeContextResolver(settings), new ColdStartTracker(), handlers,
-                new JsonOutputNormalizer(CorpusTestSupport.MAPPER),
                 new RuntimePayloadLimits(CorpusTestSupport.MAPPER, config.path("maxOutputBytes").asInt()));
         mvc = MockMvcBuilders.standaloneSetup(controller, new HealthController())
                 .addFilters(new RuntimePayloadLimitFilter(config.path("maxInputBytes").asInt(),
@@ -91,55 +65,17 @@ final class CorpusRuntimeDriver implements AutoCloseable {
     void executeFixtureHandler() throws Exception {
         handlers.execute(h::handle, new InvocationRequest(Map.of("id", "fixture"), null));
     }
-    AutoCloseable reserveCallback() {
-        var reservation = dispatcher.reserveInvocation();
-        assertNotNull(reservation);
-        return reservation;
-    }
-    void fillCallback() throws Exception {
-        callbacks.execute(() -> {
-            callbackBlocked.countDown();
-            try { callbackRelease.await(); } catch (InterruptedException _) { Thread.currentThread().interrupt(); }
-        });
-        SaturationRuntimeHarness.await(callbackBlocked);
-        int bytes = 512;
-        var base = CallbackPayload.success(CorpusTestSupport.MAPPER.valueToTree(""));
-        int overhead = CorpusTestSupport.MAPPER.writeValueAsBytes(base).length;
-        var payload = CallbackPayload.success(CorpusTestSupport.MAPPER.valueToTree("x".repeat(bytes - overhead)));
-        var reservation = dispatcher.tryReserve(bytes);
-        assertNotNull(reservation);
-        assertEquals(CallbackDispatcher.SubmitResult.ACCEPTED,
-                dispatcher.submit(reservation, "fixture", payload, null, "1"));
-        assertEquals(1, callbacks.getQueue().size(), "fixture must occupy the real callback queue");
-    }
-    void releaseCallbacks() { callbackRelease.countDown(); }
-    int activeHandlers() {
-        Semaphore admission = (Semaphore) CorpusCallbackExecutor.field(handlers, "admission");
-        return maxHandlers - admission.availablePermits();
-    }
-    int pendingCallbacks() { return dispatcher.pendingCallbackCount(); }
-    long pendingCallbackBytes() { return dispatcher.pendingCallbackBytes(); }
-    long serializedCallbackBytes() { return callbacks.retainedBytes(); }
-    double callbackFailures() {
-        var counter = metrics.find("runtime_callback_failures").counter();
-        return counter == null ? 0 : counter.count();
-    }
+    int activeHandlers() { return handlers.activeHandlerCount(); }
     void awaitDrain() {
-        SaturationRuntimeHarness.until(() -> pendingCallbacks() == 0 && activeHandlers() == 0
-                && callbacks.getActiveCount() == 0 && callbacks.getQueue().isEmpty());
+        SaturationRuntimeHarness.until(() -> activeHandlers() == 0);
     }
     void beginStop() { handlers.shutdown(); }
-    void stop() { dispatcher.shutdown(); }
-    boolean isStopped() { return callbacks.isTerminated() && activeHandlers() == 0; }
+    void stop() { SaturationRuntimeHarness.until(() -> activeHandlers() == 0); }
+    boolean isStopped() { return activeHandlers() == 0; }
     boolean healthy() throws Exception {
         return mvc.perform(MockMvcRequestBuilders.get("/health")).andReturn().getResponse().getStatus() == 200;
     }
-    @Override public void close() throws Exception {
-        releaseCallbacks();
+    @Override public void close() {
         handlers.shutdown();
-        dispatcher.shutdown();
-        assertTrue(callbacks.awaitTermination(4, TimeUnit.SECONDS));
-        http.close();
-        metrics.close();
     }
 }

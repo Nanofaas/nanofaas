@@ -2,147 +2,228 @@ package it.unimib.datai.nanofaas.sdk.runtime;
 
 import it.unimib.datai.nanofaas.common.runtime.FunctionHandler;
 import it.unimib.datai.nanofaas.common.runtime.HandlerResponse;
-import jakarta.servlet.ReadListener;
-import jakarta.servlet.ServletInputStream;
+import okhttp3.mockwebserver.Dispatcher;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
-import okhttp3.mockwebserver.SocketPolicy;
+import okhttp3.mockwebserver.RecordedRequest;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.context.annotation.AnnotationConfigApplicationContext;
-import org.springframework.core.env.MapPropertySource;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.boot.WebApplicationType;
+import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.web.server.context.WebServerApplicationContext;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.support.GenericApplicationContext;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.Socket;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * Runs the shared failure corpus against a real Spring Boot runtime on a real port. Every case
+ * is answered over HTTP only: a callback destination from {@code CALLBACK_URL},
+ * {@code X-Callback-Url}, both or neither must receive nothing, and a valid request after each
+ * case must succeed.
+ */
 class SharedFailureWireCorpusTest {
     private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final AtomicReference<String> CASE = new AtomicReference<>("success");
+    private static final AtomicInteger STARTS = new AtomicInteger();
+    private static final AtomicInteger MAX_OUTPUT = new AtomicInteger();
+
     public static final class Unserializable {
         public String getValue() { throw new IllegalStateException("encoding fault"); }
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"envelope-serialization-failure", "callback-http-rejected", "callback-http-redirect",
-            "callback-http-permanent", "callback-payload-too-large", "malformed-invocation-json",
-            "ingress-io-timeout", "callback-io-timeout"})
-    void executesSharedFailureLifecycle(String name) throws Exception {
-        JsonNode corpus = MAPPER.readTree(Files.readAllBytes(CorpusTestSupport.find("sdks/runtime-contract/failure-wire-corpus.json")));
-        CorpusTestSupport.validate(corpus);
-        JsonNode expected = corpus.path("contractDefinitions").path(name);
-        JsonNode config = corpus.path("config");
-        AtomicBoolean started = new AtomicBoolean();
-        if (name.equals("ingress-io-timeout")) {
-            CountDownLatch release = new CountDownLatch(1);
-            MockHttpServletRequest request = new MockHttpServletRequest("POST", "/invoke") {
-                @Override public ServletInputStream getInputStream() {
-                    return new ServletInputStream() {
-                        @Override public boolean isFinished() { return false; }
-                        @Override public boolean isReady() { return true; }
-                        @Override public void setReadListener(ReadListener listener) { }
-                        @Override public int read() throws IOException {
-                            try { release.await(); return -1; }
-                            catch (InterruptedException ex) { Thread.currentThread().interrupt(); throw new IOException(ex); }
+    /** Not a component: the runtime package is component-scanned, so the handler is registered explicitly. */
+    @EnableAutoConfiguration
+    static class ContractApp {
+        static FunctionHandler contract() {
+            return request -> {
+                STARTS.incrementAndGet();
+                return switch (CASE.get()) {
+                    case "handler-error" -> throw new IllegalStateException("contract failure");
+                    case "handler-timeout" -> {
+                        try {
+                            Thread.sleep(Duration.ofSeconds(10));
+                        } catch (InterruptedException cancelled) {
+                            Thread.currentThread().interrupt();
                         }
-                        @Override public void close() { release.countDown(); }
-                    };
-                }
-            };
-            MockHttpServletResponse response = new MockHttpServletResponse();
-            try {
-                assertTimeoutPreemptively(Duration.ofMillis(config.path("deadlineMs").asLong()), () ->
-                        new RuntimePayloadLimitFilter(1024, config.path("bodyReadTimeoutMs").asLong())
-                                .doFilter(request, response, (_, _) -> started.set(true)));
-                assertEquals(expected.path("httpStatus").asInt(), response.getStatus());
-                assertEquals(expected.path("errorCode").asText(), MAPPER.readTree(response.getContentAsString()).path("error").path("code").asText());
-                assertEquals(expected.path("handlerStarted").asBoolean(), started.get());
-                assertEquals(0, release.getCount(), "physical body read must have been released");
-            } finally { release.countDown(); }
-            return;
-        }
-        try (MockWebServer server = new MockWebServer()) {
-            // Warm the JDK transport before measuring its short callback deadline.
-            server.enqueue(new MockResponse().setResponseCode(204));
-            server.start();
-            HttpClientConfig transport = new HttpClientConfig(config.path("callbackAttemptTimeoutMs").asLong());
-            try (var http = transport.callbackHttpClient(); var context = new AnnotationConfigApplicationContext()) {
-                http.send(java.net.http.HttpRequest.newBuilder(server.url("/warmup").uri()).GET().build(), java.net.http.HttpResponse.BodyHandlers.discarding());
-                server.takeRequest();
-                int attempts = expected.path("callbackAttempts").asInt();
-                for (int i = 0; i < attempts; i++) {
-                    MockResponse response = new MockResponse().setResponseCode(expected.path("callbackStatus").isNull() ? 204 : expected.path("callbackStatus").asInt());
-                    if (name.equals("callback-io-timeout")) response.setSocketPolicy(SocketPolicy.NO_RESPONSE);
-                    server.enqueue(response);
-                }
-                RuntimeSettings settings = new RuntimeSettings(null, null,
-                        server.url(config.path("callbackBasePath").asText()).toString(), "failure");
-                int callbackLimit = config.path("maxCallbackPayloadBytes").asInt();
-                CallbackClient client = new CallbackClient(transport.restClient(http), settings, MAPPER, callbackLimit, config.path("callbackMaxAttempts").asInt()) {
-                    @Override protected void sleepBeforeRetry(int attemptIndex) { }
-                };
-                var metrics = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
-                context.getEnvironment().getPropertySources().addFirst(new MapPropertySource(
-                        "contract", Map.of("NANOFAAS_MAX_CALLBACK_PAYLOAD_BYTES", callbackLimit)));
-                context.registerBean(CallbackClient.class, () -> client);
-                context.registerBean(RuntimeMetricsFilter.class, () -> new RuntimeMetricsFilter(metrics));
-                context.register(CallbackDispatcher.class);
-                context.refresh();
-                CallbackDispatcher dispatcher = context.getBean(CallbackDispatcher.class);
-                HandlerExecutor executor = new HandlerExecutor(1000, 1);
-                FunctionHandler handler = _ -> {
-                    started.set(true);
-                    if (name.equals("callback-payload-too-large")) return "x".repeat(callbackLimit);
-                    return name.equals("envelope-serialization-failure") ? new HandlerResponse(new Unserializable(), 201, Map.of(), null) : corpus.path("successOutput");
-                };
-                try {
-                    InvokeController controller = new InvokeController(dispatcher, new HandlerRegistry(Map.of("failure", handler), settings),
-                            new InvocationRuntimeContextResolver(settings), new ColdStartTracker(), executor, new JsonOutputNormalizer(MAPPER));
-                    JsonNode invocation = corpus.path("invocationEnvelope");
-                    String requestBody = name.equals("malformed-invocation-json")
-                            ? invocation.path("malformed").asText() : invocation.path("valid").toString();
-                    var response = MockMvcBuilders.standaloneSetup(controller).build().perform(post("/invoke")
-                            .contentType("application/json").content(requestBody)
-                            .header("X-Execution-Id", config.path("executionId").asText())
-                            .header("X-Trace-Id", config.path("traceId").asText())
-                            .header("X-Dispatch-Attempt", config.path("dispatchAttempt").asText()))
-                            .andReturn().getResponse();
-                    assertEquals(expected.path("httpStatus").asInt(), response.getStatus());
-                    assertEquals(expected.path("handlerStarted").asBoolean(), started.get());
-                    JsonNode body = MAPPER.readTree(response.getContentAsByteArray());
-                    if (!expected.path("errorCode").isNull()) assertEquals(expected.path("errorCode").asText(), body.path("error").path("code").asText());
-                    assertTimeoutPreemptively(Duration.ofMillis(config.path("deadlineMs").asLong()), dispatcher::shutdown);
-                    assertEquals(corpus.path("finalCounters").path("pendingCallbacks").asInt(), dispatcher.pendingCallbackCount());
-                    assertEquals(corpus.path("finalCounters").path("pendingCallbackBytes").asLong(), dispatcher.pendingCallbackBytes());
-                    assertEquals(corpus.path("finalCounters").path("activeHandlers").asInt(), executor.activeHandlerCount());
-                    assertEquals(attempts > 0 && !expected.path("callbackDelivered").asBoolean() ? 1.0 : 0.0,
-                            metrics.get("runtime_callback_failures").counter().count());
-                    assertEquals(attempts + 1, server.getRequestCount());
-                    for (int i = 0; i < attempts; i++) {
-                        var callback = server.takeRequest(1, TimeUnit.SECONDS);
-                        assertNotNull(callback);
-                        assertEquals("/callbacks/" + config.path("executionId").asText() + ":complete", callback.getPath());
-                        assertEquals(config.path("dispatchAttempt").asText(), callback.getHeader("X-Dispatch-Attempt"));
-                        assertEquals(config.path("traceId").asText(), callback.getHeader("X-Trace-Id"));
-                        assertTrue(callback.getBodySize() <= callbackLimit);
-                        JsonNode payload = MAPPER.readTree(callback.getBody().readUtf8());
-                        assertEquals(expected.path("errorCode").isNull(), payload.path("success").asBoolean());
-                        if (expected.path("errorCode").isNull()) assertEquals(MAPPER.valueToTree(corpus.path("successOutput")), payload.path("output"));
-                        else assertEquals(body.path("error"), payload.path("error"));
+                        yield Map.of("result", "late");
                     }
-                } finally { dispatcher.shutdown(); executor.shutdown(); }
-            }
+                    case "output-too-large" -> "x".repeat(MAX_OUTPUT.get());
+                    case "envelope-serialization-failure" ->
+                            new HandlerResponse(new Unserializable(), 201, Map.of(), null);
+                    default -> Map.of("result", "ok");
+                };
+            };
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"none", "env", "header", "both"})
+    void answersEveryCaseOverHttpWithoutCallbacks(String source) throws Exception {
+        JsonNode corpus = MAPPER.readTree(Files.readAllBytes(
+                CorpusTestSupport.find("sdks/runtime-contract/failure-wire-corpus.json")));
+        CorpusTestSupport.validate(corpus);
+        JsonNode config = corpus.path("config");
+        MAX_OUTPUT.set(config.path("maxOutputBytes").asInt());
+        List<String> received = new CopyOnWriteArrayList<>();
+        try (MockWebServer receiver = new MockWebServer()) {
+            receiver.setDispatcher(new Dispatcher() {
+                @Override public MockResponse dispatch(RecordedRequest request) {
+                    received.add(request.getMethod() + " " + request.getPath());
+                    return new MockResponse().setResponseCode(204);
+                }
+            });
+            receiver.start();
+            String destination = receiver.url(config.path("legacyCallbackPath").asText()).toString();
+            Map<String, Object> properties = new HashMap<>(Map.of(
+                    "server.port", 0,
+                    "management.server.port", -1,
+                    "nanofaas.handler.timeout-ms", config.path("handlerTimeoutMs").asLong(),
+                    "nanofaas.output.max-bytes", config.path("maxOutputBytes").asInt(),
+                    "nanofaas.body.read.timeout-ms", config.path("bodyReadTimeoutMs").asLong()));
+            if (source.equals("env") || source.equals("both")) properties.put("CALLBACK_URL", destination);
+            String header = source.equals("header") || source.equals("both") ? destination : null;
+            ConfigurableApplicationContext app = new SpringApplicationBuilder(ContractApp.class)
+                    .web(WebApplicationType.SERVLET).properties(properties)
+                    .initializers((GenericApplicationContext context) ->
+                            context.registerBean("contract", FunctionHandler.class, ContractApp::contract))
+                    .run();
+            List<String> failures = new ArrayList<>();
+            try {
+                int port = ((WebServerApplicationContext) app).getWebServer().getPort();
+                HandlerExecutor handlers = app.getBean(HandlerExecutor.class);
+                var cases = corpus.path("contractDefinitions").properties();
+                for (var entry : cases) {
+                    String name = entry.getKey();
+                    List<Boolean> idPresence = name.equals("malformed-invocation-json")
+                            ? List.of(true, false) : List.of(true);
+                    for (boolean withId : idPresence) {
+                        String label = name + (withId ? "" : " without execution ID");
+                        try {
+                            runCase(corpus, entry.getValue(), name, withId, header, port, handlers);
+                        } catch (AssertionError | Exception failure) {
+                            failures.add(label + ": " + failure.getMessage());
+                        }
+                    }
+                }
+            } finally {
+                app.close();
+            }
+            if (!received.isEmpty()) failures.add("callback receiver got " + received);
+            assertTrue(failures.isEmpty(), "source=" + source + " violations:\n  " + String.join("\n  ", failures));
+        }
+    }
+
+    private static void runCase(JsonNode corpus, JsonNode expected, String name, boolean withId,
+                                String callbackHeader, int port, HandlerExecutor handlers) throws Exception {
+        JsonNode config = corpus.path("config");
+        String executionId = config.path("executionId").asText() + "-" + name;
+        STARTS.set(0);
+        CASE.set(name);
+        int status;
+        JsonNode body;
+        if (name.equals("ingress-io-timeout")) {
+            String[] response = partialUpload(port, executionId, callbackHeader,
+                    config.path("deadlineMs").asInt());
+            status = Integer.parseInt(response[0]);
+            body = MAPPER.readTree(response[1]);
+        } else {
+            String payload = name.equals("malformed-invocation-json")
+                    ? corpus.path("invocationEnvelope").path("malformed").asText()
+                    : corpus.path("invocationEnvelope").path("valid").toString();
+            HttpResponse<String> response = invoke(port, payload, withId ? executionId : null,
+                    callbackHeader, config);
+            status = response.statusCode();
+            body = MAPPER.readTree(response.body().isEmpty() ? "null" : response.body());
+        }
+        await().atMost(Duration.ofMillis(config.path("deadlineMs").asLong()))
+                .until(() -> handlers.activeHandlerCount() == 0);
+        assertEquals(expected.path("httpStatus").asInt(), status, "HTTP status");
+        assertEquals(expected.path("handlerStarted").asBoolean() ? 1 : 0, STARTS.get(), "handler starts");
+        if (expected.path("errorCode").isNull()) {
+            assertEquals(corpus.path("successOutput"), body, "success body");
+        } else {
+            assertEquals(expected.path("errorCode").asText(), body.path("error").path("code").asText(), "error code in " + body);
+            assertTrue(body.path("error").path("message").isString(), "error message in " + body);
+            assertFalse(body.path("error").path("message").asText().isBlank(), "error message in " + body);
+        }
+        CASE.set("success");
+        HttpResponse<String> followUp = invoke(port, corpus.path("invocationEnvelope").path("valid").toString(),
+                executionId + "-follow-up", callbackHeader, config);
+        assertEquals(200, followUp.statusCode(), "follow-up after " + name + ": " + followUp.body());
+    }
+
+    private static HttpResponse<String> invoke(int port, String payload, String executionId,
+                                               String callbackHeader, JsonNode config) throws Exception {
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/invoke"))
+                .timeout(Duration.ofMillis(config.path("deadlineMs").asLong()))
+                .header("Content-Type", "application/json")
+                .header("X-Trace-Id", config.path("traceId").asText())
+                .header("X-Dispatch-Attempt", config.path("dispatchAttempt").asText())
+                .POST(HttpRequest.BodyPublishers.ofString(payload));
+        if (executionId != null) request.header("X-Execution-Id", executionId);
+        if (callbackHeader != null) request.header("X-Callback-Url", callbackHeader);
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        }
+    }
+
+    /** Sends the headers and one body byte of a longer body, then waits for the runtime's answer. */
+    private static String[] partialUpload(int port, String executionId, String callbackHeader, int deadlineMs)
+            throws Exception {
+        try (Socket socket = new Socket("127.0.0.1", port)) {
+            socket.setSoTimeout(deadlineMs);
+            OutputStream out = socket.getOutputStream();
+            String head = "POST /invoke HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\n"
+                    + "Content-Length: 64\r\nX-Execution-Id: " + executionId + "\r\n"
+                    + (callbackHeader == null ? "" : "X-Callback-Url: " + callbackHeader + "\r\n") + "\r\n{";
+            out.write(head.getBytes(StandardCharsets.US_ASCII));
+            out.flush();
+            InputStream in = socket.getInputStream();
+            String raw = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            String statusLine = raw.substring(0, raw.indexOf("\r\n"));
+            String payload = raw.substring(raw.indexOf("\r\n\r\n") + 4);
+            if (raw.toLowerCase(java.util.Locale.ROOT).contains("transfer-encoding: chunked")) {
+                payload = dechunk(payload);
+            }
+            return new String[] {statusLine.split(" ")[1], payload};
+        }
+    }
+
+    private static String dechunk(String chunked) {
+        StringBuilder out = new StringBuilder();
+        int index = 0;
+        while (index < chunked.length()) {
+            int lineEnd = chunked.indexOf("\r\n", index);
+            int size = Integer.parseInt(chunked.substring(index, lineEnd).trim(), 16);
+            if (size == 0) break;
+            out.append(chunked, lineEnd + 2, lineEnd + 2 + size);
+            index = lineEnd + 2 + size + 2;
+        }
+        return out.toString();
     }
 }

@@ -53,25 +53,6 @@ final class CorpusTestSupport {
                         if (response.path("outcomeRef").asText().equals("success"))
                             object(response.path("body")).put("result", "mutated");
             }
-            case "callback" -> {
-                object(definitions.path("callbackEnvelopes").path("success").path("payload").path("output"))
-                        .put("result", "mutated");
-                for (JsonNode row : corpus.path("scenarios"))
-                    for (JsonNode callback : row.path("expected").path("callbacks"))
-                        if (callback.path("envelopeRef").asText().equals("success"))
-                            object(callback.path("requestProjection").path("payload").path("output"))
-                                    .put("result", "mutated");
-            }
-            case "attempts" -> {
-                object(definitions.path("callbackLifecycles").path("delivered-once").path("attempts")).put("value", 2);
-                for (JsonNode row : corpus.path("scenarios"))
-                    for (JsonNode callback : row.path("expected").path("callbacks"))
-                        if (callback.path("lifecycleRef").asText().equals("delivered-once")) {
-                            object(callback).put("attempts", 2);
-                            ArrayNode attempts = (ArrayNode) callback.path("dispatchAttempts");
-                            attempts.add(attempts.get(0).asInt());
-                        }
-            }
             case "counters" -> object(scenario(corpus, "success-drain").path("initialCounters")).put("inputBytes", 128);
             case "observations" -> {
                 ((ArrayNode) definitions.path("observationSets").path("success-drain")).add("handler-cancel");

@@ -16,7 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class TraceLoggingFilterHeaderPriorityTest {
 
-    private static final RuntimeSettings SETTINGS = new RuntimeSettings("env-exec-id", null, null, null);
+    private static final RuntimeSettings SETTINGS = new RuntimeSettings("env-exec-id", null, null);
 
     @Test
     void executionId_fromHeader_takesPriorityOverEnv() throws ServletException, IOException {

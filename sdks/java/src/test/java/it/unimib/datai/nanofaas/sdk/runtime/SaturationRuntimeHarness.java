@@ -2,13 +2,11 @@ package it.unimib.datai.nanofaas.sdk.runtime;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
-import com.sun.net.httpserver.HttpServer;
 import it.unimib.datai.nanofaas.common.model.InvocationRequest;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.AppenderBase;
 import org.slf4j.LoggerFactory;
-import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.*;
@@ -20,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * Test-only action interpreter. Inputs come exclusively from requests/backend/actions/config.
  * Expectations are read only after execution. Runtime owners and wire captures supply observations.
+ * Warm invocations answer over HTTP only, so the harness owns no callback receiver.
  */
 final class SaturationRuntimeHarness implements AutoCloseable {
     static final Duration WAIT = Duration.ofSeconds(4);
@@ -30,14 +29,11 @@ final class SaturationRuntimeHarness implements AutoCloseable {
     final Set<String> observations = ConcurrentHashMap.newKeySet();
     final List<Throwable> failures = new CopyOnWriteArrayList<>();
     final List<ILoggingEvent> logs = new CopyOnWriteArrayList<>();
-    final HttpServer backend;
-    final ExecutorService backendThreads = Executors.newVirtualThreadPerTaskExecutor();
     final CountDownLatch fixtureStarted = new CountDownLatch(1);
     final CountDownLatch fixtureRelease = new CountDownLatch(1);
     final AtomicLong retainedInput = new AtomicLong();
     final AtomicLong retainedOutput = new AtomicLong();
     final AtomicLong peakOutput = new AtomicLong();
-    final AtomicInteger unexpectedCallbacks = new AtomicInteger();
     final AtomicInteger starts = new AtomicInteger();
     final AtomicInteger sent = new AtomicInteger();
     final AppenderBase<ILoggingEvent> appender;
@@ -46,7 +42,6 @@ final class SaturationRuntimeHarness implements AutoCloseable {
     JsonNode last;
     Thread stopThread;
     Thread fixtureThread;
-    AutoCloseable fixtureReservation;
     boolean stopped;
     boolean restarted;
 
@@ -61,7 +56,7 @@ final class SaturationRuntimeHarness implements AutoCloseable {
         this.config = config;
         for (JsonNode request : scenario.path("requests")) {
             String id = request.path("id").asText();
-            calls.put(id, new Call(request, backendPlan("handlers", id), backendPlan("callbacks", id)));
+            calls.put(id, new Call(request, backendPlan("handlers", id)));
         }
         for (JsonNode barrier : scenario.path("harness").path("barriers"))
             barriers.put(barrier.path("id").asText(), new CountDownLatch(
@@ -71,48 +66,7 @@ final class SaturationRuntimeHarness implements AutoCloseable {
         };
         appender.start();
         ((Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME)).addAppender(appender);
-        backend = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        backend.setExecutor(backendThreads);
-        backend.createContext("/", exchange -> {
-            try {
-                String path = exchange.getRequestURI().getPath();
-                if (path.equals("/fixture:complete")) {
-                    CorpusTestSupport.MAPPER.readTree(exchange.getRequestBody());
-                    exchange.sendResponseHeaders(204, -1);
-                    return;
-                }
-                String attempt = exchange.getRequestHeaders().getFirst("X-Dispatch-Attempt");
-                Call call = calls.values().stream().filter(c ->
-                        path.equals("/" + c.metadata.path("executionId").asText() + ":complete")
-                        && Objects.equals(attempt, c.metadata.path("dispatchAttempt").asText()))
-                        .findFirst().orElse(null);
-                if (call == null) {
-                    unexpectedCallbacks.incrementAndGet();
-                    exchange.sendResponseHeaders(400, -1);
-                    return;
-                }
-                ObjectNode projection = CorpusTestSupport.MAPPER.createObjectNode();
-                projection.put("method", exchange.getRequestMethod());
-                projection.put("url", "http://callback.invalid" + exchange.getRequestURI());
-                var headers = projection.putObject("headers");
-                for (String name : List.of("content-type", "x-trace-id", "x-dispatch-attempt"))
-                    headers.put(name, exchange.getRequestHeaders().getFirst(name));
-                projection.set("payload", CorpusTestSupport.MAPPER.readTree(exchange.getRequestBody()));
-                call.callbacks.add(projection);
-                observations.add("callback-attempt");
-                int status = switch (call.callbackPlan.path("behavior").asText()) {
-                    case "succeed" -> 204;
-                    case "retryable-failure" -> 500;
-                    default -> throw new AssertionError("unexpected callback " + call.id);
-                };
-                exchange.sendResponseHeaders(status, -1);
-                call.backendStatuses.add(status);
-            } catch (Throwable ex) { failures.add(ex); }
-            finally { exchange.close(); }
-        });
-        backend.start();
     }
-    String callbackUrl() { return "http://127.0.0.1:" + backend.getAddress().getPort(); }
     JsonNode backendPlan(String family, String id) {
         for (JsonNode plan : scenario.path("backend").path(family))
             if (plan.path("requestId").asText().equals(id)) return plan;
@@ -134,13 +88,7 @@ final class SaturationRuntimeHarness implements AutoCloseable {
                     runtime = new CorpusRuntimeDriver(this);
                     restarted = true;
                 }
-                case "fill-callback-capacity" -> {
-                    runtime.fillCallback();
-                    // The health fixture saturates both independent owners.
-                    if (calls.values().stream().allMatch(c -> c.request.path("role").asText().equals("health")))
-                        fillHandler(false);
-                }
-                case "fill-handler-capacity" -> fillHandler(true);
+                case "fill-handler-capacity" -> fillHandler();
                 case "send-request", "probe-health" -> {
                     snapshotInitial();
                     assertNotNull(call);
@@ -154,13 +102,8 @@ final class SaturationRuntimeHarness implements AutoCloseable {
                     call.thread.start();
                 }
                 case "await-response" -> join(call.thread);
-                case "await-callback" -> {
-                    join(call.thread);
-                    runtime.awaitDrain();
-                }
                 case "await-barrier" -> await(barriers.get(action.path("barrier").asText()));
                 case "cancel-request" -> { call.thread.interrupt(); join(call.thread); }
-                case "drain-callbacks" -> { runtime.releaseCallbacks(); drainHandler(); runtime.awaitDrain(); }
                 case "drain-handlers" -> { drainHandler(); runtime.awaitDrain(); }
                 case "begin-stop" -> {
                     snapshotInitial();
@@ -193,21 +136,13 @@ final class SaturationRuntimeHarness implements AutoCloseable {
         if (allZero(last)) observations.add("counters-zero");
         if (restarted && runtime.healthy()) observations.add("restart-complete");
         assertTrue(failures.isEmpty(), () -> "harness/runtime errors: " + failures);
-        assertEquals(0, unexpectedCallbacks.get(), "unexpected callback identities");
-        if (starts.get() <= sent.get() && unexpectedCallbacks.get() == 0)
-            observations.add("runtime-redispatch-zero");
+        if (starts.get() <= sent.get()) observations.add("runtime-redispatch-zero");
         for (Call call : calls.values()) {
             if (call.response != null && call.response.path("status").asInt() != 0) {
                 observations.add("wire-response");
                 if (call.request.path("role").asText().equals("health")) observations.add("health-response");
             } else observations.add("no-wire-response");
-            if (!call.callbacks.isEmpty() && call.backendStatuses.contains(204) && runtime.callbackFailures() == 0)
-                observations.add("callback-delivery");
         }
-        if (runtime.callbackFailures() > 0) observations.add("callback-failure-metric");
-        if (logs.stream().anyMatch(e -> e.getFormattedMessage().contains("callback attempts failed for execution")
-                && calls.values().stream().anyMatch(c -> e.getFormattedMessage().contains(
-                        c.metadata.path("executionId").asText())))) observations.add("structured-log");
     }
     Object handle(InvocationRequest request) {
         Map<?, ?> input = (Map<?, ?>) request.input();
@@ -281,11 +216,10 @@ final class SaturationRuntimeHarness implements AutoCloseable {
             call.responseFinished = true;
         }
     }
-    void fillHandler(boolean reserveCallback) throws Exception {
-        if (reserveCallback) fixtureReservation = runtime.reserveCallback();
+    void fillHandler() throws Exception {
         fixtureThread = Thread.ofPlatform().start(() -> {
             try { runtime.executeFixtureHandler(); }
-            catch (TimeoutException _) { /* waiter ends; fixture retains the real permit */ }
+            catch (TimeoutException | CancellationException _) { /* waiter ends; fixture retains the real permit */ }
             catch (Throwable ex) { failures.add(ex); }
         });
         await(fixtureStarted);
@@ -294,7 +228,6 @@ final class SaturationRuntimeHarness implements AutoCloseable {
     void drainHandler() throws Exception {
         fixtureRelease.countDown();
         if (fixtureThread != null) join(fixtureThread);
-        if (fixtureReservation != null) { fixtureReservation.close(); fixtureReservation = null; }
         until(() -> runtime.activeHandlers() == 0);
     }
     void snapshotInitial() {
@@ -304,10 +237,7 @@ final class SaturationRuntimeHarness implements AutoCloseable {
         return CorpusTestSupport.MAPPER.valueToTree(Map.of(
                 "activeHandlers", (long) runtime.activeHandlers(),
                 "inputBytes", retainedInput.get(),
-                "outputBytes", retainedOutput.get(),
-                "pendingCallbacks", (long) runtime.pendingCallbacks(),
-                "pendingCallbackBytes", runtime.pendingCallbackBytes(),
-                "serializedCallbackBytes", runtime.serializedCallbackBytes()));
+                "outputBytes", retainedOutput.get()));
     }
     static boolean allZero(JsonNode counters) {
         for (JsonNode value : counters) if (value.asLong() != 0) return false;
@@ -318,8 +248,7 @@ final class SaturationRuntimeHarness implements AutoCloseable {
     }
     JsonNode observedHandlers(Call call) {
         String code = call.response.path("body").path("error").path("code").asText();
-        if (call.response.path("status").asInt() == 0 && !call.callbacks.isEmpty())
-            code = call.callbacks.getFirst().path("payload").path("error").path("code").asText();
+        if (call.response.path("status").asInt() == 0 && call.cancelled.get()) code = "INVOCATION_CANCELLED";
         String terminal = !call.started.get() ? "not-started" : switch (code) {
             case "RUNTIME_OUTPUT_TOO_LARGE" -> "output-rejected";
             case "HANDLER_TIMEOUT" -> "timed-out";
@@ -329,23 +258,6 @@ final class SaturationRuntimeHarness implements AutoCloseable {
         return CorpusTestSupport.MAPPER.valueToTree(Map.of("started", call.started.get(),
                 "cancelRequested", call.cancelled.get(), "terminal", terminal));
     }
-    JsonNode observedCallbacks(Call call) {
-        ObjectNode result = CorpusTestSupport.MAPPER.createObjectNode();
-        boolean required = call.metadata.hasNonNull("executionId") && !call.request.path("role").asText().equals("health");
-        boolean attempted = !call.callbacks.isEmpty();
-        boolean delivered = attempted && call.backendStatuses.contains(204) && runtime.callbackFailures() == 0;
-        result.put("required", required).put("attempted", attempted).put("delivered", delivered);
-        result.put("attempts", call.callbacks.size());
-        result.put("terminal", !required ? "not-required" : !attempted ? "rejected-before-handler"
-                : delivered ? "delivered" : "exhausted");
-        var attempts = result.putArray("dispatchAttempts");
-        for (JsonNode callback : call.callbacks)
-            attempts.add(Integer.parseInt(callback.path("headers").path("x-dispatch-attempt").asText()));
-        result.set("requestProjection", attempted ? call.callbacks.getFirst() : CorpusTestSupport.MAPPER.nullNode());
-        // Every retry must carry the same observed body and metadata.
-        for (JsonNode callback : call.callbacks) assertEquals(call.callbacks.getFirst(), callback);
-        return result;
-    }
     JsonNode observedIdentity() {
         ObjectNode result = CorpusTestSupport.MAPPER.createObjectNode();
         result.set("executionId", calls.values().iterator().next().receivedIdentity.path("executionId"));
@@ -353,7 +265,7 @@ final class SaturationRuntimeHarness implements AutoCloseable {
         for (Call call : calls.values())
             if (call.receivedIdentity.hasNonNull("dispatchAttempt"))
                 attempts.add(call.receivedIdentity.path("dispatchAttempt").asInt());
-        result.put("runtimeRedispatchCount", Math.max(0, starts.get() - sent.get()) + unexpectedCallbacks.get());
+        result.put("runtimeRedispatchCount", Math.max(0, starts.get() - sent.get()));
         return result;
     }
     static byte[] body(String id, int size) {
@@ -376,37 +288,29 @@ final class SaturationRuntimeHarness implements AutoCloseable {
     }
     @Override public void close() throws Exception {
         fixtureRelease.countDown();
-        if (runtime != null) runtime.releaseCallbacks();
         for (Call call : calls.values()) if (call.thread != null && call.thread.isAlive()) call.thread.interrupt();
-        if (fixtureReservation != null) fixtureReservation.close();
         if (runtime != null) runtime.close();
         if (fixtureThread != null) join(fixtureThread);
         if (stopThread != null) join(stopThread);
-        backend.stop(0);
-        backendThreads.shutdownNow();
-        assertTrue(backendThreads.awaitTermination(WAIT.toMillis(), TimeUnit.MILLISECONDS));
         ((Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME)).detachAppender(appender);
         appender.stop();
     }
     static final class Call {
         final String id;
-        final JsonNode request, metadata, handlerPlan, callbackPlan;
+        final JsonNode request, metadata, handlerPlan;
         final byte[] body;
         final AtomicBoolean started = new AtomicBoolean(), cancelled = new AtomicBoolean(), failed = new AtomicBoolean();
         final CountDownLatch exited = new CountDownLatch(1);
-        final List<JsonNode> callbacks = new CopyOnWriteArrayList<>();
-        final List<Integer> backendStatuses = new CopyOnWriteArrayList<>();
         volatile JsonNode response;
         volatile JsonNode receivedIdentity;
         Thread thread;
         long outputBytes;
         boolean responseFinished;
-        Call(JsonNode request, JsonNode handlerPlan, JsonNode callbackPlan) {
+        Call(JsonNode request, JsonNode handlerPlan) {
             this.id = request.path("id").asText();
             this.request = request;
             this.metadata = request.path("metadata");
             this.handlerPlan = handlerPlan;
-            this.callbackPlan = callbackPlan;
             this.body = SaturationRuntimeHarness.body(id, request.path("payload").path("inputBytes").asInt());
         }
     }

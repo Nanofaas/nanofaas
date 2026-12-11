@@ -12,7 +12,7 @@ class SharedSaturationWireCorpusTest {
     List<DynamicTest> executesSharedScenariosAgainstRuntimeOwners() throws Exception {
         JsonNode corpus = CorpusTestSupport.load();
         CorpusTestSupport.validate(corpus);
-        assertEquals(12, corpus.path("scenarios").size());
+        assertEquals(10, corpus.path("scenarios").size());
         List<DynamicTest> tests = new ArrayList<>();
         for (JsonNode scenario : corpus.path("scenarios"))
             tests.add(DynamicTest.dynamicTest(scenario.path("id").asText(), () -> executeScenario(

@@ -275,32 +275,21 @@
 
 # Callers/contract: NanofaasRuntimeOwnershipTest.java:117, NanofaasRuntimeOwnershipTest.java:62, NanofaasRuntimeOwnershipTest.java:220, NanofaasRuntimeOwnershipTest.java:63.
 -keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.sdk.lite.NanofaasRuntime$Builder {
-    it.unimib.datai.nanofaas.sdk.lite.NanofaasRuntime$Builder callbackClientFactory(java.util.function.Supplier);
     it.unimib.datai.nanofaas.sdk.lite.NanofaasRuntime$Builder serverExecutorFactory(java.util.function.Supplier);
     it.unimib.datai.nanofaas.sdk.lite.NanofaasRuntime$Builder serverExecutor(java.util.concurrent.ExecutorService);
     it.unimib.datai.nanofaas.sdk.lite.NanofaasRuntime$Builder shutdownHooks(it.unimib.datai.nanofaas.sdk.lite.NanofaasRuntime$ShutdownHooks);
 }
 
-# Callers/contract: CallbackClientBoundedSerializationTest.java:29, CallbackClientOwnershipTest.java:31, CallbackClientDeadlineTest.java:33.
--keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.sdk.lite.callback.CallbackClient {
-    <init>(com.fasterxml.jackson.databind.ObjectMapper,java.lang.String,int);
-    <init>(java.net.http.HttpClient,com.fasterxml.jackson.databind.ObjectMapper,java.lang.String);
-    <init>(java.net.http.HttpClient,com.fasterxml.jackson.databind.ObjectMapper,java.lang.String,java.time.Duration,int,int[]);
-}
-
 # Callers/contract: InvokeHandlerOwnershipTest.java:139, InvokeHandlerTcpBodyDeadlineTest.java:38, CorpusRuntimeDriver.java:51.
 -keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.sdk.lite.handler.InvokeHandler {
-    <init>(it.unimib.datai.nanofaas.common.runtime.FunctionHandler,it.unimib.datai.nanofaas.sdk.lite.callback.CallbackClient,it.unimib.datai.nanofaas.sdk.lite.metrics.RuntimeMetrics,com.fasterxml.jackson.databind.ObjectMapper,java.lang.String,java.util.concurrent.ThreadPoolExecutor,long);
-    <init>(it.unimib.datai.nanofaas.common.runtime.FunctionHandler,it.unimib.datai.nanofaas.sdk.lite.callback.CallbackClient,it.unimib.datai.nanofaas.sdk.lite.metrics.RuntimeMetrics,com.fasterxml.jackson.databind.ObjectMapper,java.lang.String,java.util.concurrent.ThreadPoolExecutor,long,it.unimib.datai.nanofaas.sdk.lite.handler.RuntimeLimits);
-    <init>(it.unimib.datai.nanofaas.common.runtime.FunctionHandler,it.unimib.datai.nanofaas.sdk.lite.callback.CallbackClient,it.unimib.datai.nanofaas.sdk.lite.metrics.RuntimeMetrics,com.fasterxml.jackson.databind.ObjectMapper,java.lang.String,java.util.concurrent.ThreadPoolExecutor,long,it.unimib.datai.nanofaas.sdk.lite.handler.RuntimeLimits,boolean);
+    <init>(it.unimib.datai.nanofaas.common.runtime.FunctionHandler,it.unimib.datai.nanofaas.sdk.lite.metrics.RuntimeMetrics,com.fasterxml.jackson.databind.ObjectMapper,java.lang.String,long);
+    <init>(it.unimib.datai.nanofaas.common.runtime.FunctionHandler,it.unimib.datai.nanofaas.sdk.lite.metrics.RuntimeMetrics,com.fasterxml.jackson.databind.ObjectMapper,java.lang.String,long,it.unimib.datai.nanofaas.sdk.lite.handler.RuntimeLimits);
 }
 
 # Callers/contract: RuntimeLimitsTest.java:10, RuntimeLimitsTest.java:26, RuntimeLimitsTest.java:18, RuntimeLimitsTest.java:19.
 -keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.sdk.lite.handler.RuntimeLimits {
-    <init>(int,int,long,int,int,int);
+    <init>(int,int,int);
     int activeHandlers();
-    int pendingCallbacks();
-    long pendingCallbackBytes();
 }
 
 # Callers/contract: RuntimePayloadLimitsTest.java:14.
@@ -788,11 +777,6 @@
     private static final java.lang.String TRACE_ID_KEY;
 }
 
--keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.sdk.lite.callback.CallbackClient {
-    private static final int DEFAULT_MAX_ATTEMPTS;
-    private static final int DEFAULT_MAX_PAYLOAD_BYTES;
-}
-
 -keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.sdk.lite.handler.InvokeHandler {
     private static final java.lang.String ERROR_KEY;
     private static final java.lang.String OUTPUT_TOO_LARGE_CODE;
@@ -803,36 +787,14 @@
 
 -keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.sdk.lite.handler.RuntimeLimits {
     static final int DEFAULT_HANDLERS;
-    static final int DEFAULT_CALLBACKS;
     static final int DEFAULT_INPUT_BYTES;
     static final int DEFAULT_OUTPUT_BYTES;
-    static final int DEFAULT_CALLBACK_BYTES;
-    static final long DEFAULT_PENDING_CALLBACK_BYTES;
     static final int DEFAULT_BODY_READ_TIMEOUT_MS;
-    static final int DEFAULT_CALLBACK_ATTEMPT_TIMEOUT_MS;
-    static final int DEFAULT_CALLBACK_MAX_ATTEMPTS;
     static final int DEFAULT_SHUTDOWN_TIMEOUT_MS;
 }
 
 -keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.sdk.lite.metrics.RuntimeMetrics {
     private static final java.lang.String FUNCTION_LABEL;
-}
-
--keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.sdk.runtime.CallbackClient {
-    private static final int MAX_RETRIES;
-    private static final int DEFAULT_MAX_PAYLOAD_BYTES;
-}
-
--keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.sdk.runtime.CallbackDispatcher {
-    private static final int QUEUE_CAPACITY;
-    private static final long DEFAULT_MAX_PENDING_BYTES;
-    private static final int DEFAULT_MAX_CALLBACK_BYTES;
-    private static final long SHUTDOWN_TIMEOUT_SECONDS;
-}
-
--keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.sdk.runtime.HttpClientConfig {
-    private static final int CONNECT_TIMEOUT_MS;
-    static final java.lang.String CALLBACK_HTTP_CLIENT_BEAN;
 }
 
 -keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.sdk.runtime.InvokeController {
@@ -844,6 +806,7 @@
     private static final java.lang.String MESSAGE_KEY;
     private static final java.lang.String OUTPUT_SERIALIZATION_ERROR_CODE;
     private static final java.lang.String OUTPUT_TOO_LARGE_CODE;
+    private static final java.lang.String OUTPUT_TOO_LARGE_MESSAGE;
 }
 
 -keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.sdk.runtime.MetricsController {

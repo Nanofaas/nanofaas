@@ -9,7 +9,7 @@ class InvocationRuntimeContextResolverTest {
     @Test
     void resolve_headerExecutionIdOverridesInjectedExecutionId() {
         InvocationRuntimeContextResolver resolver = new InvocationRuntimeContextResolver(
-                new RuntimeSettings("env-exec-id", "env-trace-id", "http://callback", "handler"));
+                new RuntimeSettings("env-exec-id", "env-trace-id", "handler"));
 
         InvocationRuntimeContext context = resolver.resolve("header-exec-id", "trace-1");
 
@@ -20,7 +20,7 @@ class InvocationRuntimeContextResolverTest {
     @Test
     void resolve_blankHeaderExecutionIdFallsBackToInjectedExecutionId() {
         InvocationRuntimeContextResolver resolver = new InvocationRuntimeContextResolver(
-                new RuntimeSettings("env-exec-id", "env-trace-id", "http://callback", "handler"));
+                new RuntimeSettings("env-exec-id", "env-trace-id", "handler"));
 
         InvocationRuntimeContext context = resolver.resolve("   ", "trace-2");
 
@@ -31,7 +31,7 @@ class InvocationRuntimeContextResolverTest {
     @Test
     void resolve_nullTraceIdFallsBackToInjectedTraceId() {
         InvocationRuntimeContextResolver resolver = new InvocationRuntimeContextResolver(
-                new RuntimeSettings("env-exec-id", "env-trace-id", "http://callback", "handler"));
+                new RuntimeSettings("env-exec-id", "env-trace-id", "handler"));
 
         InvocationRuntimeContext context = resolver.resolve(null, null);
 

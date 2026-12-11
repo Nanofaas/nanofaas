@@ -2,7 +2,6 @@ package it.unimib.datai.nanofaas.sdk.lite.handler;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
-import it.unimib.datai.nanofaas.sdk.lite.callback.CallbackClient;
 import it.unimib.datai.nanofaas.sdk.lite.metrics.RuntimeMetrics;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -32,11 +31,9 @@ class InvokeHandlerTcpBodyDeadlineTest {
         var counters = corpus.path("finalCounters");
         int bodyReadTimeoutMs = config.path("bodyReadTimeoutMs").asInt();
         int deadlineMs = config.path("deadlineMs").asInt();
-        var limits = new RuntimeLimits(1, 1, 2048, 1024, 1024, 1024, bodyReadTimeoutMs, 100, 1, 1000);
+        var limits = new RuntimeLimits(1, 1024, 1024, bodyReadTimeoutMs, 1000);
         AtomicInteger started = new AtomicInteger(), completed = new AtomicInteger();
-        ThreadPoolExecutor callbacks = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(1));
-        var handler = new InvokeHandler(request -> { started.incrementAndGet(); return request.input(); },
-                new CallbackClient(mapper, null), new RuntimeMetrics("tcp-deadline"), mapper, "tcp-deadline", callbacks, 1000, limits);
+        var handler = new InvokeHandler(request -> { started.incrementAndGet(); return request.input(); }, new RuntimeMetrics("tcp-deadline"), mapper, "tcp-deadline", 1000, limits);
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         var connections = Executors.newVirtualThreadPerTaskExecutor();
         server.setExecutor(connections);
@@ -69,7 +66,7 @@ class InvokeHandlerTcpBodyDeadlineTest {
                     int expectedCompleted = i;
                     org.awaitility.Awaitility.await().atMost(Duration.ofMillis(deadlineMs)).until(() -> completed.get() == expectedCompleted);
                     assertEquals(expected.path("handlerStarted").asBoolean(), started.get() > 0);
-                    assertEquals(counters.path("pendingCallbacks").asInt(), limits.pendingCallbacks()); assertEquals(counters.path("pendingCallbackBytes").asLong(), limits.pendingCallbackBytes());
+
                     assertEquals(counters.path("activeHandlers").asInt(), limits.activeHandlers());
                 }
             }
@@ -82,7 +79,7 @@ class InvokeHandlerTcpBodyDeadlineTest {
             assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - beganAt) < deadlineMs,
                     "TCP lifecycle exceeded the shared overall deadline");
         } finally {
-            server.stop(0); handler.shutdown(Duration.ofSeconds(1)); callbacks.shutdownNow(); connections.close();
+            server.stop(0); handler.shutdown(Duration.ofSeconds(1)); connections.close();
         }
     }
 }

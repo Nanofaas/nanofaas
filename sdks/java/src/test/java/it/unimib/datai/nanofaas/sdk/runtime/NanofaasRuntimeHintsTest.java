@@ -10,14 +10,13 @@ import static org.junit.jupiter.api.Assertions.*;
 class NanofaasRuntimeHintsTest {
 
     @Test
-    void registersCallbackPayloadAndErrorInfoForJacksonBinding() {
+    void registersErrorInfoForJacksonBinding() {
         RuntimeHints hints = new RuntimeHints();
 
         new NanofaasRuntimeHints().registerHints(hints, getClass().getClassLoader());
 
-        assertNotNull(hints.reflection().getTypeHint(CallbackPayload.class));
         assertNotNull(hints.reflection().getTypeHint(ErrorInfo.class));
-        assertTrue(hints.reflection().getTypeHint(CallbackPayload.class)
+        assertTrue(hints.reflection().getTypeHint(ErrorInfo.class)
                 .getMemberCategories().contains(MemberCategory.INVOKE_PUBLIC_METHODS));
     }
 }

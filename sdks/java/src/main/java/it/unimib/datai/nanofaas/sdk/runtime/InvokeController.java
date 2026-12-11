@@ -1,8 +1,6 @@
 package it.unimib.datai.nanofaas.sdk.runtime;
 
 import static it.unimib.datai.nanofaas.common.logging.LogSanitizer.singleLine;
-import static it.unimib.datai.nanofaas.sdk.runtime.CallbackPayload.OUTPUT_TOO_LARGE_CODE;
-import static it.unimib.datai.nanofaas.sdk.runtime.CallbackPayload.OUTPUT_TOO_LARGE_MESSAGE;
 
 import tools.jackson.databind.JsonNode;
 import it.unimib.datai.nanofaas.common.model.InvocationRequest;
@@ -12,6 +10,7 @@ import it.unimib.datai.nanofaas.common.runtime.ResponseHeaderPolicy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
@@ -24,8 +23,8 @@ import java.util.concurrent.TimeoutException;
  *
  * <p>The control plane calls {@code /invoke}; this controller resolves the effective execution and
  * trace context, rejects requests that arrive without an execution identifier, tracks cold-start
- * state, dispatches the active handler, and posts the result back to the control plane as a
- * callback.</p>
+ * state, dispatches the active handler, and returns the result in the HTTP response. Warm invocations
+ * never post a completion callback.</p>
  */
 @RestController
 public class InvokeController {
@@ -37,8 +36,9 @@ public class InvokeController {
     private static final String RUNTIME_STOPPING_CODE = "RUNTIME_STOPPING";
     private static final String MESSAGE_KEY = "message";
     private static final String OUTPUT_SERIALIZATION_ERROR_CODE = "OUTPUT_SERIALIZATION_ERROR";
+    private static final String OUTPUT_TOO_LARGE_CODE = "RUNTIME_OUTPUT_TOO_LARGE";
+    private static final String OUTPUT_TOO_LARGE_MESSAGE = "Runtime output exceeds configured byte limit";
 
-    private final CallbackDispatcher callbackDispatcher;
     private final HandlerRegistry handlerRegistry;
     private final InvocationRuntimeContextResolver runtimeContextResolver;
     private final ColdStartTracker coldStartTracker;
@@ -46,16 +46,12 @@ public class InvokeController {
     private final RuntimePayloadLimits payloadLimits;
 
     @Autowired
-    @SuppressWarnings("UnusedVariable") // Kept in the public constructor for source compatibility.
     public InvokeController(
-            CallbackDispatcher callbackDispatcher,
             HandlerRegistry handlerRegistry,
             InvocationRuntimeContextResolver runtimeContextResolver,
             ColdStartTracker coldStartTracker,
             HandlerExecutor handlerExecutor,
-            JsonOutputNormalizer outputNormalizer,
             RuntimePayloadLimits payloadLimits) {
-        this.callbackDispatcher = callbackDispatcher;
         this.handlerRegistry = handlerRegistry;
         this.runtimeContextResolver = runtimeContextResolver;
         this.coldStartTracker = coldStartTracker;
@@ -63,14 +59,17 @@ public class InvokeController {
         this.payloadLimits = payloadLimits;
     }
 
-    @SuppressWarnings("UnusedVariable") // Kept in the public constructor for source compatibility.
-    public InvokeController(CallbackDispatcher callbackDispatcher, HandlerRegistry handlerRegistry,
+    public InvokeController(HandlerRegistry handlerRegistry,
                             InvocationRuntimeContextResolver runtimeContextResolver,
-                            ColdStartTracker coldStartTracker, HandlerExecutor handlerExecutor,
-                            JsonOutputNormalizer outputNormalizer) {
-        this(callbackDispatcher, handlerRegistry, runtimeContextResolver, coldStartTracker,
-                handlerExecutor, outputNormalizer,
+                            ColdStartTracker coldStartTracker, HandlerExecutor handlerExecutor) {
+        this(handlerRegistry, runtimeContextResolver, coldStartTracker, handlerExecutor,
                 new RuntimePayloadLimits(tools.jackson.databind.json.JsonMapper.builder().build(), 1024 * 1024));
+    }
+
+    /** A syntactically malformed body is rejected before the handler, with or without an execution ID. */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<Object> malformedInvocation(HttpMessageNotReadableException ex) {
+        return ResponseEntity.badRequest().body(errorBody("INVALID_JSON", "Invocation body is not valid JSON"));
     }
 
     @PostMapping("/invoke")
@@ -89,20 +88,14 @@ public class InvokeController {
                     .body(Map.of(ERROR_KEY, "Execution ID not configured"));
         }
 
-        CallbackDispatcher.CallbackReservation callbackReservation;
         try {
             handlerExecutor.checkAvailability();
-            callbackReservation = callbackDispatcher.reserveInvocation();
         } catch (RuntimeStoppingException _) {
             return ResponseEntity.status(503).header(RETRY_AFTER, "1")
                     .body(errorBody(RUNTIME_STOPPING_CODE, RUNTIME_STOPPING_MESSAGE));
         } catch (HandlerSaturatedException _) {
             return ResponseEntity.status(429).header(RETRY_AFTER, "1")
                     .body(errorBody("RUNTIME_HANDLER_SATURATED", "Runtime handler capacity exhausted"));
-        } catch (CallbackSaturatedException _) {
-            return ResponseEntity.status(429).header(RETRY_AFTER, "1").body(Map.of(
-                    ERROR_KEY, Map.of("code", "RUNTIME_CALLBACK_SATURATED",
-                            MESSAGE_KEY, "Runtime callback capacity exhausted")));
         }
 
         boolean isColdStart = coldStartTracker.firstInvocation();
@@ -111,57 +104,38 @@ public class InvokeController {
         try {
             FunctionHandler handler = handlerRegistry.resolve();
             Object rawOutput = handlerExecutor.execute(handler, request);
-            return buildSuccessResponse(rawOutput, effectiveExecutionId, runtimeContext,
-                    dispatchAttempt, isColdStart, callbackReservation);
+            return buildSuccessResponse(rawOutput, effectiveExecutionId, isColdStart);
         } catch (OutputSerializationException ex) {
             String errorMessage = ex.getMessage();
             log.error("Handler output serialization failed for execution {}: {}",
                     singleLine(effectiveExecutionId), singleLine(errorMessage), ex);
-            submitCallback(callbackReservation,
-                    effectiveExecutionId,
-                    CallbackPayload.error(OUTPUT_SERIALIZATION_ERROR_CODE, errorMessage),
-                    runtimeContext.traceId(),
-                    dispatchAttempt);
             return ResponseEntity.status(500)
                     .body(errorBody(OUTPUT_SERIALIZATION_ERROR_CODE, errorMessage));
         } catch (HandlerSaturatedException _) {
-            if (callbackReservation != null) callbackReservation.close();
             return ResponseEntity.status(429)
                     .header(RETRY_AFTER, "1")
                     .body(Map.of(ERROR_KEY, Map.of(
                             "code", "RUNTIME_HANDLER_SATURATED",
                             MESSAGE_KEY, "Runtime handler capacity exhausted")));
         } catch (RuntimeStoppingException _) {
-            if (callbackReservation != null) callbackReservation.close();
             return ResponseEntity.status(503)
                     .header(RETRY_AFTER, "1")
                     .body(Map.of(ERROR_KEY, Map.of(
                             "code", RUNTIME_STOPPING_CODE, MESSAGE_KEY, RUNTIME_STOPPING_MESSAGE)));
         } catch (TimeoutException _) {
             log.error("Handler timed out for execution {}", singleLine(effectiveExecutionId));
-            submitCallback(callbackReservation,
-                    effectiveExecutionId,
-                    CallbackPayload.error("HANDLER_TIMEOUT", "Handler exceeded configured timeout"),
-                    runtimeContext.traceId(),
-                    dispatchAttempt);
             return ResponseEntity.status(504).body(errorBody(
                     "HANDLER_TIMEOUT", "Handler exceeded configured timeout"));
         } catch (InterruptedException ex) {
-            submitCallback(callbackReservation, effectiveExecutionId,
-                    CallbackPayload.error("INVOCATION_CANCELLED", "Invocation cancelled"),
-                    runtimeContext.traceId(), dispatchAttempt);
             Thread.currentThread().interrupt();
             throw new InvocationCancelledException(ex);
         } catch (Exception ex) {
-            return handleHandlerFailure(ex, callbackReservation,
-                    effectiveExecutionId, runtimeContext.traceId(), dispatchAttempt);
+            return handleHandlerFailure(ex, effectiveExecutionId);
         }
     }
 
     private ResponseEntity<Object> buildSuccessResponse(Object rawOutput, String executionId,
-                                                          InvocationRuntimeContext runtimeContext,
-                                                          String dispatchAttempt, boolean isColdStart,
-                                                          CallbackDispatcher.CallbackReservation callbackReservation) {
+                                                          boolean isColdStart) {
         int statusCode = 200;
         Map<String, String> allowedHeaders = Map.of();
         String encoding = null;
@@ -180,10 +154,6 @@ public class InvokeController {
             } else {
                 log.warn("Handler returned invalid statusCode {} for execution {}, treating as platform error",
                         envelopeStatus, singleLine(executionId)); // NOSONAR (java:S2629): warn/error logging is always on; singleLine is a bounded sanitizer
-                submitCallback(callbackReservation, executionId,
-                        CallbackPayload.error(OUTPUT_SERIALIZATION_ERROR_CODE,
-                                "Handler returned invalid statusCode: " + envelopeStatus),
-                        runtimeContext.traceId(), dispatchAttempt);
                 return ResponseEntity.status(500)
                         .body(errorBody(OUTPUT_SERIALIZATION_ERROR_CODE,
                                 "Handler returned invalid statusCode: " + envelopeStatus));
@@ -194,21 +164,7 @@ public class InvokeController {
         try {
             output = payloadLimits.normalize(outputForSerialization);
         } catch (BoundedJson.PayloadTooLargeException _) {
-            submitCallback(callbackReservation, executionId,
-                    CallbackPayload.error(OUTPUT_TOO_LARGE_CODE, OUTPUT_TOO_LARGE_MESSAGE),
-                    runtimeContext.traceId(), dispatchAttempt);
             return ResponseEntity.status(500).body(errorBody(OUTPUT_TOO_LARGE_CODE, OUTPUT_TOO_LARGE_MESSAGE));
-        }
-
-        CallbackDispatcher.SubmitResult handoff = submitCallback(callbackReservation,
-                executionId,
-                isEnvelope
-                        ? CallbackPayload.successWithEnvelope(output, statusCode, allowedHeaders, encoding)
-                        : CallbackPayload.success(output),
-                runtimeContext.traceId(),
-                dispatchAttempt);
-        if (handoff != CallbackDispatcher.SubmitResult.ACCEPTED) {
-            return callbackHandoffFailure(handoff);
         }
 
         ResponseEntity.BodyBuilder responseBuilder = ResponseEntity.status(statusCode);
@@ -223,8 +179,8 @@ public class InvokeController {
             responseBuilder.header("X-Cold-Start", "true");
             responseBuilder.header("X-Init-Duration-Ms", String.valueOf(coldStartTracker.initDurationMs()));
         }
-        // A handler Content-Type selects StringHttpMessageConverter.  The string stays JSON
-        // (including quotes for scalar output), while the callback keeps the JsonNode envelope.
+        // A handler Content-Type selects StringHttpMessageConverter; the string stays JSON
+        // (including quotes for scalar output).
         boolean hasContentType = allowedHeaders.keySet().stream()
                 .anyMatch("content-type"::equalsIgnoreCase);
         return responseBuilder.body(hasContentType ? output.toString() : output);
@@ -244,19 +200,10 @@ public class InvokeController {
         }
     }
 
-    private ResponseEntity<Object> handleHandlerFailure(Exception ex,
-                                                        CallbackDispatcher.CallbackReservation callbackReservation,
-                                                        String effectiveExecutionId,
-                                                        String traceId, String dispatchAttempt) {
+    private ResponseEntity<Object> handleHandlerFailure(Exception ex, String effectiveExecutionId) {
         String errorMessage = handlerErrorMessage(ex);
         log.error("Handler error for execution {}: {}",
                 singleLine(effectiveExecutionId), singleLine(errorMessage), ex); // NOSONAR (java:S2629): warn/error logging is always on; singleLine is a bounded sanitizer
-
-        submitCallback(callbackReservation,
-                effectiveExecutionId,
-                CallbackPayload.error("HANDLER_ERROR", errorMessage),
-                traceId,
-                dispatchAttempt);
 
         return ResponseEntity.status(500)
                 .body(errorBody("HANDLER_ERROR", errorMessage));
@@ -264,32 +211,6 @@ public class InvokeController {
 
     private static Map<String, Object> errorBody(String code, String message) {
         return Map.of(ERROR_KEY, Map.of("code", code, MESSAGE_KEY, message));
-    }
-
-    private CallbackDispatcher.SubmitResult submitCallback(CallbackDispatcher.CallbackReservation reservation,
-                                                           String executionId, CallbackPayload payload,
-                                                           String traceId, String dispatchAttempt) {
-        if (reservation == null) {
-            return callbackDispatcher.submit(executionId, payload, traceId, dispatchAttempt)
-                    ? CallbackDispatcher.SubmitResult.ACCEPTED
-                    : CallbackDispatcher.SubmitResult.SATURATED;
-        }
-        CallbackDispatcher.SubmitResult result = callbackDispatcher.submit(
-                reservation, executionId, payload, traceId, dispatchAttempt);
-        return result == null ? CallbackDispatcher.SubmitResult.SATURATED : result;
-    }
-
-    private static ResponseEntity<Object> callbackHandoffFailure(CallbackDispatcher.SubmitResult result) {
-        if (result == CallbackDispatcher.SubmitResult.PAYLOAD_TOO_LARGE) {
-            return ResponseEntity.status(500).body(errorBody(
-                    OUTPUT_TOO_LARGE_CODE, OUTPUT_TOO_LARGE_MESSAGE));
-        }
-        if (result == CallbackDispatcher.SubmitResult.SERIALIZATION_FAILED) {
-            return ResponseEntity.status(500).body(errorBody(
-                    OUTPUT_SERIALIZATION_ERROR_CODE, "Function output is not JSON-serializable"));
-        }
-        return ResponseEntity.status(503).header(RETRY_AFTER, "1").body(errorBody(
-                RUNTIME_STOPPING_CODE, RUNTIME_STOPPING_MESSAGE));
     }
 
     public ResponseEntity<Object> invoke(

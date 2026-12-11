@@ -3,7 +3,6 @@ package it.unimib.datai.nanofaas.sdk.lite.handler;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import it.unimib.datai.nanofaas.common.runtime.FunctionHandler;
-import it.unimib.datai.nanofaas.sdk.lite.callback.CallbackClient;
 import it.unimib.datai.nanofaas.sdk.lite.metrics.RuntimeMetrics;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -28,10 +27,10 @@ class InvokeHandlerLimitsWireTest {
     @ParameterizedTest
     @ValueSource(strings = {"null", "{} {}"})
     void invalidEnvelopeReturns400AndDoesNotHoldAdmission(String body) throws Exception {
-        RuntimeLimits limits = new RuntimeLimits(1, 1, 512, 64, 64, 512);
+        RuntimeLimits limits = new RuntimeLimits(1, 64, 64);
         try (Harness harness = new Harness(_ -> Map.of("ok", true), limits)) {
             assertEquals(400, harness.invoke(body).statusCode());
-            await(() -> limits.pendingCallbacks() == 0 && limits.pendingCallbackBytes() == 0);
+            await(() -> limits.activeHandlers() == 0);
             assertEquals(200, harness.invoke("{}").statusCode());
         }
     }
@@ -39,13 +38,13 @@ class InvokeHandlerLimitsWireTest {
     @Test
     void inputAndOutputCapsUseCanonicalWireOutcomes() throws Exception {
         try (Harness input = new Harness(_ -> Map.of("ok", true),
-                new RuntimeLimits(1, 1, 128, 16, 64, 128))) {
+                new RuntimeLimits(1, 16, 64))) {
             var response = input.invoke("{\"input\":\"01234567890123456789\"}");
             assertEquals(413, response.statusCode());
             assertEquals("RUNTIME_INPUT_TOO_LARGE", input.code(response));
         }
         try (Harness output = new Harness(_ -> Map.of("value", "01234567890123456789"),
-                new RuntimeLimits(1, 1, 128, 64, 16, 128))) {
+                new RuntimeLimits(1, 64, 16))) {
             var response = output.invoke("{\"input\":{}}");
             assertEquals(500, response.statusCode());
             assertEquals("RUNTIME_OUTPUT_TOO_LARGE", output.code(response));
@@ -53,77 +52,20 @@ class InvokeHandlerLimitsWireTest {
     }
 
     @Test
-    void callbackAndHandlerSaturationAreDistinctRetryableOutcomes() throws Exception {
-        assertSaturation(new RuntimeLimits(2, 1, 128, 64, 64, 128), "RUNTIME_CALLBACK_SATURATED");
-        assertSaturation(new RuntimeLimits(1, 2, 256, 64, 64, 128), "RUNTIME_HANDLER_SATURATED");
-    }
-
-    @Test
-    void boundedStopReleasesAFullOwnedCallbackQueueAndTheActiveCallbackOnExit() throws Exception {
-        ObjectMapper mapper = new ObjectMapper();
-        RuntimeLimits limits = new RuntimeLimits(2, 2, 256, 64, 64, 128);
-        CountDownLatch callbackEntered = new CountDownLatch(1);
-        CountDownLatch releaseCallback = new CountDownLatch(1);
-        ExecutorService callbackServerExecutor = Executors.newVirtualThreadPerTaskExecutor();
-        HttpServer callbackServer = HttpServer.create(new InetSocketAddress(0), 0);
-        callbackServer.setExecutor(callbackServerExecutor);
-        callbackServer.createContext("/", exchange -> {
-            callbackEntered.countDown();
-            try {
-                releaseCallback.await();
-                exchange.sendResponseHeaders(204, -1);
-            } catch (InterruptedException _) {
-                Thread.currentThread().interrupt();
-            } finally {
-                exchange.close();
-            }
-        });
-        callbackServer.start();
-
-        ThreadPoolExecutor callbackExecutor = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS,
-                new ArrayBlockingQueue<>(1));
-        CallbackClient callbackClient = new CallbackClient(mapper,
-                "http://127.0.0.1:" + callbackServer.getAddress().getPort() + "/v1/executions");
-        InvokeHandler handler = new InvokeHandler(_ -> Map.of("ok", true), callbackClient,
-                new RuntimeMetrics("callback-stop"), mapper, "callback-stop",
-                callbackExecutor, 1_000, limits, true);
-        ExecutorService requestExecutor = Executors.newVirtualThreadPerTaskExecutor();
-        HttpServer invokeServer = HttpServer.create(new InetSocketAddress(0), 0);
-        invokeServer.setExecutor(requestExecutor);
-        invokeServer.createContext("/invoke", handler);
-        invokeServer.start();
-        HttpClient client = HttpClient.newHttpClient();
-
-        try {
-            assertEquals(200, invoke(client, invokeServer, "first").statusCode());
-            assertTrue(callbackEntered.await(1, TimeUnit.SECONDS));
-            assertEquals(200, invoke(client, invokeServer, "second").statusCode());
-            assertEquals(2, limits.pendingCallbacks());
-
-            assertTrue(handler.shutdown(java.time.Duration.ofMillis(20)));
-            assertEquals(0, limits.pendingCallbacks(),
-                    "shutdown must coordinate the interrupted active callback and release the queued callback");
-            assertEquals(0, limits.pendingCallbackBytes());
-        } finally {
-            releaseCallback.countDown();
-            handler.shutdown(java.time.Duration.ofSeconds(1));
-            callbackClient.close(java.time.Duration.ofSeconds(1));
-            invokeServer.stop(0);
-            callbackServer.stop(0);
-            callbackExecutor.shutdownNow();
-            requestExecutor.shutdownNow();
-            callbackServerExecutor.shutdownNow();
-        }
+    void handlerSaturationIsARetryableOutcome() throws Exception {
+        assertSaturation(new RuntimeLimits(1, 64, 64), "RUNTIME_HANDLER_SATURATED");
     }
 
     @Test
     void stopBetweenHandlerReservationAndRegistrationReleasesThePermit() throws Exception {
-        RuntimeLimits limits = new RuntimeLimits(1, 1, 128, 64, 64, 128);
+        RuntimeLimits limits = new RuntimeLimits(1, 64, 64);
         try (Harness harness = new Harness(_ -> Map.of("ok", true), limits)) {
             Object lifecycle = field(harness.handler, "handlerLifecycle");
             GatedBodyPublisher body = new GatedBodyPublisher("{\"input\":{}}");
             Future<HttpResponse<String>> response = harness.requests.submit(() -> harness.invoke(body));
-            await(() -> limits.pendingCallbacks() == 1);
+            // Admission takes the lifecycle lock; wait until it passed and the body read is pending.
+            var inFlight = (io.prometheus.metrics.core.metrics.Gauge) field(field(harness.handler, "metrics"), "inFlight");
+            await(() -> inFlight.labelValues("limits-wire").get() == 1);
             synchronized (lifecycle) {
                 body.release();
                 await(() -> limits.activeHandlers() == 1);
@@ -216,15 +158,13 @@ class InvokeHandlerLimitsWireTest {
     private static final class Harness implements AutoCloseable {
         final ObjectMapper mapper = new ObjectMapper();
         final ExecutorService requests = Executors.newVirtualThreadPerTaskExecutor();
-        final ThreadPoolExecutor callbacks = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS,
-                new ArrayBlockingQueue<>(2));
         final InvokeHandler handler;
         final HttpServer server;
         final HttpClient client = HttpClient.newHttpClient();
 
         Harness(FunctionHandler function, RuntimeLimits limits) throws Exception {
-            handler = new InvokeHandler(function, new CallbackClient(mapper, null),
-                    new RuntimeMetrics("limits-wire"), mapper, "limits-wire", callbacks, 1_000, limits);
+            handler = new InvokeHandler(function,
+                    new RuntimeMetrics("limits-wire"), mapper, "limits-wire", 1_000, limits);
             server = HttpServer.create(new InetSocketAddress(0), 0);
             server.setExecutor(requests);
             server.createContext("/invoke", handler);
@@ -248,7 +188,7 @@ class InvokeHandlerLimitsWireTest {
             handler.beginStop();
             server.stop(0);
             handler.shutdown(java.time.Duration.ofSeconds(1));
-            callbacks.shutdownNow();
+
             requests.shutdownNow();
         }
     }

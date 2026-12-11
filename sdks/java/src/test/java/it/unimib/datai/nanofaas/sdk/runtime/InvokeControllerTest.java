@@ -4,13 +4,11 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 import it.unimib.datai.nanofaas.common.model.InvocationRequest;
 import it.unimib.datai.nanofaas.common.runtime.FunctionHandler;
 import it.unimib.datai.nanofaas.common.runtime.HandlerResponse;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
-import okhttp3.mockwebserver.RecordedRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -18,14 +16,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.web.client.RestClient;
 
-import java.lang.reflect.Method;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ArrayBlockingQueue;
-import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -39,7 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class InvokeControllerTest {
 
     @Test
-    void markedTextPlainHttpAndCallbackCarryTheSameStringOutput() throws Exception {
+    void markedTextPlainResponseIsTheControlPlaneResult() throws Exception {
         when(handler.handle(any())).thenReturn(HandlerResponse.of("hello",202,Map.of("Content-Type","text/plain")));
         MockMvc mvc=org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(controller).build();
         var wire=mvc.perform(post("/invoke").header("X-Execution-Id","env-exec-id")
@@ -47,8 +41,6 @@ class InvokeControllerTest {
                 .andExpect(status().isAccepted()).andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_PLAIN))
                 .andExpect(header().string("X-NanoFaaS-Function-Status","true")).andReturn().getResponse();
         assertEquals("\"hello\"",wire.getContentAsString());
-        ArgumentCaptor<CallbackPayload> callback=ArgumentCaptor.forClass(CallbackPayload.class);
-        verify(callbackDispatcher).submit(eq("env-exec-id"),callback.capture(),isNull(),isNull());
         try(var server=new MockWebServer()) {
             server.enqueue(new MockResponse().setResponseCode(wire.getStatus()).setBody(wire.getContentAsString())
                     .addHeader("Content-Type",wire.getContentType()).addHeader("X-NanoFaaS-Function-Status","true"));
@@ -60,13 +52,12 @@ class InvokeControllerTest {
                     it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind.SYNC);
             var answer=new it.unimib.datai.nanofaas.controlplane.dispatch.ExternalDispatcher(
                     org.springframework.web.reactive.function.client.WebClient.create()).dispatch(task).get(5,TimeUnit.SECONDS).result();
-            assertTrue(answer.success());assertEquals(callback.getValue().output().asText(),answer.output());
-            assertEquals(5,((String)answer.output()).length());assertEquals(callback.getValue().statusCode(),answer.statusCode());
-            assertEquals(callback.getValue().headers().get("Content-Type"),answer.headers().get("Content-Type"));
+            assertTrue(answer.success());assertEquals("hello",answer.output());
+            assertEquals(202,answer.statusCode());
+            assertEquals(wire.getContentType(),answer.headers().get("Content-Type"));
         }
     }
 
-    private CallbackDispatcher callbackDispatcher;
     private HandlerRegistry handlerRegistry;
     private InvocationRuntimeContextResolver runtimeContextResolver;
     private ColdStartTracker coldStartTracker;
@@ -75,19 +66,16 @@ class InvokeControllerTest {
 
     @BeforeEach
     void setUp() {
-        callbackDispatcher = mock(CallbackDispatcher.class);
         handlerRegistry = mock(HandlerRegistry.class);
         runtimeContextResolver = mock(InvocationRuntimeContextResolver.class);
         coldStartTracker = mock(ColdStartTracker.class);
         handler = mock(FunctionHandler.class);
         when(handlerRegistry.resolve()).thenReturn(handler);
-        when(callbackDispatcher.submit(anyString(), any(CallbackPayload.class), any())).thenReturn(true);
-        when(callbackDispatcher.submit(anyString(), any(CallbackPayload.class), any(), any())).thenReturn(true);
         when(runtimeContextResolver.resolve(any(), any()))
                 .thenReturn(new InvocationRuntimeContext("env-exec-id", null));
         when(coldStartTracker.firstInvocation()).thenReturn(false);
-        controller = new InvokeController(callbackDispatcher, handlerRegistry, runtimeContextResolver, coldStartTracker,
-                new HandlerExecutor(5000), new JsonOutputNormalizer(new ObjectMapper()));
+        controller = new InvokeController(handlerRegistry, runtimeContextResolver, coldStartTracker,
+                new HandlerExecutor(5000));
     }
 
     @Test
@@ -102,60 +90,8 @@ class InvokeControllerTest {
         assertEquals(200, response.getStatusCode().value());
         assertTrue(response.getBody() instanceof JsonNode);
         assertEquals("hello", ((JsonNode) response.getBody()).get("result").asText());
-        verify(callbackDispatcher).submit(eq("env-exec-id"), any(CallbackPayload.class), eq("trace-1"), isNull());
     }
 
-    @Test
-    void invoke_withDispatchAttemptHeader_sendsAttemptOnCallback() throws Exception {
-        MockWebServer callbackServer = new MockWebServer();
-        callbackServer.enqueue(new MockResponse().setResponseCode(204));
-        callbackServer.start();
-        ThreadPoolExecutor executor = new ThreadPoolExecutor(
-                1, 1, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(1));
-        try {
-            CallbackClient callbackClient = new CallbackClient(
-                    RestClient.builder().baseUrl(callbackServer.url("/").toString()).build(),
-                    new RuntimeSettings(
-                            "env-exec-id",
-                            null,
-                            callbackServer.url("/v1/internal/executions").toString(),
-                            "handler"),
-                    new ObjectMapper());
-            InvokeController callbackController = new InvokeController(
-                    new CallbackDispatcher(callbackClient, executor),
-                    handlerRegistry,
-                    runtimeContextResolver,
-                    coldStartTracker,
-                    new HandlerExecutor(5000),
-                    new JsonOutputNormalizer(new ObjectMapper()));
-            when(handler.handle(any())).thenReturn(Map.of("result", "hello"));
-            when(runtimeContextResolver.resolve(any(), any()))
-                    .thenReturn(new InvocationRuntimeContext("exec-dispatch-attempt", "trace-1"));
-
-            Method invoke = InvokeController.class.getMethod(
-                    "invoke",
-                    InvocationRequest.class,
-                    String.class,
-                    String.class,
-                    String.class
-            );
-            ResponseEntity<?> response = (ResponseEntity<?>) invoke.invoke(
-                    callbackController,
-                    new InvocationRequest("input", null),
-                    "exec-dispatch-attempt",
-                    "trace-1",
-                    "3"
-            );
-
-            assertEquals(200, response.getStatusCode().value());
-            RecordedRequest callback = callbackServer.takeRequest(2, TimeUnit.SECONDS);
-            assertNotNull(callback);
-            assertEquals("3", callback.getHeader("X-Dispatch-Attempt"));
-        } finally {
-            executor.shutdownNow();
-            callbackServer.shutdown();
-        }
-    }
 
     @Test
     void invokeController_delegatesExecutionIdAndTraceResolution() {
@@ -168,11 +104,10 @@ class InvokeControllerTest {
 
         assertEquals(200, response.getStatusCode().value());
         verify(runtimeContextResolver).resolve("header-exec-id", "trace-9");
-        verify(callbackDispatcher).submit(eq("resolved-exec-id"), any(CallbackPayload.class), eq("resolved-trace"), isNull());
     }
 
     @Test
-    void invoke_handlerThrows_returns500AndSendsErrorCallback() {
+    void invoke_handlerThrows_returns500() {
         when(handler.handle(any())).thenThrow(new RuntimeException("boom"));
         when(runtimeContextResolver.resolve(any(), any()))
                 .thenReturn(new InvocationRuntimeContext("env-exec-id", "t-1"));
@@ -184,15 +119,11 @@ class InvokeControllerTest {
         @SuppressWarnings("unchecked")
         Map<String, Object> body = (Map<String, Object>) response.getBody();
         assertEquals(Map.of("code", "HANDLER_ERROR", "message", "boom"), body.get("error"));
-        verify(callbackDispatcher).submit(
-                eq("env-exec-id"),
-                argThat((CallbackPayload p) -> !p.success()),
-                eq("t-1"),
-                isNull());
+        assertNull(response.getHeaders().getFirst("X-NanoFaaS-Function-Status"));
     }
 
     @Test
-    void invoke_handlerThrowsWithoutMessage_returnsStable500AndCallbackPayload() {
+    void invoke_handlerThrowsWithoutMessage_returnsStable500() {
         when(handler.handle(any())).thenThrow(new RuntimeException());
         when(runtimeContextResolver.resolve(any(), any()))
                 .thenReturn(new InvocationRuntimeContext("env-exec-id", "t-2"));
@@ -204,31 +135,8 @@ class InvokeControllerTest {
         @SuppressWarnings("unchecked")
         Map<String, Object> body = (Map<String, Object>) response.getBody();
         assertEquals(Map.of("code", "HANDLER_ERROR", "message", "Handler execution failed"), body.get("error"));
-        verify(callbackDispatcher).submit(
-                eq("env-exec-id"),
-                argThat((CallbackPayload p) -> !p.success() && p.error() != null
-                        && "HANDLER_ERROR".equals(p.error().code())
-                        && "Handler execution failed".equals(p.error().message())),
-                eq("t-2"),
-                isNull());
     }
 
-    @Test
-    void invoke_callbackFails_stillReturnsOk() {
-        when(handler.handle(any())).thenReturn("data");
-        when(callbackDispatcher.submit(anyString(), any(CallbackPayload.class), any())).thenReturn(false);
-        when(callbackDispatcher.submit(anyString(), any(CallbackPayload.class), any(), any())).thenReturn(false);
-        when(runtimeContextResolver.resolve(any(), any()))
-                .thenReturn(new InvocationRuntimeContext("env-exec-id", null));
-
-        InvocationRequest request = new InvocationRequest("input", null);
-        ResponseEntity<Object> response = controller.invoke(request, null, null);
-
-        assertEquals(503, response.getStatusCode().value());
-        assertEquals("1", response.getHeaders().getFirst("Retry-After"));
-        assertEquals(Map.of("error", Map.of("code", "RUNTIME_STOPPING",
-                "message", "Runtime is stopping")), response.getBody());
-    }
 
     @Test
     void invoke_noExecutionId_returnsBadRequest() {
@@ -254,43 +162,16 @@ class InvokeControllerTest {
 
     @SuppressWarnings("java:S2925") // the mocked handler must outlive the 50ms executor timeout: the 10s sleep guarantees the timeout fires while the handler is still running
     @Test
-    void invoke_handlerTimesOut_returns504AndSendsErrorCallback() {
+    void invoke_handlerTimesOut_returns504() {
         when(handler.handle(any())).thenAnswer(inv -> { Thread.sleep(10_000); return null; });
         controller = new InvokeController(
-            callbackDispatcher, handlerRegistry, runtimeContextResolver, coldStartTracker,
-            new HandlerExecutor(50), new JsonOutputNormalizer(new ObjectMapper())); // 50ms timeout
+            handlerRegistry, runtimeContextResolver, coldStartTracker, new HandlerExecutor(50)); // 50ms timeout
 
         ResponseEntity<Object> response = controller.invoke(new InvocationRequest("in", null), "exec-id", null);
 
         assertEquals(504, response.getStatusCode().value());
-        verify(callbackDispatcher).submit(
-            eq("env-exec-id"),
-            argThat((CallbackPayload p) -> !p.success() && "HANDLER_TIMEOUT".equals(p.error().code())),
-            any(),
-            isNull());
     }
 
-    @Test
-    void invoke_normalizesOutputOnceForResponseAndCallback() {
-        when(handler.handle(any())).thenReturn(Map.of("wordCount", 4, "topWords", List.of()));
-        when(runtimeContextResolver.resolve(any(), any()))
-                .thenReturn(new InvocationRuntimeContext("exec-normalized", "trace-normalized"));
-
-        ResponseEntity<Object> response = controller.invoke(
-                new InvocationRequest(Map.of("text", "the quick brown fox"), Map.of()),
-                "exec-normalized",
-                "trace-normalized");
-
-        assertEquals(200, response.getStatusCode().value());
-        assertTrue(response.getBody() instanceof JsonNode);
-        JsonNode body = (JsonNode) response.getBody();
-        assertEquals(4, body.get("wordCount").asInt());
-
-        ArgumentCaptor<CallbackPayload> payloadCaptor = ArgumentCaptor.forClass(CallbackPayload.class);
-        verify(callbackDispatcher).submit(eq("exec-normalized"), payloadCaptor.capture(), eq("trace-normalized"), isNull());
-        assertTrue(payloadCaptor.getValue().success());
-        assertEquals(4, payloadCaptor.getValue().output().get("wordCount").asInt());
-    }
 
     @Test
     void coldStartHeader_isReportedOnlyForFirstResolvedInvocation() {
@@ -323,10 +204,7 @@ class InvokeControllerTest {
         assertEquals(404, response.getStatusCode().value());
         assertEquals("application/json", response.getHeaders().getFirst("Content-Type"));
         assertEquals("true", response.getHeaders().getFirst("X-NanoFaaS-Function-Status"));
-
-        ArgumentCaptor<CallbackPayload> callback = ArgumentCaptor.forClass(CallbackPayload.class);
-        verify(callbackDispatcher).submit(eq("env-exec-id"), callback.capture(), isNull(), isNull());
-        assertEquals("application/json", callback.getValue().headers().get("Content-Type"));
+        assertEquals("{\"error\":\"not found\"}", response.getBody());
     }
 
     @Test
@@ -440,11 +318,6 @@ class InvokeControllerTest {
                 .andExpect(content().json("\"AAEC\""))
                 .andExpect(header().string("X-NanoFaaS-Function-Status", "true"))
                 .andExpect(header().string("X-NanoFaaS-Encoding", "base64"));
-
-        ArgumentCaptor<CallbackPayload> callback = ArgumentCaptor.forClass(CallbackPayload.class);
-        verify(callbackDispatcher).submit(eq("env-exec-id"), callback.capture(), isNull(), isNull());
-        assertEquals("image/png", callback.getValue().headers().get("Content-Type"));
-        assertEquals("AAEC", callback.getValue().output().asText());
     }
 
     @Test

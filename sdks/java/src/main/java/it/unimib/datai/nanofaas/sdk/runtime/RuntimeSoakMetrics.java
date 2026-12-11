@@ -8,12 +8,8 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnProperty(name = "nanofaas.metrics.profile", havingValue = "soak")
 final class RuntimeSoakMetrics {
-    RuntimeSoakMetrics(MeterRegistry registry, HandlerExecutor handlers, CallbackDispatcher callbacks) {
+    RuntimeSoakMetrics(MeterRegistry registry, HandlerExecutor handlers) {
         Gauge.builder("runtime_active_handlers", handlers, HandlerExecutor::activeHandlerCount)
-                .register(registry);
-        Gauge.builder("runtime_pending_callbacks", callbacks, CallbackDispatcher::pendingCallbackCount)
-                .register(registry);
-        Gauge.builder("runtime_pending_callback_bytes", callbacks, CallbackDispatcher::pendingCallbackBytes)
                 .register(registry);
     }
 }

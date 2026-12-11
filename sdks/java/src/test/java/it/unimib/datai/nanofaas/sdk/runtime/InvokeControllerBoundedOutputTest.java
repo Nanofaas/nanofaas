@@ -35,13 +35,12 @@ class InvokeControllerBoundedOutputTest {
             }
         });
         var mapper = JsonMapper.builder().addModule(module).build();
-        CallbackDispatcher callbacks = mock(CallbackDispatcher.class);
         HandlerRegistry registry = mock(HandlerRegistry.class);
         when(registry.resolve()).thenReturn(_ -> new StreamedValue());
         InvocationRuntimeContextResolver resolver = mock(InvocationRuntimeContextResolver.class);
         when(resolver.resolve(any(), any())).thenReturn(new InvocationRuntimeContext("exec", "trace"));
-        InvokeController controller = new InvokeController(callbacks, registry, resolver,
-                new ColdStartTracker(), new HandlerExecutor(1_000), new JsonOutputNormalizer(mapper),
+        InvokeController controller = new InvokeController(registry, resolver,
+                new ColdStartTracker(), new HandlerExecutor(1_000),
                 new RuntimePayloadLimits(mapper, 64));
 
         var response = controller.invoke(new InvocationRequest(Map.of(), null), "exec", "trace", "1");

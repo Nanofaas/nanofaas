@@ -12,7 +12,6 @@ import static org.mockito.Mockito.*;
 class InvokeControllerLimitsTest {
     @Test
     void handlerSaturationReturnsCanonicalRetryable429() throws Exception {
-        CallbackDispatcher callbacks = mock(CallbackDispatcher.class);
         HandlerExecutor handlers = mock(HandlerExecutor.class);
         when(handlers.execute(any(), any())).thenThrow(new HandlerSaturatedException());
         HandlerRegistry registry = mock(HandlerRegistry.class);
@@ -20,8 +19,8 @@ class InvokeControllerLimitsTest {
         InvocationRuntimeContextResolver resolver = mock(InvocationRuntimeContextResolver.class);
         when(resolver.resolve(any(), any())).thenReturn(new InvocationRuntimeContext("exec", "trace"));
         var mapper = JsonMapper.builder().build();
-        InvokeController controller = new InvokeController(callbacks, registry, resolver,
-                new ColdStartTracker(), handlers, new JsonOutputNormalizer(mapper),
+        InvokeController controller = new InvokeController(registry, resolver,
+                new ColdStartTracker(), handlers,
                 new RuntimePayloadLimits(mapper, 1024));
 
         var response = controller.invoke(new InvocationRequest(Map.of(), null), "exec", "trace", "1");
@@ -34,7 +33,6 @@ class InvokeControllerLimitsTest {
 
     @Test
     void stoppedRuntimeReturnsCanonicalRetryable503() throws Exception {
-        CallbackDispatcher callbacks = mock(CallbackDispatcher.class);
         HandlerExecutor handlers = mock(HandlerExecutor.class);
         when(handlers.execute(any(), any())).thenThrow(new RuntimeStoppingException());
         HandlerRegistry registry = mock(HandlerRegistry.class);
@@ -42,8 +40,8 @@ class InvokeControllerLimitsTest {
         InvocationRuntimeContextResolver resolver = mock(InvocationRuntimeContextResolver.class);
         when(resolver.resolve(any(), any())).thenReturn(new InvocationRuntimeContext("exec", "trace"));
         var mapper = JsonMapper.builder().build();
-        InvokeController controller = new InvokeController(callbacks, registry, resolver,
-                new ColdStartTracker(), handlers, new JsonOutputNormalizer(mapper),
+        InvokeController controller = new InvokeController(registry, resolver,
+                new ColdStartTracker(), handlers,
                 new RuntimePayloadLimits(mapper, 1024));
 
         var response = controller.invoke(new InvocationRequest(Map.of(), null), "exec", "trace", "1");
@@ -52,37 +50,16 @@ class InvokeControllerLimitsTest {
         assertEquals("1", response.getHeaders().getFirst("Retry-After"));
     }
 
-    @Test
-    void callbackSaturationRejectsBeforeHandlerWithCanonicalRetryable429() {
-        CallbackDispatcher callbacks = mock(CallbackDispatcher.class);
-        when(callbacks.reserveInvocation()).thenThrow(new CallbackSaturatedException());
-        HandlerRegistry registry = mock(HandlerRegistry.class);
-        var invoked = new java.util.concurrent.atomic.AtomicBoolean();
-        when(registry.resolve()).thenReturn(_ -> { invoked.set(true); return "bad"; });
-        InvocationRuntimeContextResolver resolver = mock(InvocationRuntimeContextResolver.class);
-        when(resolver.resolve(any(), any())).thenReturn(new InvocationRuntimeContext("exec", "trace"));
-        var mapper = JsonMapper.builder().build();
-        InvokeController controller = new InvokeController(callbacks, registry, resolver,
-                new ColdStartTracker(), new HandlerExecutor(1_000), new JsonOutputNormalizer(mapper),
-                new RuntimePayloadLimits(mapper, 1024));
-
-        var response = controller.invoke(new InvocationRequest(Map.of(), null), "exec", "trace", "1");
-
-        assertEquals(429, response.getStatusCode().value());
-        assertEquals("1", response.getHeaders().getFirst("Retry-After"));
-        assertFalse(invoked.get());
-    }
 
     @Test
-    void oversizedOutputReturnsCanonical500AndStillSubmitsBoundedErrorCallback() {
-        CallbackDispatcher callbacks = mock(CallbackDispatcher.class);
+    void oversizedOutputReturnsCanonical500() {
         HandlerRegistry registry = mock(HandlerRegistry.class);
         when(registry.resolve()).thenReturn(_ -> Map.of("value", "01234567890123456789"));
         InvocationRuntimeContextResolver resolver = mock(InvocationRuntimeContextResolver.class);
         when(resolver.resolve(any(), any())).thenReturn(new InvocationRuntimeContext("exec", "trace"));
         var mapper = JsonMapper.builder().build();
-        InvokeController controller = new InvokeController(callbacks, registry, resolver,
-                new ColdStartTracker(), new HandlerExecutor(1_000), new JsonOutputNormalizer(mapper),
+        InvokeController controller = new InvokeController(registry, resolver,
+                new ColdStartTracker(), new HandlerExecutor(1_000),
                 new RuntimePayloadLimits(mapper, 16));
 
         var response = controller.invoke(new InvocationRequest(Map.of(), null), "exec", "trace", "1");
@@ -90,6 +67,5 @@ class InvokeControllerLimitsTest {
         assertEquals(500, response.getStatusCode().value());
         assertEquals(Map.of("error", Map.of("code", "RUNTIME_OUTPUT_TOO_LARGE",
                 "message", "Runtime output exceeds configured byte limit")), response.getBody());
-        verify(callbacks).submit(eq("exec"), argThat(payload -> !payload.success()), eq("trace"), eq("1"));
     }
 }

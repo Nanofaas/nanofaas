@@ -1,59 +1,38 @@
 package it.unimib.datai.nanofaas.sdk.lite;
 
 import it.unimib.datai.nanofaas.common.model.InvocationRequest;
-import it.unimib.datai.nanofaas.common.model.InvocationResult;
 import it.unimib.datai.nanofaas.common.runtime.FunctionHandler;
 import it.unimib.datai.nanofaas.sdk.lite.handler.InvokeHandler;
 import it.unimib.datai.nanofaas.sdk.lite.handler.HealthHandler;
-import it.unimib.datai.nanofaas.sdk.lite.callback.CallbackClient;
-import it.unimib.datai.nanofaas.sdk.lite.callback.CorpusCallbackClientFactory;
 import it.unimib.datai.nanofaas.sdk.lite.metrics.RuntimeMetrics;
 import com.sun.net.httpserver.*;
 import java.io.*;
 import java.net.*;
-import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.*;
-import java.util.concurrent.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class CorpusRuntimeDriver implements AutoCloseable {
     final SaturationRuntimeHarness h;
-    final CorpusCallbackExecutor callbacks = new CorpusCallbackExecutor();
     final Object limits;
     final InvokeHandler handler;
     final RuntimeMetrics metrics = new RuntimeMetrics("corpus");
-    final HttpClient http = HttpClient.newHttpClient();
-    final CallbackClient client;
-    final CountDownLatch callbackRelease = new CountDownLatch(1);
-    final CountDownLatch callbackBlocked = new CountDownLatch(1);
-    final Class<?> limitsType;
 
     CorpusRuntimeDriver(SaturationRuntimeHarness h) throws Exception {
         this.h = h;
         var c = h.config;
-        limitsType = Class.forName("it.unimib.datai.nanofaas.sdk.lite.handler.RuntimeLimits");
-        var constructor = limitsType.getDeclaredConstructor(int.class, int.class, long.class,
-                int.class, int.class, int.class, int.class, int.class, int.class, int.class);
+        Class<?> limitsType = Class.forName("it.unimib.datai.nanofaas.sdk.lite.handler.RuntimeLimits");
+        var constructor = limitsType.getDeclaredConstructor(int.class, int.class, int.class, int.class, int.class);
         constructor.setAccessible(true);
-        // Single payload cap is not separately specified by the corpus; a 512-byte queued
-        // fixture fits under its aggregate cap. Normal invocation rows use the full cap.
-        int payloadCap = h.hasAction("fill-callback-capacity") ? 512 : c.path("maxPendingCallbackBytes").asInt();
         limits = constructor.newInstance(c.path("maxConcurrentHandlers").asInt(),
-                c.path("maxPendingCallbacks").asInt(), c.path("maxPendingCallbackBytes").asLong(),
-                c.path("maxInputBytes").asInt(), c.path("maxOutputBytes").asInt(), payloadCap,
-                c.path("bodyReadTimeoutMs").asInt(), c.path("callbackAttemptTimeoutMs").asInt(),
-                c.path("callbackMaxAttempts").asInt(), c.path("shutdownTimeoutMs").asInt());
-        client = CorpusCallbackClientFactory.create(http, CorpusTestSupport.MAPPER, h.callbackUrl(),
-                c.path("callbackAttemptTimeoutMs").asLong(), c.path("callbackMaxAttempts").asInt());
-        assertTrue(client.sendResult("fixture", InvocationResult.success(Map.of("result", "ok")), null, "1"),
-                "transport warm-up");
+                c.path("maxInputBytes").asInt(), c.path("maxOutputBytes").asInt(),
+                c.path("bodyReadTimeoutMs").asInt(), c.path("shutdownTimeoutMs").asInt());
         var handlerConstructor = InvokeHandler.class.getDeclaredConstructor(FunctionHandler.class,
-                CallbackClient.class, RuntimeMetrics.class, com.fasterxml.jackson.databind.ObjectMapper.class,
-                String.class, ThreadPoolExecutor.class, long.class, limitsType, boolean.class);
+                RuntimeMetrics.class, com.fasterxml.jackson.databind.ObjectMapper.class,
+                String.class, long.class, limitsType);
         handlerConstructor.setAccessible(true);
-        handler = handlerConstructor.newInstance((FunctionHandler) h::handle, client, metrics,
-                CorpusTestSupport.MAPPER, "corpus", callbacks, c.path("handlerTimeoutMs").asLong(), limits, true);
+        handler = handlerConstructor.newInstance((FunctionHandler) h::handle, metrics,
+                CorpusTestSupport.MAPPER, "corpus", c.path("handlerTimeoutMs").asLong(), limits);
     }
     void invoke(SaturationRuntimeHarness.Call call) throws Exception {
         MemoryExchange exchange = new MemoryExchange(call);
@@ -80,61 +59,34 @@ final class CorpusRuntimeDriver implements AutoCloseable {
         call.response = response;
     }
     void executeFixtureHandler() throws Exception {
-        CorpusCallbackExecutor.call(handler, "invokeWithTimeout", new Class<?>[]{InvocationRequest.class},
+        call(handler, "invokeWithTimeout", new Class<?>[]{InvocationRequest.class},
                 new InvocationRequest(Map.of("id", "fixture"), null));
     }
-    AutoCloseable reserveCallback() throws Exception {
-        var reservation = (AutoCloseable) CorpusCallbackExecutor.call(limits, "tryReserveCallback", new Class<?>[]{});
-        assertNotNull(reservation);
-        return reservation;
-    }
-    void fillCallback() throws Exception {
-        callbacks.execute(() -> {
-            callbackBlocked.countDown();
-            try { callbackRelease.await(); } catch (InterruptedException _) { Thread.currentThread().interrupt(); }
-        });
-        SaturationRuntimeHarness.await(callbackBlocked);
-        int bytes = 512;
-        int overhead = CorpusTestSupport.MAPPER.writeValueAsBytes(
-                it.unimib.datai.nanofaas.sdk.lite.callback.CallbackPayload.from(InvocationResult.success(""))).length;
-        var result = InvocationResult.success("x".repeat(bytes - overhead));
-        var reservation = reserveCallback();
-        Object handoff = CorpusCallbackExecutor.call(handler, "dispatchCallback",
-                new Class<?>[]{reservation.getClass(), String.class, InvocationResult.class, String.class, String.class},
-                reservation, "fixture", result, null, "1");
-        assertEquals("ACCEPTED", handoff.toString());
-        assertEquals(1, callbacks.getQueue().size(), "fixture must occupy the real callback queue");
-    }
-    void releaseCallbacks() { callbackRelease.countDown(); }
-    long counter(String name) {
-        try { return ((Number) CorpusCallbackExecutor.call(limits, name, new Class<?>[]{})).longValue(); }
+    int activeHandlers() {
+        try { return ((Number) call(limits, "activeHandlers", new Class<?>[]{})).intValue(); }
         catch (Exception ex) { throw new AssertionError(ex); }
     }
-    int activeHandlers() { return (int) counter("activeHandlers"); }
-    int pendingCallbacks() { return (int) counter("pendingCallbacks"); }
-    long pendingCallbackBytes() { return counter("pendingCallbackBytes"); }
-    long serializedCallbackBytes() { return callbacks.retainedBytes(); }
-    double callbackFailures() {
-        var counter = (io.prometheus.metrics.core.metrics.Counter) CorpusCallbackExecutor.field(metrics, "callbackFailures");
-        return counter.labelValues("corpus").get();
-    }
-    void awaitDrain() {
-        SaturationRuntimeHarness.until(() -> pendingCallbacks() == 0 && activeHandlers() == 0
-                && callbacks.getActiveCount() == 0 && callbacks.getQueue().isEmpty());
-    }
+    void awaitDrain() { SaturationRuntimeHarness.until(() -> activeHandlers() == 0); }
     void beginStop() { handler.beginStop(); }
     void stop() { handler.shutdown(Duration.ofMillis(h.config.path("shutdownTimeoutMs").asLong())); }
-    boolean isStopped() { return callbacks.isTerminated() && activeHandlers() == 0; }
+    boolean isStopped() { return activeHandlers() == 0; }
     boolean healthy() throws Exception {
         MemoryExchange exchange = new MemoryExchange(null);
         new HealthHandler().handle(exchange);
         return exchange.status == 200;
     }
-    @Override public void close() throws Exception {
-        releaseCallbacks();
+    @Override public void close() {
         handler.shutdown(Duration.ofSeconds(1));
-        assertTrue(callbacks.awaitTermination(4, TimeUnit.SECONDS));
-        http.close();
+    }
+    static Object call(Object target, String name, Class<?>[] types, Object... args) throws Exception {
+        var method = target.getClass().getDeclaredMethod(name, types);
+        method.setAccessible(true);
+        try { return method.invoke(target, args); }
+        catch (java.lang.reflect.InvocationTargetException ex) {
+            if (ex.getCause() instanceof Exception cause) throw cause;
+            if (ex.getCause() instanceof Error cause) throw cause;
+            throw ex;
+        }
     }
     /** Captures real HttpHandler output; cancellation interrupts the owned request thread. */
     private static final class MemoryExchange extends HttpExchange {

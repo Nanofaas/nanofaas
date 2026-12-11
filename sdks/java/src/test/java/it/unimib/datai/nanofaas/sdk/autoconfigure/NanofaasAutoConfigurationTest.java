@@ -20,13 +20,11 @@ class NanofaasAutoConfigurationTest {
                 .withPropertyValues(
                         "EXECUTION_ID=exec-123",
                         "TRACE_ID=trace-456",
-                        "CALLBACK_URL=http://callback",
                         "FUNCTION_HANDLER=testHandler")
                 .run(context -> {
                     RuntimeSettings runtimeSettings = context.getBean(RuntimeSettings.class);
                     assertThat(runtimeSettings.executionId()).isEqualTo("exec-123");
                     assertThat(runtimeSettings.traceId()).isEqualTo("trace-456");
-                    assertThat(runtimeSettings.callbackUrl()).isEqualTo("http://callback");
                     assertThat(runtimeSettings.functionHandler()).isEqualTo("testHandler");
                 });
     }
@@ -37,13 +35,11 @@ class NanofaasAutoConfigurationTest {
                 .withPropertyValues(
                         "EXECUTION_ID= ",
                         "TRACE_ID=",
-                        "CALLBACK_URL=\t",
                         "FUNCTION_HANDLER=")
                 .run(context -> {
                     RuntimeSettings runtimeSettings = context.getBean(RuntimeSettings.class);
                     assertThat(runtimeSettings.executionId()).isNull();
                     assertThat(runtimeSettings.traceId()).isNull();
-                    assertThat(runtimeSettings.callbackUrl()).isNull();
                     assertThat(runtimeSettings.functionHandler()).isNull();
                 });
     }

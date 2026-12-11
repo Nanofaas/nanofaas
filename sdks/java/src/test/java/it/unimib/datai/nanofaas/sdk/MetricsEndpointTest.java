@@ -11,6 +11,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import it.unimib.datai.nanofaas.sdk.runtime.HandlerRegistry;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -64,6 +65,6 @@ class MetricsEndpointTest {
                 .andExpect(content().string(containsString("runtime_invocation_duration_seconds")))
                 .andExpect(content().string(containsString("runtime_in_flight")))
                 .andExpect(content().string(containsString("runtime_cold_start")))
-                .andExpect(content().string(containsString("runtime_callback_failures")));
+                .andExpect(content().string(not(containsString("runtime_callback_failures"))));
     }
 }

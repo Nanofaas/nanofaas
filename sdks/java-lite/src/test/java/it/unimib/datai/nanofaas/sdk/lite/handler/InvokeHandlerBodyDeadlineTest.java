@@ -5,7 +5,6 @@ import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpContext;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpPrincipal;
-import it.unimib.datai.nanofaas.sdk.lite.callback.CallbackClient;
 import it.unimib.datai.nanofaas.sdk.lite.metrics.RuntimeMetrics;
 import org.junit.jupiter.api.Test;
 
@@ -31,14 +30,11 @@ class InvokeHandlerBodyDeadlineTest {
                 SharedFailureWireCorpusTest.find("sdks/runtime-contract/failure-wire-corpus.json")));
         var config = corpus.path("config");
         var expected = corpus.path("contractDefinitions").path("ingress-io-timeout");
-        RuntimeLimits limits = new RuntimeLimits(1, 1, 2_048, 1_024, 1_024, 1_024,
-                config.path("bodyReadTimeoutMs").asInt(), config.path("callbackAttemptTimeoutMs").asInt(),
-                config.path("callbackMaxAttempts").asInt(), config.path("deadlineMs").asInt());
-        ThreadPoolExecutor callbacks = new ThreadPoolExecutor(
-                1, 1, 0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(1));
+        RuntimeLimits limits = new RuntimeLimits(1, 1_024, 1_024,
+                config.path("bodyReadTimeoutMs").asInt(), config.path("deadlineMs").asInt());
         java.util.concurrent.atomic.AtomicBoolean called = new java.util.concurrent.atomic.AtomicBoolean();
-        InvokeHandler handler = new InvokeHandler(request -> { called.set(true); return request.input(); }, new CallbackClient(mapper, null),
-                new RuntimeMetrics("body-deadline"), mapper, "body-deadline", callbacks, 1_000, limits);
+        InvokeHandler handler = new InvokeHandler(request -> { called.set(true); return request.input(); },
+                new RuntimeMetrics("body-deadline"), mapper, "body-deadline", 1_000, limits);
         BlockingExchange exchange = new BlockingExchange();
         long started = System.nanoTime();
         try {
@@ -48,24 +44,21 @@ class InvokeHandlerBodyDeadlineTest {
             assertEquals(expected.path("handlerStarted").asBoolean(), called.get());
             assertEquals(expected.path("errorCode").asText(), mapper.readTree(exchange.body.toByteArray()).path("error").path("code").asText());
             assertEquals(0, exchange.release.getCount(), "physical input stream released");
-            assertEquals(corpus.path("finalCounters").path("pendingCallbacks").asInt(), limits.pendingCallbacks());
-            assertEquals(corpus.path("finalCounters").path("pendingCallbackBytes").asLong(), limits.pendingCallbackBytes());
+
             assertEquals(corpus.path("finalCounters").path("activeHandlers").asInt(), limits.activeHandlers());
             assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started) < config.path("deadlineMs").asLong());
         } finally {
             exchange.release.countDown();
             handler.shutdown(java.time.Duration.ofMillis(100));
-            callbacks.shutdownNow();
+
         }
     }
 
     @Test
     void timeoutCleanupDoesNotDrainTheInputOnTheCoordinatorThread() throws Exception {
         ObjectMapper mapper = new ObjectMapper();
-        var limits = new RuntimeLimits(1, 1, 2048, 1024, 1024, 1024, 40, 100, 1, 1000);
-        var callbacks = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(1));
-        var handler = new InvokeHandler(request -> { throw new AssertionError("handler must not start"); },
-                new CallbackClient(mapper, null), new RuntimeMetrics("cleanup-race"), mapper, "cleanup-race", callbacks, 1000, limits);
+        var limits = new RuntimeLimits(1, 1024, 1024, 40, 1000);
+        var handler = new InvokeHandler(request -> { throw new AssertionError("handler must not start"); }, new RuntimeMetrics("cleanup-race"), mapper, "cleanup-race", 1000, limits);
         var exchange = new BlockingExchange(true);
         var invocation = new java.util.concurrent.FutureTask<Void>(() -> { handler.handle(exchange); return null; });
         Thread coordinator = Thread.ofVirtual().start(invocation);
@@ -77,11 +70,11 @@ class InvokeHandlerBodyDeadlineTest {
             exchange.allowReaderCleanup.countDown();
             invocation.get(2, TimeUnit.SECONDS);
             assertEquals(408, exchange.status);
-            assertEquals(0, limits.pendingCallbacks());
+
             assertEquals(0, exchange.release.getCount());
         } finally {
             exchange.coordinatorCloseRelease.countDown(); exchange.allowReaderCleanup.countDown(); exchange.release.countDown();
-            coordinator.join(2000); handler.shutdown(java.time.Duration.ofSeconds(1)); callbacks.shutdownNow();
+            coordinator.join(2000); handler.shutdown(java.time.Duration.ofSeconds(1));
         }
     }
 
