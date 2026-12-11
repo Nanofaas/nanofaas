@@ -124,6 +124,16 @@ def test_function_pods_get_no_callback_url_even_from_old_values():
         assert "CALLBACKURL" not in out, out
 
 
+def test_install_notes_warn_about_an_old_callback_url_value():
+    """The value has no effect any more, so the operator is told to remove it."""
+    def notes(*extra):
+        result = subprocess.run(["helm", "install", "nanofaas", str(CHART), "--dry-run=client", *extra],
+                                check=True, capture_output=True, text=True)
+        return result.stdout.split("NOTES:", 1)[1]
+    assert "callbackUrl" not in notes()
+    assert "controlPlane.callbackUrl is no longer used" in notes("--set", "controlPlane.callbackUrl=http://proxy:1/cb")
+
+
 def test_raw_manifest_io_worker_count_matches_its_cpu_limit():
     """deploy/k8s is static, so its loop count must track its own limit by the chart's rule."""
     manifest = (REPO_ROOT / "deploy" / "k8s" / "control-plane-deployment.yaml").read_text()

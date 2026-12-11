@@ -722,7 +722,9 @@ synchronous invocations and for queued ones read by polling alike. SDK runtimes 
 a completion callback, and the providers no longer give function containers a `CALLBACK_URL`:
 `nanofaas.k8s.callback-url`, `nanofaas.container-local.callback-url`,
 `nanofaas.containerd.callback-url`, the chart's `controlPlane.callbackUrl` and
-`NANOFAAS_K8S_CALLBACKURL` were removed and are ignored if an old configuration still sets them.
+`NANOFAAS_K8S_CALLBACKURL` were removed. An old configuration that still sets one has no effect:
+the control plane logs a warning naming the key at startup, and the chart's install notes name
+`controlPlane.callbackUrl`.
 A `CALLBACK_URL` in a function's own `env` is still dropped. `POST
 /v1/internal/executions/{executionId}:complete` remains for the one-shot watchdog and for warm
 images from before this change during a mixed upgrade: an attempt concludes once, and a

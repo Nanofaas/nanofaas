@@ -10,3 +10,7 @@ Invoke a function (example, replace the function name with any registered demo s
   curl -X POST http://localhost:8080/v1/functions/word-stats-go:invoke \
     -H 'Content-Type: application/json' \
     -d '{"input":{"text":"hello hello world"}}'
+{{- if .Values.controlPlane.callbackUrl }}
+
+WARNING: controlPlane.callbackUrl is no longer used: warm functions answer over HTTP. Remove it from your values.
+{{- end }}
