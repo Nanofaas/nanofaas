@@ -30,13 +30,6 @@ class ASGITestClient:
             async with httpx.AsyncClient(
                 transport=transport, base_url="http://testserver"
             ) as client:
-                response = await client.request(method, path, **kwargs)
-                if self.runtime is not None:
-                    while True:
-                        tasks = tuple(self.runtime._runtime_work._callback_tasks)
-                        if not tasks:
-                            break
-                        await asyncio.gather(*tasks, return_exceptions=True)
-                return response
+                return await client.request(method, path, **kwargs)
 
         return asyncio.run(exchange())

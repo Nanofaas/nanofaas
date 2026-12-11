@@ -31,39 +31,27 @@ def handle(input_data):
 | Environment Variable | Description |
 |----------------------|-------------|
 | `HANDLER_MODULE` | Python module containing the decorated function |
-| `CALLBACK_URL` | nanoFaaS control-plane callback endpoint |
 | `EXECUTION_ID` | Default execution ID for one-shot mode |
 | `NANOFAAS_HANDLER_TIMEOUT` | Handler wait timeout in milliseconds (default `30000`) |
 | `NANOFAAS_MAX_CONCURRENT_HANDLERS` | Maximum physically active handlers (default `32`) |
-| `NANOFAAS_CALLBACK_WORKERS` | Runtime-owned callback HTTP workers (default `2`) |
-| `NANOFAAS_MAX_PENDING_CALLBACKS` | Pending callback count cap (default `128`) |
 | `NANOFAAS_MAX_INPUT_BYTES` | Invocation request-body cap (default `1048576`) |
 | `NANOFAAS_MAX_OUTPUT_BYTES` | Handler output cap (default `1048576`) |
-| `NANOFAAS_MAX_CALLBACK_PAYLOAD_BYTES` | Single serialized callback cap (default `2097152`) |
-| `NANOFAAS_MAX_PENDING_CALLBACK_BYTES` | Aggregate pending callback-byte cap (default `16777216`) |
 | `NANOFAAS_BODY_READ_TIMEOUT` | Request-body read timeout in milliseconds (default `5000`) |
-| `NANOFAAS_CALLBACK_ATTEMPT_TIMEOUT` | Total callback attempt timeout, including worker wait, in milliseconds (default `5000`) |
-| `NANOFAAS_CALLBACK_MAX_ATTEMPTS` | Callback delivery attempt count (default `3`) |
 | `NANOFAAS_SHUTDOWN_TIMEOUT` | Physical drain deadline in milliseconds (default `5000`) |
 
 All count and byte limits must be positive integers. Timeouts must be finite and positive.
-The single-callback limit cannot exceed the aggregate pending-callback-byte limit.
-A callback that is not delivered (attempts exhausted, or a permanent 4xx) increments
-`runtime_callback_delivery_failures_total{function=...}`; its only label is the
-process-local function name, keeping callback failure cardinality bounded.
 
-Callback delivery uses HTTPX asynchronously with at most two concurrent attempts by
-default. The total attempt deadline includes waiting for a worker, connect, upload,
-response headers and all redirects. Response bodies are not consumed; connections
-are closed before releasing callback count and byte reservations. Cleanup is bounded
-to at most 100 ms and preserves the original failure. Synchronous handlers retain
-their separate executor.
-
-Redirects 301/302/303 change POST to GET; 307/308 preserve POST and its payload.
-At most 30 redirects share the same attempt budget. Status 204 succeeds; permanent
-4xx responses end delivery, except 408 and 429, which retry like 5xx and transport
-failures. Three attempts are made by default, retaining execution, dispatch and trace
-identity across retries.
+The result of a warm invocation travels only in the `/invoke` response: the runtime
+never posts a completion callback, and `CALLBACK_URL` and `X-Callback-Url` are ignored.
+`NANOFAAS_CALLBACK_WORKERS`, `NANOFAAS_MAX_PENDING_CALLBACKS`,
+`NANOFAAS_MAX_CALLBACK_PAYLOAD_BYTES`, `NANOFAAS_MAX_PENDING_CALLBACK_BYTES`,
+`NANOFAAS_CALLBACK_ATTEMPT_TIMEOUT`, `NANOFAAS_CALLBACK_MAX_ATTEMPTS` and the
+`runtime_pending_callbacks`, `runtime_pending_callback_bytes`,
+`runtime_active_callback_workers` and `runtime_callback_delivery_failures_total` metrics
+were removed, and `httpx` is no longer a runtime dependency. A malformed JSON body gets
+`400 INVALID_JSON` before the handler starts, with or without an execution ID; the ID is
+checked only once the body has been read. A stopping runtime answers `503 RUNTIME_STOPPING`
+even when its handler slots are full.
 
 ### 3. Local Development
 

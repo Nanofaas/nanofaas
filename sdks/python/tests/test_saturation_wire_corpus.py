@@ -30,7 +30,6 @@ class ScenarioProjection:
     request_ids: tuple[str, ...]
     action_count: int
     deadline_ms: int
-    callback_states: tuple[tuple[bool, bool, bool, int], ...]
     observations: tuple[str, ...]
     final_counters: tuple[tuple[str, int], ...]
 
@@ -52,17 +51,13 @@ def _touch_complete_typed_model(corpus):
     )
     for field in (
         "actorActionCompatibility", "handlerLifecycles", "handlerBehaviorLifecycleRefs",
-        "callbackLifecycles", "callbackBehaviorLifecycleRefs", "wireOutcomes",
-        "callbackEnvelopes", "callbackRequestTemplate", "sizeRelationOperators",
-        "finalCountersRule", "identityRules", "crossFieldRules", "observationSets",
+        "wireOutcomes", "sizeRelationOperators", "finalCountersRule", "identityRules", "crossFieldRules", "observationSets",
     ):
         assert field in definitions
     assert all(isinstance(value, list) for value in definitions["actorActionCompatibility"].values())
     assert all(isinstance(rule["operator"], str) for rule in (
         definitions["identityRules"] + definitions["crossFieldRules"]
     ))
-    callback_template = definitions["callbackRequestTemplate"]
-    assert all(key in callback_template for key in ("method", "url", "headers"))
     assert all(
         isinstance(value, int)
         for config in corpus["runtimeConfigurations"].values()
@@ -74,7 +69,7 @@ def _touch_complete_typed_model(corpus):
         assert all(isinstance(value, int) for value in scenario["initialCounters"].values())
         for request in scenario["requests"]:
             assert all(key in request["metadata"] for key in (
-                "executionId", "dispatchAttempt", "traceId", "callbackUrl"
+                "executionId", "dispatchAttempt", "traceId"
             ))
             assert isinstance(request["payload"]["inputBytes"], int)
             assert isinstance(request["payload"]["relationToInputLimit"], str)
@@ -82,8 +77,6 @@ def _touch_complete_typed_model(corpus):
             assert all(key in handler for key in (
                 "requestId", "behavior", "outputBytes", "outputRelationToLimit", "barrier"
             ))
-        for callback in scenario["backend"]["callbacks"]:
-            assert all(key in callback for key in ("requestId", "behavior", "barrier"))
         for barrier in scenario["harness"]["barriers"]:
             assert isinstance(barrier["id"], str) and isinstance(barrier["initialState"], str)
         for action in scenario["harness"]["actions"]:
@@ -97,16 +90,7 @@ def _touch_complete_typed_model(corpus):
             assert isinstance(handler["lifecycleRef"], str)
             assert isinstance(handler["started"], bool)
             assert isinstance(handler["cancelRequested"], bool)
-        for callback in expected["callbacks"]:
-            assert isinstance(callback["lifecycleRef"], str)
-            assert isinstance(callback["envelopeRef"], str)
-            assert isinstance(callback["required"], bool)
-            assert isinstance(callback["attempted"], bool)
-            assert isinstance(callback["delivered"], bool)
-            assert isinstance(callback["dispatchAttempts"], list)
-            projection = callback["requestProjection"]
-            if projection is not None:
-                assert all(key in projection for key in ("method", "url", "headers", "payload"))
+        assert "callbacks" not in expected, "warm completion has no callback expectations"
         assert all(key in expected["identity"] for key in (
             "executionId", "requestDispatchAttempts", "runtimeRedispatchCount"
         ))
@@ -138,10 +122,6 @@ def test_consumes_the_shared_runtime_saturation_wire_contract():
             request_ids=tuple(request["id"] for request in scenario["requests"]),
             action_count=len(scenario["harness"]["actions"]),
             deadline_ms=scenario["deadlineMs"],
-            callback_states=tuple(
-                (callback["required"], callback["attempted"], callback["delivered"], callback["attempts"])
-                for callback in scenario["expected"]["callbacks"]
-            ),
             observations=tuple(scenario["expected"]["observations"]),
             final_counters=tuple(sorted(scenario["expected"]["finalCounters"].items())),
         )
@@ -156,11 +136,6 @@ def test_consumes_the_shared_runtime_saturation_wire_contract():
         0 < projection.deadline_ms <= corpus["policy"]["maximumScenarioDeadlineMs"]
         for projection in projections
     )
-    assert all(
-        all(isinstance(value, bool) for value in callback[:3])
-        for projection in projections
-        for callback in projection.callback_states
-    )
     assert all(not any(dict(projection.final_counters).values()) for projection in projections)
     assert corpus["mutationTests"]
 
@@ -168,21 +143,12 @@ def test_consumes_the_shared_runtime_saturation_wire_contract():
 def test_executes_every_shared_scenario_against_the_python_runtime():
     summary = execute_corpus_against_runtime(CORPUS)
 
-    assert summary.scenarios == 12
+    assert summary.scenarios == 10
     assert summary.barriers == 3
-    assert summary.callbacks == 8
-    assert summary.callback_attempts == 10
     assert summary.stops == 2
     assert summary.restarts == 1
-    assert summary.observations == 53
-    assert summary.nonzero_counters == (
-        "activeHandlers",
-        "inputBytes",
-        "outputBytes",
-        "pendingCallbackBytes",
-        "pendingCallbacks",
-        "serializedCallbackBytes",
-    )
+    assert summary.observations == 32
+    assert summary.nonzero_counters == ("activeHandlers", "inputBytes", "outputBytes")
 
 
 def _write_mutated_corpus(tmp_path, mutate):
@@ -219,10 +185,9 @@ def test_runtime_adapter_health_probe_uses_the_asgi_route(monkeypatch):
         raise AssertionError("adapter called health() instead of GET /health")
 
     monkeypatch.setattr(runtime, "health", direct_health_call_is_forbidden)
-    monkeypatch.setattr(runtime.callback_transport, "post_callback", harness.callback_post)
 
     async def exercise():
-        for name in ("start-runtime", "fill-callback-capacity", "probe-health"):
+        for name in ("start-runtime", "fill-handler-capacity", "probe-health"):
             await harness._run_action(
                 next(
                     item
@@ -238,7 +203,7 @@ def test_runtime_adapter_health_probe_uses_the_asgi_route(monkeypatch):
         assert response.status_code == 200
         assert response.json() == {"status": "ok"}
     finally:
-        harness.callback_filler_release.set()
+        harness.handler_filler_release.set()
         asyncio.run(runtime._runtime_work.shutdown(0.5))
         monkeypatch.undo()
         importlib.reload(runtime_app)
@@ -260,12 +225,12 @@ def test_runtime_adapter_rejects_unverifiable_redispatch_action(tmp_path):
         execute_corpus_against_runtime(_write_mutated_corpus(tmp_path, mutate))
 
 
-@pytest.mark.parametrize("field,value", [("required", False), ("terminal", "exhausted")])
-def test_runtime_adapter_rejects_mutated_callback_lifecycle(
+@pytest.mark.parametrize("field,value", [("started", False), ("terminal", "failed")])
+def test_runtime_adapter_rejects_mutated_handler_lifecycle(
     tmp_path, field, value
 ):
     def mutate(corpus):
-        corpus["scenarios"][0]["expected"]["callbacks"][0][field] = value
+        corpus["scenarios"][0]["expected"]["handlers"][0][field] = value
 
     with pytest.raises(AssertionError):
         execute_corpus_against_runtime(_write_mutated_corpus(tmp_path, mutate))

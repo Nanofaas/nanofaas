@@ -39,7 +39,7 @@ def main(image):
                         "nanofaas.runtime.app:app", "--host", "127.0.0.1", "--port", str(port)],
                        check=True, capture_output=True)
         subprocess.run(["docker", "exec", name, "python", "-c",
-                        "import httpx, importlib.util; assert importlib.util.find_spec('pytest') is None; assert importlib.util.find_spec('requests') is None"],
+                        "import importlib.util; assert all(importlib.util.find_spec(name) is None for name in ('pytest', 'requests', 'httpx'))"],
                        check=True, capture_output=True)
         deadline = time.monotonic() + 15
         while True:
@@ -58,13 +58,9 @@ def main(image):
                      "X-Callback-Url": f"http://127.0.0.1:{callback.server_port}/callbacks"})
         with urllib.request.urlopen(request, timeout=3) as response:
             assert response.status == 200
-        assert delivered.wait(3), "Runtime image did not deliver callback"
-        path, headers, body = callbacks[0]
-        assert path == "/callbacks/image-callback:complete"
-        assert headers["X-Trace-Id"] == "image-trace"
-        assert headers["X-Dispatch-Attempt"] == "2"
-        assert body["output"]["wordCount"] == 3
-        print("Runtime-only Python image callback: PASS")
+            assert json.loads(response.read())["wordCount"] == 3
+        assert not delivered.wait(0.3), f"Warm invocation sent a callback: {callbacks}"
+        print("Runtime-only Python image, HTTP-only completion: PASS")
     finally:
         subprocess.run(["docker", "rm", "-f", name], capture_output=True)
         callback.shutdown()

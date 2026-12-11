@@ -138,7 +138,6 @@ def test_bridge_physical_completion_after_awaiter_loop_shutdown(caplog):
 
 @pytest.mark.parametrize("field,value", [
     ("inputBytes", 999999),
-    ("serializedCallbackBytes", 511),
     ("outputBytes", 1),
 ])
 def test_saturated_byte_declarations_cannot_construct_the_workload(tmp_path, field, value):

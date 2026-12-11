@@ -68,10 +68,6 @@ def test_lifespan_docstring() -> None:
     from nanofaas.runtime.app import lifespan
     assert lifespan.__doc__ and lifespan.__doc__.strip(), "Missing docstring for lifespan"
 
-def test_send_callback_docstring() -> None:
-    from nanofaas.runtime.app import send_callback
-    assert send_callback.__doc__ and send_callback.__doc__.strip(), "Missing docstring for send_callback"
-
 def test_invoke_docstring() -> None:
     from nanofaas.runtime.app import invoke
     assert invoke.__doc__ and invoke.__doc__.strip(), "Missing docstring for invoke"
