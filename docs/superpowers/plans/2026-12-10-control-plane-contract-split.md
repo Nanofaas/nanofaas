@@ -1,191 +1,145 @@
-# Piano di implementazione della divisione dei contratti del control plane
+# Piano di implementazione dei contratti Java del control plane e dei moduli
 
-> **Per l’esecuzione** — usare `superpowers:subagent-driven-development` (consigliato) o `superpowers:executing-plans` per un task alla volta. I passi usano caselle (`- [ ]`) per il tracciamento.
+> Per l’esecuzione, seguire `superpowers:executing-plans` o `superpowers:subagent-driven-development`, un task verificabile alla volta.
 
-**Obiettivo** — dividere `control-plane-spi` in `control-plane-spi` (punti di aggancio), `control-plane-api` (servizi del core) e `runtime-config-api` (contratto di `runtime-config`), con librerie che contengono solo contratti.
+**Obiettivo** — collocare ogni modulo con la sua API. Restano 13 moduli selezionabili; il motore obbligatorio ha una propria `execution-runtime-api`. I tre backend di deployment condividono lo stesso contratto. Il core pubblica i propri servizi e punti di estensione in `control-plane-api`.
 
-**Architettura** — nuovi progetti Gradle in `platform/libs`, package rinominati per libreria, implementazioni spostate nel core o in `execution-runtime`, regole ArchUnit nei test delle librerie e un test di coerenza tra `build.gradle` e descrittori in `tools/build-tests`.
+**Architettura** — il proprietario di un’API definisce sia le operazioni disponibili ai consumatori sia le interfacce che un’estensione implementa. Per esempio, il motore definisce `SchedulingStrategy`, mentre forecasting definisce `HoltForecastAlgorithm`. La direzione della chiamata a runtime può essere opposta alla dipendenza di compilazione.
 
-**Tecnologie** — Java 25, Gradle Wrapper, Spring Boot, JUnit 5, ArchUnit 1.5.1, plugin `io.github.nanofaas.build` 0.1.4.
+**Tecnologie** — Java 25, Gradle Wrapper, Spring Boot, ArchUnit 1.5.1, JUnit e plugin `io.github.nanofaas.build` (baseline 0.1.4; migrazione nel Task A).
 
-**Specifica** — [Divisione dei contratti del control plane Java](../specs/2026-12-10-control-plane-contract-split-design.md).
+**Specifica di partenza** — [Divisione dei contratti del control plane Java](../specs/2026-12-10-control-plane-contract-split-design.md). Le decisioni concordate dopo la prima revisione sostituiscono la separazione permanente API/SPI e il rinvio delle API degli altri moduli. Prima della migrazione fisica, riallineare la specifica a questa mappa (Task B).
 
-## Vincoli globali
+## Mappa di destinazione
 
-- `control-plane-spi`: package `it.unimib.datai.nanofaas.controlplanespi.<area>`; dipende solo da `common`, reactor-core, slf4j.
-- `control-plane-api`: `platform/libs/control-plane-api`, package `it.unimib.datai.nanofaas.controlplaneapi.<area>`, `api project(':control-plane-spi')`.
-- `runtime-config-api`: `platform/libs/runtime-config-api`, package `it.unimib.datai.nanofaas.runtimeconfigapi`.
-- Mai `control-plane-spi → control-plane-api` né `→ runtime-config-api`.
-- Le tre librerie contengono solo interfacce, record, enum ed eccezioni; un’interfaccia può avere metodi statici solo se è `sealed`.
-- Ogni progetto dichiara solo le librerie di cui usa tipi; i provider (`k8s-`, `container-`, `containerd-deployment-provider`) dichiarano in produzione solo `control-plane-spi`.
-- Nessun cambiamento agli artefatti di produzione degli SDK; nessuna nuova eccezione ArchUnit; comportamento a runtime invariato.
-- Il core usa un `X-api` solo in modo facoltativo.
-- Ogni commit compila con `./gradlew compileJava compileTestJava -PcontrolPlaneModules=all`.
+Ogni API è un progetto Gradle autonomo registrato in `settings.gradle`. Il percorso di un’API ordinaria è `platform/modules/<id>/api/`, anche per `forecasting-wasm` e `p2p-discovery`. La directory `api/` appartiene al componente che definisce il contratto. `module.properties` appartiene alla radice dell’implementazione selezionabile. La radice Java segue la convenzione di `forecastingapi` e `p2papi`, sotto `it.unimib.datai.nanofaas`. I nomi semplici e le firme dei tipi spostati si conservano, salvo le factory e le implementazioni indicate nel Task 1.
 
-## Focus della revisione
+| Proprietario | Artefatto | Prima superficie pubblica |
+| --- | --- | --- |
+| Core | `control-plane-api` | Catalogo, repliche, carico, controllo della capacità e callback `FunctionRegistrationListener`. Succede a `control-plane-spi`. |
+| `execution-runtime` (obbligatorio) | `execution-runtime-api` | Strategie di scheduling, indice, ticket, selezione e tipi di lavoro condivisi. Il motore mantiene gli store e sincronizza gli accessi. |
+| `k8s-deployment-provider`, `container-deployment-provider`, `containerd-deployment-provider` | `deployment-provider-api` | Un solo `ManagedDeploymentProvider`, con target, prenotazioni, repliche, inventario immagini, validazione immagini e relativi errori. |
+| `async-queue` | `async-queue-api` | Progetto riservato ai contratti specifici della coda asincrona. Oggi la strategia per funzione implementa già il contratto del motore. |
+| `sync-queue` | `sync-queue-api` | Gateway di ammissione sincrona, cause di rifiuto, snapshot di configurazione. La strategia di coda condivisa implementa il contratto del motore. |
+| `offload` | `offload-api` | Gateway, contesto, rotte, risultati, errori e callback per contabilizzare i tentativi. |
+| `runtime-config` | `runtime-config-api` | Estensioni per namespace, preparazione e commit delle modifiche. |
+| `forecasting` | `forecasting-api` (esistente) | Sorgenti e risultati delle previsioni, arrivi esterni, estensione per algoritmi Holt. |
+| `forecasting-wasm` | `forecasting-wasm-api` | Progetto riservato ai contratti specifici del backend WASM. `WasmHoltForecastAlgorithm` continua a implementare `forecasting-api`. |
+| `p2p-discovery` | `p2p-api` (esistente) | Trasporto, endpoint, ricezione e sottoscrizioni dei peer. |
+| `autoscaler` | `autoscaler-api` | Lettura dell’ultima decisione di scaling per funzione tramite il record `ScalingDecision`. |
+| `concurrency-control` | `concurrency-control-api` | Lettura del target per replica deciso dal governor. Il limite effettivamente applicato è già leggibile dal core. |
+| `build-metadata` | `build-metadata-api` | Lettura del record `BuildMetadata` già restituito dal controller. |
 
-1. **Selezione `none`**: senza moduli il core deve avviarsi; i default che oggi arrivano da metodi statici delle interfacce (`noOp()`, `unavailable()`, `fixed()`, `unprotected()`) devono restare disponibili nel core. Fissato nel Task 1, passo 5.
-2. **Immagine nativa**: metadati di reachability con nomi vecchi falliscono solo a runtime nativo. Fissato nel Task 5, passo 6.
-3. **Regole ProGuard e SpotBugs con nomi vecchi**: smettono di agire senza errori. Fissato dalla ricerca dei nomi vecchi nei Task 3 e 4 e da `releaseChecks` nel Task 5.
-4. **File `META-INF/spring/*.imports` e bean mancanti in una selezione particolare**: fissato dall’avvio dei jar `none`, default e `all` nel Task 5.
-5. **`QueuedInputLease` chiuso da due thread**: il rilascio deve avvenire una sola volta. Fissato nel Task 1, passo 1.
+Risultato atteso: **13 artefatti di contratto**: 11 per i moduli selezionabili, uno per `execution-runtime` e uno per il core. Per `async-queue-api` e `forecasting-wasm-api` la prima versione può produrre un JAR senza classi pubbliche. L’identità del progetto Gradle soddisfa la convenzione. Un’interfaccia specifica entrerà nel progetto quando esisterà un’operazione propria da esporre.
 
----
+### Layout fisico finale
 
-### Task 1: Implementazioni fuori da `control-plane-spi`
-
-**Files:**
-- Modify: in `platform/libs/control-plane-spi/src/main/java/it/unimib/datai/nanofaas/controlplane/`: `offload/OffloadGateway.java`, `service/InvocationEnqueuer.java`, `sync/SyncQueueGateway.java`, `registry/ImageValidator.java`, `deployment/DeploymentWakeUpControl.java`, `sync/SyncQueueConfigSource.java`, `service/RetryScheduler.java`, `capacity/QueuedInputLease.java`
-- Delete: `offload/NoOpOffloadGateway.java`, `service/NoOpInvocationEnqueuer.java`, `sync/NoOpSyncQueueGateway.java`, `scheduler/SchedulerLifecycleSupport.java` (stessa radice)
-- Create: `scheduler/SchedulerExecutors.java` (stessa radice; si sposta nel Task 3)
-- Create nel core (`platform/control-plane/src/main/java/it/unimib/datai/nanofaas/controlplane/`): `offload/NoOpOffloadGateway.java`, `service/NoOpInvocationEnqueuer.java`, `sync/NoOpSyncQueueGateway.java`, `registry/NoOpImageValidator.java`, `deployment/UnprotectedDeploymentWakeUpControl.java`, `sync/FixedSyncQueueConfigSource.java`, `service/UnavailableRetryScheduler.java`, `scheduler/BoundedSchedulerExecutors.java`
-- Create: `platform/libs/execution-runtime/src/main/java/it/unimib/datai/nanofaas/controlplane/execution/ReleaseOnceQueuedInputLease.java`
-- Modify: `platform/modules/concurrency-control/src/main/java/.../ConcurrencyGovernor.java`, `ConcurrencyControlConfiguration.java`; ogni chiamante dei metodi statici rimossi (core main e test, `ServiceFixtures`, test di `execution-runtime` e `k8s-deployment-provider`)
-- Test: `platform/libs/execution-runtime/src/test/java/.../execution/ReleaseOnceQueuedInputLeaseTest.java`, `platform/control-plane/src/test/java/.../scheduler/BoundedSchedulerExecutorsTest.java`
-
-**Interfaces:**
-- Produces: `public interface QueuedInputLease extends AutoCloseable { @Override void close(); }`
-- Produces: `public interface SchedulerExecutors { ExecutorService newBoundedExecutor(String threadNamePrefix, int corePoolSize, int maxPoolSize, int queueCapacity); void shutdown(ExecutorService executor, Logger log, String componentName); }`
-- Produces: `public final class ReleaseOnceQueuedInputLease implements QueuedInputLease` con costruttore `(Runnable release)`.
-- Produces: `public final class BoundedSchedulerExecutors implements SchedulerExecutors`, pubblicata come bean `@ConditionalOnMissingBean` da una configurazione del core sempre attiva, indipendente dai moduli.
-- Produces: le sette classi del core sopra, ciascuna con lo stesso comportamento del metodo statico che sostituisce; `NoOp*Gateway`/`NoOpInvocationEnqueuer`/`NoOpImageValidator`/`UnavailableRetryScheduler`/`UnprotectedDeploymentWakeUpControl` espongono `public static final ... INSTANCE`; `FixedSyncQueueConfigSource` ha costruttore `(SyncQueueRuntimeDefaults defaults)`.
-
-- [ ] **Passo 1: Scrivere i test che falliscono**
-
-```java
-// ReleaseOnceQueuedInputLeaseTest
-@Test void closeReleasesOnce() { var n = new AtomicInteger(); var lease = new ReleaseOnceQueuedInputLease(n::incrementAndGet); lease.close(); lease.close(); assertEquals(1, n.get()); }
-@Test void concurrentCloseReleasesOnce() throws Exception { /* 8 thread, latch comune, ciascuno chiama close(); */ assertEquals(1, n.get()); }
-// BoundedSchedulerExecutorsTest
-@Test void threadsAreNamedAndDaemon() { /* newBoundedExecutor("gov", 1, 1, 1): il primo task vede nome "gov-1" e isDaemon()==true */ }
-@Test void rejectsWhenQueueIsFull() { /* (p,1,1,1): un task bloccato + uno in coda; il terzo submit lancia RejectedExecutionException */ }
-@Test void shutdownTerminatesAndToleratesNull() { /* shutdown(null, log, "x") non lancia; dopo shutdown(executor,...) executor.isTerminated() */ }
+```text
+platform/control-plane/                   # :control-plane, wiring Spring e HTTP in src/
+  api/                                    # :control-plane-api
+platform/modules/
+  execution-runtime/                      # :execution-runtime, obbligatorio, src/ e build.gradle
+    api/                                  # :execution-runtime-api
+  deployment-provider/                    # famiglia, README comune
+    api/                                  # :deployment-provider-api
+    container-runtime/                    # :container-deployment-runtime
+    k8s/                                  # id=k8s-deployment-provider
+    container/                            # id=container-deployment-provider
+    containerd/                           # id=containerd-deployment-provider
+  sync-queue/                             # :control-plane-modules:sync-queue
+    api/build.gradle                      # :sync-queue-api, con il proprio src/
+    src/
+    build.gradle
+    module.properties
+    openapi.yaml
+    README.md
+  <altro-modulo-ordinario>/api/           # stesso schema; P2P mantiene :p2p-api
+shared/java/
+  common/                                 # :common
+  logging-runtime/                        # :logging-runtime
 ```
 
-- [ ] **Passo 2: Verificare che falliscano** — `./gradlew :execution-runtime:test --tests '*ReleaseOnceQueuedInputLeaseTest' :control-plane:test --tests '*BoundedSchedulerExecutorsTest'` → errore di compilazione (classi assenti).
+Le tre directory dei backend contengono ciascuna il proprio `build.gradle`, `src/` e `module.properties`. Il percorso logico è sempre `:control-plane-modules:<id>`, anche quando il nome della directory è abbreviato. I moduli ordinari mantengono il proprio frammento OpenAPI dove già presente. `platform/libs/` scompare al termine della migrazione.
 
-- [ ] **Passo 3: Implementare** — corpi copiati dalle implementazioni rimosse (`SchedulerLifecycleSupport`, `QueuedInputLease`, `NoOp*`, lambda dei metodi statici). `ConcurrencyGovernor` riceve `SchedulerExecutors` dal costruttore (nuovo ultimo parametro dei costruttori pubblici) e `ConcurrencyControlConfiguration` passa il bean; i test di `concurrency-control` usano `new BoundedSchedulerExecutors()`. Nei test di `execution-runtime` e `k8s-deployment-provider`, che non vedono il core, sostituire i metodi statici con lambda locali.
+## Vincoli e verifiche trasversali
 
-- [ ] **Passo 4: Verificare** — `./gradlew test -PcontrolPlaneModules=all --continue` (escluso `tools/build-tests` su macOS, vedi Task 2) → PASS.
+- Il core può compilare contro un contratto di modulo. Il bean d’implementazione è facoltativo e la composizione `none` deve funzionare con i fallback attuali. I contratti possono transitare nel JAR senza attivare i moduli proprietari.
+- Dipendenze pubbliche tra i nuovi artefatti: `offload-api → execution-runtime-api` e `sync-queue-api → execution-runtime-api` per `InvocationTask`; `control-plane-api → execution-runtime-api` per i tipi condivisi di generazione e capacità; `control-plane-api → deployment-provider-api` per le firme che espongono, per esempio, `ReplicaStatus` e `ProvisionResult`. Il core concreto compone il motore e i servizi opzionali. `execution-runtime-api` può esporre `common` nelle firme; deve restare indipendente dal core e dalle API opzionali. Conservare un grafo Gradle aciclico. `OffloadMeters` segue `OffloadTrigger` in `offload-api`, anche se il callback è implementato dal core.
+- Le librerie pubblicano interfacce, record, enum ed eccezioni. Conservare dati diagnostici delle eccezioni, validazione dei valori e semantica dei metodi di default pubblici. Spostare i fallback concreti e il parsing HTTP nei rispettivi consumatori. ArchUnit verifica forma e dipendenze; i test di comportamento verificano la semantica.
+- Conservare API HTTP, payload, selezione dei moduli, fallback, metriche e artefatti di produzione degli SDK. I package Java dei contratti cambiano: i consumatori Java devono aggiornare gli import e ricompilare. Mantenere i test architetturali esistenti senza nuove deroghe.
+- Prima della modifica di ogni simbolo seguire l’analisi d’impatto GitNexus del checkout di esecuzione. Prima di ogni commit eseguire i test del task, `./gradlew compileJava compileTestJava -PcontrolPlaneModules=all` e l’analisi delle modifiche richiesta da `AGENTS.md`.
+- Prima di ogni spostamento censire i vecchi nomi qualificati e i progetti che li usano. Aggiornare produzione, test, fixture, stringhe, ProGuard, SpotBugs, import Spring, runtime hints e metadati GraalVM. Cercare anche import wildcard, nomi binari annidati e script di build.
 
-- [ ] **Passo 5: Selezione `none`** — `./gradlew :control-plane:test -PcontrolPlaneModules=none --tests '*CoreOnlyApiTest' --tests '*CoreArchitecture*'` → PASS; `./gradlew :control-plane:bootJar -PcontrolPlaneModules=none`, avvio con `--server.port=0 --management.server.port=0` → log `Started ControlPlaneApplication`.
+### Task A — Aggiornare il plugin Gradle prima di cambiare i percorsi
 
-- [ ] **Passo 6: Commit** — `git commit -m "Move implementations out of the control-plane SPI"`
+Repository del plugin: [Nanofaas/nanofaas-gradle-plugin](https://github.com/Nanofaas/nanofaas-gradle-plugin). Il JAR 0.1.4 usa `Files.list` in `ControlPlaneModulesPlugin.discover`, esige il descrittore per ogni progetto immediato e confronta l’ID col nome della directory. `configureOpenApiComposition` risolve `<modulesRoot>/<id>/openapi.yaml`. Entrambi i percorsi cambiano quando, per esempio, il backend `k8s-deployment-provider` si trova in `deployment-provider/k8s/`.
 
-### Task 2: `runtime-config-api` e coerenza dei requisiti dei moduli
+- [ ] Nel checkout del plugin partire dalla versione usata da NanoFaaS e verificare eventuali cambiamenti successivi. Scrivere test Gradle TestKit per il layout piatto e misto: un modulo ordinario con `api/`, un backend annidato con ID diverso dal nome della directory, un progetto strutturale e il suo `api/` senza descrittori. In entrambe le forme il backend conserva il path Gradle e l’ID nelle ricette. Nel fixture annidato includere un frammento OpenAPI riconoscibile.
+- [ ] Individuare i `module.properties` sotto `platform/modules` nelle directory di progetto, escludendo output Gradle, cache, link simbolici e alberi di sorgenti/fixture; fermare la discesa in una directory di progetto dopo averne esaminato la radice. I gruppi come `deployment-provider/` restano directory contenitrici, prive di build file. Il progetto accanto a ogni descrittore deve avere `build.gradle` o `build.gradle.kts`. Leggere l’ID con `ModuleDescriptorReader`, validarlo come singolo identificatore di modulo e rifiutare i duplicati indicando entrambi i percorsi. Costruire una mappa deterministica ID → descrittore e directory. Preservare ordine di selezione e validazioni correnti di riferimenti, conflitti, requisiti e ricette.
+- [ ] Includere ciascun modulo scoperto con il path logico storico e impostare `projectDir` sulla directory reale. Applicare `ControlPlaneModuleProjectPlugin` ai moduli scoperti e verificare che risolva descrittore e dipendenze tramite il progetto/ID corretto. Le API e i progetti strutturali si includono da `settings.gradle` con i propri path. Un selettore sconosciuto o un ID duplicato deve fallire anche se esiste una cartella omonima.
+- [ ] Comporre OpenAPI da `<directory-scoperta>/openapi.yaml` dei soli ID selezionati. Tracciare i frammenti reali come input del task e preservare ordine e comportamento dei frammenti assenti. TestKit deve verificare contenuto prodotto con e senza il backend, aggiornamento al cambiare del frammento, errore per descrittore invalido e assenza di moduli spuri sotto `api/`, `src/test/resources/` e `build/`. Coprire `none`, default, `all`, selezione esplicita, conflitto e ricetta; preservare il supporto alle ricette Rust.
+- [ ] Nel plugin eseguire `./gradlew build validatePlugins` e `./gradlew pmdMain`. Nel checkout NanoFaaS ancora piatto provare il plugin locale con `-PnanofaasGradlePluginDir=../nanofaas-gradle-plugin` su `projects`, `:control-plane:printSelectedControlPlaneModules`, `validateRecipe -Precipe=recipes/local-demo.yaml` e i test di `tools/build-tests` (usare il percorso assoluto dell’override se necessario). Ripetere sul layout annidato del Task B. Prima del merge NanoFaaS, usare una release pubblicata tramite il normale iter del plugin e aggiornare `nanofaasGradlePluginVersion` in `gradle.properties`. Verificare anche senza override locale. Lo schema delle ricette rimane compatibile.
 
-**Files:**
-- Create: `platform/libs/runtime-config-api/build.gradle`, voce in `settings.gradle` (`include('runtime-config-api'); project(':runtime-config-api').projectDir = file('platform/libs/runtime-config-api')`)
-- Move: `RuntimeConfigExtension`, `PreparedRuntimeConfigExtension`, `PreparedRuntimeConfigChange` da `control-plane-spi` (`controlplane.config`) a `platform/libs/runtime-config-api/src/main/java/it/unimib/datai/nanofaas/runtimeconfigapi/`
-- Modify: `build.gradle` di `runtime-config`, `forecasting`, `sync-queue` (`implementation project(':runtime-config-api')`) e gli import
-- Modify: `platform/modules/sync-queue/module.properties` (`requires.weak=runtime-config`), `platform/modules/offload/module.properties` (`requires.weak=forecasting,p2p-discovery`)
-- Test: `tools/build-tests/src/test/java/it/unimib/datai/nanofaas/gradle/RepositoryModuleDescriptorsTest.java`
+### Task B — Migrare le directory separatamente dai package Java
 
-**Interfaces:**
-- Produces: package `it.unimib.datai.nanofaas.runtimeconfigapi` con i tre tipi invariati.
-- Produces: mappa libreria → modulo proprietario usata dal test: `forecasting-api → forecasting`, `p2p-api → p2p-discovery`, `runtime-config-api → runtime-config`.
+- [ ] Riallineare la specifica collegata e documentare la distinzione tra modulo selezionabile, progetto strutturale e API. Acquisire la baseline dei 13 ID, delle selezioni e dei path logici sul layout piatto.
+- [ ] In un commit di spostamenti fisici e relativi adattamenti, spostare da `platform/libs/`: `execution-runtime` in `platform/modules/execution-runtime/`, `container-deployment-runtime` in `platform/modules/deployment-provider/container-runtime/`, `common` e `logging-runtime` in `shared/java/`, `forecasting-api` e `p2p-api` nei rispettivi `platform/modules/{forecasting,p2p-discovery}/api/`. Spostare la SPI in `platform/control-plane/api/`, mantenendo temporaneamente il nome Gradle `:control-plane-spi`. Lasciare `:workload-metrics` nella posizione iniziale fino al Task 3b, che ne distribuisce i quattro tipi. Spostare i tre backend nelle directory della mappa senza rinominare i loro ID.
+- [ ] Conservare il mapping padre `:control-plane-modules` e registrare i progetti strutturali con i nomi Gradle espliciti della mappa. Aggiornare i `projectDir` in `settings.gradle`, Dockerfile e contesti di build, script, CI, percorsi dei test ArchUnit basati sull’origine, comandi dei benchmark e documentazione operativa. Verificare in particolare i Dockerfile Java lite e `scripts/tests/test_java_container_images.py`. I test e script devono risolvere i percorsi annidati anche da un checkout pulito.
+- [ ] In `tools/build-tests/.../RepositoryModuleDescriptorsTest.java` sostituire la scansione a un livello e il confronto ID/nome-directory con test sulla mappa reale dei descrittori. In `tools/build-tests/build.gradle` tracciare descrittori, build file annidati, `settings.gradle` e build delle librerie lette dai test. In `platform/control-plane/build.gradle` aggiornare gli input OpenAPI attualmente limitati a `*/openapi.yaml`. Per dipendenze opzionali e metadati usare i path logici dei moduli scoperti; escludere API e runtime dalla selezione.
+- [ ] Verificare `./gradlew projects`, i tre profili con `:control-plane:printSelectedControlPlaneModules`, OpenAPI composto e `./gradlew -p tools/build-tests test`. Eseguire i test di packaging delle immagini Java e una build di immagine che copia `shared/java/common/`. Risultato: gli stessi 13 ID selezionabili, gli stessi task e package, il motore presente nella composizione `none`.
 
-- [ ] **Passo 1: Scrivere il test che fallisce** — in `RepositoryModuleDescriptorsTest`:
+### Task 1 — Preservare i fallback ed estrarre le implementazioni
 
-```java
-@Test
-void moduleApiDependenciesAreDeclaredRequirements() throws IOException {
-    // Per ogni platform/modules/<m>/build.gradle: le righe api/implementation/compileOnly
-    // project(':<lib>') con <lib> nella mappa e proprietario != <m> richiedono che il
-    // descrittore di <m> contenga il proprietario in strongRequirements() o weakRequirements().
-    // Le configurazioni test* sono ignorate.
-    assertThat(violations).isEmpty();   // violations: "modulo -> lib (proprietario)"
-}
-```
+- [ ] Conservare il rilascio del riferimento trattenuto in `execution-runtime`. Dopo il Task 3 il relativo contratto viaggia in `execution-runtime-api` con `InvocationTask`.
+- [ ] Nel progetto SPI attuale rendere `QueuedInputLease` un’interfaccia con `void close()`. In `ExecutionInputResources.retainForQueue()` costruire `ReleaseOnceQueuedInputLease(Runnable release)` di `execution-runtime`. Prima del cambio scrivere i casi di doppia chiusura sequenziale e di chiusura da otto thread con partenza sincronizzata. In entrambi il contatore finale è uno.
+- [ ] Sostituire `SchedulerLifecycleSupport` con `SchedulerExecutors`, con i metodi `ExecutorService newBoundedExecutor(String threadNamePrefix, int corePoolSize, int maxPoolSize, int queueCapacity)` e `void shutdown(ExecutorService executor, Logger log, String componentName)`. Il core pubblica `BoundedSchedulerExecutors` come bean di default, anche con selezione `none`. Iniettarlo nella configurazione che crea il retry executor e in `ConcurrencyGovernor`. Testare nome e flag daemon del thread, rifiuto a pool saturo, shutdown del pool e tolleranza a null. Rimuovere la regola del vecchio costruttore in `config/proguard/reviewed-usage.pro`.
+- [ ] Spostare nel core i fallback di `OffloadGateway`, `InvocationEnqueuer`, `SyncQueueGateway`, `ImageValidator`, `DeploymentWakeUpControl`, `SyncQueueConfigSource` e `RetryScheduler`. Preservare singleton, precedenza dei bean e valori precedenti. In `SyncQueueAdmissionControllerTest` usare una fixture che delega i cinque getter ai valori del caso. In `KubernetesImageValidatorLegacyConfigurationTest` usare la stessa lambda come bean di fallback e nell’asserzione di identità.
+- [ ] Spostare `OffloadContext.fromHttp(...)` e l’helper privato accanto a `InvocationController`. Aggiornare `OneShotHeaderTest` e preservare la risposta per metadati incompleti, duplicati o non validi.
+- [ ] Eseguire `./gradlew :execution-runtime:test :control-plane:test :control-plane-modules:concurrency-control:test -PcontrolPlaneModules=all` e `./gradlew :control-plane:test -PcontrolPlaneModules=none --tests '*CoreOnlyApiTest' --tests '*CoreArchitecture*'`. Avviare il bootJar `none` e verificare lo startup. Commit proposto: `Move contract fallback implementations to their owners`.
 
-- [ ] **Passo 2: Verificare che fallisca** — `./gradlew -p tools/build-tests test --tests '*RepositoryModuleDescriptorsTest'` → FAIL con `offload -> forecasting-api (forecasting)` e `offload -> p2p-api (p2p-discovery)`; dopo lo spostamento dei tipi anche `sync-queue -> runtime-config-api (runtime-config)`.
+### Task 2 — Isolare i contratti foglia di deployment e runtime config
 
-- [ ] **Passo 3: Implementare** — creare la libreria (stesso schema di `forecasting-api`; dipendenze solo quelle richieste dalle firme dei tre tipi), spostare i tipi, aggiornare import e dipendenze, aggiornare i due descrittori.
+- [ ] Registrare `deployment-provider-api` e `runtime-config-api`. Spostare nel primo `ManagedDeploymentProvider`, `ManagedInvocationTarget`, `ManagedTargetResolution`, `ReplicaAdmissionToken`, `ReplicaStatus`, `ProvisionResult`, `PartialDeprovisionException`, `ImageInventorySource`, `ImageInventory`, `ImageValidator` e `ImageValidationException`. Usare `common` per le firme con `FunctionSpec`. `ManagedDeploymentTarget`, `DeploymentWakeUpControl` e `ReplicaObservation` restano contratti del core. Spostare `ImageInventoryTest` con il record.
+- [ ] Aggiornare tutti e tre i provider e `container-deployment-runtime`, che espone il contratto nelle firme pubbliche. Collegare il resolver e gli utilizzatori di inventario (compreso P2P) alla nuova API, preservando hint esplicito, backend predefinito, disponibilità e supporto. Da questo commit la libreria di contratti del core esporta `deployment-provider-api`; aggiornare contestualmente la whitelist di `SpiPurityTest`. Usare come marker `FunctionCatalogView`, che resta nell’artefatto del core fino al nome finale.
+- [ ] Spostare `RuntimeConfigExtension`, `PreparedRuntimeConfigExtension`, `PreparedRuntimeConfigChange` in `runtimeconfigapi`. Aggiornare dipendenze e import di `runtime-config`, `forecasting` e `sync-queue`. In `forecasting-wasm` aggiornare `ForecastingWasmIntegrationTest` e sostituire la dipendenza di test dalla SPI con `testImplementation project(':runtime-config-api')`.
+- [ ] Aggiornare runtime hints e `reachability-metadata.json` per `ImageInventory`, `ImageInventory$Entry` e `ImageInventory$Status`. Eseguire i test di resolver e ripristino, di `container-deployment-runtime`, di runtime config, forecasting, forecasting-wasm, sync-queue e P2P. Eseguire i test di ciascun provider con il rispettivo backend selezionato esplicitamente: `all` seleziona Kubernetes. Commit proposto: `Extract deployment provider and runtime configuration contracts`.
 
-- [ ] **Passo 4: Verificare** — il test del passo 1 → PASS; `./gradlew :control-plane-modules:runtime-config:test :control-plane-modules:forecasting:test :control-plane-modules:sync-queue:test :control-plane-modules:offload:test -PcontrolPlaneModules=all` → PASS. Su macOS `WarmEchoAotTest` fallisce comunque (immagine nativa su host non Linux): non è una regressione.
+### Task 3 — Rinominare la SPI ed estrarre offload e coda sincrona
 
-- [ ] **Passo 5: Commit** — `git commit -m "Add runtime-config-api and declare module API requirements"`
+- [ ] Rinominare il progetto `:control-plane-spi` in `:control-plane-api`, mantenendo la directory `platform/control-plane/api/` assegnata nel Task B, e rinominare il package dei contratti propri in `controlplaneapi.<area>`. Conservare catalogo, registrazione/rimozione, gestione delle repliche, ammissione e capacità, osservazioni, accodamento iniziale e retry. `SchedulerExecutors` è il servizio del core per creare executor limitati. Creare `:execution-runtime-api` in `platform/modules/execution-runtime/api/` con `SchedulingStrategy`, `SchedulingIndex`, `SchedulingTicket`, `TicketId`, `SchedulerControl`, `SchedulerSelection`, `InvocationTask`, `InvocationKind`, `FunctionGeneration`, `DispatchOwnership` e `QueuedInputLease`. Aggiornare core, motore e consumatori alle API dei rispettivi proprietari senza duplicare i tipi. Portare `QueueFullException` nell’area `capacity`.
+- [ ] Nello stesso commit muovere l’intera famiglia di contratti `offload` rimasta dopo il Task 1 in `offload-api`, incluso `OffloadMeters`. Muovere `SyncQueueGateway`, `SyncQueueRejectReason`, `SyncQueueRejectedException`, `SyncQueueConfigSource` e `SyncQueueRuntimeDefaults` in `sync-queue-api`. Dichiarare gli archi Gradle nella direzione indicata sopra. Conservare comportamento delle rotte legacy e pianificate, contatori e risposta di rifiuto sincrono.
+- [ ] Aggiornare `settings.gradle`, i build di core, librerie, moduli e i soli test SDK interessati. Per le firme pubbliche di `execution-runtime` usare `api project(...)` dove il consumatore deve vedere il tipo. Adattare le regole in `CoreArchitectureTest`, `ModuleBoundaryArchitectureTest`, `RuntimeArchitectureTest` e nelle suite dei moduli: distinguere i nuovi package di contratto dalle implementazioni del core e conservare il controllo per origine dove core ed execution runtime condividono ancora package. Convertire `SpiPurityTest` in test dell’artefatto `control-plane-api` ancorato al nuovo `FunctionCatalogView.class`.
+- [ ] Aggiornare e compilare i benchmark Java interessati sotto `docs/experiments` usando il classpath rigenerato dai rispettivi runner, incluso il passo `javac` di `scheduler-switching-2026-09/run.sh`. Le evidenze storiche restano riferite alla versione misurata.
+- [ ] Eseguire `./gradlew test -PcontrolPlaneModules=all --continue`, le suite di architettura e i test del core con `none`. Verificare che un consumatore di `SchedulingStrategy` compili con la sola `execution-runtime-api` come dipendenza di progetto diretta e che `control-plane-api` non risolva `offload-api` o `sync-queue-api` sul proprio classpath di produzione. Commit proposto: `Publish core hooks and extract queue and offload APIs`.
 
-### Task 3: `control-plane-api` con i servizi del core
+### Task 3b — Separare le implementazioni dal classpath delle code e distribuire workload-metrics
 
-**Files:**
-- Create: `platform/libs/control-plane-api/build.gradle` (`api project(':control-plane-spi')`, `api 'org.slf4j:slf4j-api'`, `api 'io.projectreactor:reactor-core'` solo se una firma lo richiede), voce in `settings.gradle`
-- Move in `it.unimib.datai.nanofaas.controlplaneapi.<area>`: `capacity`: `AdmissionLimitsControl`, `CapacityView`, `DispatchCapacity`; `deployment`: `DeploymentWakeUpControl`, `ManagedDeploymentTarget`, `ReplicaObservation`; `registry`: `FunctionCatalogView`, `ManagedReplicaControl`, `RegisteredFunction`, `ReplicaControlLease`, `ReplicaQuiesceToken`, `DeploymentMetadata`, `ReplicaOwnershipException`; `scheduler`: `InvocationDispatch`, `QueueLifecycle`, `SchedulerControl`, `SchedulerSelection`, `SchedulerExecutors`; `service`: `InvocationEnqueuer`, `InvocationObservations`, `RetryScheduler`; `sync`: `SyncQueueGateway`, `SyncQueueRejectReason`, `SyncQueueRejectedException`; `offload`: `OffloadMeters`
-- Modify: `implementation project(':control-plane-api')` in `platform/control-plane`, `execution-runtime` (`api` se i tipi compaiono nelle sue firme pubbliche), `async-queue`, `autoscaler`, `concurrency-control`, `forecasting`, `offload`, `p2p-discovery`, `runtime-config`, `sync-queue`; `testImplementation` in `container-deployment-provider`, `k8s-deployment-provider` e `sdks/java` se i loro test lo richiedono. Nessuna voce di produzione nei provider; in `sdks/java` cambiano solo dipendenze e import di test.
-- Modify: ogni import e ogni stringa con i nomi completi dei 25 tipi (core, moduli, librerie, test, `config/proguard`, `config/spotbugs`, `META-INF`, metadati nativi, documenti).
+- [ ] In `SyncQueueConfiguration` censire i bean che nominano `SchedulerEngine`, `PendingWorkStore`, `AdmissionProfile`, `WaitEstimator`, `SyncQueueAdmissionController` o `EngineSyncQueueGateway`. Comporre questi oggetti nel core quando il modulo fornisce la propria integrazione. Tenere nel modulo strategia, proprietà, binding runtime-config e metriche specifiche. Scambiare soltanto configurazione e callback necessari tramite `sync-queue-api`; preservare timer di manutenzione e shutdown, contatori di ammissione/rifiuto e profondità globale/per funzione che vale zero fuori dal profilo sync. Verificare che il polling dei gauge continui a leggere le prenotazioni senza acquisire il lock dello scheduler.
+- [ ] Eliminare `compileOnly project(':control-plane')` e `implementation project(':execution-runtime')` dal build di sync-queue. Conservare le dipendenze di test esplicite dove servono. Rimuovere la deroga per `EngineSyncQueueGateway` da `ModuleBoundaryArchitectureTest`. Per il profilo `none` asserire che il bootJar includa il runtime condiviso ed escluda le implementazioni di coda e deployment. Nel core controllare l’attuale `api project(':execution-runtime')` e le firme pubbliche che lo motivano: i consumatori del contratto compilano contro `:control-plane-api`; aggiornare fixture/classpath dei test prima di restringere l’export del progetto eseguibile. Nessun tipo concreto del motore nelle firme delle API.
+- [ ] Spostare `WorkloadMetricsSource` e `WorkloadCapacityController` in `control-plane-api`. Spostare `WorkloadMetricsBinder`, `WorkloadMetricNames` e il test del binder nel core. Aggiornare `SchedulerConfiguration`, `EngineWorkloadMetricsSource`, autoscaler, concurrency-control, P2P e i test delle code. Eliminare tutte le dipendenze da `:workload-metrics` e la relativa voce in `settings.gradle`. A questo punto `platform/libs/` non contiene più sorgenti.
+- [ ] Verificare il classpath risolto di produzione di sync-queue: né core concreto né runtime concreto, inclusi archi transitivi. Testare registrazione/rimozione e nomi/tag dei quattro gauge, inclusa la grafia `function_inFlight`, una sola sorgente e un solo controller di capacità con le code attive; verificare l’attivazione reale del governor e dell’autoscaler. Eseguire `SchedulerCompositionTest`, `WorkloadMetricsBinderTest`, `AutoscalerConfigurationTest`, le suite di sync-queue e i profili CI con ciascuna coda. Verificare ammissione/rifiuto con retry-after, cambio strategia e fallback `none`.
 
-**Interfaces:**
-- Consumes: `SchedulerExecutors` dal Task 1.
-- Produces: i 25 tipi con nome semplice invariato nei package `controlplaneapi.<area>`.
+### Task 4 — Completare le API dei moduli ordinari
 
-- [ ] **Passo 1: Spostare tipi e dipendenze** (refactoring senza nuovo comportamento: la rete di sicurezza sono i test esistenti).
+- [ ] Registrare `async-queue-api` e `forecasting-wasm-api` come progetti `java-library`. Verificare che entrambi producano il JAR. Per questa release non servono tipi pubblici specifici, dipendenze fittizie, un alias di `SchedulingStrategy` o un secondo `HoltForecastAlgorithm`. Il nome riservato e la proprietà si verificano nella mappa del Task 5.
+- [ ] Conservare `forecasting-api` e `p2p-api`, inclusi i rispettivi nomi di package. Per applicare la regola sulle factory delle interfacce ordinarie anche a forecasting, trasferire `ExternalArrivalObserver.noOp()` ai chiamanti reali in core e forecasting e aggiornare `ForecastContractTest`, i test di configurazione e gli usi come method reference. Verificare l’invocazione con forecasting assente o disabilitato.
+- [ ] In `build-metadata-api` spostare `BuildMetadata` con i record annidati e pubblicare `BuildMetadataSource` con `BuildMetadata get()`. Registrare l’attuale `BuildMetadataProvider` come bean del modulo che implementa l’interfaccia e iniettarlo nel controller. Testare che la vista Java e `GET /modules/build-metadata` espongano gli stessi valori, inclusi i campi null.
+- [ ] In `autoscaler-api` spostare `ScalingDecision` e pubblicare `ScalingDecisions.latest(String functionName)` che restituisce `Optional<ScalingDecision>`. Esporre lo stesso record immutabile passato a `ScalingDecisionMetrics.recordDecision`, usando la voce per funzione già gestita e rimossa dal modulo. Testare assenza prima della prima decisione, sostituzione con la decisione successiva e assenza dopo la rimozione. Una lettura non deve registrare una metrica.
+- [ ] In `concurrency-control-api` pubblicare una vista in sola lettura `ConcurrencyTargets` con `OptionalInt targetInFlightPerPod(String functionName)`. Leggere il valore già mantenuto per funzione da `ConcurrencyControlMetrics`; preservare lo zero registrato e distinguere il caso assente. Testare prima decisione, aggiornamento e rimozione senza registrare serie durante la lettura. Il limite effettivo resta disponibile da `WorkloadMetricsSource` del core.
+- [ ] Eseguire i test dei singoli moduli e la coppia di composizioni CI per concurrency-control con async-queue e sync-queue. Verificare che polling delle viste e rimozione della funzione lascino invariati scheduler, repliche e contatori. Commit proposto: `Publish the remaining module contract libraries`.
 
-- [ ] **Passo 2: Nessun nome vecchio**
+### Task 5 — Rendere verificabili proprietà, dipendenze e selezioni
 
-```bash
-git grep -n -E 'it[.]unimib[.]datai[.]nanofaas[.]controlplane[.](capacity|config|deployment|offload|queue|registry|scheduler|service|sync)[.](AdmissionLimitsControl|CapacityView|DispatchCapacity|DeploymentWakeUpControl|ManagedDeploymentTarget|ReplicaObservation|FunctionCatalogView|ManagedReplicaControl|RegisteredFunction|ReplicaControlLease|ReplicaQuiesceToken|DeploymentMetadata|ReplicaOwnershipException|InvocationDispatch|QueueLifecycle|SchedulerControl|SchedulerSelection|SchedulerExecutors|InvocationEnqueuer|InvocationObservations|RetryScheduler|SyncQueueGateway|SyncQueueRejectReason|SyncQueueRejectedException|OffloadMeters)\b' -- ':!docs/superpowers' ':!docs/experiments'
-```
-Atteso: nessuna riga.
+- [ ] Estendere `tools/build-tests/.../RepositoryModuleDescriptorsTest.java`. Verificare la mappa contro i descrittori effettivi in `platform/modules` e i progetti Gradle inclusi. Ogni modulo possiede esattamente un’API; solo la famiglia deployment condivide la destinazione. Verificare `projectDir` per tutte le 13 API, comprese quella del core, quella del motore e quella condivisa. Verificare presenza dei due progetti riservati anche con zero tipi. Per le dipendenze usare le configurazioni di produzione Gradle, incluse le dichiarazioni `api`, `implementation` e `compileOnly`. Le dipendenze di test restano libere.
+- [ ] Per un modulo che usa la funzionalità di un altro tramite la sua API verificare il requisito forte o debole nel descrittore. Allineare `sync-queue → runtime-config` (debole) e `offload → forecasting, p2p-discovery` (deboli). Conservare `forecasting → runtime-config` debole, `forecasting-wasm → forecasting` forte e i `requires.oneOf` delle code. Trattare le API del core, del motore obbligatorio e della famiglia di backend come contratti di piattaforma: leggere un inventario facoltativo o un valore `ReplicaStatus` non seleziona Kubernetes né un altro backend. Verificare il caso con zero provider e con ciascun backend. Le dipendenze dal proprio contratto non introducono autorequisiti.
+- [ ] Collocare la regola ArchUnit in un test aggregato con dipendenze di solo test su tutti gli artefatti di contratto. Usare un progetto di test che non sia a sua volta una dipendenza di produzione delle API, per esempio `:control-plane`. Controllare ciascun artefatto con classi di produzione, delimitandolo tramite il suo output Gradle o il code source di un suo tipo. Testare una classe concreta respinta, una factory statica su interfaccia ordinaria respinta, le factory della sealed `ReplicaObservation` ammesse e una dipendenza estranea respinta. I due JAR riservati passano il controllo di proprietà e build senza richiedere marker sintetici.
+- [ ] Verificare il grafo di produzione: nessuna API raggiunge `:control-plane` o un’implementazione di modulo; i backend compilano contro `deployment-provider-api`, senza trascinare `control-plane-api`. Tra API consentire solo gli archi giustificati dalle firme. Mantenere le dipendenze tecniche già necessarie ai backend e verificare che gli SDK di produzione restino estranei ai nuovi contratti. Fixture negativa per un provider collegato al core e per un requisito di modulo mancante.
+- [ ] Eseguire `./gradlew -p tools/build-tests test --tests '*RepositoryModuleDescriptorsTest'` e le suite di purezza. Aggiornare `docs/control-plane.md` e i README interessati con la tabella di proprietà, il ruolo dei callback e la differenza tra contratto nel classpath e implementazione selezionata. Commit proposto: `Enforce and document module contract ownership`.
 
-- [ ] **Passo 3: Verificare** — `./gradlew test -PcontrolPlaneModules=all --continue` → PASS (salvo `WarmEchoAotTest` su macOS); `./gradlew :control-plane:test --tests '*CoreArchitecture*' --tests '*ModuleBoundaryArchitectureTest' -PcontrolPlaneModules=all` → PASS.
+### Task 6 — Collaudo integrato
 
-- [ ] **Passo 4: Commit** — `git commit -m "Add control-plane-api for core services"`
-
-### Task 4: Package `controlplanespi` per i punti di aggancio
-
-**Files:**
-- Move in `it.unimib.datai.nanofaas.controlplanespi.<area>`: `deployment`: `ManagedDeploymentProvider`, `ImageInventorySource`, `ImageInventory`, `ManagedTargetResolution`, `ManagedInvocationTarget`, `ProvisionResult`, `ReplicaAdmissionToken`, `ReplicaStatus`, `PartialDeprovisionException`; `registry`: `ImageValidator`, `ImageValidationException`, `FunctionRegistrationListener`; `scheduler`: `SchedulingStrategy`, `SchedulingIndex`, `SchedulingTicket`, `TicketId`, `InvocationTask`, `InvocationKind`; `capacity`: `FunctionGeneration`, `DispatchOwnership`, `QueuedInputLease`, `QueueFullException` (da `controlplane.queue`), `InvocationQuotaExceededException`; `sync`: `SyncQueueConfigSource`, `SyncQueueRuntimeDefaults` (da `controlplane.config`); `offload`: `OffloadGateway`, `OffloadContext`, `OffloadTrigger`, `PlannedInvocationRoute`, `PlannedRemoteResult`, `OffloadFailedException`, `PlannedRouteRejectedException`
-- Move: i test di `control-plane-spi` (`SpiPurityTest`, `ImageInventoryTest`) in `controlplanespi.architecture` e `controlplanespi.deployment`
-- Modify: import e stringhe come nel Task 3; le regole e i commenti che citano la condivisione dei package tra core e SPI (`ArchitectureTest` di `concurrency-control`, `RuntimeArchitectureTest`, il commento in `execution-runtime/build.gradle`) tornano a descrivere package distinti.
-
-**Interfaces:**
-- Produces: i 32 tipi con nome semplice invariato nei package `controlplanespi.<area>`; nessun tipo resta in `it.unimib.datai.nanofaas.controlplane..` dentro `platform/libs/control-plane-spi/src/main`.
-
-- [ ] **Passo 1: Spostare tipi e test.**
-
-- [ ] **Passo 2: Nessun nome vecchio** — stesso comando del Task 3 con l’alternanza dei 32 tipi; inoltre `find platform/libs/control-plane-spi/src/main/java/it/unimib/datai/nanofaas/controlplane` → la cartella non esiste. Atteso: nessuna riga.
-
-- [ ] **Passo 3: Verificare** — come Task 3, passo 3.
-
-- [ ] **Passo 4: Commit** — `git commit -m "Rename control-plane SPI packages"`
-
-### Task 5: Regole sulle librerie di contratto, documentazione e collaudo
-
-**Files:**
-- Create: `platform/libs/control-plane-spi/src/testFixtures/java/it/unimib/datai/nanofaas/controlplanespi/architecture/ContractRules.java` (plugin `java-test-fixtures` nel `build.gradle` della SPI)
-- Modify: `platform/libs/control-plane-spi/src/test/java/.../controlplanespi/architecture/SpiPurityTest.java`
-- Create: `platform/libs/control-plane-api/src/test/java/it/unimib/datai/nanofaas/controlplaneapi/architecture/ApiPurityTest.java`, `platform/libs/runtime-config-api/src/test/java/it/unimib/datai/nanofaas/runtimeconfigapi/RuntimeConfigApiPurityTest.java`
-- Modify: `build.gradle` di `control-plane-api` e `runtime-config-api` (`testImplementation(testFixtures(project(':control-plane-spi')))` e ArchUnit 1.5.1)
-- Modify: `RepositoryModuleDescriptorsTest` (dipendenze di produzione dei provider e delle librerie di contratto)
-- Modify: `docs/control-plane.md` (mappa librerie → package → direzione), README dei moduli che citano i package
-
-**Interfaces:**
-- Produces: `public static ArchRule onlyContracts()` in `ContractRules`: le classi sono interfacce, record, enum o sottotipi di `Throwable`; un’interfaccia non `sealed` non dichiara metodi statici.
-- Produces: whitelist delle dipendenze, sullo schema di `SpiPurityTest`: `control-plane-api` → proprio artefatto, artefatto SPI, `common`, `java..`, `javax..`, reactor, slf4j; `runtime-config-api` → proprio artefatto e solo ciò che le sue firme usano.
-
-- [ ] **Passo 1: Scrivere i test**
-
-```java
-// in ciascuna PurityTest
-@Test void holdsOnlyContracts() { ContractRules.onlyContracts().check(libraryClasses); }
-// fixture nella SPI: final class ConcreteHelper { void work() {} }, interface WithFactory { static WithFactory make() { return () -> {}; } void run(); }
-@Test void rejectsConcreteClasses() { assertTrue(ContractRules.onlyContracts().evaluate(importClasses(ConcreteHelper.class)).hasViolation()); }
-@Test void rejectsStaticFactoriesOnPlainInterfaces() { assertTrue(ContractRules.onlyContracts().evaluate(importClasses(WithFactory.class)).hasViolation()); }
-@Test void acceptsSealedInterfaceFactories() { ContractRules.onlyContracts().check(importClasses(ReplicaObservation.class /* e i record permessi */)); }
-// ApiPurityTest: whitelist + fixture che usa un tipo esterno → violazione (come rejectsForeignTypesInTheControlplaneNamespace)
-// RepositoryModuleDescriptorsTest
-@Test void providersCompileOnlyAgainstTheSpi() { /* nessuna riga non-test project(':control-plane-api') o (':runtime-config-api') nei build.gradle dei tre provider */ }
-@Test void contractLibrariesDependOnlyOnContracts() { /* spi: solo :common; api: solo :control-plane-spi (e :common); runtime-config-api: al più :control-plane-spi */ }
-```
-
-- [ ] **Passo 2: Verificare** — `./gradlew :control-plane-spi:test :control-plane-api:test :runtime-config-api:test` e `./gradlew -p tools/build-tests test --tests '*RepositoryModuleDescriptorsTest'` → PASS (le regole valgono già dopo i Task 1–4; i test sulle fixture dimostrano che le regole falliscono quando servono).
-
-- [ ] **Passo 3: Documentazione** — `docs/control-plane.md`: tabella delle tre librerie con package, contenuto e direzione (`-spi`: contratti che i moduli rispettano per essere usati dal core; `X-api`: funzionalità esposte a terzi), regola `requires` per chi usa un `X-api`, uso facoltativo da parte del core.
-
-- [ ] **Passo 4: Collaudo della CI** — `./gradlew test --continue`, `./gradlew releaseChecks -PcontrolPlaneModules=all --continue`, le due combinazioni di `concurrency-control` di `.github/workflows/gitops.yml` → PASS.
-
-- [ ] **Passo 5: Avvio dei jar** — `bootJar` con selezione `none`, default e `all`; ciascuno avviato con porte 0 → `Started ControlPlaneApplication`, nessun `APPLICATION FAILED TO START`.
-
-- [ ] **Passo 6: Build nativa** — `./gradlew :control-plane:nativeCompile -PcontrolPlaneModules="$(sed -n 's/^nativeControlPlaneModules=//p' gradle.properties)"` → binario prodotto; avviato con porte libere → risponde su `/actuator/health` con stato `UP`.
-
-- [ ] **Passo 7: Commit** — `git commit -m "Enforce contract-only libraries and document the split"`
+- [ ] Cercare i vecchi nomi qualificati inventariati, `SchedulerLifecycleSupport`, i riferimenti attivi a `platform/libs/` e i progetti rimossi `:control-plane-spi` e `:workload-metrics` nei sorgenti, nelle configurazioni e nei runner attivi, inclusi i file Java e shell sotto `docs/experiments`. Atteso: zero riferimenti attivi obsoleti. Conservare le citazioni storiche e verificare `config/proguard`, `config/spotbugs`, `META-INF/spring` e `META-INF/native-image`.
+- [ ] Eseguire `./gradlew build --continue`, `./gradlew build -PcontrolPlaneModules=all --continue` e `./gradlew releaseChecks deadCodePublic -PcontrolPlaneModules=all --continue`. Verificare SpotBugs e il report ProGuard. Rieseguire le due combinazioni di code in `.github/workflows/gitops.yml`.
+- [ ] Costruire e avviare separatamente i bootJar `none`, default e `all`, verificando ogni binario prima della build successiva. Attendere lo startup e health `UP`. Con `none` verificare i fallback via `CoreOnlyApiTest`. Per ciascun deployment provider selezionato singolarmente verificare il resolver e il bean del backend atteso. Verificare che la selezione di una coppia incompatibile resti rifiutata.
+- [ ] Usare la selezione `nativeControlPlaneModules` di `gradle.properties` nel comando `:control-plane:nativeCompile` della CI. Avviare il binario e verificare `/actuator/health`. Avviare due nodi nativi con ID distinti, P2P/admin e condivisione immagini abilitati. Su A attendere un inventario locale con una voce identificabile; su B interrogare `GET /v1/admin/p2p/peers/{id}/information` per A. Richiedere uno snapshot corrente con lo stesso riferimento o digest. Usare un backend con inventario disponibile e `NodeInformationThreeNodeTest` come riferimento.
+- [ ] Registrare selezioni, comandi ed esiti nella PR. Il collaudo si chiude con build, test e prova nativa verificati.
