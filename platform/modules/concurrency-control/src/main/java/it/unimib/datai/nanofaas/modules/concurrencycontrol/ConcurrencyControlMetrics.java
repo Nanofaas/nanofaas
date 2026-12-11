@@ -4,16 +4,14 @@ import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.MeterRegistry;
 import it.unimib.datai.nanofaas.common.model.ConcurrencyControlMode;
-
-import java.util.ArrayList;
-import java.util.EnumMap;
-import java.util.List;
 import it.unimib.datai.nanofaas.concurrencycontrolapi.ConcurrencyTargets;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Publishes what the concurrency controller decided: the per-replica target it is aiming at, and
@@ -33,16 +31,23 @@ final class ConcurrencyControlMetrics implements ConcurrencyTargets {
     }
 
     /** Record a decision, registering the function's gauges on first sight. */
-    void update(String functionName, ConcurrencyControlMode mode, int targetInFlightPerPod) {
-        Values values = byFunction.computeIfAbsent(functionName, this::register);
-        values.target().set(Math.max(0, targetInFlightPerPod));
-        values.byMode().forEach((candidate, flag) -> flag.set(candidate == mode ? 1 : 0));
+    void update(String functionName, ConcurrencyControlMode mode, int limit) {
+        var decision = new Decision(mode, Math.max(0, limit));
+        Values values = byFunction.computeIfAbsent(functionName, name -> register(name, decision));
+        values.decision().set(decision);
     }
 
     @Override
     public OptionalInt targetInFlightPerPod(String functionName) {
         Values values = byFunction.get(functionName);
-        return values == null ? OptionalInt.empty() : OptionalInt.of(values.target().get());
+        if (values == null) {
+            return OptionalInt.empty();
+        }
+        Decision decision = values.decision().get();
+        return switch (decision.mode()) {
+            case BUDGETED, SOJOURN -> OptionalInt.empty();
+            case FIXED, STATIC_PER_POD, ADAPTIVE_PER_POD -> OptionalInt.of(decision.limit());
+        };
     }
 
     void remove(String functionName) {
@@ -52,26 +57,24 @@ final class ConcurrencyControlMetrics implements ConcurrencyTargets {
         }
     }
 
-    private Values register(String functionName) {
+    private Values register(String functionName, Decision initial) {
         List<Meter.Id> ids = new ArrayList<>();
-        AtomicInteger target = new AtomicInteger();
-        ids.add(Gauge.builder("function_target_inflight_per_pod", target, AtomicInteger::get)
+        var decision = new AtomicReference<>(initial);
+        ids.add(Gauge.builder("function_target_inflight_per_pod", decision, current -> current.get().limit())
                 .tag("function", functionName)
                 .register(registry).getId());
 
-        Map<ConcurrencyControlMode, AtomicInteger> byMode = new EnumMap<>(ConcurrencyControlMode.class);
         for (ConcurrencyControlMode candidate : ConcurrencyControlMode.values()) {
-            AtomicInteger flag = new AtomicInteger();
-            byMode.put(candidate, flag);
-            ids.add(Gauge.builder("function_concurrency_controller_mode", flag, AtomicInteger::get)
+            ids.add(Gauge.builder("function_concurrency_controller_mode", decision,
+                            current -> current.get().mode() == candidate ? 1 : 0)
                     .tag("function", functionName)
                     .tag("mode", candidate.name())
                     .register(registry).getId());
         }
-        return new Values(target, byMode, ids);
+        return new Values(decision, ids);
     }
 
-    private record Values(AtomicInteger target,
-                          Map<ConcurrencyControlMode, AtomicInteger> byMode,
-                          List<Meter.Id> meterIds) { }
+    private record Decision(ConcurrencyControlMode mode, int limit) { }
+
+    private record Values(AtomicReference<Decision> decision, List<Meter.Id> meterIds) { }
 }
