@@ -86,7 +86,8 @@ public class GlobalExceptionHandler {
             ResponseStatusException ex) {
         HttpStatusCode status = ex.getStatusCode();
         log.debug("Response status exception: {} {}", status, ex.getReason());
-        return ResponseEntity.status(status).body(ApiErrorResponses.body(
+        // Keep the exception's headers: Allow on a 405 (RFC 9110 §15.5.6), Accept on a 415.
+        return ResponseEntity.status(status).headers(ex.getHeaders()).body(ApiErrorResponses.body(
                 status instanceof HttpStatus named ? named.name() : "HTTP_" + status.value(),
                 ex.getReason() != null ? ex.getReason() : "Request error"
         ));

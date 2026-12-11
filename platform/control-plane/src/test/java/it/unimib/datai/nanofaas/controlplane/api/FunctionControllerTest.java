@@ -452,4 +452,17 @@ class FunctionControllerTest {
         webClient.patch().uri("/v1/functions/echo").bodyValue(java.util.Map.of("concurrency",2)).exchange().expectStatus().isEqualTo(409);
     }
 
+    /** RFC 9110 §15.5.6: a 405 lists the supported methods in Allow, next to the usual JSON error. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"PUT,/v1/functions,POST GET", "POST,/v1/functions/missing,GET PATCH DELETE"})
+    void unsupportedMethodOnAMappedRouteListsTheAllowedMethods(String method, String path, String allowed) {
+        webClient.method(org.springframework.http.HttpMethod.valueOf(method)).uri(path).exchange()
+                .expectStatus().isEqualTo(405)
+                .expectHeader().value("Allow", allow -> {
+                    for (String expected : allowed.split(" ")) {
+                        org.assertj.core.api.Assertions.assertThat(allow).contains(expected);
+                    }
+                })
+                .expectBody().jsonPath("$.error").isEqualTo("METHOD_NOT_ALLOWED");
+    }
 }
