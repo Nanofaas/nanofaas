@@ -454,7 +454,7 @@ async fn invoke_http(
         .timeout(Duration::from_millis(config.timeout_ms))
         .send()
         .await
-        .map_err(|e| format!("HTTP error: {}", e))?;
+        .map_err(http_error)?;
 
     if response.status().is_success() {
         response
@@ -888,6 +888,15 @@ fn error_response(e: String, state: &WarmAppState, mode_str: &str) -> axum::resp
         .into_response()
 }
 
+/// reqwest's timeout error text does not say "timed out", so name it for is_timeout_error.
+fn http_error(e: reqwest::Error) -> String {
+    if e.is_timeout() {
+        format!("HTTP request timed out: {e}")
+    } else {
+        format!("HTTP error: {e}")
+    }
+}
+
 fn is_timeout_error(e: &str) -> bool {
     let s = e.to_lowercase();
     s.contains("timed out") || s.contains("timeout")
@@ -913,7 +922,7 @@ async fn invoke_http_warm(
     let response = req
         .send()
         .await
-        .map_err(|e| format!("HTTP error: {}", e))?;
+        .map_err(http_error)?;
 
     let status = response.status();
     let function_decided = response
@@ -1291,6 +1300,26 @@ mod tests {
             output_file: "/tmp/output.json".to_string(),
             warm_port: 0,
         }
+    }
+
+    /// reqwest's own deadline (equal to the outer one) can fire first; its error text names no
+    /// timeout, so the attempt must still be classified as one.
+    #[tokio::test]
+    async fn a_runtime_that_never_answers_is_a_timeout_whichever_deadline_fires() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let _held = tokio::spawn(async move {
+            let (_socket, _) = listener.accept().await.unwrap();
+            std::future::pending::<()>().await;
+        });
+        let config = Config {
+            mode: ExecutionMode::Http,
+            runtime_url: format!("http://{addr}/invoke"),
+            timeout_ms: 100,
+            ..stdio_config(serde_json::Value::Null)
+        };
+        let error = invoke_http(&config, &serde_json::json!({})).await.unwrap_err();
+        assert!(is_timeout_error(&error), "{error}");
     }
 
     async fn invoke_stdio_returning(output: serde_json::Value) -> axum::response::Response {
