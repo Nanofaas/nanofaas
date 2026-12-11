@@ -17,5 +17,9 @@ public record KubernetesProperties(
         if (imagePullPolicy == null || imagePullPolicy.isBlank()) {
             imagePullPolicy = "Always";
         }
+        if (!java.util.Set.of("Always", "IfNotPresent", "Never").contains(imagePullPolicy)) {
+            throw new IllegalArgumentException("nanofaas.k8s.image-pull-policy must be Always, IfNotPresent or Never, got "
+                    + imagePullPolicy);
+        }
     }
 }
