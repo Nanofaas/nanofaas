@@ -17,9 +17,7 @@ use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio::time::Instant;
 
-use crate::callback::CallbackClient;
 use crate::context::Context;
-use crate::dispatcher::Dispatcher;
 use crate::handler::{self, BoxError, ErasedHandler};
 use crate::invoke;
 use crate::limits::Limits;
@@ -33,7 +31,7 @@ pub enum Error {
     Bind(std::io::Error),
     /// The connection loop panicked.
     Serve(std::io::Error),
-    /// `serve` was called while running, or while an earlier run still owns callbacks.
+    /// `serve` was called while running, or while an earlier run is still draining.
     NotDrained,
     /// Handler work or a connection was still running when `NANOFAAS_SHUTDOWN_TIMEOUT`
     /// expired; the connections were aborted.
@@ -45,7 +43,7 @@ impl fmt::Display for Error {
         match self {
             Self::Bind(error) => write!(f, "cannot bind the runtime port: {error}"),
             Self::Serve(error) => write!(f, "runtime server failed: {error}"),
-            Self::NotDrained => f.write_str("runtime is running or still owns callbacks"),
+            Self::NotDrained => f.write_str("runtime is running or still draining"),
             Self::ShutdownTimedOut => {
                 f.write_str("handlers or connections were still running at the shutdown deadline")
             }
@@ -99,7 +97,6 @@ pub(crate) struct Shared {
     pub settings: RuntimeSettings,
     pub handlers: HashMap<String, ErasedHandler>,
     pub limits: Arc<Limits>,
-    pub dispatcher: Arc<Dispatcher>,
     pub metrics: Metrics,
     pub cold_start: ColdStart,
     pub state: watch::Sender<RunState>,
@@ -129,12 +126,6 @@ impl Runtime {
     pub fn with_settings(settings: RuntimeSettings) -> Self {
         let settings = settings.normalized();
         let metrics = Metrics::new();
-        let client = CallbackClient::new(
-            settings.callback_url.clone(),
-            settings.callback_attempt_timeout,
-            settings.callback_max_attempts,
-        );
-        let dispatcher = Dispatcher::new(&settings, client, metrics.callback_drops.clone());
         Self {
             shared: Arc::new(Shared {
                 occupancy: crate::occupancy::Occupancy::new(
@@ -146,7 +137,6 @@ impl Runtime {
                 limits: Limits::new(settings.max_concurrent_handlers),
                 settings,
                 handlers: HashMap::new(),
-                dispatcher,
                 metrics,
                 cold_start: ColdStart::new(),
                 state: watch::channel(RunState::Idle).0,
@@ -155,7 +145,7 @@ impl Runtime {
     }
 
     /// Registers a handler. `I` is deserialized from the request's `input`; `O` is serialized as
-    /// the response and callback output, unless it is a [`crate::HandlerResponse`] envelope.
+    /// the response, unless it is a [`crate::HandlerResponse`] envelope.
     ///
     /// # Panics
     ///
@@ -185,7 +175,7 @@ impl Runtime {
     }
 
     /// Serves on `listener` until `shutdown` resolves. Stopping closes admission (new invocations
-    /// get 503), then waits for the server, running handlers and queued callbacks, all within one
+    /// get 503), then waits for the server and running handlers, all within one
     /// `shutdown_timeout`. The same runtime may serve again once a run has fully drained.
     ///
     /// Dropping this future before it returns stops the run as well: admission closes at once and
@@ -196,9 +186,17 @@ impl Runtime {
         shutdown: impl Future<Output = ()> + Send,
     ) -> Result<(), Error> {
         let shared = &self.shared;
-        shared.dispatcher.open().map_err(|_| Error::NotDrained)?;
-        shared.limits.set_accepting(true);
-        shared.state.send_replace(RunState::Running);
+        let opened = shared.state.send_if_modified(|state| {
+            let idle = *state == RunState::Idle;
+            if idle {
+                shared.limits.set_accepting(true);
+                *state = RunState::Running;
+            }
+            idle
+        });
+        if !opened {
+            return Err(Error::NotDrained);
+        }
 
         let (stop_server, server_stopped) = watch::channel(false);
         let mut server = tokio::spawn(server::run(
@@ -235,7 +233,6 @@ impl Runtime {
         let handlers_done = tokio::time::timeout_at(deadline, shared.limits.wait_until_idle())
             .await
             .is_ok();
-        shared.dispatcher.close(deadline).await;
         shared.state.send_replace(RunState::Idle);
         guard.finished = true;
 
@@ -270,21 +267,11 @@ impl Runtime {
     pub(crate) fn state(&self) -> watch::Receiver<RunState> {
         self.shared.state.subscribe()
     }
-
-    /// Tests keep the attempt count but drop the 100/500/2000 ms backoff between attempts.
-    #[cfg(test)]
-    pub(crate) fn without_callback_backoff(mut self) -> Self {
-        let shared = Arc::get_mut(&mut self.shared).expect("configure before serving");
-        let dispatcher = Arc::get_mut(&mut shared.dispatcher).expect("configure before serving");
-        let client = Arc::get_mut(&mut dispatcher.client).expect("configure before serving");
-        client.retry_delays.fill(std::time::Duration::ZERO);
-        self
-    }
 }
 
 /// Stops a run whose `serve` future was dropped before it finished stopping, for example by a
 /// caller's `select!`: admission closes at once, the connections are aborted, and the handlers
-/// and callbacks drain in the background within `shutdown_timeout`, after which `serve` may be
+/// drain in the background within `shutdown_timeout`, after which `serve` may be
 /// called again.
 struct DroppedServe {
     shared: Arc<Shared>,
@@ -308,7 +295,6 @@ impl Drop for DroppedServe {
         let deadline = Instant::now() + shared.settings.shutdown_timeout;
         handle.spawn(async move {
             let _ = tokio::time::timeout_at(deadline, shared.limits.wait_until_idle()).await;
-            shared.dispatcher.close(deadline).await;
             shared.state.send_replace(RunState::Idle);
         });
     }
@@ -410,10 +396,7 @@ mod tests {
             text.contains("nanofaas_runtime_cold_starts_total 0"),
             "{text}"
         );
-        assert!(
-            text.contains("nanofaas_runtime_callback_drops_total 0"),
-            "{text}"
-        );
+        assert!(!text.contains("callback"), "{text}");
     }
 
     #[tokio::test]
@@ -438,20 +421,17 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn serve_refuses_to_restart_over_an_undrained_callback_owner() {
+    async fn serve_refuses_a_second_run_while_one_is_serving() {
         let mut runtime = TestRuntime::start(RuntimeSettings::default(), |rt| rt).await;
-        let held = runtime.runtime.shared().dispatcher.try_reserve().unwrap();
-        runtime.stop().await.unwrap();
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let refused = runtime.runtime.serve(listener, async {}).await;
         assert!(matches!(refused, Err(Error::NotDrained)));
-        drop(held);
-        runtime.restart().await;
+        assert!(runtime.runtime.shared().limits.snapshot().accepting);
         runtime.stop().await.unwrap();
     }
 
     #[tokio::test]
-    async fn start_reports_a_bind_failure_without_opening_the_dispatcher() {
+    async fn start_reports_a_bind_failure_without_opening_admission() {
         let taken = std::net::TcpListener::bind("0.0.0.0:0").unwrap();
         let port = taken.local_addr().unwrap().port();
         let runtime = Runtime::with_settings(RuntimeSettings {
@@ -460,7 +440,7 @@ mod tests {
         });
         let shared = Arc::clone(runtime.shared());
         assert!(matches!(runtime.start().await, Err(Error::Bind(_))));
-        assert!(shared.dispatcher.try_reserve().is_none());
+        assert!(!shared.limits.snapshot().accepting);
     }
 
     #[tokio::test]
@@ -521,8 +501,6 @@ mod tests {
         let settings = RuntimeSettings {
             body_read_timeout: Duration::from_millis(300),
             max_output_bytes: OUTPUT + 16,
-            max_callback_payload_bytes: 48 * 1024 * 1024,
-            max_pending_callback_bytes: 48 * 1024 * 1024,
             ..RuntimeSettings::default()
         };
         let runtime = TestRuntime::start(settings, |rt| {
@@ -574,8 +552,6 @@ mod tests {
             body_read_timeout: Duration::from_secs(5),
             shutdown_timeout: Duration::from_millis(200),
             max_output_bytes: OUTPUT + 16,
-            max_callback_payload_bytes: 48 * 1024 * 1024,
-            max_pending_callback_bytes: 48 * 1024 * 1024,
             ..RuntimeSettings::default()
         };
         let mut runtime = TestRuntime::start(settings, |rt| {

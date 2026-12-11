@@ -1,5 +1,6 @@
-//! `/invoke`: admission, the handler's lifetime, and the terminal callback. Admission order,
-//! codes and messages follow `sdks/go/nanofaas/http_invoke.go` so every runtime answers alike.
+//! `/invoke`: admission and the handler's lifetime. The result travels only in the response.
+//! Admission order, codes and messages follow `sdks/go/nanofaas/http_invoke.go` so every runtime
+//! answers alike.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,26 +21,27 @@ use tracing::Instrument;
 use tracing::instrument::WithSubscriber;
 
 use crate::bounded::{EncodeError, to_vec_bounded};
-use crate::callback::Identity;
 use crate::context::Context;
-use crate::dispatcher::{
-    CallbackReservation, MINIMUM_TERMINAL_CALLBACK_PAYLOAD_BYTES, SubmitError,
-};
 use crate::handler::{BoxError, HandlerFuture, Produced};
 use crate::limits::{CountedBody, HandlerReservation};
 use crate::runtime::{Shared, json_response};
 use crate::types::{
-    ENCODING_HEADER, FUNCTION_STATUS_HEADER, InvocationResult, WireRequest, filter_allowed_headers,
+    ENCODING_HEADER, FUNCTION_STATUS_HEADER, WireRequest, filter_allowed_headers,
     is_status_code_valid,
 };
 
-/// Everything an admitted invocation owns. Dropping it releases both reservations.
+/// Who an invocation runs for, as logs and the occupancy record name it.
+struct Identity {
+    execution_id: String,
+    trace_id: Option<String>,
+}
+
+/// Everything an admitted invocation owns. Dropping it releases the handler reservation.
 struct Admitted {
     identity: Identity,
     future: HandlerFuture,
     cancelled: Arc<AtomicBool>,
     handler_reservation: Arc<HandlerReservation>,
-    callback_reservation: CallbackReservation,
 }
 
 enum Finished {
@@ -62,7 +64,7 @@ pub(crate) async fn invoke(State(shared): State<Arc<Shared>>, request: Request) 
     };
     let (reply, replied) = oneshot::channel();
     // The invocation outlives this request future: if the client disconnects, axum drops us
-    // and `run` sees its reply channel close, cancels the handler and still sends the callback.
+    // and `run` sees its reply channel close and cancels the handler.
     tokio::spawn(run(shared, admitted, reply).with_current_subscriber());
     replied.await.unwrap_or_else(|_| {
         runtime_error(
@@ -83,10 +85,47 @@ async fn admit(shared: &Arc<Shared>, request: Request) -> Result<Admitted, Respo
         return Err(stopping());
     }
     let (parts, body) = request.into_parts();
+    let Some(handler) = shared.resolve_handler().cloned() else {
+        return Err(legacy_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Handler not configured",
+        ));
+    };
+    let Some(mut handler_reservation) = shared.limits.try_reserve_handler() else {
+        return Err(if shared.limits.snapshot().accepting {
+            handler_saturated()
+        } else {
+            stopping()
+        });
+    };
+
     let (execution_id, trace_id) = shared.settings.resolve_identity(
         header(&parts.headers, "x-execution-id"),
         header(&parts.headers, "x-trace-id"),
     );
+    let dispatch_attempt = header(&parts.headers, "x-dispatch-attempt").map(str::to_owned);
+    // An identified request is tracked before its body is read, so even a body rejection leaves
+    // its occupancy record.
+    if let Some(execution_id) = &execution_id
+        && (execution_id.len() > 256
+            || !handler_reservation.track(
+                Arc::clone(&shared.occupancy),
+                execution_id.clone(),
+                dispatch_attempt.clone(),
+            ))
+    {
+        return Err(runtime_error(
+            StatusCode::TOO_MANY_REQUESTS,
+            "EXECUTION_ACTIVE",
+            "Execution identity is invalid or already active",
+        ));
+    }
+
+    // The body is parsed before a missing execution id is reported, so a malformed body is
+    // always INVALID_JSON, with or without an id.
+    let body = read_body(body, &parts.headers, shared).await?;
+    handler_reservation.retain_input(body.len());
+    let wire: WireRequest = serde_json::from_slice(&body).map_err(invalid_body)?;
     let Some(execution_id) = execution_id else {
         return Err(legacy_error(
             StatusCode::BAD_REQUEST,
@@ -96,50 +135,8 @@ async fn admit(shared: &Arc<Shared>, request: Request) -> Result<Admitted, Respo
     let identity = Identity {
         execution_id,
         trace_id,
-        dispatch_attempt: header(&parts.headers, "x-dispatch-attempt").map(str::to_owned),
     };
-    let Some(handler) = shared.resolve_handler().cloned() else {
-        return Err(legacy_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Handler not configured",
-        ));
-    };
-    // Read-only checks first: occupied handler capacity is reported even when its terminal
-    // callback reserve also fills the callback budget.
-    if shared.limits.snapshot().active_handlers >= shared.settings.max_concurrent_handlers {
-        return Err(handler_saturated());
-    }
-    if shared.dispatcher.max_callback_payload_bytes < MINIMUM_TERMINAL_CALLBACK_PAYLOAD_BYTES {
-        return Err(callback_saturated());
-    }
-    let Some(callback_reservation) = shared.dispatcher.try_reserve() else {
-        return Err(callback_saturated());
-    };
-    let Some(mut handler_reservation) = shared.limits.try_reserve_handler() else {
-        return Err(if shared.limits.snapshot().accepting {
-            handler_saturated()
-        } else {
-            stopping()
-        });
-    };
-    if identity.execution_id.len() > 256
-        || !handler_reservation.track(
-            Arc::clone(&shared.occupancy),
-            identity.execution_id.clone(),
-            identity.dispatch_attempt.clone(),
-        )
-    {
-        return Err(runtime_error(
-            StatusCode::TOO_MANY_REQUESTS,
-            "EXECUTION_ACTIVE",
-            "Execution identity is invalid or already active",
-        ));
-    }
     let handler_reservation = Arc::new(handler_reservation);
-
-    let body = read_body(body, &parts.headers, shared).await?;
-    handler_reservation.retain_input(body.len());
-    let wire: WireRequest = serde_json::from_slice(&body).map_err(|_| malformed())?;
     let cancelled = Arc::new(AtomicBool::new(false));
     let ctx = Context::new(
         identity.execution_id.clone(),
@@ -156,7 +153,6 @@ async fn admit(shared: &Arc<Shared>, request: Request) -> Result<Admitted, Respo
         future,
         cancelled,
         handler_reservation,
-        callback_reservation,
     })
 }
 
@@ -189,7 +185,6 @@ async fn run(shared: Arc<Shared>, admitted: Admitted, mut reply: oneshot::Sender
         future,
         cancelled,
         handler_reservation,
-        callback_reservation,
     } = admitted;
     let cold_start = shared.cold_start.first_invocation();
     if cold_start {
@@ -235,15 +230,7 @@ async fn run(shared: Arc<Shared>, admitted: Admitted, mut reply: oneshot::Sender
     shared
         .metrics
         .handler_duration(started.elapsed().as_secs_f64());
-    let response = span.in_scope(|| {
-        conclude(
-            &shared,
-            finished,
-            callback_reservation,
-            &identity,
-            cold_start,
-        )
-    });
+    let response = span.in_scope(|| conclude(&shared, finished, &identity, cold_start));
     if response_status == "success"
         && response.as_ref().is_some_and(|response| {
             !response.status().is_success()
@@ -264,36 +251,33 @@ async fn run(shared: Arc<Shared>, admitted: Admitted, mut reply: oneshot::Sender
     }
 }
 
-/// Sends the terminal callback and builds the response; `None` when the client is gone.
+/// Builds the response; `None` when the client is gone.
 fn conclude(
     shared: &Shared,
     finished: Finished,
-    reservation: CallbackReservation,
     identity: &Identity,
     cold_start: bool,
 ) -> Option<Response> {
     match finished {
-        Finished::Done(Ok(Ok(produced))) => {
-            Some(succeed(shared, produced, reservation, identity, cold_start))
-        }
+        Finished::Done(Ok(Ok(produced))) => Some(succeed(shared, produced, identity, cold_start)),
         Finished::Done(Ok(Err(error))) => {
             tracing::error!(execution_id = %identity.execution_id, %error, "handler failed");
-            Some(handler_failed(shared, reservation, identity))
+            Some(handler_failed(shared))
         }
         Finished::Done(Err(panic)) => {
             tracing::error!(execution_id = %identity.execution_id, %panic, "handler panicked");
-            Some(handler_failed(shared, reservation, identity))
+            Some(handler_failed(shared))
         }
         Finished::TimedOut => {
             shared.metrics.invocation("timeout");
-            let (code, message) = ("HANDLER_TIMEOUT", "Handler exceeded configured timeout");
-            submit_failure(shared, reservation, identity, code, message);
-            Some(runtime_error(StatusCode::GATEWAY_TIMEOUT, code, message))
+            Some(runtime_error(
+                StatusCode::GATEWAY_TIMEOUT,
+                "HANDLER_TIMEOUT",
+                "Handler exceeded configured timeout",
+            ))
         }
         Finished::Cancelled => {
             shared.metrics.invocation("error");
-            let (code, message) = ("INVOCATION_CANCELLED", "Invocation cancelled");
-            submit_failure(shared, reservation, identity, code, message);
             None
         }
     }
@@ -305,65 +289,19 @@ enum OutputRejection {
     InvalidStatus(u16),
 }
 
-fn succeed(
-    shared: &Shared,
-    produced: Produced,
-    reservation: CallbackReservation,
-    identity: &Identity,
-    cold_start: bool,
-) -> Response {
+fn succeed(shared: &Shared, produced: Produced, identity: &Identity, cold_start: bool) -> Response {
     let (body, envelope) = match encode_output(shared, produced) {
         Ok(encoded) => encoded,
-        Err(OutputRejection::Unencodable(error)) => {
-            return unencodable(shared, reservation, identity, error);
-        }
+        Err(OutputRejection::Unencodable(error)) => return unencodable(shared, error),
         Err(OutputRejection::InvalidStatus(status)) => {
             tracing::warn!(execution_id = %identity.execution_id, status, "treating an invalid statusCode as a platform error");
             let message = format!("Handler returned invalid statusCode: {status}");
-            return output_failure(
-                shared,
-                reservation,
-                identity,
-                "OUTPUT_SERIALIZATION_ERROR",
-                message,
-            );
+            return output_failure(shared, "OUTPUT_SERIALIZATION_ERROR", &message);
         }
     };
-
-    let output: &RawValue = serde_json::from_slice(&body).expect("runtime-encoded JSON is valid");
-    let result = match &envelope {
-        None => InvocationResult::success(output),
-        Some(envelope) => InvocationResult::envelope(
-            output,
-            envelope.status,
-            &envelope.headers,
-            envelope.encoding.as_deref(),
-        ),
-    };
-    if let Err(rejected) = shared.dispatcher.submit(reservation, identity, &result) {
-        return match rejected.error {
-            SubmitError::TooLarge => unencodable(
-                shared,
-                rejected.reservation,
-                identity,
-                EncodeError::TooLarge,
-            ),
-            SubmitError::Serialization => unencodable(
-                shared,
-                rejected.reservation,
-                identity,
-                EncodeError::Serialization,
-            ),
-            SubmitError::Closed => {
-                shared.metrics.callback_drop();
-                stopping()
-            }
-        };
-    }
     shared.metrics.invocation("success");
     success_response(shared, body, envelope.as_ref(), cold_start)
 }
-
 /// The response body, plus the validated and filtered envelope when the handler returned one.
 fn encode_output(
     shared: &Shared,
@@ -380,8 +318,7 @@ fn encode_output(
     }
     let body = to_vec_bounded(&output, shared.settings.max_output_bytes)
         .map_err(OutputRejection::Unencodable)?;
-    // A value HTTP cannot carry is dropped from the response and the callback alike, so the
-    // two never disagree.
+    // A value HTTP cannot carry is dropped from the response.
     let headers = filter_allowed_headers(headers)
         .into_iter()
         .filter(|(_, value)| HeaderValue::from_str(value).is_ok())
@@ -434,71 +371,28 @@ fn success_response(
     response
 }
 
-fn unencodable(
-    shared: &Shared,
-    reservation: CallbackReservation,
-    identity: &Identity,
-    error: EncodeError,
-) -> Response {
+fn unencodable(shared: &Shared, error: EncodeError) -> Response {
     match error {
         EncodeError::TooLarge => output_failure(
             shared,
-            reservation,
-            identity,
             "RUNTIME_OUTPUT_TOO_LARGE",
-            "Runtime output exceeds configured byte limit".into(),
+            "Runtime output exceeds configured byte limit",
         ),
         EncodeError::Serialization => output_failure(
             shared,
-            reservation,
-            identity,
             "OUTPUT_SERIALIZATION_ERROR",
-            "Handler output could not be serialized".into(),
+            "Handler output could not be serialized",
         ),
     }
 }
 
-fn output_failure(
-    shared: &Shared,
-    reservation: CallbackReservation,
-    identity: &Identity,
-    code: &'static str,
-    message: String,
-) -> Response {
+fn output_failure(shared: &Shared, code: &str, message: &str) -> Response {
     shared.metrics.invocation("error");
-    submit_failure(shared, reservation, identity, code, &message);
-    runtime_error(StatusCode::INTERNAL_SERVER_ERROR, code, &message)
+    runtime_error(StatusCode::INTERNAL_SERVER_ERROR, code, message)
 }
 
-fn handler_failed(
-    shared: &Shared,
-    reservation: CallbackReservation,
-    identity: &Identity,
-) -> Response {
-    output_failure(
-        shared,
-        reservation,
-        identity,
-        "HANDLER_ERROR",
-        "Handler failed".into(),
-    )
-}
-
-fn submit_failure(
-    shared: &Shared,
-    reservation: CallbackReservation,
-    identity: &Identity,
-    code: &'static str,
-    message: &str,
-) {
-    let result = InvocationResult::failure(code, message);
-    if shared
-        .dispatcher
-        .submit(reservation, identity, &result)
-        .is_err()
-    {
-        shared.metrics.callback_drop();
-    }
+fn handler_failed(shared: &Shared) -> Response {
+    output_failure(shared, "HANDLER_ERROR", "Handler failed")
 }
 
 fn header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
@@ -541,14 +435,6 @@ fn handler_saturated() -> Response {
     )
 }
 
-fn callback_saturated() -> Response {
-    retryable(
-        StatusCode::TOO_MANY_REQUESTS,
-        "RUNTIME_CALLBACK_SATURATED",
-        "Runtime callback capacity exhausted",
-    )
-}
-
 fn input_too_large() -> Response {
     runtime_error(
         StatusCode::PAYLOAD_TOO_LARGE,
@@ -560,9 +446,21 @@ fn input_too_large() -> Response {
 fn malformed() -> Response {
     legacy_error(StatusCode::BAD_REQUEST, "Malformed request body")
 }
+
+/// A body that is not JSON is INVALID_JSON; JSON of the wrong shape keeps the legacy answer.
+fn invalid_body(error: serde_json::Error) -> Response {
+    if error.is_syntax() || error.is_eof() {
+        runtime_error(
+            StatusCode::BAD_REQUEST,
+            "INVALID_JSON",
+            "Invocation body is not valid JSON",
+        )
+    } else {
+        malformed()
+    }
+}
 #[cfg(test)]
 mod admission_tests {
-    use crate::dispatcher::CallbackSnapshot;
     use crate::test_support::{
         PendingBody, TestRuntime, body_json, handler_started, invoke_request,
     };
@@ -662,7 +560,6 @@ mod admission_tests {
         let shared = runtime.runtime.shared();
         assert_eq!(shared.limits.snapshot().active_handlers, 0);
         assert_eq!(shared.limits.snapshot().input_bytes, 0);
-        assert_eq!(shared.dispatcher.snapshot(), CallbackSnapshot::default());
     }
 
     #[tokio::test]
@@ -711,13 +608,18 @@ mod admission_tests {
             execution_id: Some("env-exec".into()),
             ..settings()
         };
-        let runtime = TestRuntime::start(settings, with_echo).await;
+        let runtime = TestRuntime::start(settings, |rt| {
+            rt.register("id", |ctx: Context, _: Value| async move {
+                Ok::<_, BoxError>(json!(ctx.execution_id()))
+            })
+        })
+        .await;
         let request = Request::post("/invoke")
             .body(Body::from(r#"{"input":1}"#))
             .unwrap();
-        assert_eq!(runtime.send(request).await.status(), StatusCode::OK);
-        let received = runtime.callbacks.wait_for(1, |_| true).await;
-        assert_eq!(received[0].path, "/env-exec:complete");
+        let response = runtime.send(request).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(body_json(response).await, json!("env-exec"));
     }
 
     #[tokio::test]
@@ -804,17 +706,23 @@ mod admission_tests {
             })
         })
         .await;
-        for body in ["{not json", r#"{"input":{"name":42}}"#] {
-            let response = runtime.send(invoke_request(body)).await;
-            assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{body}");
-            assert_eq!(
-                body_json(response).await,
-                json!({"error": "Malformed request body"})
-            );
+        let invalid_json = json!({"error": {"code": "INVALID_JSON",
+                                           "message": "Invocation body is not valid JSON"}});
+        let without_id = Request::post("/invoke").body(Body::from("{")).unwrap();
+        for (request, expected) in [
+            (invoke_request("{not json"), invalid_json.clone()),
+            (without_id, invalid_json),
+            (
+                invoke_request(r#"{"input":{"name":42}}"#),
+                json!({"error": "Malformed request body"}),
+            ),
+        ] {
+            let response = runtime.send(request).await;
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+            assert_eq!(body_json(response).await, expected);
         }
         assert_eq!(calls.load(Ordering::SeqCst), 0, "the handler never started");
         assert_idle(&runtime);
-        assert!(runtime.callbacks.received().is_empty());
     }
 
     #[tokio::test]
@@ -867,55 +775,12 @@ mod admission_tests {
         release.notify_one();
         assert_eq!(first.await.unwrap().unwrap().status(), StatusCode::OK);
     }
-
-    #[tokio::test]
-    async fn reports_callback_saturation_before_the_handler_starts() {
-        let runtime = TestRuntime::start(
-            RuntimeSettings {
-                max_pending_callbacks: 1,
-                ..settings()
-            },
-            with_echo,
-        )
-        .await;
-        let held = runtime.runtime.shared().dispatcher.try_reserve().unwrap();
-        let response = runtime.send(invoke_request(r#"{"input":1}"#)).await;
-        assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
-        assert_eq!(response.headers()["retry-after"], "1");
-        assert_eq!(
-            body_json(response).await,
-            json!({"error": {"code": "RUNTIME_CALLBACK_SATURATED",
-                             "message": "Runtime callback capacity exhausted"}})
-        );
-        assert_eq!(
-            runtime.runtime.shared().limits.snapshot().active_handlers,
-            0
-        );
-        drop(held);
-    }
-
-    #[tokio::test]
-    async fn a_payload_cap_below_the_terminal_minimum_counts_as_callback_saturation() {
-        let settings = RuntimeSettings {
-            max_callback_payload_bytes: 255,
-            ..settings()
-        };
-        let runtime = TestRuntime::start(settings, with_echo).await;
-        let response = runtime.send(invoke_request(r#"{"input":1}"#)).await;
-        assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
-        assert_eq!(
-            body_json(response).await["error"]["code"],
-            "RUNTIME_CALLBACK_SATURATED"
-        );
-    }
 }
 
 #[cfg(test)]
 mod execution_tests {
-    use crate::dispatcher::CallbackSnapshot;
     use crate::test_support::{
-        FakeCallbackServer, Reply, TestRuntime, body_bytes, body_json, body_text, get,
-        handler_started, invoke_request,
+        TestRuntime, body_bytes, body_json, body_text, handler_started, invoke_request,
     };
     use crate::{BoxError, Context, HandlerResponse, Runtime, RuntimeSettings};
     use axum::http::StatusCode;
@@ -941,19 +806,15 @@ mod execution_tests {
 
     async fn assert_drained(runtime: &TestRuntime) {
         let shared = runtime.runtime.shared();
-        tokio::time::timeout(Duration::from_secs(2), async {
-            shared.limits.wait_until_idle().await;
-            shared.dispatcher.wait_until_idle().await;
-        })
-        .await
-        .expect("counters never drained");
+        tokio::time::timeout(Duration::from_secs(2), shared.limits.wait_until_idle())
+            .await
+            .expect("counters never drained");
         let limits = shared.limits.snapshot();
         assert_eq!((limits.input_bytes, limits.output_bytes), (0, 0));
-        assert_eq!(shared.dispatcher.snapshot(), CallbackSnapshot::default());
     }
 
     #[tokio::test]
-    async fn returns_the_output_and_reports_success_by_callback() {
+    async fn returns_the_output_in_the_response() {
         let runtime = TestRuntime::start(settings(), |rt| rt.register("echo", echo)).await;
         let response = runtime.send(invoke_request(r#"{"input":{"n":1}}"#)).await;
         assert_eq!(response.status(), StatusCode::OK);
@@ -961,16 +822,6 @@ mod execution_tests {
         assert_eq!(response.headers()["x-cold-start"], "true");
         assert!(response.headers().contains_key("x-init-duration-ms"));
         assert_eq!(body_json(response).await, json!({"echo": {"n": 1}}));
-
-        let callback = runtime.callbacks.wait_for(1, |_| true).await.remove(0);
-        assert_eq!(callback.method, "POST");
-        assert_eq!(callback.path, "/exec-1:complete");
-        assert_eq!(callback.headers["x-trace-id"], "trace-1");
-        assert_eq!(callback.headers["x-dispatch-attempt"], "1");
-        assert_eq!(
-            callback.body,
-            json!({"success": true, "output": {"echo": {"n": 1}}, "error": null})
-        );
 
         let second = runtime.send(invoke_request(r#"{"input":2}"#)).await;
         assert!(
@@ -1061,12 +912,6 @@ mod execution_tests {
             body_json(response).await,
             json!({"error": {"code": "HANDLER_ERROR", "message": "Handler failed"}})
         );
-        let callback = runtime.callbacks.wait_for(1, |_| true).await.remove(0);
-        assert_eq!(
-            callback.body,
-            json!({"success": false, "output": null,
-                   "error": {"code": "HANDLER_ERROR", "message": "Handler failed"}})
-        );
         assert_drained(&runtime).await;
     }
 
@@ -1112,8 +957,6 @@ mod execution_tests {
             body_json(response).await,
             json!({"error": {"code": "HANDLER_TIMEOUT", "message": "Handler exceeded configured timeout"}})
         );
-        let callback = runtime.callbacks.wait_for(1, |_| true).await.remove(0);
-        assert_eq!(callback.body["error"]["code"], "HANDLER_TIMEOUT");
         assert_drained(&runtime).await;
         assert!(
             dropped.load(Ordering::SeqCst),
@@ -1169,7 +1012,7 @@ mod execution_tests {
     }
 
     #[tokio::test]
-    async fn a_disconnected_client_cancels_the_handler_and_still_gets_a_callback() {
+    async fn a_disconnected_client_cancels_the_handler() {
         let started = Arc::new(Notify::new());
         let signal = Arc::clone(&started);
         let runtime = TestRuntime::start(settings(), move |rt| {
@@ -1191,17 +1034,11 @@ mod execution_tests {
         );
         handler_started(&started).await;
         request.abort();
-        let callback = runtime.callbacks.wait_for(1, |_| true).await.remove(0);
-        assert_eq!(
-            callback.body,
-            json!({"success": false, "output": null,
-                   "error": {"code": "INVOCATION_CANCELLED", "message": "Invocation cancelled"}})
-        );
         assert_drained(&runtime).await;
     }
 
     #[tokio::test]
-    async fn oversized_output_is_rejected_with_a_callback() {
+    async fn oversized_output_is_rejected() {
         let settings = RuntimeSettings {
             max_output_bytes: 16,
             ..settings()
@@ -1217,8 +1054,6 @@ mod execution_tests {
         let expected = json!({"code": "RUNTIME_OUTPUT_TOO_LARGE",
                               "message": "Runtime output exceeds configured byte limit"});
         assert_eq!(body_json(response).await, json!({"error": expected}));
-        let callback = runtime.callbacks.wait_for(1, |_| true).await.remove(0);
-        assert_eq!(callback.body["error"], expected);
         assert_drained(&runtime).await;
     }
 
@@ -1263,13 +1098,6 @@ mod execution_tests {
         assert_eq!(headers["x-nanofaas-function-status"], "true");
         assert_eq!(headers["x-nanofaas-encoding"], "base64");
         assert_eq!(body_text(response).await, r#""iVBORw0KGgo=""#);
-        let callback = runtime.callbacks.wait_for(1, |_| true).await.remove(0);
-        assert_eq!(
-            callback.body,
-            json!({"success": true, "output": "iVBORw0KGgo=", "error": null, "statusCode": 201,
-                   "headers": {"Content-Type": "image/png", "Location": "/things/1"},
-                   "encoding": "base64"})
-        );
     }
 
     #[tokio::test]
@@ -1315,7 +1143,7 @@ mod execution_tests {
     }
 
     #[tokio::test]
-    async fn envelope_header_values_http_cannot_carry_are_dropped_everywhere() {
+    async fn envelope_header_values_http_cannot_carry_are_dropped() {
         let runtime = TestRuntime::start(settings(), |rt| {
             rt.register("inject", |_: Context, _: Value| async {
                 Ok::<_, BoxError>(
@@ -1331,8 +1159,6 @@ mod execution_tests {
         assert_eq!(response.headers()["content-type"], "application/json");
         assert_eq!(response.headers()["location"], "/ok");
         assert!(!response.headers().contains_key("x-injected"));
-        let callback = runtime.callbacks.wait_for(1, |_| true).await.remove(0);
-        assert_eq!(callback.body["headers"], json!({"Location": "/ok"}));
     }
 
     #[tokio::test]
@@ -1396,32 +1222,6 @@ mod execution_tests {
         );
         assert_eq!(&body_bytes(response).await[..], expected);
         assert_eq!(runtime.runtime.shared().limits.snapshot().output_bytes, 0);
-    }
-
-    #[tokio::test]
-    async fn exhausted_callbacks_are_counted_in_metrics() {
-        let callbacks = FakeCallbackServer::start(|_| Reply::Status(503)).await;
-        let settings = RuntimeSettings {
-            callback_max_attempts: 2,
-            ..settings()
-        };
-        let runtime =
-            TestRuntime::start_with(settings, callbacks, |rt| rt.register("echo", echo)).await;
-        assert_eq!(
-            runtime
-                .send(invoke_request(r#"{"input":1}"#))
-                .await
-                .status(),
-            StatusCode::OK
-        );
-        assert_drained(&runtime).await;
-        assert_eq!(runtime.callbacks.received().len(), 2);
-        let metrics = body_text(runtime.send(get("/metrics")).await).await;
-        assert!(
-            metrics.contains("nanofaas_runtime_callback_drops_total 1"),
-            "{metrics}"
-        );
-        assert!(metrics.contains(r#"nanofaas_runtime_invocations_total{status="success"} 1"#));
     }
 
     #[tokio::test]

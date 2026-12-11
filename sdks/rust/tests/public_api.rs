@@ -101,33 +101,31 @@ async fn a_handler_can_return_an_envelope() {
     served.served.await.unwrap().expect("a clean stop");
 }
 
-/// A local run has no control plane: the invocation still answers, and the undeliverable
-/// callback shows up as a drop instead of leaking.
+/// A warm invocation answers over HTTP only: a callback URL in the request is ignored.
 #[tokio::test]
-async fn without_a_callback_url_invocations_answer_and_count_a_drop() {
+async fn a_callback_url_is_ignored_and_the_result_is_the_response() {
+    let receiver = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let callback_url = format!("http://{}/callbacks", receiver.local_addr().unwrap());
     let runtime = Runtime::with_settings(RuntimeSettings::default()).register("words", word_count);
     let served = serve(runtime).await;
 
-    let response = invoke(&served.base, "exec-3", r#"{"input":{"text":"a"}}"#).await;
-    assert_eq!(response.status(), 200);
-
-    let counted = async {
-        loop {
-            let metrics = reqwest::get(format!("{}/metrics", served.base))
-                .await
-                .unwrap()
-                .text()
-                .await
-                .unwrap();
-            if metrics.contains("nanofaas_runtime_callback_drops_total 1") {
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    };
-    tokio::time::timeout(Duration::from_secs(2), counted)
+    let response = reqwest::Client::new()
+        .post(format!("{}/invoke", served.base))
+        .header("x-execution-id", "exec-3")
+        .header("x-callback-url", callback_url)
+        .body(r#"{"input":{"text":"a"}}"#)
+        .send()
         .await
-        .expect("the dropped callback is counted");
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    let body: Value = serde_json::from_slice(&response.bytes().await.unwrap()).unwrap();
+    assert_eq!(body, json!({"words": 1}));
+    assert!(
+        tokio::time::timeout(Duration::from_millis(200), receiver.accept())
+            .await
+            .is_err(),
+        "the runtime opened a callback connection"
+    );
 
     served.stop.send(()).unwrap();
     served.served.await.unwrap().expect("a clean stop");

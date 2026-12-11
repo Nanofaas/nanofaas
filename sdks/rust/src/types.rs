@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -119,119 +119,10 @@ where
     Option::<HashMap<String, String>>::deserialize(deserializer).map(Option::unwrap_or_default)
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub(crate) struct ErrorInfo {
-    pub code: &'static str,
-    pub message: String,
-}
-
-/// The callback body. Keys are camelCase to match platform/libs/common's InvocationResult: a mismatch
-/// is silent, the field just vanishes on the control plane. `output` and `error` are always
-/// present; the envelope fields only when set.
-#[derive(Debug, Serialize)]
-pub(crate) struct InvocationResult<'a> {
-    pub success: bool,
-    pub output: Option<&'a RawValue>,
-    pub error: Option<ErrorInfo>,
-    #[serde(rename = "statusCode", skip_serializing_if = "Option::is_none")]
-    pub status_code: Option<u16>,
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub headers: BTreeMap<&'a str, &'a str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub encoding: Option<&'a str>,
-}
-
-impl<'a> InvocationResult<'a> {
-    pub fn success(output: &'a RawValue) -> Self {
-        Self {
-            success: true,
-            output: Some(output),
-            error: None,
-            status_code: None,
-            headers: BTreeMap::new(),
-            encoding: None,
-        }
-    }
-
-    /// A function-decided result. `success` is always true: the control plane retries on
-    /// `!success`, so a response the function chose must never be retried, 5xx included.
-    pub fn envelope(
-        output: &'a RawValue,
-        status_code: u16,
-        headers: &'a [(String, String)],
-        encoding: Option<&'a str>,
-    ) -> Self {
-        Self {
-            status_code: Some(status_code),
-            headers: headers
-                .iter()
-                .map(|(name, value)| (name.as_str(), value.as_str()))
-                .collect(),
-            encoding,
-            ..Self::success(output)
-        }
-    }
-
-    pub fn failure(code: &'static str, message: impl Into<String>) -> Self {
-        Self {
-            success: false,
-            output: None,
-            error: Some(ErrorInfo {
-                code,
-                message: message.into(),
-            }),
-            status_code: None,
-            headers: BTreeMap::new(),
-            encoding: None,
-        }
-    }
-}
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
-
-    fn raw(json: &str) -> &RawValue {
-        serde_json::from_str(json).unwrap()
-    }
-
-    #[test]
-    fn plain_success_omits_envelope_fields_but_keeps_null_error() {
-        let encoded = serde_json::to_value(InvocationResult::success(raw(r#"{"a":1}"#))).unwrap();
-        assert_eq!(
-            encoded,
-            json!({"success": true, "output": {"a": 1}, "error": null})
-        );
-    }
-
-    #[test]
-    fn failure_keeps_null_output() {
-        let encoded =
-            serde_json::to_value(InvocationResult::failure("HANDLER_ERROR", "Handler failed"))
-                .unwrap();
-        assert_eq!(
-            encoded,
-            json!({"success": false, "output": null,
-                   "error": {"code": "HANDLER_ERROR", "message": "Handler failed"}})
-        );
-    }
-
-    #[test]
-    fn envelope_is_always_success_and_uses_camel_case_keys() {
-        let headers = vec![("Content-Type".to_string(), "image/png".to_string())];
-        let encoded = serde_json::to_value(InvocationResult::envelope(
-            raw(r#""aGk=""#),
-            503,
-            &headers,
-            Some("base64"),
-        ))
-        .unwrap();
-        assert_eq!(
-            encoded,
-            json!({"success": true, "output": "aGk=", "error": null, "statusCode": 503,
-                   "headers": {"Content-Type": "image/png"}, "encoding": "base64"})
-        );
-    }
 
     #[test]
     fn handler_response_exposes_what_it_was_built_with() {

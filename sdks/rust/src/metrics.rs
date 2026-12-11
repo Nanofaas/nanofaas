@@ -20,7 +20,6 @@ pub(crate) struct Metrics {
     pub(crate) occupancy_duration: Histogram,
     invocations: Family<Vec<(String, String)>, Counter>,
     handler_duration: Histogram,
-    pub(crate) callback_drops: Counter,
     cold_starts: Counter,
 }
 
@@ -51,12 +50,6 @@ impl Metrics {
             "Handler execution duration",
             handler_duration.clone(),
         );
-        let callback_drops = Counter::default();
-        registry.register(
-            "nanofaas_runtime_callback_drops",
-            "Callbacks rejected or exhausted before successful delivery",
-            callback_drops.clone(),
-        );
         let cold_starts = Counter::default();
         registry.register(
             "nanofaas_runtime_cold_starts",
@@ -69,7 +62,6 @@ impl Metrics {
             occupancy_duration,
             invocations,
             handler_duration,
-            callback_drops,
             cold_starts,
         }
     }
@@ -83,10 +75,6 @@ impl Metrics {
 
     pub fn handler_duration(&self, seconds: f64) {
         self.handler_duration.observe(seconds);
-    }
-
-    pub fn callback_drop(&self) {
-        self.callback_drops.inc();
     }
 
     pub fn cold_start(&self) {
@@ -109,7 +97,6 @@ mod tests {
         metrics.invocation("success");
         metrics.invocation("timeout");
         metrics.handler_duration(0.02);
-        metrics.callback_drop();
         metrics.cold_start();
         let text = metrics.render();
         assert!(
@@ -130,10 +117,6 @@ mod tests {
         );
         assert!(
             text.contains(r#"nanofaas_runtime_handler_duration_seconds_bucket{le="0.025"} 1"#),
-            "{text}"
-        );
-        assert!(
-            text.contains("nanofaas_runtime_callback_drops_total 1"),
             "{text}"
         );
         assert!(

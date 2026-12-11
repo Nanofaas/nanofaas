@@ -1,18 +1,178 @@
-//! Runtime execution of the shared failure contracts, with real callback I/O.
+//! Runtime execution of the shared failure contracts: a warm result travels only in the
+//! response, whatever callback URL the environment or the request carries.
 use crate::test_support::{
-    FakeCallbackServer, PendingBody, Reply, TestRuntime, body_json, invoke_request,
+    FakeCallbackServer, PendingBody, TestRuntime, body_json, invoke_request,
 };
 use crate::{BoxError, Context, HandlerResponse, RuntimeSettings};
 use axum::body::Body;
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
+    Arc, Mutex,
+    atomic::{AtomicUsize, Ordering},
 };
 use std::time::Duration;
 
+struct Served {
+    runtime: TestRuntime,
+    behaviour: Arc<Mutex<String>>,
+    starts: Arc<AtomicUsize>,
+}
+
+/// A runtime configured through its environment; `envelope` handlers answer with a
+/// `HandlerResponse`, the only way a Rust handler reaches the envelope path.
+async fn serve(corpus: &Value, source: &str, callback_url: &str, envelope: bool) -> Served {
+    let config = &corpus["config"];
+    let mut env = HashMap::from([
+        (
+            "NANOFAAS_HANDLER_TIMEOUT",
+            config["handlerTimeoutMs"].to_string(),
+        ),
+        (
+            "NANOFAAS_BODY_READ_TIMEOUT",
+            config["bodyReadTimeoutMs"].to_string(),
+        ),
+        (
+            "NANOFAAS_MAX_OUTPUT_BYTES",
+            config["maxOutputBytes"].to_string(),
+        ),
+    ]);
+    if source == "env" || source == "both" {
+        env.insert("CALLBACK_URL", callback_url.to_owned());
+    }
+    let settings = RuntimeSettings::from_lookup(|name| env.get(name).cloned());
+    let behaviour = Arc::new(Mutex::new(String::from("success")));
+    let starts = Arc::new(AtomicUsize::new(0));
+    let max_output = config["maxOutputBytes"].as_u64().unwrap() as usize;
+    let success = corpus["successOutput"].clone();
+    let (current, counter) = (behaviour.clone(), starts.clone());
+    let output = move || -> Result<Option<Value>, BoxError> {
+        counter.fetch_add(1, Ordering::SeqCst);
+        match current.lock().unwrap().as_str() {
+            "handler-error" => Err("contract failure".into()),
+            "handler-timeout" => Ok(None),
+            "output-too-large" => Ok(Some(json!("x".repeat(max_output + 1)))),
+            _ => Ok(Some(success.clone())),
+        }
+    };
+    let runtime = TestRuntime::start(settings, move |rt| {
+        if envelope {
+            rt.register("failure", move |_: Context, _: Value| {
+                let produced = output();
+                async move {
+                    let Some(value) = produced? else {
+                        std::future::pending().await
+                    };
+                    // Public Rust envelopes only hold JSON Value; an invalid status exercises the
+                    // real envelope rejection without a production fault hook.
+                    Ok::<_, BoxError>(HandlerResponse::new(value, 99))
+                }
+            })
+        } else {
+            rt.register("failure", move |_: Context, _: Value| {
+                let produced = output();
+                async move {
+                    let Some(value) = produced? else {
+                        std::future::pending().await
+                    };
+                    Ok::<_, BoxError>(value)
+                }
+            })
+        }
+    })
+    .await;
+    Served {
+        runtime,
+        behaviour,
+        starts,
+    }
+}
+
+async fn invoke(
+    corpus: &Value,
+    served: &Served,
+    source: &str,
+    callback_url: &str,
+    name: &str,
+    with_id: bool,
+) {
+    let config = &corpus["config"];
+    let mut expected = corpus["contractDefinitions"][name].clone();
+    if let Some(Value::Object(difference)) = corpus["knownDifferences"]["rust"].get(name) {
+        expected["errorCode"] = difference["errorCode"].clone();
+    }
+    *served.behaviour.lock().unwrap() = name.to_owned();
+    let before = served.starts.load(Ordering::SeqCst);
+    let body = match name {
+        "ingress-io-timeout" => Body::new(PendingBody),
+        "malformed-invocation-json" => Body::from(
+            corpus["invocationEnvelope"]["malformed"]
+                .as_str()
+                .unwrap()
+                .to_owned(),
+        ),
+        _ => Body::from(corpus["invocationEnvelope"]["valid"].to_string()),
+    };
+    let mut request = invoke_request(body);
+    let headers = request.headers_mut();
+    headers.remove("x-execution-id");
+    if with_id {
+        headers.insert(
+            "x-execution-id",
+            config["executionId"].as_str().unwrap().parse().unwrap(),
+        );
+    }
+    headers.insert(
+        "x-trace-id",
+        config["traceId"].as_str().unwrap().parse().unwrap(),
+    );
+    headers.insert(
+        "x-dispatch-attempt",
+        config["dispatchAttempt"].to_string().parse().unwrap(),
+    );
+    if source == "header" || source == "both" {
+        headers.insert("x-callback-url", callback_url.parse().unwrap());
+    }
+    let deadline = Duration::from_millis(config["deadlineMs"].as_u64().unwrap());
+    let response = tokio::time::timeout(deadline, served.runtime.send(request))
+        .await
+        .unwrap();
+    let status = response.status().as_u16() as u64;
+    let marker = response
+        .headers()
+        .contains_key("x-nanofaas-function-status");
+    let body = body_json(response).await;
+    assert_eq!(
+        status,
+        expected["httpStatus"].as_u64().unwrap(),
+        "{source}/{name}/{with_id}: {body}"
+    );
+    assert_eq!(
+        served.starts.load(Ordering::SeqCst) != before,
+        expected["handlerStarted"].as_bool().unwrap(),
+        "{source}/{name}: handler start"
+    );
+    if expected["errorCode"].is_null() {
+        assert_eq!(body, corpus["successOutput"], "{source}/{name}");
+    } else {
+        assert_eq!(
+            body["error"]["code"], expected["errorCode"],
+            "{source}/{name}/{with_id}"
+        );
+        assert!(
+            body["error"]["message"]
+                .as_str()
+                .is_some_and(|m| !m.is_empty())
+        );
+        assert!(
+            !marker,
+            "{source}/{name}: a platform error carries no function marker"
+        );
+    }
+}
+
 #[tokio::test]
-async fn executes_shared_failure_lifecycles() {
+async fn executes_shared_failure_lifecycles_over_http_only() {
     crate::corpus_tests::run_shared_validator(
         &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../runtime-contract/failure-wire-corpus.json"),
@@ -22,159 +182,57 @@ async fn executes_shared_failure_lifecycles() {
         "../../runtime-contract/failure-wire-corpus.json"
     ))
     .unwrap();
-    let config = &corpus["config"];
-    let deadline = Duration::from_millis(config["deadlineMs"].as_u64().unwrap());
-    for (name, expected) in corpus["contractDefinitions"].as_object().unwrap() {
-        let held = name == "callback-io-timeout";
-        let status = expected["callbackStatus"].as_u64().unwrap_or(204) as u16;
-        let mut callbacks = FakeCallbackServer::start(move |_| {
-            if held {
-                Reply::HoldThen(status)
+    let follow_up = corpus["followUpCase"].as_str().unwrap();
+    for source in corpus["callbackSources"].as_array().unwrap() {
+        let source = source.as_str().unwrap();
+        let receiver = FakeCallbackServer::accepting().await;
+        let base = corpus["config"]["legacyCallbackPath"].as_str().unwrap();
+        let callback_url = format!(
+            "{}{}",
+            receiver.url,
+            base.trim_end_matches("/seed:complete")
+        );
+        let plain = serve(&corpus, source, &callback_url, false).await;
+        let envelope = serve(&corpus, source, &callback_url, true).await;
+        for name in corpus["contractDefinitions"].as_object().unwrap().keys() {
+            let served = if name == "envelope-serialization-failure" {
+                &envelope
             } else {
-                Reply::Status(status)
-            }
-        })
-        .await;
-        callbacks
-            .url
-            .push_str(config["callbackBasePath"].as_str().unwrap());
-        let started = Arc::new(AtomicBool::new(false));
-        let signal = started.clone();
-        let callback_limit = config["maxCallbackPayloadBytes"].as_u64().unwrap() as usize;
-        let success_output = if name == "callback-payload-too-large" {
-            json!("x".repeat(callback_limit))
-        } else {
-            corpus["successOutput"].clone()
-        };
-        let serialization = name == "envelope-serialization-failure";
-        let settings = RuntimeSettings {
-            body_read_timeout: Duration::from_millis(config["bodyReadTimeoutMs"].as_u64().unwrap()),
-            callback_attempt_timeout: Duration::from_millis(
-                config["callbackAttemptTimeoutMs"].as_u64().unwrap(),
-            ),
-            callback_max_attempts: config["callbackMaxAttempts"].as_u64().unwrap() as usize,
-            max_callback_payload_bytes: callback_limit,
-            ..RuntimeSettings::default()
-        };
-        let runtime = TestRuntime::start_with(settings, callbacks, move |rt| {
-            if serialization {
-                rt.register("failure", move |_: Context, _: Value| {
-                    let signal = signal.clone();
-                    let success_output = success_output.clone();
-                    async move {
-                        signal.store(true, Ordering::SeqCst);
-                        // Public Rust envelopes only hold JSON Value; invalid status tests
-                        // the real envelope rejection without a production fault hook.
-                        Ok::<_, BoxError>(HandlerResponse::new(success_output, 99))
-                    }
-                })
-            } else {
-                rt.register("failure", move |_: Context, _: Value| {
-                    let signal = signal.clone();
-                    let success_output = success_output.clone();
-                    async move {
-                        signal.store(true, Ordering::SeqCst);
-                        Ok::<_, BoxError>(success_output)
-                    }
-                })
-            }
-        })
-        .await;
-        let input = match name.as_str() {
-            "ingress-io-timeout" => Body::new(PendingBody),
-            "malformed-invocation-json" => Body::from(
-                corpus["invocationEnvelope"]["malformed"]
-                    .as_str()
+                &plain
+            };
+            let ids: Vec<bool> = if name == "malformed-invocation-json" {
+                corpus["invocationEnvelope"]["malformedExecutionIds"]
+                    .as_array()
                     .unwrap()
-                    .to_owned(),
-            ),
-            _ => Body::from(corpus["invocationEnvelope"]["valid"].to_string()),
-        };
-        let mut request = invoke_request(input);
-        request.headers_mut().insert(
-            "x-execution-id",
-            config["executionId"].as_str().unwrap().parse().unwrap(),
-        );
-        request.headers_mut().insert(
-            "x-trace-id",
-            config["traceId"].as_str().unwrap().parse().unwrap(),
-        );
-        request.headers_mut().insert(
-            "x-dispatch-attempt",
-            config["dispatchAttempt"].to_string().parse().unwrap(),
-        );
-        let response = tokio::time::timeout(deadline, runtime.send(request))
-            .await
-            .unwrap();
-        assert_eq!(
-            response.status().as_u16() as u64,
-            expected["httpStatus"].as_u64().unwrap(),
-            "{name}"
-        );
-        let body = body_json(response).await;
-        assert_eq!(
-            started.load(Ordering::SeqCst),
-            expected["handlerStarted"].as_bool().unwrap()
-        );
-        if !expected["errorCode"].is_null() {
-            assert_eq!(body["error"]["code"], expected["errorCode"]);
-        }
-        let shared = runtime.runtime.shared();
-        tokio::time::timeout(deadline, async {
-            shared.limits.wait_until_idle().await;
-            shared.dispatcher.wait_until_idle().await;
-        })
-        .await
-        .expect("physical resources did not drain");
-        let limits = shared.limits.snapshot();
-        assert_eq!(
-            limits.input_bytes as u64,
-            corpus["finalCounters"]["inputBytes"].as_u64().unwrap()
-        );
-        assert_eq!(
-            limits.output_bytes as u64,
-            corpus["finalCounters"]["outputBytes"].as_u64().unwrap()
-        );
-        assert_eq!(
-            shared.dispatcher.snapshot(),
-            crate::dispatcher::CallbackSnapshot::default()
-        );
-        let failed = expected["callbackAttempts"].as_u64().unwrap() > 0
-            && !expected["callbackDelivered"].as_bool().unwrap();
-        assert_eq!(
-            shared.metrics.callback_drops.get(),
-            if failed { 1 } else { 0 },
-            "{name}: delivery outcome"
-        );
-        let calls = runtime.callbacks.received();
-        assert_eq!(
-            calls.len() as u64,
-            expected["callbackAttempts"].as_u64().unwrap()
-        );
-        for call in calls {
-            assert!(call.size <= callback_limit);
-            let execution_id = config["executionId"].as_str().unwrap();
-            assert_eq!(call.path, format!("/callbacks/{execution_id}:complete"));
-            assert_eq!(
-                call.headers["x-trace-id"],
-                config["traceId"].as_str().unwrap()
-            );
-            assert_eq!(
-                call.headers["x-dispatch-attempt"],
-                config["dispatchAttempt"].to_string()
-            );
-            if expected["errorCode"].is_null() {
-                assert_eq!(
-                    call.body,
-                    json!({"success":true,"output":corpus["successOutput"],"error":null})
-                );
+                    .iter()
+                    .map(|id| id == "present")
+                    .collect()
             } else {
-                assert_eq!(
-                    call.body,
-                    json!({"success":false,"output":null,"error":body["error"]})
-                );
+                vec![true]
+            };
+            for with_id in ids {
+                invoke(&corpus, served, source, &callback_url, name, with_id).await;
+                invoke(&corpus, &plain, source, &callback_url, follow_up, true).await;
             }
         }
-        runtime.callbacks.release_held();
+        for served in [&plain, &envelope] {
+            let shared = served.runtime.runtime.shared();
+            tokio::time::timeout(Duration::from_secs(3), shared.limits.wait_until_idle())
+                .await
+                .expect("physical resources did not drain");
+            let limits = shared.limits.snapshot();
+            let counters = json!({
+                "activeHandlers": limits.active_handlers,
+                "inputBytes": limits.input_bytes,
+                "outputBytes": limits.output_bytes,
+            });
+            assert_eq!(counters, corpus["finalCounters"], "{source}");
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(
+            receiver.received(),
+            Vec::<String>::new(),
+            "{source}: warm invocations must not send callbacks"
+        );
     }
 }

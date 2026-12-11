@@ -1,7 +1,7 @@
 # nanofaas Rust Function SDK
 
 Rust SDK for authoring nanofaas functions: a warm HTTP runtime (`/invoke`, `/health`, `/metrics`)
-with the same wire contract, limits and callback behavior as the Go, Java, Python and JavaScript
+with the same wire contract and limits as the Go, Java, Python and JavaScript
 SDKs. Conformance to `sdks/runtime-contract/README.md` is checked by executing every scenario of
 `saturation-wire-corpus.json` in `cargo test`.
 
@@ -57,14 +57,21 @@ async fn main() {
   Every handler runs inside a `tracing` span carrying `execution_id` and `trace_id`; install any
   subscriber to see them.
 - `start()` binds `0.0.0.0:$PORT` and serves until SIGTERM or Ctrl-C.
-- The runtime starts without system CA certificates (a `scratch` image): plain HTTP callbacks,
-  the in-cluster case, work, and HTTPS callbacks are counted as drops. Ship a CA bundle, as the
-  `fn-init` Rust template does, when the function or its callbacks use HTTPS.
+- The result of a warm invocation travels only in the `/invoke` response: the runtime never posts
+  a completion callback, and `CALLBACK_URL` and `X-Callback-Url` are ignored.
+  `NANOFAAS_MAX_PENDING_CALLBACKS`, `NANOFAAS_MAX_PENDING_CALLBACK_BYTES`,
+  `NANOFAAS_MAX_CALLBACK_PAYLOAD_BYTES`, `NANOFAAS_CALLBACK_ATTEMPT_TIMEOUT`,
+  `NANOFAAS_CALLBACK_MAX_ATTEMPTS`, `RUNTIME_CALLBACK_SATURATED` and the
+  `nanofaas_runtime_callback_drops_total` metric were removed, and the SDK no longer depends on an
+  HTTP client. A body that is not JSON gets `400 INVALID_JSON` before the handler starts, with or
+  without an execution ID; the ID is checked only once the body has been read.
+- A `scratch` image has no system CA certificates. Ship a CA bundle, as the `fn-init` Rust
+  template does, when the function itself uses HTTPS.
 
 ## Timeouts and blocking work
 
 When `NANOFAAS_HANDLER_TIMEOUT` expires, or the client disconnects, the runtime reports the
-outcome (`504 HANDLER_TIMEOUT`, or the `INVOCATION_CANCELLED` callback) and **drops the handler's
+outcome (`504 HANDLER_TIMEOUT`, or nothing to a client that left) and **drops the handler's
 future**. An async handler therefore stops at its next `.await`, and its handler slot and input
 bytes are released then.
 
@@ -89,35 +96,23 @@ above-maximum values fall back to the default.
 | --- | --- | --- |
 | `PORT` | `8080` | |
 | `EXECUTION_ID`, `TRACE_ID` | unset | fallback identity when the request carries no header |
-| `CALLBACK_URL` | unset | control-plane callback base URL |
 | `FUNCTION_HANDLER` | unset | handler to use when several are registered |
 | `NANOFAAS_HANDLER_TIMEOUT` | `30000` | one hour |
 | `NANOFAAS_MAX_CONCURRENT_HANDLERS` | `32` | `4096` |
 | `NANOFAAS_MAX_INPUT_BYTES` | `1048576` | 64 MiB |
 | `NANOFAAS_MAX_OUTPUT_BYTES` | `1048576` | 64 MiB |
-| `NANOFAAS_MAX_PENDING_CALLBACKS` | `128` | `65536` |
-| `NANOFAAS_MAX_PENDING_CALLBACK_BYTES` | `16777216` | 1 GiB |
-| `NANOFAAS_MAX_CALLBACK_PAYLOAD_BYTES` | `2097152` | 64 MiB, and at most the pending-bytes cap |
 | `NANOFAAS_BODY_READ_TIMEOUT` | `5000` | five minutes |
-| `NANOFAAS_CALLBACK_ATTEMPT_TIMEOUT` | `5000` | five minutes |
-| `NANOFAAS_CALLBACK_MAX_ATTEMPTS` | `3` | `10` |
 | `NANOFAAS_SHUTDOWN_TIMEOUT` | `5000` | five minutes |
-
-The runtime reserves one full callback payload before starting a handler. Effective callback
-concurrency is therefore bounded by both `NANOFAAS_MAX_PENDING_CALLBACKS` and
-`NANOFAAS_MAX_PENDING_CALLBACK_BYTES / NANOFAAS_MAX_CALLBACK_PAYLOAD_BYTES`.
 
 ## Stopping
 
 On SIGTERM the runtime stops admitting invocations (new ones get `503 RUNTIME_STOPPING`), lets
-running handlers finish and queued callbacks drain, all within `NANOFAAS_SHUTDOWN_TIMEOUT`.
-Callbacks still undelivered at the deadline are cancelled and counted in
-`nanofaas_runtime_callback_drops_total`. `start()` returns `Error::ShutdownTimedOut` if handler
+running handlers finish, all within `NANOFAAS_SHUTDOWN_TIMEOUT`. `start()` returns `Error::ShutdownTimedOut` if handler
 work or a connection (for example a client that stopped reading its response) was still running
 at the deadline; those connections are aborted.
 
 If you drive `serve()` yourself, dropping its future also stops the run: admission closes at once
-and handlers and callbacks drain in the background within `NANOFAAS_SHUTDOWN_TIMEOUT`, after which
+and handlers drain in the background within `NANOFAAS_SHUTDOWN_TIMEOUT`, after which
 the same runtime can serve again.
 
 Returning from `main` drops the tokio runtime, which waits for every `spawn_blocking` closure to
