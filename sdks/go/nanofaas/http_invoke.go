@@ -16,34 +16,11 @@ func (r *Runtime) handleInvoke(w http.ResponseWriter, req *http.Request) {
 	if r.rejectBeforeAdmission(w, req) {
 		return
 	}
-
-	runtimeContext := r.settings.ResolveInvocationContext(req.Header.Get("X-Execution-Id"), req.Header.Get("X-Trace-Id"))
-	dispatchAttempt := req.Header.Get("X-Dispatch-Attempt")
-	if runtimeContext.ExecutionID == "" {
-		writeErrorJSON(w, http.StatusBadRequest, "Execution ID not configured")
-		return
-	}
 	handler, err := r.ResolveHandler()
 	if err != nil {
 		writeErrorJSON(w, http.StatusInternalServerError, "Handler not configured")
 		return
 	}
-	if r.rejectSaturated(w) {
-		return
-	}
-	callbackReservation := r.callbackDispatcher.TryReserve()
-	if callbackReservation == nil {
-		writeRetryableRuntimeError(w, http.StatusTooManyRequests,
-			"RUNTIME_CALLBACK_SATURATED", "Runtime callback capacity exhausted")
-		return
-	}
-	callbackOwned := true
-	defer func() {
-		if callbackOwned {
-			callbackReservation.Release()
-		}
-	}()
-
 	handlerReservation := r.limits.tryReserveHandler()
 	if handlerReservation == nil {
 		r.writeHandlerUnavailable(w)
@@ -54,6 +31,12 @@ func (r *Runtime) handleInvoke(w http.ResponseWriter, req *http.Request) {
 	if readErr != nil {
 		handlerReservation.release()
 		writeReadError(w, readErr)
+		return
+	}
+	runtimeContext := r.settings.ResolveInvocationContext(req.Header.Get("X-Execution-Id"), req.Header.Get("X-Trace-Id"))
+	if runtimeContext.ExecutionID == "" {
+		handlerReservation.release()
+		writeErrorJSON(w, http.StatusBadRequest, "Execution ID not configured")
 		return
 	}
 	handlerReservation.retainInput(inputBytes)
@@ -76,11 +59,10 @@ func (r *Runtime) handleInvoke(w http.ResponseWriter, req *http.Request) {
 	select {
 	case result := <-resultCh:
 		r.markHandlerDuration(time.Since(start).Seconds())
-		callbackOwned = !r.handleInvokeResult(w, result.output, result.err, isColdStart,
-			runtimeContext, dispatchAttempt, callbackReservation)
+		r.handleInvokeResult(w, result.output, result.err, isColdStart, runtimeContext)
 	case <-ctx.Done():
 		r.markHandlerDuration(time.Since(start).Seconds())
-		callbackOwned = !r.handleInvokeTimeout(w, ctx, runtimeContext, dispatchAttempt, callbackReservation)
+		r.handleInvokeTimeout(w, ctx)
 	}
 }
 
@@ -124,23 +106,6 @@ func (r *Runtime) rejectBeforeAdmission(w http.ResponseWriter, req *http.Request
 	return false
 }
 
-// rejectSaturated reports occupied handler capacity even when its terminal callback reserve
-// also fills the callback budget. This read-only rejection takes no permit: accepted work
-// still reserves callbacks before atomically reserving a handler.
-func (r *Runtime) rejectSaturated(w http.ResponseWriter) bool {
-	if r.limits.snapshot().activeHandlers >= r.settings.MaxConcurrentHandlers {
-		writeRetryableRuntimeError(w, http.StatusTooManyRequests,
-			"RUNTIME_HANDLER_SATURATED", "Runtime handler capacity exhausted")
-		return true
-	}
-	if r.settings.MaxCallbackPayloadBytes < minimumTerminalCallbackPayloadBytes {
-		writeRetryableRuntimeError(w, http.StatusTooManyRequests,
-			"RUNTIME_CALLBACK_SATURATED", "Runtime callback capacity exhausted")
-		return true
-	}
-	return false
-}
-
 func (r *Runtime) writeHandlerUnavailable(w http.ResponseWriter) {
 	if !r.limits.snapshot().accepting {
 		writeStopping(w)
@@ -160,6 +125,8 @@ func writeReadError(w http.ResponseWriter, readErr error) {
 			"RUNTIME_BODY_READ_TIMEOUT", "Runtime request body read timed out")
 	case errors.Is(readErr, context.Canceled):
 		// The client is gone: there is nobody to answer.
+	case errors.Is(readErr, errInvalidJSON):
+		writeRuntimeError(w, http.StatusBadRequest, "INVALID_JSON", "Invocation body is not valid JSON")
 	default:
 		writeErrorJSON(w, http.StatusBadRequest, "Malformed request body")
 	}
@@ -189,55 +156,51 @@ func (r *Runtime) readInvocationRequest(req *http.Request) (InvocationRequest, i
 	}
 	var request InvocationRequest
 	if err := json.Unmarshal(body, &request); err != nil {
-		return InvocationRequest{}, 0, err
+		return InvocationRequest{}, 0, fmt.Errorf("%w: %w", errInvalidJSON, err)
 	}
 	return request, int64(len(body)), nil
 }
 
+// handleInvokeResult answers with the handler's result; the HTTP response is the only completion.
 func (r *Runtime) handleInvokeResult(w http.ResponseWriter, output any, handlerErr error, isColdStart bool,
-	runtimeContext InvocationContext, dispatchAttempt string, callbackReservation *CallbackReservation) bool {
+	runtimeContext InvocationContext) {
+	logger := Logger(WithInvocationContext(context.Background(), runtimeContext.ExecutionID, runtimeContext.TraceID), r.logger)
 	if handlerErr != nil {
 		r.markInvocation("error")
-		Logger(WithInvocationContext(context.Background(), runtimeContext.ExecutionID, runtimeContext.TraceID), r.logger).Error("handler failed", "exception", handlerErr.Error())
-		r.submitReservedCallback(callbackReservation, runtimeContext,
-			Failure("HANDLER_ERROR", "Handler failed"), dispatchAttempt)
+		logger.Error("handler failed", "exception", handlerErr.Error())
 		writeRuntimeError(w, http.StatusInternalServerError, "HANDLER_ERROR", "Handler failed")
-		return true
+		return
 	}
 
 	envelope, isEnvelope := output.(HandlerResponse)
 	if isEnvelope && !IsStatusCodeValid(envelope.StatusCode) {
 		message := fmt.Sprintf("Handler returned invalid statusCode: %d", envelope.StatusCode)
-		Logger(WithInvocationContext(context.Background(), runtimeContext.ExecutionID, runtimeContext.TraceID), r.logger).Warn("Handler returned invalid statusCode, treating as platform error", "statusCode", envelope.StatusCode)
-		r.submitReservedCallback(callbackReservation, runtimeContext,
-			Failure("OUTPUT_SERIALIZATION_ERROR", message), dispatchAttempt)
+		logger.Warn("Handler returned invalid statusCode, treating as platform error", "statusCode", envelope.StatusCode)
+		r.markInvocation("error")
 		writeRuntimeError(w, http.StatusInternalServerError, "OUTPUT_SERIALIZATION_ERROR", message)
-		return true
+		return
 	}
 
-	outputForWire := output
-	callbackResult := Success(output)
-	status := http.StatusOK
+	outputForWire, status := output, http.StatusOK
 	if isEnvelope {
-		outputForWire, status, callbackResult = applyEnvelope(envelope)
+		outputForWire, status = envelope.Output, envelope.StatusCode
 	}
-
 	body, err := encodeJSONBounded(outputForWire, r.settings.MaxOutputBytes)
 	if err != nil {
+		r.markInvocation("error")
 		if errors.Is(err, errPayloadTooLarge) {
-			r.handleOversizedOutput(w, callbackReservation, runtimeContext, dispatchAttempt)
+			writeRuntimeError(w, http.StatusInternalServerError,
+				"RUNTIME_OUTPUT_TOO_LARGE", "Runtime output exceeds configured byte limit")
 		} else {
-			r.handleOutputSerializationError(w, callbackReservation, runtimeContext, dispatchAttempt)
+			writeRuntimeError(w, http.StatusInternalServerError,
+				"OUTPUT_SERIALIZATION_ERROR", "Handler output could not be serialized")
 		}
-		return true
-	}
-	if err := r.callbackDispatcher.SubmitReserved(context.Background(), callbackReservation,
-		runtimeContext.ExecutionID, callbackResult, runtimeContext.TraceID, dispatchAttempt); err != nil {
-		return r.handleCallbackSubmitFailure(w, err, callbackReservation, runtimeContext, dispatchAttempt)
+		return
 	}
 
+	// Envelope headers become visible only once the output has been encoded.
 	if isEnvelope {
-		for key, value := range callbackResult.Headers {
+		for key, value := range FilterAllowedHeaders(envelope.Headers) {
 			w.Header().Set(key, value)
 		}
 		w.Header().Set("X-NanoFaaS-Function-Status", "true")
@@ -251,32 +214,6 @@ func (r *Runtime) handleInvokeResult(w http.ResponseWriter, output any, handlerE
 	releaseOutput := r.limits.retainOutput(int64(len(body)))
 	defer releaseOutput()
 	_, _ = w.Write(body)
-	return true
-}
-
-// applyEnvelope prepares wire output and callback metadata without publishing headers.
-// Headers become visible only after output encoding and callback acceptance succeed.
-func applyEnvelope(envelope HandlerResponse) (any, int, InvocationResult) {
-	allowed := FilterAllowedHeaders(envelope.Headers)
-	return envelope.Output, envelope.StatusCode,
-		SuccessWithEnvelope(envelope.Output, envelope.StatusCode, allowed, envelope.Encoding)
-}
-
-// handleCallbackSubmitFailure answers a failed callback hand-off; it reports whether the
-// reservation was consumed.
-func (r *Runtime) handleCallbackSubmitFailure(w http.ResponseWriter, err error, callbackReservation *CallbackReservation,
-	runtimeContext InvocationContext, dispatchAttempt string) bool {
-	if errors.Is(err, errPayloadTooLarge) {
-		r.handleOversizedOutput(w, callbackReservation, runtimeContext, dispatchAttempt)
-		return true
-	}
-	if errors.Is(err, errJSONSerialization) {
-		r.handleOutputSerializationError(w, callbackReservation, runtimeContext, dispatchAttempt)
-		return true
-	}
-	r.markCallbackDrop()
-	writeStopping(w)
-	return false
 }
 
 func (r *Runtime) setSuccessHeaders(w http.ResponseWriter, isColdStart bool) {
@@ -289,53 +226,14 @@ func (r *Runtime) setSuccessHeaders(w http.ResponseWriter, isColdStart bool) {
 	}
 }
 
-func (r *Runtime) handleOutputSerializationError(w http.ResponseWriter, reservation *CallbackReservation,
-	runtimeContext InvocationContext, dispatchAttempt string) {
-	r.markInvocation("error")
-	r.submitReservedCallback(reservation, runtimeContext,
-		Failure("OUTPUT_SERIALIZATION_ERROR", "Handler output could not be serialized"), dispatchAttempt)
-	writeRuntimeError(w, http.StatusInternalServerError,
-		"OUTPUT_SERIALIZATION_ERROR", "Handler output could not be serialized")
-}
-
-func (r *Runtime) handleOversizedOutput(w http.ResponseWriter, reservation *CallbackReservation,
-	runtimeContext InvocationContext, dispatchAttempt string) {
-	r.markInvocation("error")
-	r.submitReservedCallback(reservation, runtimeContext,
-		Failure("RUNTIME_OUTPUT_TOO_LARGE", "Runtime output exceeds configured byte limit"), dispatchAttempt)
-	writeRuntimeError(w, http.StatusInternalServerError,
-		"RUNTIME_OUTPUT_TOO_LARGE", "Runtime output exceeds configured byte limit")
-}
-
-func (r *Runtime) handleInvokeTimeout(w http.ResponseWriter, ctx context.Context, runtimeContext InvocationContext,
-	dispatchAttempt string, callbackReservation *CallbackReservation) bool {
+// handleInvokeTimeout answers a handler deadline; a cancelled request has nobody left to answer.
+func (r *Runtime) handleInvokeTimeout(w http.ResponseWriter, ctx context.Context) {
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		r.markInvocation("timeout")
-		r.submitReservedCallback(callbackReservation, runtimeContext,
-			Failure("HANDLER_TIMEOUT", "Handler exceeded configured timeout"), dispatchAttempt)
 		writeRuntimeError(w, http.StatusGatewayTimeout, "HANDLER_TIMEOUT", "Handler exceeded configured timeout")
-		return true
+		return
 	}
 	r.markInvocation("error")
-	r.submitReservedCallback(callbackReservation, runtimeContext,
-		Failure("INVOCATION_CANCELLED", "Invocation cancelled"), dispatchAttempt)
-	return true
-}
-
-func (r *Runtime) submitReservedCallback(reservation *CallbackReservation, runtimeContext InvocationContext,
-	result InvocationResult, dispatchAttempt string) {
-	if err := r.callbackDispatcher.SubmitReserved(context.Background(), reservation,
-		runtimeContext.ExecutionID, result, runtimeContext.TraceID, dispatchAttempt); err != nil {
-		r.markCallbackDrop()
-		reservation.Release()
-	}
-}
-
-func (r *Runtime) submitCallback(runtimeContext InvocationContext, result InvocationResult, dispatchAttempt string) {
-	if ok := r.callbackDispatcher.SubmitWithDispatchAttempt(context.Background(), runtimeContext.ExecutionID,
-		result, runtimeContext.TraceID, dispatchAttempt); !ok {
-		r.markCallbackDrop()
-	}
 }
 
 func writeErrorJSON(w http.ResponseWriter, status int, message string) {

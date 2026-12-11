@@ -12,16 +12,14 @@ import (
 type Option func(*Runtime)
 
 type Runtime struct {
-	settings           RuntimeSettings
-	logger             *slog.Logger
-	handlers           map[string]Handler
-	callbackClient     *CallbackClient
-	callbackDispatcher *CallbackDispatcher
-	coldStart          *ColdStartTracker
-	metrics            *runtimeMetrics
-	limits             *runtimeLimits
-	lifecycle          *runtimeLifecycle
-	startMu            sync.Mutex
+	settings  RuntimeSettings
+	logger    *slog.Logger
+	handlers  map[string]Handler
+	coldStart *ColdStartTracker
+	metrics   *runtimeMetrics
+	limits    *runtimeLimits
+	lifecycle *runtimeLifecycle
+	startMu   sync.Mutex
 }
 
 func NewRuntime(opts ...Option) *Runtime {
@@ -41,35 +39,10 @@ func NewRuntime(opts ...Option) *Runtime {
 		rt.logger = slog.Default()
 	}
 	rt.metrics = newRuntimeMetrics()
-	rt.callbackClient = NewCallbackClient(rt.settings.CallbackURL)
-	rt.callbackClient.httpClient.Timeout = rt.settings.CallbackAttemptTimeout
-	rt.callbackClient.retryDelays = callbackRetryDelays(rt.settings.CallbackMaxAttempts)
-	rt.callbackDispatcher = rt.newOwnedCallbackDispatcher()
 	rt.coldStart = NewColdStartTracker(nil)
 	rt.limits = newRuntimeLimits(rt.settings)
 	rt.lifecycle = newRuntimeLifecycle()
 	return rt
-}
-
-func (r *Runtime) newOwnedCallbackDispatcher() *CallbackDispatcher {
-	dispatcher := newCallbackDispatcher(r.callbackClient, 2, r.settings.MaxPendingCallbacks,
-		r.settings.MaxPendingCallbacks, r.settings.MaxPendingCallbackBytes, r.settings.MaxCallbackPayloadBytes)
-	dispatcher.onFailure = r.markCallbackDrop
-	dispatcher.logger = r.logger
-	return dispatcher
-}
-
-func callbackRetryDelays(maxAttempts int) []int {
-	maxAttempts = boundedInt(maxAttempts, defaultCallbackMaxAttempts, maximumCallbackAttempts)
-	base := []int{100, 500, 2000}
-	if maxAttempts <= len(base) {
-		return append([]int(nil), base[:maxAttempts]...)
-	}
-	delays := append([]int(nil), base...)
-	for len(delays) < maxAttempts {
-		delays = append(delays, base[len(base)-1])
-	}
-	return delays
 }
 
 func WithSettings(settings RuntimeSettings) Option {

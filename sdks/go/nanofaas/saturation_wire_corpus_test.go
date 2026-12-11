@@ -27,29 +27,20 @@ type corpusPolicy struct {
 }
 
 type corpusDefinitions struct {
-	Vocabulary                    map[string][]string                `json:"vocabulary"`
-	ActorActionCompatibility      map[string][]string                `json:"actorActionCompatibility"`
-	HandlerLifecycles             map[string]corpusHandlerLifecycle  `json:"handlerLifecycles"`
-	HandlerBehaviorLifecycleRefs  map[string][]string                `json:"handlerBehaviorLifecycleRefs"`
-	CallbackLifecycles            map[string]corpusCallbackLifecycle `json:"callbackLifecycles"`
-	CallbackBehaviorLifecycleRefs map[string][]string                `json:"callbackBehaviorLifecycleRefs"`
-	WireOutcomes                  map[string]corpusWireOutcome       `json:"wireOutcomes"`
-	CallbackEnvelopes             map[string]corpusCallbackEnvelope  `json:"callbackEnvelopes"`
-	CallbackRequestTemplate       corpusCallbackRequestTemplate      `json:"callbackRequestTemplate"`
-	SizeRelationOperators         map[string]string                  `json:"sizeRelationOperators"`
-	FinalCountersRule             corpusExpression                   `json:"finalCountersRule"`
-	IdentityRules                 []corpusRule                       `json:"identityRules"`
-	CrossFieldRules               []corpusRule                       `json:"crossFieldRules"`
-	ObservationSets               map[string][]string                `json:"observationSets"`
+	Vocabulary                   map[string][]string               `json:"vocabulary"`
+	ActorActionCompatibility     map[string][]string               `json:"actorActionCompatibility"`
+	HandlerLifecycles            map[string]corpusHandlerLifecycle `json:"handlerLifecycles"`
+	HandlerBehaviorLifecycleRefs map[string][]string               `json:"handlerBehaviorLifecycleRefs"`
+	WireOutcomes                 map[string]corpusWireOutcome      `json:"wireOutcomes"`
+	SizeRelationOperators        map[string]string                 `json:"sizeRelationOperators"`
+	FinalCountersRule            corpusExpression                  `json:"finalCountersRule"`
+	IdentityRules                []corpusRule                      `json:"identityRules"`
+	CrossFieldRules              []corpusRule                      `json:"crossFieldRules"`
+	ObservationSets              map[string][]string               `json:"observationSets"`
 }
 type corpusHandlerLifecycle struct {
 	Started, CancelRequested *bool
 	Terminal                 string `json:"terminal"`
-}
-type corpusCallbackLifecycle struct {
-	Required, Attempted, Delivered *bool
-	Attempts                       corpusExpression `json:"attempts"`
-	Terminal                       string           `json:"terminal"`
 }
 type corpusWireOutcome struct {
 	ConnectionOutcome string            `json:"connectionOutcome"`
@@ -57,23 +48,12 @@ type corpusWireOutcome struct {
 	Body              any               `json:"body"`
 	RequiredHeaders   map[string]string `json:"requiredHeaders"`
 }
-type corpusCallbackEnvelope struct {
-	EmitsRequest *bool `json:"emitsRequest"`
-	Payload      any   `json:"payload"`
-}
-type corpusCallbackRequestTemplate struct {
-	Method  string                      `json:"method"`
-	URL     corpusExpression            `json:"url"`
-	Headers map[string]corpusExpression `json:"headers"`
-}
 type corpusExpression struct {
-	Operator        string `json:"operator"`
-	Value           any    `json:"value,omitempty"`
-	Path            string `json:"path,omitempty"`
-	CallbackURLPath string `json:"callbackUrlPath,omitempty"`
-	ExecutionIDPath string `json:"executionIdPath,omitempty"`
-	Suffix          string `json:"suffix,omitempty"`
-	Field           string `json:"field,omitempty"`
+	Operator string `json:"operator"`
+	Value    any    `json:"value,omitempty"`
+	Path     string `json:"path,omitempty"`
+	Suffix   string `json:"suffix,omitempty"`
+	Field    string `json:"field,omitempty"`
 }
 type corpusRule struct {
 	ID, Scope, Operator, Source string
@@ -84,33 +64,12 @@ type corpusRule struct {
 }
 
 type corpusRuntimeConfig struct {
-	MaxConcurrentHandlers, MaxInputBytes, MaxOutputBytes, MaxPendingCallbacks int
-	MaxPendingCallbackBytes, HandlerTimeoutMS, CallbackAttemptTimeoutMS       int
-	CallbackMaxAttempts, BodyReadTimeoutMS, ShutdownTimeoutMS                 int
-}
-
-func (c *corpusRuntimeConfig) UnmarshalJSON(body []byte) error {
-	type wire struct {
-		MaxConcurrentHandlers    int `json:"maxConcurrentHandlers"`
-		MaxInputBytes            int `json:"maxInputBytes"`
-		MaxOutputBytes           int `json:"maxOutputBytes"`
-		MaxPendingCallbacks      int `json:"maxPendingCallbacks"`
-		MaxPendingCallbackBytes  int `json:"maxPendingCallbackBytes"`
-		HandlerTimeoutMS         int `json:"handlerTimeoutMs"`
-		CallbackAttemptTimeoutMS int `json:"callbackAttemptTimeoutMs"`
-		CallbackMaxAttempts      int `json:"callbackMaxAttempts"`
-		BodyReadTimeoutMS        int `json:"bodyReadTimeoutMs"`
-		ShutdownTimeoutMS        int `json:"shutdownTimeoutMs"`
-	}
-	var value wire
-	if err := json.Unmarshal(body, &value); err != nil {
-		return err
-	}
-	*c = corpusRuntimeConfig{value.MaxConcurrentHandlers, value.MaxInputBytes, value.MaxOutputBytes,
-		value.MaxPendingCallbacks, value.MaxPendingCallbackBytes, value.HandlerTimeoutMS,
-		value.CallbackAttemptTimeoutMS, value.CallbackMaxAttempts, value.BodyReadTimeoutMS,
-		value.ShutdownTimeoutMS}
-	return nil
+	MaxConcurrentHandlers int `json:"maxConcurrentHandlers"`
+	MaxInputBytes         int `json:"maxInputBytes"`
+	MaxOutputBytes        int `json:"maxOutputBytes"`
+	HandlerTimeoutMS      int `json:"handlerTimeoutMs"`
+	BodyReadTimeoutMS     int `json:"bodyReadTimeoutMs"`
+	ShutdownTimeoutMS     int `json:"shutdownTimeoutMs"`
 }
 
 type corpusScenario struct {
@@ -155,7 +114,6 @@ type corpusMetadata struct {
 	ExecutionID     *string `json:"executionId"`
 	DispatchAttempt *int    `json:"dispatchAttempt"`
 	TraceID         *string `json:"traceId"`
-	CallbackURL     *string `json:"callbackUrl"`
 }
 type corpusPayload struct {
 	InputBytes           int    `json:"inputBytes"`
@@ -180,8 +138,7 @@ func (r *corpusRequest) UnmarshalJSON(body []byte) error {
 }
 
 type corpusBackend struct {
-	Handlers  []corpusHandlerBackend  `json:"handlers"`
-	Callbacks []corpusCallbackBackend `json:"callbacks"`
+	Handlers []corpusHandlerBackend `json:"handlers"`
 }
 type corpusHandlerBackend struct {
 	RequestID             string  `json:"requestId"`
@@ -189,11 +146,6 @@ type corpusHandlerBackend struct {
 	OutputBytes           int     `json:"outputBytes"`
 	OutputRelationToLimit string  `json:"outputRelationToLimit"`
 	Barrier               *string `json:"barrier"`
-}
-type corpusCallbackBackend struct {
-	RequestID string  `json:"requestId"`
-	Behavior  string  `json:"behavior"`
-	Barrier   *string `json:"barrier"`
 }
 type corpusHarness struct {
 	Barriers []corpusBarrier `json:"barriers"`
@@ -211,13 +163,12 @@ type corpusAction struct {
 	Barrier   *string `json:"barrier"`
 }
 type corpusExpected struct {
-	Responses         []corpusResponse         `json:"responses"`
-	Handlers          []corpusHandlerExpected  `json:"handlers"`
-	Callbacks         []corpusCallbackExpected `json:"callbacks"`
-	Identity          corpusIdentityExpected   `json:"identity"`
-	ObservationSetRef string                   `json:"observationSetRef"`
-	Observations      []string                 `json:"observations"`
-	FinalCounters     map[string]int           `json:"finalCounters"`
+	Responses         []corpusResponse        `json:"responses"`
+	Handlers          []corpusHandlerExpected `json:"handlers"`
+	Identity          corpusIdentityExpected  `json:"identity"`
+	ObservationSetRef string                  `json:"observationSetRef"`
+	Observations      []string                `json:"observations"`
+	FinalCounters     map[string]int          `json:"finalCounters"`
 }
 type corpusResponse struct {
 	RequestID         string            `json:"requestId"`
@@ -233,24 +184,6 @@ type corpusHandlerExpected struct {
 	Started         *bool  `json:"started"`
 	CancelRequested *bool  `json:"cancelRequested"`
 	Terminal        string `json:"terminal"`
-}
-type corpusCallbackExpected struct {
-	RequestID         string                           `json:"requestId"`
-	LifecycleRef      string                           `json:"lifecycleRef"`
-	EnvelopeRef       string                           `json:"envelopeRef"`
-	Required          *bool                            `json:"required"`
-	Attempted         *bool                            `json:"attempted"`
-	Delivered         *bool                            `json:"delivered"`
-	Attempts          int                              `json:"attempts"`
-	Terminal          string                           `json:"terminal"`
-	DispatchAttempts  []int                            `json:"dispatchAttempts"`
-	RequestProjection *corpusCallbackRequestProjection `json:"requestProjection"`
-}
-type corpusCallbackRequestProjection struct {
-	Method  string            `json:"method"`
-	URL     string            `json:"url"`
-	Headers map[string]string `json:"headers"`
-	Payload any               `json:"payload"`
 }
 type corpusIdentityExpected struct {
 	ExecutionID             *string `json:"executionId"`
@@ -309,7 +242,7 @@ func decodeSaturationCorpus(t *testing.T, corpusPath string) saturationCorpus {
 func assertTypedScenarioProjection(t *testing.T, maximumDeadlineMS int, scenario corpusScenario) {
 	t.Helper()
 	if scenario.ID == "" || scenario.Kind == "" || scenario.RuntimeConfigRef == "" || len(scenario.Requests) == 0 ||
-		len(scenario.Backend.Handlers) != len(scenario.Requests) || len(scenario.Backend.Callbacks) != len(scenario.Requests) ||
+		len(scenario.Backend.Handlers) != len(scenario.Requests) ||
 		len(scenario.Harness.Actions) == 0 || len(scenario.Expected.Observations) == 0 ||
 		scenario.DeadlineMS <= 0 || scenario.DeadlineMS > maximumDeadlineMS {
 		t.Fatalf("incomplete typed projection for %q", scenario.ID)
@@ -319,24 +252,10 @@ func assertTypedScenarioProjection(t *testing.T, maximumDeadlineMS int, scenario
 			t.Fatalf("missing handler boolean in %q", scenario.ID)
 		}
 	}
-	for _, expected := range scenario.Expected.Callbacks {
-		assertCallbackProjection(t, scenario.ID, expected)
-	}
 	for name, count := range scenario.Expected.FinalCounters {
 		if name == "" || count != 0 {
 			t.Fatalf("undrained final counter in %q", scenario.ID)
 		}
-	}
-}
-
-func assertCallbackProjection(t *testing.T, scenarioID string, expected corpusCallbackExpected) {
-	t.Helper()
-	if expected.Required == nil || expected.Attempted == nil || expected.Delivered == nil {
-		t.Fatalf("missing callback boolean in %q", scenarioID)
-	}
-	if expected.LifecycleRef == "" || expected.EnvelopeRef == "" ||
-		(expected.Attempts > 0 && expected.RequestProjection == nil) {
-		t.Fatalf("missing callback projection in %q", scenarioID)
 	}
 }
 

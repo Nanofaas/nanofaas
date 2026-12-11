@@ -78,17 +78,22 @@ func TestInvokeReturnsBadRequestWhenExecutionIDMissing(t *testing.T) {
 	}
 }
 
-func TestInvokeReturnsBadRequestOnMalformedJSON(t *testing.T) {
-	rt := NewRuntime(WithSettings(RuntimeSettings{ExecutionID: "env-exec", HandlerTimeout: time.Second}))
-	rt.Register("echo", func(ctx context.Context, req InvocationRequest) (any, error) { return req.Input, nil })
+func TestInvokeReturnsInvalidJSONOnMalformedBodyWithOrWithoutExecutionID(t *testing.T) {
+	for _, executionID := range []string{"env-exec", ""} {
+		var started atomic.Bool
+		rt := NewRuntime(WithSettings(RuntimeSettings{ExecutionID: executionID, HandlerTimeout: time.Second}))
+		rt.Register("echo", func(ctx context.Context, req InvocationRequest) (any, error) {
+			started.Store(true)
+			return req.Input, nil
+		})
 
-	req := httptest.NewRequest(http.MethodPost, "/invoke", strings.NewReader(`{"input":`))
-	rec := httptest.NewRecorder()
+		rec := invokeRequest(rt, strings.NewReader(`{"input":`))
 
-	rt.Handler().ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("unexpected status %d", rec.Code)
+		assertRuntimeError(t, rec, http.StatusBadRequest, "INVALID_JSON", "Invocation body is not valid JSON")
+		if started.Load() {
+			t.Fatalf("malformed body started the handler (execution ID %q)", executionID)
+		}
+		assertNoRuntimeLeaks(t, rt)
 	}
 }
 
@@ -170,26 +175,10 @@ func TestInvokeReturnsGatewayTimeoutOnHandlerTimeout(t *testing.T) {
 }
 
 func TestInvokeRecoversFromHandlerPanicAndReportsStructuredError(t *testing.T) {
-	var callbackCount atomic.Int32
-	callbackDone := make(chan struct{}, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		callbackCount.Add(1)
-		if r.URL.Path != "/v1/internal/executions/exec-1:complete" {
-			t.Fatalf("unexpected callback path %s", r.URL.Path)
-		}
-		defer func() { callbackDone <- struct{}{} }()
-		w.WriteHeader(http.StatusNoContent)
-	}))
-	defer server.Close()
-
 	rt := NewRuntime(WithSettings(RuntimeSettings{
 		ExecutionID:    "env-exec",
 		HandlerTimeout: time.Second,
-		CallbackURL:    server.URL + "/v1/internal/executions",
 	}))
-	rt.callbackClient = NewCallbackClient(server.URL + "/v1/internal/executions")
-	rt.callbackDispatcher = NewCallbackDispatcher(rt.callbackClient, 1, 4)
-	defer func() { _ = rt.callbackDispatcher.Shutdown(context.Background()) }()
 	rt.Register("panic", func(ctx context.Context, req InvocationRequest) (any, error) {
 		panic("kaboom")
 	})
@@ -207,50 +196,6 @@ func TestInvokeRecoversFromHandlerPanicAndReportsStructuredError(t *testing.T) {
 		!strings.Contains(rec.Body.String(), `"message":"Handler failed"`) {
 		t.Fatalf("unexpected body %s", rec.Body.String())
 	}
-
-	select {
-	case <-callbackDone:
-	case <-time.After(2 * time.Second):
-		t.Fatal("expected callback after recovered panic")
-	}
-	if callbackCount.Load() != 1 {
-		t.Fatalf("expected one callback, got %d", callbackCount.Load())
-	}
-}
-
-func TestInvokeForwardsDispatchAttemptToCallback(t *testing.T) {
-	dispatchAttempt := make(chan string, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		dispatchAttempt <- r.Header.Get("X-Dispatch-Attempt")
-		w.WriteHeader(http.StatusNoContent)
-	}))
-	defer server.Close()
-
-	rt := NewRuntime(WithSettings(RuntimeSettings{
-		ExecutionID:    "env-exec",
-		HandlerTimeout: time.Second,
-		CallbackURL:    server.URL + "/v1/internal/executions",
-	}))
-	rt.callbackClient = NewCallbackClient(server.URL + "/v1/internal/executions")
-	rt.callbackDispatcher = NewCallbackDispatcher(rt.callbackClient, 1, 4)
-	defer func() { _ = rt.callbackDispatcher.Shutdown(context.Background()) }()
-	rt.Register("echo", func(_ context.Context, req InvocationRequest) (any, error) {
-		return req.Input, nil
-	})
-
-	req := httptest.NewRequest(http.MethodPost, "/invoke", strings.NewReader(`{"input":"hi"}`))
-	req.Header.Set("X-Execution-Id", "exec-1")
-	req.Header.Set("X-Dispatch-Attempt", "3")
-	rt.Handler().ServeHTTP(httptest.NewRecorder(), req)
-
-	select {
-	case attempt := <-dispatchAttempt:
-		if attempt != "3" {
-			t.Fatalf("unexpected dispatch attempt %q", attempt)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("callback not received")
-	}
 }
 
 func TestInvokeHandlerResponseAppliesStatusHeadersAndMarker(t *testing.T) {
@@ -265,6 +210,9 @@ func TestInvokeHandlerResponseAppliesStatusHeadersAndMarker(t *testing.T) {
 
 	if rec.Code != 404 {
 		t.Errorf("expected 404, got %d", rec.Code)
+	}
+	if got := strings.TrimSpace(rec.Body.String()); got != `{"error":"not found"}` {
+		t.Errorf("function body must travel unchanged, got %s", got)
 	}
 	if got := rec.Header().Get("Location"); got != "/x" {
 		t.Errorf("allow-listed header must survive, got %q", got)

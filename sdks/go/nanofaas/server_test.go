@@ -28,7 +28,7 @@ func TestRuntimeExposesHealthAndMetricsEndpoints(t *testing.T) {
 	}
 }
 
-func TestRuntimeStartCleansOwnedDispatcherAfterBindFailure(t *testing.T) {
+func TestRuntimeStartStopsAdmissionAfterBindFailure(t *testing.T) {
 	// Occupy the same wildcard address Start uses. An IPv4-only listener may
 	// leave the IPv6 wildcard bind available on macOS and hang this test.
 	listener, err := net.Listen("tcp", ":0")
@@ -42,10 +42,8 @@ func TestRuntimeStartCleansOwnedDispatcherAfterBindFailure(t *testing.T) {
 	if err := rt.Start(context.Background()); err == nil {
 		t.Fatal("expected bind failure")
 	}
-	if reservation := rt.callbackDispatcher.TryReserve(); reservation != nil {
-		reservation.Release()
-		t.Fatal("bind failure left callback dispatcher accepting work")
-	}
+	stopping := invokeRequest(rt, strings.NewReader(`{"input":"no"}`))
+	assertRuntimeError(t, stopping, http.StatusServiceUnavailable, "RUNTIME_STOPPING", "Runtime is stopping")
 }
 
 func TestRuntimeStopRejectsAdmissionAndSameInstanceRestarts(t *testing.T) {
@@ -72,40 +70,6 @@ func TestRuntimeStopRejectsAdmissionAndSameInstanceRestarts(t *testing.T) {
 	}
 }
 
-func TestRuntimeDoesNotRestartOverUndrainedCallbackOwner(t *testing.T) {
-	started := make(chan struct{})
-	release := make(chan struct{})
-	rt := newLimitedTestRuntime(RuntimeSettings{Port: "0", ShutdownTimeout: 20 * time.Millisecond})
-	rt.callbackClient.retryDelays = []int{0}
-	rt.callbackClient.httpClient = &http.Client{Transport: roundTripperFunc(func(*http.Request) (*http.Response, error) {
-		close(started)
-		<-release
-		return &http.Response{StatusCode: http.StatusNoContent, Body: http.NoBody}, nil
-	})}
-	reservation := rt.callbackDispatcher.TryReserve()
-	if reservation == nil {
-		t.Fatal("callback reservation failed")
-	}
-	if err := rt.callbackDispatcher.SubmitReserved(context.Background(), reservation,
-		"exec-1", Success("ok"), "", "1"); err != nil {
-		t.Fatal(err)
-	}
-	<-started
-	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
-	defer shutdownCancel()
-	if err := rt.callbackDispatcher.Shutdown(shutdownCtx); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("expected bounded undrained shutdown, got %v", err)
-	}
-
-	startCtx, startCancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-	defer startCancel()
-	if err := rt.Start(startCtx); !errors.Is(err, errRuntimeNotDrained) {
-		t.Fatalf("restart replaced an undrained callback owner: %v", err)
-	}
-	close(release)
-	waitForDispatcherDrain(t, rt.callbackDispatcher)
-}
-
 func startRuntimeForTest(t *testing.T, rt *Runtime) (context.CancelFunc, <-chan error) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -125,14 +89,7 @@ func waitForRuntimeState(t *testing.T, rt *Runtime, expected runtimeState) {
 }
 
 func TestRuntimeStartHonorsShutdownContext(t *testing.T) {
-	blocker := make(chan struct{})
 	rt := NewRuntime(WithSettings(RuntimeSettings{Port: "0", ShutdownTimeout: 50 * time.Millisecond}))
-	rt.callbackDispatcher = &CallbackDispatcher{jobs: make(chan callbackJob)}
-	rt.callbackDispatcher.wg.Add(1)
-	go func() {
-		defer rt.callbackDispatcher.wg.Done()
-		<-blocker
-	}()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	resultCh := make(chan error, 1)
@@ -150,6 +107,4 @@ func TestRuntimeStartHonorsShutdownContext(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("expected Start to return after context cancellation")
 	}
-
-	close(blocker)
 }

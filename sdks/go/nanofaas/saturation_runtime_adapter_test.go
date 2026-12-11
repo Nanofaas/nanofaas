@@ -1,16 +1,12 @@
 package nanofaas
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
-	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"reflect"
 	"strconv"
 	"strings"
@@ -30,49 +26,23 @@ type runtimeCorpusHandlerObservation struct {
 	terminal                 string
 }
 
-type runtimeCorpusCallbackObservation struct {
-	attempts         int
-	delivered        bool
-	dispatchAttempts []int
-	method, path     string
-	headers          http.Header
-	payload          any
-}
-
 type runtimeCorpusHarness struct {
 	t        *testing.T
 	ctx      context.Context
 	scenario corpusScenario
 	config   corpusRuntimeConfig
 	runtime  *Runtime
-	backend  *httptest.Server
 
 	mu             sync.Mutex
 	requests       map[string]*runtimeCorpusRequest
 	handlers       map[string]*runtimeCorpusHandlerObservation
-	callbacks      map[string]*runtimeCorpusCallbackObservation
-	callbackChange chan struct{}
 	barriers       map[string]chan struct{}
 	handlerRelease map[string]chan struct{}
 
-	runtimeCancel   context.CancelFunc
-	runtimeResult   chan error
-	heldCallback    *CallbackReservation
-	heldHandler     *handlerReservation
-	capacityRelease chan struct{}
-	starts, stops   int
-	logs            runtimeCorpusLog
-}
-
-type runtimeCorpusLog struct {
-	mu sync.Mutex
-	bytes.Buffer
-}
-
-func (l *runtimeCorpusLog) Write(p []byte) (int, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.Buffer.Write(p)
+	runtimeCancel context.CancelFunc
+	runtimeResult chan error
+	heldHandler   *handlerReservation
+	starts, stops int
 }
 
 func runRuntimeCorpusScenario(t *testing.T, corpus saturationCorpus, scenario corpusScenario) {
@@ -108,33 +78,20 @@ func newRuntimeCorpusHarness(t *testing.T, ctx context.Context, scenario corpusS
 	h := &runtimeCorpusHarness{
 		t: t, ctx: ctx, scenario: scenario, config: config,
 		requests: make(map[string]*runtimeCorpusRequest), handlers: make(map[string]*runtimeCorpusHandlerObservation),
-		callbacks: make(map[string]*runtimeCorpusCallbackObservation), callbackChange: make(chan struct{}),
 		barriers: make(map[string]chan struct{}), handlerRelease: make(map[string]chan struct{}),
 	}
 	for _, barrier := range scenario.Harness.Barriers {
 		h.barriers[barrier.ID] = make(chan struct{})
 	}
-	h.backend = httptest.NewServer(http.HandlerFunc(h.receiveCallback))
-	previousLogger := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&h.logs, nil)))
-	t.Cleanup(func() { slog.SetDefault(previousLogger) })
 	settings := RuntimeSettings{
-		Port: "0", CallbackURL: h.backend.URL,
+		Port:                  "0",
 		HandlerTimeout:        time.Duration(config.HandlerTimeoutMS) * time.Millisecond,
 		MaxConcurrentHandlers: config.MaxConcurrentHandlers, MaxInputBytes: int64(config.MaxInputBytes),
-		MaxOutputBytes: int64(config.MaxOutputBytes), MaxPendingCallbacks: config.MaxPendingCallbacks,
-		MaxPendingCallbackBytes: int64(config.MaxPendingCallbackBytes),
-		MaxCallbackPayloadBytes: int64(config.MaxPendingCallbackBytes),
-		BodyReadTimeout:         time.Duration(config.BodyReadTimeoutMS) * time.Millisecond,
-		CallbackAttemptTimeout:  time.Duration(config.CallbackAttemptTimeoutMS) * time.Millisecond,
-		CallbackMaxAttempts:     config.CallbackMaxAttempts,
-		ShutdownTimeout:         time.Duration(config.ShutdownTimeoutMS) * time.Millisecond,
-	}
-	if count := scenario.InitialCounters["pendingCallbacks"]; count > 0 {
-		settings.MaxCallbackPayloadBytes = int64(scenario.InitialCounters["pendingCallbackBytes"] / count)
+		MaxOutputBytes:  int64(config.MaxOutputBytes),
+		BodyReadTimeout: time.Duration(config.BodyReadTimeoutMS) * time.Millisecond,
+		ShutdownTimeout: time.Duration(config.ShutdownTimeoutMS) * time.Millisecond,
 	}
 	h.runtime = NewRuntime(WithSettings(settings))
-	h.runtime.callbackClient.retryDelays = make([]int, config.CallbackMaxAttempts)
 	h.runtime.Register("corpus", h.invokeHandler)
 	return h
 }
@@ -148,18 +105,12 @@ func (h *runtimeCorpusHarness) run(action corpusAction) {
 		h.sendRequest(h.request(*action.RequestID))
 	case "await-response":
 		h.awaitResponse(*action.RequestID)
-	case "await-callback":
-		h.awaitCallback(*action.RequestID)
 	case "await-barrier":
 		h.awaitBarrier(*action.Barrier)
 	case "release-barrier":
 		h.closeBarrier(*action.Barrier)
 	case "cancel-request":
 		h.requests[*action.RequestID].cancel()
-	case "fill-callback-capacity":
-		h.fillCallbackCapacity()
-	case "drain-callbacks":
-		h.drainCallbackCapacity()
 	case "fill-handler-capacity":
 		h.fillHandlerCapacity()
 	case "drain-handlers":
@@ -309,66 +260,12 @@ func (h *runtimeCorpusHarness) invokeHandler(ctx context.Context, request Invoca
 	}
 }
 
-func (h *runtimeCorpusHarness) fillCallbackCapacity() {
-	reservation := h.runtime.callbackDispatcher.TryReserve()
-	if reservation == nil {
-		h.t.Fatal("could not fill callback capacity")
-	}
-	h.heldCallback = reservation
-	if h.scenario.InitialCounters["serializedCallbackBytes"] == 0 {
-		return
-	}
-	// Populate every envelope field and use a full-width integer so bounded
-	// preflight and wire size coincide. This is a retained capacity fixture,
-	// not one of the scenario's terminal callback projections.
-	status := -9223372036854775807 - 1
-	result := InvocationResult{Output: "", StatusCode: &status,
-		Headers: map[string]string{"fixture": "capacity"}, Encoding: "identity"}
-	body, err := json.Marshal(result)
-	if err != nil {
-		h.t.Fatal(err)
-	}
-	padding := h.scenario.InitialCounters["serializedCallbackBytes"] - len(body) - 1
-	if padding < 0 {
-		h.t.Fatal("capacity fixture cannot fit serialized size")
-	}
-	result.Output = strings.Repeat("x", padding)
-	h.capacityRelease = make(chan struct{})
-	if err := h.runtime.callbackDispatcher.SubmitReserved(context.Background(), reservation,
-		"capacity", result, "", "1"); err != nil {
-		h.t.Fatalf("queue capacity callback: %v", err)
-	}
-	h.awaitCallbackAttempt("capacity", 1)
-	// The worker owns the reservation after submission.
-	h.heldCallback = nil
-	if h.scenario.InitialCounters["activeHandlers"] > 0 {
-		h.fillHandlerCapacity()
-	}
-}
-
-func (h *runtimeCorpusHarness) drainCallbackCapacity() {
-	if h.capacityRelease != nil {
-		select {
-		case <-h.capacityRelease:
-		default:
-			close(h.capacityRelease)
-		}
-	}
-	if h.heldCallback != nil {
-		h.heldCallback.Release()
-		h.heldCallback = nil
-	}
-}
-
 func (h *runtimeCorpusHarness) fillHandlerCapacity() {
 	h.heldHandler = h.runtime.limits.tryReserveHandler()
 	if h.heldHandler == nil {
 		h.t.Fatal("could not fill handler capacity")
 	}
 	h.heldHandler.retainInput(128)
-	if h.runtime.callbackDispatcher.snapshot().pendingCallbacks == 0 && h.scenario.InitialCounters["pendingCallbacks"] > 0 {
-		h.fillCallbackCapacity()
-	}
 }
 
 func (h *runtimeCorpusHarness) drainHandlerCapacity() {
@@ -376,81 +273,6 @@ func (h *runtimeCorpusHarness) drainHandlerCapacity() {
 		h.heldHandler.release()
 		h.heldHandler = nil
 	}
-	h.drainCallbackCapacity()
-}
-
-func (h *runtimeCorpusHarness) receiveCallback(w http.ResponseWriter, request *http.Request) {
-	executionID := strings.TrimSuffix(strings.TrimPrefix(request.URL.Path, "/"), ":complete")
-	if executionID == "capacity" {
-		h.recordCallbackAttempt("capacity", request)
-		select {
-		case <-h.capacityRelease:
-			w.WriteHeader(http.StatusNoContent)
-		case <-request.Context().Done():
-		}
-		return
-	}
-	requestID := h.callbackRequestID(executionID, request.Header.Get("X-Dispatch-Attempt"))
-	h.recordCallbackAttempt(requestID, request)
-	if h.callbackBackend(requestID).Behavior == "retryable-failure" {
-		w.WriteHeader(http.StatusServiceUnavailable)
-		return
-	}
-	h.mu.Lock()
-	h.callbacks[requestID].delivered = true
-	h.signalCallbackLocked()
-	h.mu.Unlock()
-	w.WriteHeader(http.StatusNoContent)
-}
-
-func (h *runtimeCorpusHarness) recordCallbackAttempt(requestID string, request *http.Request) {
-	body, _ := io.ReadAll(request.Body)
-	var payload any
-	_ = json.Unmarshal(body, &payload)
-	dispatchAttempt, _ := strconv.Atoi(request.Header.Get("X-Dispatch-Attempt"))
-	h.mu.Lock()
-	observation := h.callbacks[requestID]
-	if observation == nil {
-		observation = &runtimeCorpusCallbackObservation{}
-		h.callbacks[requestID] = observation
-	}
-	observation.attempts++
-	observation.dispatchAttempts = append(observation.dispatchAttempts, dispatchAttempt)
-	observation.method, observation.path = request.Method, request.URL.Path
-	observation.headers, observation.payload = request.Header.Clone(), payload
-	h.signalCallbackLocked()
-	h.mu.Unlock()
-}
-
-func (h *runtimeCorpusHarness) awaitCallback(requestID string) {
-	expected := h.expectedCallback(requestID)
-	h.awaitCallbackAttempt(requestID, expected.Attempts)
-	if expected.Attempts > 0 {
-		waitForDispatcherDrain(h.t, h.runtime.callbackDispatcher)
-	}
-}
-
-func (h *runtimeCorpusHarness) awaitCallbackAttempt(requestID string, attempts int) {
-	for {
-		h.mu.Lock()
-		observation := h.callbacks[requestID]
-		if observation != nil && observation.attempts >= attempts {
-			h.mu.Unlock()
-			return
-		}
-		changed := h.callbackChange
-		h.mu.Unlock()
-		select {
-		case <-changed:
-		case <-h.ctx.Done():
-			h.t.Fatalf("callback %s deadline: %v", requestID, h.ctx.Err())
-		}
-	}
-}
-
-func (h *runtimeCorpusHarness) signalCallbackLocked() {
-	close(h.callbackChange)
-	h.callbackChange = make(chan struct{})
 }
 
 func (h *runtimeCorpusHarness) awaitBarrier(name string) {
@@ -512,7 +334,6 @@ func (h *runtimeCorpusHarness) waitForDrain() {
 		h.runtimeCancel()
 		h.awaitStop()
 	}
-	waitForDispatcherDrain(h.t, h.runtime.callbackDispatcher)
 }
 
 func deadlineFromContext(ctx context.Context) time.Time {
@@ -529,9 +350,6 @@ func (h *runtimeCorpusHarness) verify() {
 	}
 	for _, expected := range h.scenario.Expected.Handlers {
 		h.verifyHandler(expected)
-	}
-	for _, expected := range h.scenario.Expected.Callbacks {
-		h.verifyCallback(expected)
 	}
 	h.verifyCounters("final", h.scenario.Expected.FinalCounters)
 	h.verifyObservations()
@@ -577,33 +395,14 @@ func (h *runtimeCorpusHarness) verifyHandler(expected corpusHandlerExpected) {
 	}
 }
 
-func (h *runtimeCorpusHarness) verifyCallback(expected corpusCallbackExpected) {
-	h.mu.Lock()
-	actual := h.callbacks[expected.RequestID]
-	h.mu.Unlock()
-	if expected.Attempts == 0 {
-		if actual != nil {
-			h.t.Fatalf("%s: unexpected callback %+v", expected.RequestID, actual)
-		}
-		return
-	}
-	if actual == nil || actual.attempts != expected.Attempts || actual.delivered != *expected.Delivered ||
-		!reflect.DeepEqual(actual.dispatchAttempts, expected.DispatchAttempts) {
-		h.t.Fatalf("%s: callback=%+v want=%+v", expected.RequestID, actual, expected)
-	}
-	h.verifyCallbackProjection(expected, actual)
-}
-
 func (h *runtimeCorpusHarness) verifyObservations() {
 	observed := make(map[string]bool)
 	h.observeRequests(observed)
 	h.observeOwners(observed)
 	observed["stop-complete"] = h.stops > 0
 	observed["restart-complete"] = h.starts > 1 && h.stops > 0
-	observed["counters-zero"] = h.runtime.limits.snapshot().activeHandlers == 0 &&
-		h.runtime.callbackDispatcher.snapshot() == (callbackDispatcherSnapshot{})
-	h.observeFailureMetric(observed)
-	h.observeStructuredLog(observed)
+	limits := h.runtime.limits.snapshot()
+	observed["counters-zero"] = limits.activeHandlers == 0 && limits.inputBytes == 0 && limits.outputBytes == 0
 	for _, name := range h.scenario.Expected.Observations {
 		if !observed[name] {
 			h.t.Errorf("missing actual observation %q", name)
@@ -629,58 +428,16 @@ func (h *runtimeCorpusHarness) observeOwners(observed map[string]bool) {
 		observed["handler-start"] = observed["handler-start"] || handler.started
 		observed["handler-cancel"] = observed["handler-cancel"] || handler.cancelRequested
 	}
-	for id, callback := range h.callbacks {
-		if id == "capacity" {
-			continue
-		}
-		observed["callback-attempt"] = observed["callback-attempt"] || callback.attempts > 0
-		observed["callback-delivery"] = observed["callback-delivery"] || callback.delivered
-	}
 	// Every handler start must correspond to one explicit harness request;
 	// invokeHandler separately rejects duplicate starts below.
 	observed["runtime-redispatch-zero"] = len(h.handlers) <= len(h.requests)
 }
 
-func (h *runtimeCorpusHarness) observeFailureMetric(observed map[string]bool) {
-	families, err := h.runtime.metrics.registry.Gather()
-	if err != nil {
-		h.t.Fatal(err)
-	}
-	for _, family := range families {
-		if family.GetName() != "nanofaas_runtime_callback_drops_total" {
-			continue
-		}
-		for _, metric := range family.Metric {
-			observed["callback-failure-metric"] = metric.GetCounter().GetValue() > 0
-		}
-	}
-}
-
-func (h *runtimeCorpusHarness) observeStructuredLog(observed map[string]bool) {
-	h.logs.mu.Lock()
-	defer h.logs.mu.Unlock()
-	decoder := json.NewDecoder(bytes.NewReader(h.logs.Bytes()))
-	for {
-		var record map[string]any
-		if err := decoder.Decode(&record); err == io.EOF {
-			return
-		} else if err != nil {
-			h.t.Fatal(err)
-		}
-		if record["msg"] == "callback delivery exhausted" && record["executionId"] != nil {
-			observed["structured-log"] = true
-		}
-	}
-}
-
 func (h *runtimeCorpusHarness) verifyCounters(phase string, expected map[string]int) {
 	limits := h.runtime.limits.snapshot()
-	callbacks := h.runtime.callbackDispatcher.snapshot()
 	actual := map[string]int{
 		"activeHandlers": limits.activeHandlers, "inputBytes": int(limits.inputBytes),
-		"outputBytes": int(limits.outputBytes), "pendingCallbacks": callbacks.pendingCallbacks,
-		"pendingCallbackBytes":    int(callbacks.pendingCallbackBytes),
-		"serializedCallbackBytes": int(callbacks.serializedCallbackBytes),
+		"outputBytes": int(limits.outputBytes),
 	}
 	if !reflect.DeepEqual(actual, expected) {
 		h.t.Fatalf("%s counters=%v want=%v", phase, actual, expected)
@@ -688,30 +445,7 @@ func (h *runtimeCorpusHarness) verifyCounters(phase string, expected map[string]
 	h.t.Logf("%s counters=%v", phase, actual)
 }
 
-func (h *runtimeCorpusHarness) verifyCallbackProjection(expected corpusCallbackExpected,
-	actual *runtimeCorpusCallbackObservation) {
-	projection := expected.RequestProjection
-	if projection == nil {
-		return
-	}
-	expectedURL, err := url.Parse(projection.URL)
-	if err != nil {
-		h.t.Fatal(err)
-	}
-	if actual.method != projection.Method || actual.path != expectedURL.Path ||
-		!reflect.DeepEqual(actual.payload, projection.Payload) {
-		h.t.Fatalf("%s: callback projection method=%s path=%s payload=%#v want=%+v",
-			expected.RequestID, actual.method, actual.path, actual.payload, projection)
-	}
-	for name, value := range projection.Headers {
-		if got := actual.headers.Get(name); !strings.EqualFold(got, value) {
-			h.t.Fatalf("%s: callback header %s=%q want=%q", expected.RequestID, name, got, value)
-		}
-	}
-}
-
 func (h *runtimeCorpusHarness) close() {
-	h.drainCallbackCapacity()
 	h.releaseHandlers()
 	if h.runtimeCancel != nil {
 		h.runtimeCancel()
@@ -719,9 +453,6 @@ func (h *runtimeCorpusHarness) close() {
 		case <-h.runtimeResult:
 		case <-time.After(time.Second):
 		}
-	}
-	if h.backend != nil {
-		h.backend.Close()
 	}
 }
 
@@ -743,36 +474,6 @@ func (h *runtimeCorpusHarness) handlerBackend(id string) corpusHandlerBackend {
 	}
 	h.t.Fatalf("missing handler backend %q", id)
 	return corpusHandlerBackend{}
-}
-
-func (h *runtimeCorpusHarness) callbackBackend(id string) corpusCallbackBackend {
-	for _, backend := range h.scenario.Backend.Callbacks {
-		if backend.RequestID == id {
-			return backend
-		}
-	}
-	h.t.Fatalf("missing callback backend %q", id)
-	return corpusCallbackBackend{}
-}
-
-func (h *runtimeCorpusHarness) callbackRequestID(executionID, dispatchAttempt string) string {
-	for _, request := range h.scenario.Requests {
-		if request.Metadata.ExecutionID != nil && *request.Metadata.ExecutionID == executionID &&
-			request.Metadata.DispatchAttempt != nil && strconv.Itoa(*request.Metadata.DispatchAttempt) == dispatchAttempt {
-			return request.ID
-		}
-	}
-	return executionID
-}
-
-func (h *runtimeCorpusHarness) expectedCallback(id string) corpusCallbackExpected {
-	for _, callback := range h.scenario.Expected.Callbacks {
-		if callback.RequestID == id {
-			return callback
-		}
-	}
-	h.t.Fatalf("missing expected callback %q", id)
-	return corpusCallbackExpected{}
 }
 
 func (h *runtimeCorpusHarness) expectedResponses() map[string]corpusResponse {

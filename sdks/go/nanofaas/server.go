@@ -7,8 +7,6 @@ import (
 	"net/http"
 )
 
-var errRuntimeNotDrained = errors.New("runtime callback owner has not drained")
-
 func (r *Runtime) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/invoke", r.handleInvoke)
@@ -21,22 +19,12 @@ func (r *Runtime) Start(ctx context.Context) error {
 	r.startMu.Lock()
 	defer r.startMu.Unlock()
 
-	if r.callbackDispatcher.closed.Load() {
-		if snapshot := r.callbackDispatcher.snapshot(); snapshot.pendingCallbacks != 0 ||
-			snapshot.pendingCallbackBytes != 0 || snapshot.serializedCallbackBytes != 0 {
-			return errRuntimeNotDrained
-		}
-		r.callbackDispatcher = r.newOwnedCallbackDispatcher()
-	}
 	r.limits.startAdmission()
 	listener, err := net.Listen("tcp", ":"+r.settings.Port)
 	if err != nil {
 		r.lifecycle.set(runtimeStateStopping)
 		r.limits.stopAdmission()
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), r.settings.ShutdownTimeout)
-		defer cancel()
-		shutdownErr := r.callbackDispatcher.Shutdown(cleanupCtx)
-		return errors.Join(err, shutdownErr)
+		return err
 	}
 
 	server := &http.Server{
@@ -71,6 +59,5 @@ func (r *Runtime) stop(server *http.Server) error {
 		_ = server.Close()
 	}
 	handlerErr := r.limits.waitForHandlers(stopCtx)
-	dispatcherErr := r.callbackDispatcher.Shutdown(stopCtx)
-	return errors.Join(serverErr, handlerErr, dispatcherErr)
+	return errors.Join(serverErr, handlerErr)
 }

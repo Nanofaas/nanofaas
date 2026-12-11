@@ -3,7 +3,6 @@ package nanofaas
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,22 +11,6 @@ import (
 	"testing"
 	"time"
 )
-
-func TestCanonicalTerminalCallbacksFitReservedMinimum(t *testing.T) {
-	results := []InvocationResult{
-		Failure("HANDLER_ERROR", "Handler failed"),
-		Failure("OUTPUT_SERIALIZATION_ERROR", fmt.Sprintf("Handler returned invalid statusCode: %d", -int(^uint(0)>>1)-1)),
-		Failure("RUNTIME_OUTPUT_TOO_LARGE", "Runtime output exceeds configured byte limit"),
-		Failure("HANDLER_TIMEOUT", "Handler exceeded configured timeout"),
-		Failure("INVOCATION_CANCELLED", "Invocation cancelled"),
-	}
-	for _, result := range results {
-		if _, err := encodeJSONBounded(result, minimumTerminalCallbackPayloadBytes); err != nil {
-			t.Fatalf("canonical terminal callback exceeds %d bytes: %+v: %v",
-				minimumTerminalCallbackPayloadBytes, result, err)
-		}
-	}
-}
 
 func TestInvokeRejectsInputOverLimitBeforeHandler(t *testing.T) {
 	var called atomic.Bool
@@ -79,51 +62,6 @@ func TestInvokeHandlerFailureUsesCanonicalPlatformError(t *testing.T) {
 	rec := invokeRequest(rt, strings.NewReader(`{"input":null}`))
 
 	assertRuntimeError(t, rec, http.StatusInternalServerError, "HANDLER_ERROR", "Handler failed")
-}
-
-func TestInvokeRejectsCallbackSaturationBeforeHandler(t *testing.T) {
-	var called atomic.Bool
-	rt := newLimitedTestRuntime(RuntimeSettings{
-		MaxPendingCallbacks: 1, MaxPendingCallbackBytes: minimumTerminalCallbackPayloadBytes,
-		MaxCallbackPayloadBytes: minimumTerminalCallbackPayloadBytes,
-	})
-	reservation := rt.callbackDispatcher.TryReserve()
-	if reservation == nil {
-		t.Fatal("failed to occupy callback capacity")
-	}
-	defer reservation.Release()
-	rt.Register("never", func(context.Context, InvocationRequest) (any, error) {
-		called.Store(true)
-		return "unexpected", nil
-	})
-
-	rec := invokeRequest(rt, strings.NewReader(`{"input":null}`))
-
-	assertRuntimeError(t, rec, http.StatusTooManyRequests,
-		"RUNTIME_CALLBACK_SATURATED", "Runtime callback capacity exhausted")
-	if rec.Header().Get("Retry-After") != "1" {
-		t.Fatalf("missing Retry-After: %v", rec.Header())
-	}
-	if called.Load() {
-		t.Fatal("callback-saturated invocation reached handler")
-	}
-}
-
-func TestInvokeRejectsCallbackCapTooSmallForCanonicalTerminalBeforeHandler(t *testing.T) {
-	var called atomic.Bool
-	rt := newLimitedTestRuntime(RuntimeSettings{MaxPendingCallbackBytes: 64, MaxCallbackPayloadBytes: 64})
-	rt.Register("never", func(context.Context, InvocationRequest) (any, error) {
-		called.Store(true)
-		return "unexpected", nil
-	})
-
-	rec := invokeRequest(rt, strings.NewReader(`{"input":null}`))
-
-	assertRuntimeError(t, rec, http.StatusTooManyRequests,
-		"RUNTIME_CALLBACK_SATURATED", "Runtime callback capacity exhausted")
-	if called.Load() {
-		t.Fatal("runtime started a handler without room for a canonical terminal callback")
-	}
 }
 
 func TestInvokeKeepsHandlerSaturatedUntilTimedOutWorkPhysicallyStops(t *testing.T) {
@@ -178,14 +116,12 @@ func TestInvokeRejectsWhileRuntimeStopping(t *testing.T) {
 }
 
 func TestHealthRemainsAvailableWhileInvokeCapacityIsSaturated(t *testing.T) {
-	rt := newLimitedTestRuntime(RuntimeSettings{MaxConcurrentHandlers: 1, MaxPendingCallbacks: 1})
+	rt := newLimitedTestRuntime(RuntimeSettings{MaxConcurrentHandlers: 1})
 	handlerReservation := rt.limits.tryReserveHandler()
-	callbackReservation := rt.callbackDispatcher.TryReserve()
-	if handlerReservation == nil || callbackReservation == nil {
+	if handlerReservation == nil {
 		t.Fatal("failed to saturate invoke capacity")
 	}
 	defer handlerReservation.release()
-	defer callbackReservation.Release()
 	req := httptest.NewRequest(http.MethodGet, "/health", nil)
 	rec := httptest.NewRecorder()
 
@@ -297,17 +233,8 @@ func TestInvokeTracksOutputUntilResponseWriteCompletes(t *testing.T) {
 	}
 }
 
-func TestInvokeCancellationRequestsHandlerStopAndEmitsCanonicalCallback(t *testing.T) {
-	callbackBody := make(chan []byte, 1)
+func TestInvokeCancellationRequestsHandlerStopWithoutResponse(t *testing.T) {
 	rt := newLimitedTestRuntime(RuntimeSettings{})
-	rt.callbackClient.httpClient = &http.Client{Transport: roundTripperFunc(func(req *http.Request) (*http.Response, error) {
-		body, err := io.ReadAll(req.Body)
-		if err != nil {
-			t.Errorf("read callback: %v", err)
-		}
-		callbackBody <- body
-		return &http.Response{StatusCode: http.StatusNoContent, Body: http.NoBody}, nil
-	})}
 	started := make(chan struct{})
 	rt.Register("cancel", func(ctx context.Context, _ InvocationRequest) (any, error) {
 		close(started)
@@ -330,19 +257,6 @@ func TestInvokeCancellationRequestsHandlerStopAndEmitsCanonicalCallback(t *testi
 	if rec.Body.Len() != 0 {
 		t.Fatalf("cancelled client received a response body: %s", rec.Body.String())
 	}
-	select {
-	case body := <-callbackBody:
-		var result InvocationResult
-		if err := json.Unmarshal(body, &result); err != nil {
-			t.Fatal(err)
-		}
-		if result.Error == nil || result.Error.Code != "INVOCATION_CANCELLED" || result.Error.Message != "Invocation cancelled" {
-			t.Fatalf("unexpected cancellation callback: %+v", result)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("cancellation callback was not delivered")
-	}
-	waitForDispatcherDrain(t, rt.callbackDispatcher)
 	drainCtx, drainCancel := context.WithTimeout(context.Background(), time.Second)
 	defer drainCancel()
 	if err := rt.limits.waitForHandlers(drainCtx); err != nil {
@@ -350,86 +264,15 @@ func TestInvokeCancellationRequestsHandlerStopAndEmitsCanonicalCallback(t *testi
 	}
 }
 
-func TestCallbackDeliveryExhaustionIsCountedAndReleasesResources(t *testing.T) {
-	attempted := make(chan struct{}, 3)
-	rt := newLimitedTestRuntime(RuntimeSettings{CallbackMaxAttempts: 3})
-	rt.callbackClient.retryDelays = []int{0, 0, 0}
-	rt.callbackClient.httpClient = &http.Client{Transport: roundTripperFunc(func(req *http.Request) (*http.Response, error) {
-		attempted <- struct{}{}
-		return &http.Response{StatusCode: http.StatusServiceUnavailable, Body: http.NoBody}, nil
-	})}
-	rt.Register("success", func(context.Context, InvocationRequest) (any, error) {
-		return map[string]string{"result": "ok"}, nil
-	})
-
-	response := invokeRequest(rt, strings.NewReader(`{"input":null}`))
-	if response.Code != http.StatusOK {
-		t.Fatalf("invoke failed before callback exhaustion: %d %s", response.Code, response.Body.String())
-	}
-	for range 3 {
-		select {
-		case <-attempted:
-		case <-time.After(time.Second):
-			t.Fatal("callback retries did not exhaust")
-		}
-	}
-	waitForDispatcherDrain(t, rt.callbackDispatcher)
-	families, err := rt.metrics.registry.Gather()
-	if err != nil {
-		t.Fatal(err)
-	}
-	found := false
-	for _, family := range families {
-		if family.GetName() == "nanofaas_runtime_callback_drops_total" &&
-			len(family.Metric) == 1 && family.Metric[0].GetCounter().GetValue() == 1 {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatal("callback delivery exhaustion metric was not incremented")
-	}
-	assertDispatcherDrained(t, rt.callbackDispatcher)
-}
-
-func TestInvokeReturnsStoppingWhenDispatcherClosesAfterAdmission(t *testing.T) {
-	started := make(chan struct{})
-	release := make(chan struct{})
-	rt := newLimitedTestRuntime(RuntimeSettings{})
-	rt.Register("stop-race", func(context.Context, InvocationRequest) (any, error) {
-		close(started)
-		<-release
-		return "late", nil
-	})
-	response := make(chan *httptest.ResponseRecorder, 1)
-	go func() { response <- invokeRequest(rt, strings.NewReader(`{"input":null}`)) }()
-	<-started
-	if err := rt.callbackDispatcher.Shutdown(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	close(release)
-	rec := <-response
-	assertRuntimeError(t, rec, http.StatusServiceUnavailable, "RUNTIME_STOPPING", "Runtime is stopping")
-	if rec.Header().Get("Retry-After") != "1" {
-		t.Fatal("stop race must be retryable")
-	}
-	assertDispatcherDrained(t, rt.callbackDispatcher)
-}
-
 func newLimitedTestRuntime(overrides RuntimeSettings) *Runtime {
 	settings := RuntimeSettings{
-		ExecutionID:             "exec-1",
-		CallbackURL:             "http://callback/v1/internal/executions",
-		HandlerTimeout:          time.Second,
-		MaxConcurrentHandlers:   2,
-		MaxInputBytes:           1024,
-		MaxOutputBytes:          1024,
-		MaxPendingCallbacks:     4,
-		MaxPendingCallbackBytes: 4096,
-		MaxCallbackPayloadBytes: 1024,
-		BodyReadTimeout:         time.Second,
-		CallbackAttemptTimeout:  time.Second,
-		CallbackMaxAttempts:     1,
-		ShutdownTimeout:         time.Second,
+		ExecutionID:           "exec-1",
+		HandlerTimeout:        time.Second,
+		MaxConcurrentHandlers: 2,
+		MaxInputBytes:         1024,
+		MaxOutputBytes:        1024,
+		BodyReadTimeout:       time.Second,
+		ShutdownTimeout:       time.Second,
 	}
 	mergeRuntimeSettings(&settings, overrides)
 	return NewRuntime(WithSettings(settings))

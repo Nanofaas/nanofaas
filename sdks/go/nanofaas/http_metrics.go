@@ -9,11 +9,10 @@ import (
 )
 
 type runtimeMetrics struct {
-	registry           *prometheus.Registry
-	invocationsTotal   *prometheus.CounterVec
-	handlerDuration    prometheus.Histogram
-	callbackDropsTotal prometheus.Counter
-	coldStartsTotal    prometheus.Counter
+	registry         *prometheus.Registry
+	invocationsTotal *prometheus.CounterVec
+	handlerDuration  prometheus.Histogram
+	coldStartsTotal  prometheus.Counter
 }
 
 func newRuntimeMetrics() *runtimeMetrics {
@@ -34,12 +33,6 @@ func newRuntimeMetrics() *runtimeMetrics {
 				Buckets: prometheus.DefBuckets,
 			},
 		),
-		callbackDropsTotal: prometheus.NewCounter(
-			prometheus.CounterOpts{
-				Name: "nanofaas_runtime_callback_drops_total",
-				Help: "Callbacks rejected or exhausted before successful delivery.",
-			},
-		),
 		coldStartsTotal: prometheus.NewCounter(
 			prometheus.CounterOpts{
 				Name: "nanofaas_runtime_cold_starts_total",
@@ -47,7 +40,7 @@ func newRuntimeMetrics() *runtimeMetrics {
 			},
 		),
 	}
-	registry.MustRegister(m.invocationsTotal, m.handlerDuration, m.callbackDropsTotal, m.coldStartsTotal)
+	registry.MustRegister(m.invocationsTotal, m.handlerDuration, m.coldStartsTotal)
 	return m
 }
 
@@ -61,10 +54,6 @@ func (r *Runtime) markInvocation(status string) {
 
 func (r *Runtime) markHandlerDuration(seconds float64) {
 	r.metrics.handlerDuration.Observe(seconds)
-}
-
-func (r *Runtime) markCallbackDrop() {
-	r.metrics.callbackDropsTotal.Inc()
 }
 
 func (r *Runtime) markColdStart() {
