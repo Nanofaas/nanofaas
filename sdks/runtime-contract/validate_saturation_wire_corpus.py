@@ -323,10 +323,12 @@ def validate_failure_document(document: Any) -> None:
     bodies = envelope["malformedBodies"]
     if not isinstance(bodies, list) or bodies[:1] != ["{"]:
         fail("$/invocationEnvelope/malformedBodies", "must start with incomplete JSON")
-    if len(bodies) < 2:
+    if all(body == "" for body in bodies[1:]):
         fail("$/invocationEnvelope/malformedBodies", "must include valid JSON of the wrong shape")
     for index, body in enumerate(bodies[1:], 1):
         path = f"$/invocationEnvelope/malformedBodies/{index}"
+        if body == "":
+            continue  # an empty body
         try:
             value = json.loads(string(body, path))
         except json.JSONDecodeError:

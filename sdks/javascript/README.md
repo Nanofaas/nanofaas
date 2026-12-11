@@ -67,8 +67,8 @@ The callback options and variables (`callbackUrl`, `callbackQueueSize`,
 `runtime_pending_callback_bytes` and `runtime_serialized_callback_bytes` metrics were
 removed. A malformed JSON body gets `400 INVALID_JSON` before the handler starts, with or
 without an execution ID; the ID is checked only once the body has been read. A body that is
-JSON but not an object is `400 INVALID_JSON` too, where it used to reach the handler as raw
-input, and a `metadata` or `headers` that is not a string map is `INVALID_JSON` instead of
+empty, or JSON but not an object, is `400 INVALID_JSON` too, where it used to reach the
+handler as raw input; an object without `input` now passes `null` instead of the whole object; and a `metadata` or `headers` that is not a string map is `INVALID_JSON` instead of
 `INVALID_REQUEST`.
 
 ## Stopping

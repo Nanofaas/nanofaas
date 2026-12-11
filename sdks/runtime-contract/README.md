@@ -54,10 +54,11 @@ zero callback requests and physical resource release. The control plane remains 
 
 A portable invocation sends one JSON object with the function argument in `input`. Optional
 `metadata` and `headers` fields are objects with string values. A JSON `null` inside `input`
-is distinct from a top-level `null`. A body that is not JSON, or is JSON but not an object, or
+is distinct from a top-level `null`. A body that is empty or not JSON, or is JSON but not an object, or
 has a `metadata` or `headers` that is not an object, returns `400 INVALID_JSON` before the
 handler runs, with and without an execution ID: `invocationEnvelope.malformedBodies` covers each
-of these. Unknown top-level fields are ignored, so the control plane can add fields. Whether a
+of these. Unknown top-level fields are ignored, so the control plane can add fields, and a missing
+`input` reaches the handler as `null`. Whether a
 `metadata` or `headers` value that is not a string is accepted, coerced or rejected still
 varies by runtime.
 

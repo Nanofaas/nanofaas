@@ -72,7 +72,7 @@
         "x-example": "forwarded"
       }
     },
-    "malformedBodies": ["{", "[]", "null", "{\"input\":null,\"metadata\":\"not-an-object\"}"],
+    "malformedBodies": ["{", "", "[]", "null", "{\"input\":null,\"metadata\":\"not-an-object\"}"],
     "malformedExecutionIds": [
       "present",
       "absent"

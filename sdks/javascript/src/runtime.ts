@@ -240,10 +240,6 @@ async function readJson(
             chunks.push(buffer);
         };
         const onEnd = (): void => finish(() => {
-            if (chunks.length === 0) {
-                resolve({});
-                return;
-            }
             try {
                 resolve(JSON.parse(Buffer.concat(chunks, bytes).toString("utf8")));
             } catch {
@@ -283,7 +279,7 @@ function resolveOptionalMetadata(
 
 function normalizeInvocationRequest(payload: unknown): InvocationRequest {
     if (isJsonObject(payload)) {
-        const input = "input" in payload ? (payload.input as JsonValue) : (payload as JsonValue);
+        const input = "input" in payload ? (payload.input as JsonValue) : null;
         const metadata = resolveOptionalMetadata(
             payload.metadata, "Invocation metadata must be a string map",
         );

@@ -121,3 +121,18 @@ test("null metadata is treated as absent metadata", async () => {
     }
 });
 
+
+test("an envelope without input reaches the handler as null input", async () => {
+    const runtime = await withRuntime();
+    try {
+        const response = await fetch(`${runtime.baseUrl}/invoke`, {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-execution-id": "exec-no-input" },
+            body: JSON.stringify({ metadata: { source: "contract" }, future: 1 }),
+        });
+        assert.equal(response.status, 200);
+        assert.equal(await response.json(), null);
+    } finally {
+        await runtime.stop();
+    }
+});
