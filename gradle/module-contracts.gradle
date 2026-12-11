@@ -1,0 +1,98 @@
+// Validate the real production project dependencies after every project has declared them.
+def platformContracts = [
+    ':control-plane-api': [':common', ':deployment-provider-api', ':execution-runtime-api'],
+    ':execution-runtime-api': [':common'],
+    ':deployment-provider-api': [':common']
+]
+def moduleContracts = [
+    'async-queue': ':async-queue-api',
+    'autoscaler': ':autoscaler-api',
+    'build-metadata': ':build-metadata-api',
+    'concurrency-control': ':concurrency-control-api',
+    'forecasting': ':forecasting-api',
+    'forecasting-wasm': ':forecasting-wasm-api',
+    'offload': ':offload-api',
+    'p2p-discovery': ':p2p-api',
+    'runtime-config': ':runtime-config-api',
+    'sync-queue': ':sync-queue-api'
+]
+def backends = ['k8s-deployment-provider', 'container-deployment-provider', 'containerd-deployment-provider']
+def allowedContractDependencies = platformContracts + moduleContracts.values().collectEntries { [(it): []] }
+allowedContractDependencies[':offload-api'] = [':common', ':execution-runtime-api']
+allowedContractDependencies[':sync-queue-api'] = [':execution-runtime-api']
+
+def verifyModuleContracts = tasks.register('verifyModuleContracts') {
+    group = 'verification'
+    description = 'Verify the production project graph for control-plane contracts and modules.'
+}
+gradle.projectsEvaluated {
+    def names = ['api', 'implementation', 'compileOnly', 'compileOnlyApi', 'runtimeOnly']
+    def edges = rootProject.allprojects.collectEntries { owner ->
+        def dependencies = names.collectMany { name ->
+            def configuration = owner.configurations.findByName(name)
+            configuration == null ? [] : configuration.dependencies.withType(ProjectDependency).collect { it.path }
+        }.toSet()
+        [(owner.path): dependencies]
+    }
+    def failures = []
+    allowedContractDependencies.each { owner, permitted ->
+        def unexpected = edges[owner] - permitted
+        if (!unexpected.empty) {
+            failures << "${owner} declares unexpected project dependencies ${unexpected}"
+        }
+    }
+
+    def ownerByContract = moduleContracts.collectEntries { owner, contract -> [(contract): owner] }
+    def reached = { String start ->
+        Set<String> visited = []
+        List<String> pending = [start]
+        while (!pending.empty) {
+            String next = pending.remove(pending.size() - 1)
+            if (visited.add(next)) {
+                pending.addAll(edges[next])
+            }
+        }
+        visited
+    }
+    (moduleContracts.keySet() + backends).each { id ->
+        def module = project(":control-plane-modules:${id}")
+        def descriptor = new Properties()
+        module.file('module.properties').withInputStream { descriptor.load(it) }
+        def requirements = ['requires.strong', 'requires.weak'].collectMany {
+            descriptor.getProperty(it, '').split(',').collect { requirement -> requirement.trim() }
+        }
+        edges[module.path].each { dependency ->
+            def requiredOwner = ownerByContract[dependency]
+            if (requiredOwner != null && requiredOwner != id && !requirements.contains(requiredOwner)) {
+                failures << "${id} uses ${dependency} without a strong or weak requirement on ${requiredOwner}"
+            }
+        }
+        def forbidden = reached(module.path).findAll { dependency ->
+            dependency in [':control-plane', ':execution-runtime'] ||
+                    (dependency.startsWith(':control-plane-modules:') && dependency != module.path) ||
+                    (id in backends && dependency == ':control-plane-api')
+        }
+        if (!forbidden.empty) {
+            failures << "${id} reaches forbidden production projects ${forbidden}"
+        }
+        if (id in backends && !edges[module.path].contains(':deployment-provider-api')) {
+            failures << "${id} must use :deployment-provider-api"
+        }
+    }
+    [':sdks:java', ':sdks:java-lite'].each { sdk ->
+        def forbidden = reached(sdk).intersect(allowedContractDependencies.keySet())
+        if (!forbidden.empty) {
+            failures << "${sdk} reaches control-plane contracts ${forbidden}"
+        }
+    }
+    verifyModuleContracts.configure {
+        inputs.property('violations', failures)
+        doLast {
+            if (!failures.empty) {
+                throw new GradleException("Invalid control-plane contract graph:\n - " + failures.join('\n - '))
+            }
+        }
+    }
+}
+tasks.named('test') { dependsOn verifyModuleContracts }
+tasks.named('releaseChecks') { dependsOn verifyModuleContracts }

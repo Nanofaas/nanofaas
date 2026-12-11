@@ -4,7 +4,7 @@ package it.unimib.datai.nanofaas.deploymentproviderapi;
  * Image validation refused a registration, carrying the HTTP status the API must answer with.
  *
  * <p>The status is the raw status code rather than a Spring {@code HttpStatus}: this contract
- * lives in the SPI, which admits no Web dependency, and the only reader is the core exception
+ * lives in the deployment provider API, which admits no Web dependency, and the only reader is the core exception
  * handler, which passes an {@code int} to {@code ResponseEntity.status} unchanged.</p>
  */
 public final class ImageValidationException extends RuntimeException {

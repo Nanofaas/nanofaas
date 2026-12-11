@@ -35,18 +35,15 @@ class RepositoryModuleDescriptorsTest {
             Map.entry("runtime-config", "runtime-config"),
             Map.entry("sync-queue", "sync-queue"));
 
-    /** Structural and API projects: included by settings.gradle, never selectable. */
-    private static final Map<String, String> STRUCTURAL_PROJECTS = Map.of(
+    /** Structural projects and the APIs for the mandatory host and provider family. */
+    private static final Map<String, String> PLATFORM_PROJECTS = Map.of(
             ":common", "shared/java/common",
             ":logging-runtime", "shared/java/logging-runtime",
             ":control-plane-api", "platform/control-plane/api",
             ":execution-runtime", "platform/modules/execution-runtime",
             ":execution-runtime-api", "platform/modules/execution-runtime/api",
-            ":offload-api", "platform/modules/offload/api",
-            ":sync-queue-api", "platform/modules/sync-queue/api",
             ":container-deployment-runtime", "platform/modules/deployment-provider/container-runtime",
-            ":forecasting-api", "platform/modules/forecasting/api",
-            ":p2p-api", "platform/modules/p2p-discovery/api");
+            ":deployment-provider-api", "platform/modules/deployment-provider/api");
 
     private static final Pattern PROJECT_DIR =
             Pattern.compile("project\\('([^']+)'\\)\\.projectDir = file\\('([^']+)'\\)");
@@ -92,8 +89,19 @@ class RepositoryModuleDescriptorsTest {
             registered.put(matcher.group(1), matcher.group(2));
         }
 
-        assertThat(registered).containsAllEntriesOf(STRUCTURAL_PROJECTS);
-        for (String directory : STRUCTURAL_PROJECTS.values()) {
+        Map<String, String> structural = new TreeMap<>(PLATFORM_PROJECTS);
+        MODULES.forEach((id, directory) -> {
+            if (!directory.startsWith("deployment-provider/")) {
+                String api = id.equals("p2p-discovery") ? ":p2p-api" : ":" + id + "-api";
+                structural.put(api, "platform/modules/" + directory + "/api");
+            }
+        });
+        assertThat(registered).containsAllEntriesOf(structural);
+        var actualApis = registered.keySet().stream().filter(path -> path.endsWith("-api")).toList();
+        var expectedApis = structural.keySet().stream().filter(path -> path.endsWith("-api")).toList();
+        assertThat(expectedApis).hasSize(13);
+        assertThat(actualApis).containsExactlyInAnyOrderElementsOf(expectedApis);
+        for (String directory : structural.values()) {
             Path project = root.resolve(directory);
             assertThat(isGradleProject(project)).as(directory).isTrue();
             assertThat(project.resolve("module.properties")).as(directory).doesNotExist();

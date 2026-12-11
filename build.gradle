@@ -231,3 +231,5 @@ tasks.register('deadCode') {
 }
 
 apply from: rootProject.file('gradle/dead-code-public.gradle')
+
+apply from: rootProject.file('gradle/module-contracts.gradle')
