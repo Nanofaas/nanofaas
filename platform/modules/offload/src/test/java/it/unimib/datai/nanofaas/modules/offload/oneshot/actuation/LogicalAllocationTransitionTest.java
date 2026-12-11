@@ -1,7 +1,9 @@
 package it.unimib.datai.nanofaas.modules.offload.oneshot.actuation;
 
-import it.unimib.datai.nanofaas.controlplane.capacity.FunctionGeneration;
 import it.unimib.datai.nanofaas.controlplane.deployment.*;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaAdmissionToken;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaStatus;
+import it.unimib.datai.nanofaas.controlplane.capacity.FunctionGeneration;
 import it.unimib.datai.nanofaas.controlplane.registry.*;
 import it.unimib.datai.nanofaas.modules.offload.oneshot.coordination.*;
 import org.junit.jupiter.api.Test;

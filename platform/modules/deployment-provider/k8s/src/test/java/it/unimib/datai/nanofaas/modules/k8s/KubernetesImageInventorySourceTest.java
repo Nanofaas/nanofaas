@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 import java.time.Duration;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
-import it.unimib.datai.nanofaas.controlplane.deployment.ImageInventory;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ImageInventory;
 
 class KubernetesImageInventorySourceTest {
     @Test void paginatesNodesInsteadOfLoadingTheWholeClusterAtOnce() {

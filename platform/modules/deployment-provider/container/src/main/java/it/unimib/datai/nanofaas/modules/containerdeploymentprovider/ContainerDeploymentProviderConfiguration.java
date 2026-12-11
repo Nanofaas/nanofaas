@@ -11,7 +11,7 @@ import com.github.dockerjava.core.DockerClientConfig;
 import com.github.dockerjava.core.DockerClientImpl;
 import com.github.dockerjava.transport.DockerHttpClient;
 import com.github.dockerjava.zerodep.ZerodepDockerHttpClient;
-import it.unimib.datai.nanofaas.controlplane.registry.ImageValidator;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ImageValidator;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.context.annotation.Bean;
@@ -26,7 +26,7 @@ import java.time.Duration;
 public class ContainerDeploymentProviderConfiguration {
 
     @Bean
-    it.unimib.datai.nanofaas.controlplane.deployment.ImageInventorySource imageInventorySource(
+    it.unimib.datai.nanofaas.deploymentproviderapi.ImageInventorySource imageInventorySource(
             ContainerRuntimeAdapter adapter, ContainerLocalProperties properties) {
         return adapter instanceof DockerJavaContainerRuntimeAdapter docker
                 ? docker.imageInventorySource()

@@ -1,8 +1,8 @@
 package it.unimib.datai.nanofaas.modules.containerdeploymentprovider;
 
 import com.github.dockerjava.api.DockerClient;
-import it.unimib.datai.nanofaas.controlplane.deployment.ImageInventory;
-import it.unimib.datai.nanofaas.controlplane.deployment.ImageInventorySource;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ImageInventory;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ImageInventorySource;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;

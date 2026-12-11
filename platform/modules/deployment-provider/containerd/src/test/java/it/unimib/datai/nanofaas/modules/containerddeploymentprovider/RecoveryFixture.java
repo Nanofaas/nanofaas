@@ -6,7 +6,7 @@ import io.nanofaas.containerd.spi.Containers;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.containerdeployment.*;
-import it.unimib.datai.nanofaas.controlplane.deployment.ProvisionResult;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult;
 
 import java.time.Instant;
 import java.util.*;

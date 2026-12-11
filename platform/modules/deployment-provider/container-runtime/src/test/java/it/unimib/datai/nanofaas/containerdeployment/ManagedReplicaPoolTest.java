@@ -1,6 +1,6 @@
 package it.unimib.datai.nanofaas.containerdeployment;
 
-import it.unimib.datai.nanofaas.controlplane.deployment.ManagedInvocationTarget;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedInvocationTarget;
 import org.junit.jupiter.api.Test;
 import java.net.URI;
 import java.time.Duration;
@@ -283,9 +283,9 @@ class ManagedReplicaPoolTest {
     @Test void concurrentAcquisitionsNeverOverbookAndDrainFencesUnsentTargets() throws Exception {
         try (var executor = Executors.newVirtualThreadPerTaskExecutor(); var pool = pool(executor, new Probe())) {
             pool.updateBackends(List.of("http://a", "http://b")); pool.updateLimits(2, 1, Duration.ofSeconds(1));
-            var futures = new java.util.ArrayList<Future<it.unimib.datai.nanofaas.controlplane.deployment.ManagedInvocationTarget>>();
+            var futures = new java.util.ArrayList<Future<it.unimib.datai.nanofaas.deploymentproviderapi.ManagedInvocationTarget>>();
             for (int i = 0; i < 20; i++) { final int id = i; futures.add(executor.submit(() -> pool.acquire("id" + id, "1"))); }
-            var targets = new java.util.ArrayList<it.unimib.datai.nanofaas.controlplane.deployment.ManagedInvocationTarget>();
+            var targets = new java.util.ArrayList<it.unimib.datai.nanofaas.deploymentproviderapi.ManagedInvocationTarget>();
             for (var f : futures) { var target = f.get(2, TimeUnit.SECONDS); if (target != null) targets.add(target); }
             assertThat(targets).hasSize(2);
             pool.beginDrain("http://a");

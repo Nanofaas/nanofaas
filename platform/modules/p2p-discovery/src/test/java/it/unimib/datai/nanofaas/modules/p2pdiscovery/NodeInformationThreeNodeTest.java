@@ -1,7 +1,7 @@
 package it.unimib.datai.nanofaas.modules.p2pdiscovery;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import it.unimib.datai.nanofaas.controlplane.deployment.ImageInventory;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ImageInventory;
 import org.junit.jupiter.api.Test;
 import java.time.Clock;
 import java.time.Duration;

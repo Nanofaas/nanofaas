@@ -1,4 +1,4 @@
-package it.unimib.datai.nanofaas.controlplane.config;
+package it.unimib.datai.nanofaas.runtimeconfigapi;
 
 import java.util.Map;
 

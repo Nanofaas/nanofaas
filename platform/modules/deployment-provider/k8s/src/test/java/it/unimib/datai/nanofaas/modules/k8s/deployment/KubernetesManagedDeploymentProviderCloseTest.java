@@ -10,7 +10,7 @@ import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.common.model.RuntimeMode;
 import it.unimib.datai.nanofaas.common.model.ScalingConfig;
 import it.unimib.datai.nanofaas.common.model.ScalingStrategy;
-import it.unimib.datai.nanofaas.controlplane.deployment.ManagedTargetResolution;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedTargetResolution;
 import it.unimib.datai.nanofaas.modules.k8s.config.KubernetesProperties;
 import it.unimib.datai.nanofaas.modules.k8s.dispatch.KubernetesResourceManager;
 import io.fabric8.mockwebserver.Context;

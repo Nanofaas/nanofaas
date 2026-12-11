@@ -1,4 +1,4 @@
-package it.unimib.datai.nanofaas.controlplane.deployment;
+package it.unimib.datai.nanofaas.deploymentproviderapi;
 
 import org.junit.jupiter.api.Test;
 import java.time.Instant;

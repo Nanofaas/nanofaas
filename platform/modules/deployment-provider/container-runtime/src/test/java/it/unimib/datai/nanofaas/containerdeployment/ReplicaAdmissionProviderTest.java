@@ -1,7 +1,7 @@
 package it.unimib.datai.nanofaas.containerdeployment;
 
 import it.unimib.datai.nanofaas.common.model.*;
-import it.unimib.datai.nanofaas.controlplane.deployment.ReplicaAdmissionToken;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaAdmissionToken;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;

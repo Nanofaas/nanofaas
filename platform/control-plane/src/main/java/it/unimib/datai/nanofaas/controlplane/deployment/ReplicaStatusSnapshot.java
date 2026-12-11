@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.deployment;
 
+import it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaStatus;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.binder.MeterBinder;
 import org.slf4j.Logger;

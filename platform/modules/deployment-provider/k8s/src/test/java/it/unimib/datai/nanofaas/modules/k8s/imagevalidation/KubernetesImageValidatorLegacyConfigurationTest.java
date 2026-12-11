@@ -1,7 +1,7 @@
 package it.unimib.datai.nanofaas.modules.k8s.imagevalidation;
 
 import it.unimib.datai.nanofaas.modules.k8s.config.KubernetesProperties;
-import it.unimib.datai.nanofaas.controlplane.registry.ImageValidator;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ImageValidator;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.test.util.TestPropertyValues;

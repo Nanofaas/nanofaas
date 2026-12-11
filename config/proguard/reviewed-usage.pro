@@ -91,7 +91,7 @@
 }
 
 # Callers/contract: ContainerLocalDeprovisionRecoveryTest.java:61.
--keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.controlplane.deployment.PartialDeprovisionException {
+-keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.deploymentproviderapi.PartialDeprovisionException {
     public java.lang.String functionName();
 }
 

@@ -3,11 +3,11 @@ package it.unimib.datai.nanofaas.containerdeployment;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.common.model.ScalingConfig;
-import it.unimib.datai.nanofaas.controlplane.deployment.ManagedDeploymentProvider;
-import it.unimib.datai.nanofaas.controlplane.deployment.PartialDeprovisionException;
-import it.unimib.datai.nanofaas.controlplane.deployment.ProvisionResult;
-import it.unimib.datai.nanofaas.controlplane.deployment.ReplicaStatus;
-import it.unimib.datai.nanofaas.controlplane.deployment.ReplicaAdmissionToken;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider;
+import it.unimib.datai.nanofaas.deploymentproviderapi.PartialDeprovisionException;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaStatus;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaAdmissionToken;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -68,9 +68,9 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
     }
 
     @Override
-    public it.unimib.datai.nanofaas.controlplane.deployment.ManagedTargetResolution acquireInvocationTarget(
+    public it.unimib.datai.nanofaas.deploymentproviderapi.ManagedTargetResolution acquireInvocationTarget(
             String functionName, Map<String, String> objects, String executionId, String attempt) {
-        var unavailable = it.unimib.datai.nanofaas.controlplane.deployment.ManagedTargetResolution.UNAVAILABLE;
+        var unavailable = it.unimib.datai.nanofaas.deploymentproviderapi.ManagedTargetResolution.UNAVAILABLE;
         // No lifecycle lock: it is held across container start, readiness waits and health probes,
         // and dispatch to replicas that are already serving must not wait for those. The pool's
         // own monitor fences what matters here (closed, draining, ready), again at markDispatched.
@@ -79,7 +79,7 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
                 || !state.instance.equals(objects.get(DEPLOYMENT_INSTANCE))) return unavailable;
         var target = state.proxy.acquire(executionId, attempt);
         return target == null ? unavailable
-                : it.unimib.datai.nanofaas.controlplane.deployment.ManagedTargetResolution.reserved(target);
+                : it.unimib.datai.nanofaas.deploymentproviderapi.ManagedTargetResolution.reserved(target);
     }
 
     @Override

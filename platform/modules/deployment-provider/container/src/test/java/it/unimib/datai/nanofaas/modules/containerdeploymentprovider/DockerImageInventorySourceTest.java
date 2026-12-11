@@ -8,7 +8,7 @@ import java.time.Duration;
 import java.util.List;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
-import it.unimib.datai.nanofaas.controlplane.deployment.ImageInventory;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ImageInventory;
 
 class DockerImageInventorySourceTest {
     @Test void listsActualCacheIncludingUntaggedImagesWithoutTakingClientOwnership() throws Exception {

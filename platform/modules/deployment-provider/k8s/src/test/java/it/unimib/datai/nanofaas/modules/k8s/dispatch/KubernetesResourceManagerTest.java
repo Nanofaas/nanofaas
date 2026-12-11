@@ -9,8 +9,8 @@ import io.fabric8.kubernetes.client.server.mock.KubernetesMockServer;
 import io.fabric8.mockwebserver.http.RecordedRequest;
 import it.unimib.datai.nanofaas.common.model.*;
 import it.unimib.datai.nanofaas.modules.k8s.config.KubernetesProperties;
-import it.unimib.datai.nanofaas.controlplane.deployment.ProvisionResult;
-import it.unimib.datai.nanofaas.controlplane.deployment.ReplicaStatus;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
@@ -211,7 +211,7 @@ class KubernetesResourceManagerTest {
                 .andReturn(403, "forbidden").always();
 
         var partial = org.junit.jupiter.api.Assertions.assertThrows(
-                it.unimib.datai.nanofaas.controlplane.deployment.PartialDeprovisionException.class,
+                it.unimib.datai.nanofaas.deploymentproviderapi.PartialDeprovisionException.class,
                 () -> resourceManager.deprovision("echo"));
 
         assertEquals(List.of("service/fn-echo"), partial.remainingResources());
@@ -236,7 +236,7 @@ class KubernetesResourceManagerTest {
                 () -> resourceManager.deprovision("echo"));
 
         org.junit.jupiter.api.Assertions.assertFalse(
-                failure instanceof it.unimib.datai.nanofaas.controlplane.deployment.PartialDeprovisionException);
+                failure instanceof it.unimib.datai.nanofaas.deploymentproviderapi.PartialDeprovisionException);
         assertEquals(2, failure.getSuppressed().length);
     }
 

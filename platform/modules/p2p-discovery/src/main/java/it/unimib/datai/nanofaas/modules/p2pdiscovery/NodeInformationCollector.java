@@ -2,8 +2,8 @@ package it.unimib.datai.nanofaas.modules.p2pdiscovery;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Gauge;
-import it.unimib.datai.nanofaas.controlplane.deployment.ImageInventory;
-import it.unimib.datai.nanofaas.controlplane.deployment.ImageInventorySource;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ImageInventory;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ImageInventorySource;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionCatalogView;
 import it.unimib.datai.nanofaas.workloadmetrics.WorkloadMetricsSource;
 import java.lang.management.ManagementFactory;

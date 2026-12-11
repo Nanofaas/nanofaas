@@ -12,6 +12,7 @@ dependencyManagement {
 dependencies {
     implementation project(':common')
     implementation project(':control-plane-spi')
+    implementation project(':runtime-config-api')
     implementation project(':workload-metrics')
     // Task 8 (issue #208): EngineSyncQueueGateway composes this module's own admission
     // collaborators (WaitEstimator, SyncQueueAdmissionController) onto the shared engine, so

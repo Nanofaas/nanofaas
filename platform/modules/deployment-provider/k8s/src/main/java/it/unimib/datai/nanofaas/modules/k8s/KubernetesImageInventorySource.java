@@ -1,8 +1,8 @@
 package it.unimib.datai.nanofaas.modules.k8s;
 
 import io.fabric8.kubernetes.client.KubernetesClient;
-import it.unimib.datai.nanofaas.controlplane.deployment.ImageInventory;
-import it.unimib.datai.nanofaas.controlplane.deployment.ImageInventorySource;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ImageInventory;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ImageInventorySource;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;

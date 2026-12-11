@@ -1,6 +1,6 @@
 package it.unimib.datai.nanofaas.containerdeployment;
 
-import it.unimib.datai.nanofaas.controlplane.deployment.ManagedInvocationTarget;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedInvocationTarget;
 import java.net.URI;
 import java.time.Duration;
 import java.util.*;

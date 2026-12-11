@@ -14,7 +14,7 @@ import it.unimib.datai.nanofaas.common.model.RuntimeMode;
 import it.unimib.datai.nanofaas.common.model.ScalingConfig;
 import it.unimib.datai.nanofaas.common.model.ScalingMetric;
 import it.unimib.datai.nanofaas.common.model.ScalingStrategy;
-import it.unimib.datai.nanofaas.controlplane.deployment.ReplicaStatus;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaStatus;
 import it.unimib.datai.nanofaas.modules.k8s.config.KubernetesProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -122,9 +122,9 @@ class MockK8sDeploymentReplicaSetFlowTest {
 
     private static Map<String, String> persistedObjects() {
         return Map.of(
-                it.unimib.datai.nanofaas.controlplane.deployment.ProvisionResult.DEPLOYMENT, "fn-echo",
-                it.unimib.datai.nanofaas.controlplane.deployment.ProvisionResult.SERVICE, "fn-echo",
-                it.unimib.datai.nanofaas.controlplane.deployment.ProvisionResult.NAMESPACE, "default");
+                it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult.DEPLOYMENT, "fn-echo",
+                it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult.SERVICE, "fn-echo",
+                it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult.NAMESPACE, "default");
     }
 
     @Test

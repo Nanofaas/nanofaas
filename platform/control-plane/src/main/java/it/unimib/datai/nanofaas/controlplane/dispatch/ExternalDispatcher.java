@@ -4,7 +4,7 @@ import io.netty.handler.timeout.ReadTimeoutException;
 import it.unimib.datai.nanofaas.common.model.ErrorInfo;
 import it.unimib.datai.nanofaas.common.model.InvocationResult;
 import it.unimib.datai.nanofaas.common.runtime.ResponseHeaderPolicy;
-import it.unimib.datai.nanofaas.controlplane.deployment.ManagedInvocationTarget;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedInvocationTarget;
 import it.unimib.datai.nanofaas.controlplane.json.RawJsonReader;
 import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
 import org.slf4j.Logger;

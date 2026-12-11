@@ -1,7 +1,7 @@
 package it.unimib.datai.nanofaas.controlplane.api;
 
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionRemovalPendingException;
-import it.unimib.datai.nanofaas.controlplane.registry.ImageValidationException;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ImageValidationException;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Path;

@@ -2,8 +2,8 @@ package it.unimib.datai.nanofaas.modules.containerddeploymentprovider;
 
 import io.nanofaas.containerd.spi.ContainerdClient;
 import it.unimib.datai.nanofaas.containerdeployment.ContainerRuntimeAdapter;
-import it.unimib.datai.nanofaas.controlplane.deployment.ManagedDeploymentProvider;
-import it.unimib.datai.nanofaas.controlplane.registry.ImageValidator;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ImageValidator;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 

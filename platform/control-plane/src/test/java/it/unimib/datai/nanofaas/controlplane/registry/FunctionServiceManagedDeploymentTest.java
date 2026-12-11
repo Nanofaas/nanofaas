@@ -4,8 +4,8 @@ import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentProperties;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentProviderResolver;
-import it.unimib.datai.nanofaas.controlplane.deployment.ManagedDeploymentProvider;
-import it.unimib.datai.nanofaas.controlplane.deployment.ProvisionResult;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -67,7 +67,7 @@ class FunctionServiceManagedDeploymentTest {
         ManagedDeploymentProvider provider = provider("k8s");
         when(provider.provision(any())).thenReturn(new ProvisionResult("http://fn-svc:8080/invoke", "k8s"));
         when(provider.getReplicaStatus("fn"))
-                .thenReturn(new it.unimib.datai.nanofaas.controlplane.deployment.ReplicaStatus(1, 1));
+                .thenReturn(new it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaStatus(1, 1));
         var scaling = new java.util.concurrent.CountDownLatch(1);
         var release = new java.util.concurrent.CountDownLatch(1);
         org.mockito.Mockito.doAnswer(call -> { scaling.countDown(); release.await(); return null; })

@@ -5,7 +5,7 @@ import it.unimib.datai.nanofaas.containerdeployment.EndpointProbe;
 import it.unimib.datai.nanofaas.containerdeployment.LocalDeploymentSettings;
 import it.unimib.datai.nanofaas.containerdeployment.LocalManagedDeploymentProvider;
 import it.unimib.datai.nanofaas.containerdeployment.ManagedReplicaPoolFactory;
-import it.unimib.datai.nanofaas.controlplane.deployment.ProvisionResult;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;

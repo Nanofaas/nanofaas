@@ -1,4 +1,4 @@
-package it.unimib.datai.nanofaas.controlplane.deployment;
+package it.unimib.datai.nanofaas.deploymentproviderapi;
 
 /** Opaque, one-use receiver-issued admission identity; never a physical release proof. */
 public record ReplicaAdmissionToken(String admissionEpoch) {

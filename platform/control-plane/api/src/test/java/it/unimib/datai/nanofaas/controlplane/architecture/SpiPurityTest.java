@@ -40,9 +40,9 @@ class SpiPurityTest {
         };
         return classes().should().onlyDependOnClassesThat(ownTypes.or(
                 JavaClass.Predicates.resideInAnyPackage(
-                        "it.unimib.datai.nanofaas.common..", "java..", "javax..",
+                        "it.unimib.datai.nanofaas.common..", "it.unimib.datai.nanofaas.deploymentproviderapi..", "java..", "javax..",
                         "reactor.core..", "reactor.util..", "org.slf4j..", "org.reactivestreams..")))
-                .as("the SPI depends only on its own artifact, common, reactor-core and slf4j");
+                .as("the SPI depends only on its own artifact, common, deployment-provider-api, reactor-core and slf4j");
     }
 
     static final class ForeignImplementation { }

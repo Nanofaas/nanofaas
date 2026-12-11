@@ -1,6 +1,6 @@
 package it.unimib.datai.nanofaas.modules.containerddeploymentprovider;
 
-import it.unimib.datai.nanofaas.controlplane.deployment.PartialDeprovisionException;
+import it.unimib.datai.nanofaas.deploymentproviderapi.PartialDeprovisionException;
 import org.junit.jupiter.api.Test;
 import java.net.URI;
 import java.net.http.*;
@@ -51,7 +51,7 @@ class ContainerdDeprovisionRecoveryTest {
                     });
             assertThat(state.events).contains("remove " + id(1), "remove " + id(2), "remove " + id(3));
             assertThat(session.provider().acquireInvocationTarget("echo", deployment.deploymentObjects(), "late", "1"))
-                    .isEqualTo(it.unimib.datai.nanofaas.controlplane.deployment.ManagedTargetResolution.UNAVAILABLE);
+                    .isEqualTo(it.unimib.datai.nanofaas.deploymentproviderapi.ManagedTargetResolution.UNAVAILABLE);
             state.events.clear();
             session.provider().setReplicas("echo", 4);
             assertThat(state.events).isEmpty();

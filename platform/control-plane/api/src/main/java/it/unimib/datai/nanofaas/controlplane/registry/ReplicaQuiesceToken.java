@@ -1,7 +1,7 @@
 package it.unimib.datai.nanofaas.controlplane.registry;
 
 import it.unimib.datai.nanofaas.controlplane.deployment.ManagedDeploymentTarget;
-import it.unimib.datai.nanofaas.controlplane.deployment.ReplicaAdmissionToken;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaAdmissionToken;
 import java.util.Objects;
 
 /** Binds a provider's pending admission capability to its exact replica writer and deployment. */

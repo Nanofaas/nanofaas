@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Map;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
-import it.unimib.datai.nanofaas.controlplane.deployment.ImageInventory;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ImageInventory;
 
 class ContainerdImageInventorySourceTest {
     @Test void listsTheConfiguredNamespaceAndPreservesDigest() {

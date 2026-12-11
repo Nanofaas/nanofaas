@@ -1,7 +1,7 @@
 package it.unimib.datai.nanofaas.modules.containerdeploymentprovider;
 
-import it.unimib.datai.nanofaas.controlplane.deployment.ImageInventory;
-import it.unimib.datai.nanofaas.controlplane.deployment.ImageInventorySource;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ImageInventory;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ImageInventorySource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import java.time.Duration;

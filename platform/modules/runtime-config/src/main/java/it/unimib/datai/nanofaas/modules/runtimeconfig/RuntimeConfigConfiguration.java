@@ -1,6 +1,6 @@
 package it.unimib.datai.nanofaas.modules.runtimeconfig;
 
-import it.unimib.datai.nanofaas.controlplane.config.RuntimeConfigExtension;
+import it.unimib.datai.nanofaas.runtimeconfigapi.RuntimeConfigExtension;
 import it.unimib.datai.nanofaas.controlplane.capacity.AdmissionLimitsControl;
 import it.unimib.datai.nanofaas.controlplane.scheduler.SchedulerControl;
 import io.micrometer.core.instrument.MeterRegistry;

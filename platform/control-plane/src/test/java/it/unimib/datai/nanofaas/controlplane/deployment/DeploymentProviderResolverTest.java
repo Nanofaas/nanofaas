@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.deployment;
 
+import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import org.junit.jupiter.api.Test;

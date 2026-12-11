@@ -1,6 +1,6 @@
 package it.unimib.datai.nanofaas.modules.k8s;
 
-import it.unimib.datai.nanofaas.controlplane.deployment.ManagedDeploymentProvider;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider;
 import it.unimib.datai.nanofaas.modules.k8s.config.KubernetesProperties;
 import it.unimib.datai.nanofaas.modules.k8s.deployment.KubernetesManagedDeploymentProvider;
 import it.unimib.datai.nanofaas.modules.k8s.dispatch.KubernetesResourceManager;

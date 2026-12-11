@@ -1,4 +1,4 @@
-package it.unimib.datai.nanofaas.controlplane.deployment;
+package it.unimib.datai.nanofaas.deploymentproviderapi;
 
 /** Only UNSUPPORTED permits dispatch through the configured external/Service endpoint. */
 public record ManagedTargetResolution(boolean supported, ManagedInvocationTarget target) {

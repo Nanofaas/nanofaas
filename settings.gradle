@@ -60,3 +60,7 @@ include('p2p-api'); project(':p2p-api').projectDir = file('platform/modules/p2p-
 include('forecasting-api'); project(':forecasting-api').projectDir = file('platform/modules/forecasting/api')
 
 include('logging-runtime'); project(':logging-runtime').projectDir = file('shared/java/logging-runtime')
+
+include('deployment-provider-api'); project(':deployment-provider-api').projectDir = file('platform/modules/deployment-provider/api')
+
+include('runtime-config-api'); project(':runtime-config-api').projectDir = file('platform/modules/runtime-config/api')

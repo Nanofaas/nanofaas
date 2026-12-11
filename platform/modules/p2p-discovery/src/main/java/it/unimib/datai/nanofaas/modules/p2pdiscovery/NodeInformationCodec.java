@@ -78,7 +78,7 @@ public final class NodeInformationCodec {
     private static int count(Object data) {
         return switch (data) {
             case List<?> list -> list.size();
-            case it.unimib.datai.nanofaas.controlplane.deployment.ImageInventory inventory -> inventory.entries().size();
+            case it.unimib.datai.nanofaas.deploymentproviderapi.ImageInventory inventory -> inventory.entries().size();
             case ResourceInfo resources -> resources.functions().size();
             case null, default -> 0;
         };

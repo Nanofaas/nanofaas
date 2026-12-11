@@ -6,6 +6,7 @@ dependencyManagement { imports { mavenBom "org.springframework.boot:spring-boot-
 dependencies {
     api project(':forecasting-api')
     implementation project(':control-plane-spi')
+    implementation project(':runtime-config-api')
     implementation 'org.springframework.boot:spring-boot-starter-webflux'
     // The admin API that switches providers is the runtime-config module's, booted with the core.
     testImplementation project(':control-plane')

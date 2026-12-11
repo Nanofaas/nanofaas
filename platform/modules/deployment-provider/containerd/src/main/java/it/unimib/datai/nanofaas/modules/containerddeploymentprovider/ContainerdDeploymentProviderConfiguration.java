@@ -5,7 +5,7 @@ import it.unimib.datai.nanofaas.containerdeployment.ContainerRuntimeAdapter;
 import it.unimib.datai.nanofaas.containerdeployment.EndpointProbe;
 import it.unimib.datai.nanofaas.containerdeployment.HttpEndpointProbe;
 import it.unimib.datai.nanofaas.containerdeployment.ManagedReplicaPoolFactory;
-import it.unimib.datai.nanofaas.controlplane.registry.ImageValidator;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ImageValidator;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
@@ -17,7 +17,7 @@ import org.springframework.context.annotation.Bean;
 public class ContainerdDeploymentProviderConfiguration {
 
     @Bean
-    it.unimib.datai.nanofaas.controlplane.deployment.ImageInventorySource containerdImageInventorySource(
+    it.unimib.datai.nanofaas.deploymentproviderapi.ImageInventorySource containerdImageInventorySource(
             ContainerdClient client) {
         return new ContainerdImageInventorySource(client);
     }

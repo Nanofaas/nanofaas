@@ -1,7 +1,7 @@
 package it.unimib.datai.nanofaas.modules.forecastingwasm;
 
 import it.unimib.datai.nanofaas.forecastingapi.*;
-import it.unimib.datai.nanofaas.controlplane.config.RuntimeConfigExtension;
+import it.unimib.datai.nanofaas.runtimeconfigapi.RuntimeConfigExtension;
 import it.unimib.datai.nanofaas.modules.forecasting.ForecastingConfiguration;
 import it.unimib.datai.nanofaas.modules.forecasting.TrendForecastSource;
 import java.time.Instant;

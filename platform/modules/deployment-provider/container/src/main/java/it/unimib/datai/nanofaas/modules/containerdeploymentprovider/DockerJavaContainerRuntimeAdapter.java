@@ -29,7 +29,7 @@ final class DockerJavaContainerRuntimeAdapter implements ContainerRuntimeAdapter
 
     private final DockerClient client;
 
-    it.unimib.datai.nanofaas.controlplane.deployment.ImageInventorySource imageInventorySource() {
+    it.unimib.datai.nanofaas.deploymentproviderapi.ImageInventorySource imageInventorySource() {
         return new DockerImageInventorySource(client);
     }
     private final String networkName;

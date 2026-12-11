@@ -1,7 +1,9 @@
 package it.unimib.datai.nanofaas.controlplane.registry;
+import it.unimib.datai.nanofaas.controlplane.deployment.*;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaStatus;
 import it.unimib.datai.nanofaas.common.model.*;
 import it.unimib.datai.nanofaas.controlplane.capacity.*;
-import it.unimib.datai.nanofaas.controlplane.deployment.*;
 import org.junit.jupiter.api.Test;
 import java.time.*;
 import java.util.*;

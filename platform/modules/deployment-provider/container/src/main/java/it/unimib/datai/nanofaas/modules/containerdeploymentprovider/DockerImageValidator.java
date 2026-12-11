@@ -4,8 +4,8 @@ import it.unimib.datai.nanofaas.containerdeployment.ContainerRuntimeAdapter;
 
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
-import it.unimib.datai.nanofaas.controlplane.registry.ImageValidationException;
-import it.unimib.datai.nanofaas.controlplane.registry.ImageValidator;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ImageValidationException;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ImageValidator;
 
 final class DockerImageValidator implements ImageValidator {
     private final ContainerRuntimeAdapter adapter;

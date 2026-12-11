@@ -1,7 +1,8 @@
 package it.unimib.datai.nanofaas.containerdeployment;
 
+import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedTargetResolution;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult;
 import it.unimib.datai.nanofaas.common.model.*;
-import it.unimib.datai.nanofaas.controlplane.deployment.*;
 import org.junit.jupiter.api.Test;
 import java.time.Duration;
 import java.util.*;

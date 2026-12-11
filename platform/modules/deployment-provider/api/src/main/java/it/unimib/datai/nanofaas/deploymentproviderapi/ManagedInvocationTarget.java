@@ -1,4 +1,4 @@
-package it.unimib.datai.nanofaas.controlplane.deployment;
+package it.unimib.datai.nanofaas.deploymentproviderapi;
 
 import java.util.concurrent.CompletionStage;
 

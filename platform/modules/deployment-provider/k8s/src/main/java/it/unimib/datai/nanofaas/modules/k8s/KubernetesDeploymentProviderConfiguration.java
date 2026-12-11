@@ -10,7 +10,7 @@ import org.springframework.boot.autoconfigure.AutoConfiguration;
 @EnableConfigurationProperties(KubernetesProperties.class)
 public class KubernetesDeploymentProviderConfiguration {
     @org.springframework.context.annotation.Bean
-    it.unimib.datai.nanofaas.controlplane.deployment.ImageInventorySource kubernetesImageInventorySource(
+    it.unimib.datai.nanofaas.deploymentproviderapi.ImageInventorySource kubernetesImageInventorySource(
             io.fabric8.kubernetes.client.KubernetesClient client) {
         return new KubernetesImageInventorySource(client);
     }

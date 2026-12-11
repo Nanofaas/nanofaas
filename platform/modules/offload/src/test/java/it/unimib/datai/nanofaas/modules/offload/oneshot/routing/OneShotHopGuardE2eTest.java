@@ -24,7 +24,7 @@ class OneShotHopGuardE2eTest {
     static final String DIGEST="sha256:"+"b".repeat(64);
     static String url(ConfigurableApplicationContext app) { return "http://127.0.0.1:"+app.getEnvironment().getProperty("local.server.port"); }
     static ConfigurableApplicationContext app(String registry) { return app(registry, null); }
-    static ConfigurableApplicationContext app(String registry, it.unimib.datai.nanofaas.controlplane.deployment.ManagedDeploymentProvider provider) {
+    static ConfigurableApplicationContext app(String registry, it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider provider) {
         return new SpringApplicationBuilder(ControlPlaneApplication.class).initializers(context -> {
             if (provider != null) context.getBeanFactory().registerSingleton("directTestProvider", provider);
         }).run("--server.port=0","--management.server.port=0","--nanofaas.registry.path="+registry,

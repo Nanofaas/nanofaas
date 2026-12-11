@@ -1,6 +1,6 @@
 package it.unimib.datai.nanofaas.modules.k8s.imagevalidation;
 
-import it.unimib.datai.nanofaas.controlplane.registry.ImageValidator;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ImageValidator;
 import it.unimib.datai.nanofaas.modules.k8s.KubernetesDeploymentProviderConfiguration;
 import it.unimib.datai.nanofaas.modules.k8s.config.KubernetesProperties;
 import org.junit.jupiter.api.Test;

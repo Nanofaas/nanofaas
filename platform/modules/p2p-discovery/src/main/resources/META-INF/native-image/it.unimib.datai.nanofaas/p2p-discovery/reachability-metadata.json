@@ -48,19 +48,19 @@
       "allDeclaredFields": true
     },
     {
-      "type": "it.unimib.datai.nanofaas.controlplane.deployment.ImageInventory",
+      "type": "it.unimib.datai.nanofaas.deploymentproviderapi.ImageInventory",
       "allDeclaredConstructors": true,
       "allDeclaredMethods": true,
       "allDeclaredFields": true
     },
     {
-      "type": "it.unimib.datai.nanofaas.controlplane.deployment.ImageInventory$Entry",
+      "type": "it.unimib.datai.nanofaas.deploymentproviderapi.ImageInventory$Entry",
       "allDeclaredConstructors": true,
       "allDeclaredMethods": true,
       "allDeclaredFields": true
     },
     {
-      "type": "it.unimib.datai.nanofaas.controlplane.deployment.ImageInventory$Status",
+      "type": "it.unimib.datai.nanofaas.deploymentproviderapi.ImageInventory$Status",
       "allDeclaredConstructors": true,
       "allDeclaredMethods": true,
       "allDeclaredFields": true

@@ -23,7 +23,7 @@ class CliContainerRuntimeAdapterTest {
         var proxy=org.mockito.Mockito.mock(it.unimib.datai.nanofaas.containerdeployment.ManagedReplicaSet.class);
         var provider=provider(executor,proxy);
         var provision=provider.provision(spec());
-        String prefix=provision.deploymentObjects().get(it.unimib.datai.nanofaas.controlplane.deployment.ProvisionResult.CONTAINER_NAME_PREFIX);
+        String prefix=provision.deploymentObjects().get(it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult.CONTAINER_NAME_PREFIX);
         executor.withResult(ExecutionResult.success("removed r3"))
                 .withResult(ExecutionResult.failure(1,"removal denied"))
                 .withResult(ExecutionResult.success(prefix+"-r1\n"+prefix+"-r2\n"));
@@ -48,7 +48,7 @@ class CliContainerRuntimeAdapterTest {
         provider.provision(spec());
         executor.withResult(ExecutionResult.failure(1,"daemon unavailable"));
         org.assertj.core.api.Assertions.assertThatThrownBy(()->provider.deprovision("echo"))
-                .isInstanceOf(it.unimib.datai.nanofaas.controlplane.deployment.PartialDeprovisionException.class)
+                .isInstanceOf(it.unimib.datai.nanofaas.deploymentproviderapi.PartialDeprovisionException.class)
                 .hasRootCauseMessage("Failed to list managed containers of 'echo': daemon unavailable");
         org.assertj.core.api.Assertions.assertThatThrownBy(()->provider.provision(spec()))
                 .hasMessageContaining("pending removal");

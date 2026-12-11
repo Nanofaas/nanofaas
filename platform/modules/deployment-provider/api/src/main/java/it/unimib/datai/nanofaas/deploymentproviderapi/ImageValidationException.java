@@ -1,4 +1,4 @@
-package it.unimib.datai.nanofaas.controlplane.registry;
+package it.unimib.datai.nanofaas.deploymentproviderapi;
 
 /**
  * Image validation refused a registration, carrying the HTTP status the API must answer with.

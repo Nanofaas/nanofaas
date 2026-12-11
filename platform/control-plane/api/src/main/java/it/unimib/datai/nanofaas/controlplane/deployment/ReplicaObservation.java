@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.deployment;
 
+import it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaStatus;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;

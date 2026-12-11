@@ -17,11 +17,11 @@ class ArchitectureTest {
             .should().onlyDependOnClassesThat(resideInAnyPackage("java..", "com.sun.net.httpserver..",
                     "org.slf4j..", "tools.jackson..", "it.unimib.datai.nanofaas.common..",
                     "it.unimib.datai.nanofaas.containerdeployment..")
-                    .or(equivalentTo(it.unimib.datai.nanofaas.controlplane.deployment.ManagedDeploymentProvider.class))
-                    .or(equivalentTo(it.unimib.datai.nanofaas.controlplane.deployment.ManagedInvocationTarget.class))
-                    .or(equivalentTo(it.unimib.datai.nanofaas.controlplane.deployment.ManagedTargetResolution.class))
-                    .or(equivalentTo(it.unimib.datai.nanofaas.controlplane.deployment.PartialDeprovisionException.class))
-                    .or(equivalentTo(it.unimib.datai.nanofaas.controlplane.deployment.ProvisionResult.class))
-                    .or(equivalentTo(it.unimib.datai.nanofaas.controlplane.deployment.ReplicaStatus.class))
-                    .or(equivalentTo(it.unimib.datai.nanofaas.controlplane.deployment.ReplicaAdmissionToken.class)));
+                    .or(equivalentTo(it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider.class))
+                    .or(equivalentTo(it.unimib.datai.nanofaas.deploymentproviderapi.ManagedInvocationTarget.class))
+                    .or(equivalentTo(it.unimib.datai.nanofaas.deploymentproviderapi.ManagedTargetResolution.class))
+                    .or(equivalentTo(it.unimib.datai.nanofaas.deploymentproviderapi.PartialDeprovisionException.class))
+                    .or(equivalentTo(it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult.class))
+                    .or(equivalentTo(it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaStatus.class))
+                    .or(equivalentTo(it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaAdmissionToken.class)));
 }

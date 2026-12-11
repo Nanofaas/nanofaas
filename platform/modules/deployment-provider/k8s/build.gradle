@@ -13,7 +13,7 @@ dependencies {
     // P21: the module compiles against the contract library only. The core implementation is
     // available to tests, where module integration tests legitimately run against the consumer.
     implementation project(':common')
-    implementation project(':control-plane-spi')
+    implementation project(':deployment-provider-api')
     // The replica pool the local container providers use: the control plane picks the pod itself.
     implementation project(':container-deployment-runtime')
 

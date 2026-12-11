@@ -20,6 +20,7 @@ dependencyManagement {
 // Spring Web, no autoconfiguration, no mutable registry.
 dependencies {
     api project(':common')
+    api project(':deployment-provider-api')
     api 'io.projectreactor:reactor-core'
     api 'org.slf4j:slf4j-api'
 

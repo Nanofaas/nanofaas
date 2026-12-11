@@ -15,8 +15,8 @@ import it.unimib.datai.nanofaas.common.model.RuntimeMode;
 import it.unimib.datai.nanofaas.common.model.ScalingConfig;
 import it.unimib.datai.nanofaas.common.model.ScalingMetric;
 import it.unimib.datai.nanofaas.common.model.ScalingStrategy;
-import it.unimib.datai.nanofaas.controlplane.deployment.ProvisionResult;
-import it.unimib.datai.nanofaas.controlplane.deployment.ReplicaStatus;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaStatus;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;

@@ -11,7 +11,7 @@ dependencyManagement {
 
 dependencies {
     api project(':common')
-    api project(':control-plane-spi')
+    api project(':deployment-provider-api')
     implementation 'org.slf4j:slf4j-api'
     implementation 'tools.jackson.core:jackson-databind'
 

@@ -1,7 +1,7 @@
 package it.unimib.datai.nanofaas.modules.forecasting;
 
 import it.unimib.datai.nanofaas.forecastingapi.*;
-import it.unimib.datai.nanofaas.controlplane.config.RuntimeConfigExtension;
+import it.unimib.datai.nanofaas.runtimeconfigapi.RuntimeConfigExtension;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionCatalogView;
 import it.unimib.datai.nanofaas.controlplane.registry.ManagedReplicaControl;
 import org.springframework.beans.factory.ObjectProvider;

@@ -11,7 +11,7 @@ dependencies {
     implementation 'org.graalvm.polyglot:polyglot:25.6.5.1'
     runtimeOnly 'org.graalvm.polyglot:wasm:25.6.5.1'
     implementation 'org.springframework.boot:spring-boot-autoconfigure'
-    testImplementation project(':control-plane-spi')
+    testImplementation project(':runtime-config-api')
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }

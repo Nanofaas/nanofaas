@@ -1,4 +1,4 @@
-package it.unimib.datai.nanofaas.controlplane.deployment;
+package it.unimib.datai.nanofaas.deploymentproviderapi;
 
 public record ReplicaStatus(int desiredReplicas, int readyReplicas) {
     public ReplicaStatus {

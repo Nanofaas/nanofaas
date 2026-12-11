@@ -4,7 +4,7 @@ import java.time.Duration;
 import java.util.List;
 
 public interface ManagedReplicaSet extends AutoCloseable {
-    default it.unimib.datai.nanofaas.controlplane.deployment.ManagedInvocationTarget acquire(String executionId, String attempt) { return null; }
+    default it.unimib.datai.nanofaas.deploymentproviderapi.ManagedInvocationTarget acquire(String executionId, String attempt) { return null; }
     default void updateReadyBackends(List<String> ready) { }
     default void updateLimits(int global, int perReplica, Duration timeout) { updateLimits(global, timeout); }
 

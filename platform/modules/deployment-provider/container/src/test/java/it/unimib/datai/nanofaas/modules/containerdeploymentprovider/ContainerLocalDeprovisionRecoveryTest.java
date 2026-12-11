@@ -12,8 +12,8 @@ import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.common.model.RuntimeMode;
 import it.unimib.datai.nanofaas.common.model.ScalingConfig;
 import it.unimib.datai.nanofaas.common.model.ScalingStrategy;
-import it.unimib.datai.nanofaas.controlplane.deployment.PartialDeprovisionException;
-import it.unimib.datai.nanofaas.controlplane.deployment.ProvisionResult;
+import it.unimib.datai.nanofaas.deploymentproviderapi.PartialDeprovisionException;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;

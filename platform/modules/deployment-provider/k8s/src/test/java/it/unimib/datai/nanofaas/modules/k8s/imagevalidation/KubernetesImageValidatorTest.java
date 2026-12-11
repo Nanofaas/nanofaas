@@ -11,7 +11,7 @@ import io.fabric8.kubernetes.client.dsl.PodResource;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.modules.k8s.config.KubernetesProperties;
-import it.unimib.datai.nanofaas.controlplane.registry.ImageValidationException;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ImageValidationException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 
