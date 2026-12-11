@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.modules.autoscaler;
 
+import it.unimib.datai.nanofaas.autoscalerapi.ScalingDecision;
 import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
 
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;

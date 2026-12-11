@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.modules.autoscaler;
 
+import it.unimib.datai.nanofaas.autoscalerapi.ScalingDecision;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 
@@ -60,6 +61,21 @@ class ScalingDecisionMetricsTest {
 
         assertEquals(1, registry.find("function_scaling_desired_replicas").gauges().size());
         assertEquals(5.0, gauge("function_scaling_desired_replicas"));
+    }
+
+    @Test
+    void latestTracksRecordedDecisionsWithoutCreatingMeters() {
+        assertEquals(java.util.Optional.empty(), metrics.latest("echo"));
+        assertEquals(0, registry.getMeters().size());
+        var first = new ScalingDecision(1, 2, 2, 2, 2.0, false);
+        var second = new ScalingDecision(2, 7, 5, 5, 3.5, false);
+        metrics.recordDecision("echo", first);
+        org.junit.jupiter.api.Assertions.assertSame(first, metrics.latest("echo").orElseThrow());
+        metrics.recordDecision("echo", second);
+        org.junit.jupiter.api.Assertions.assertSame(second, metrics.latest("echo").orElseThrow());
+        metrics.remove("echo");
+        assertEquals(java.util.Optional.empty(), metrics.latest("echo"));
+        assertEquals(0, registry.getMeters().size());
     }
 
     @Test

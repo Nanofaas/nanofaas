@@ -6,5 +6,5 @@ import org.springframework.context.annotation.Configuration;
 @Configuration(proxyBeanMethods = false)
 public class ExternalArrivalConfiguration {
     @Bean @ConditionalOnMissingBean(ExternalArrivalObserver.class)
-    ExternalArrivalObserver externalArrivalObserver() { return ExternalArrivalObserver.noOp(); }
+    ExternalArrivalObserver externalArrivalObserver() { return arrival -> {}; }
 }

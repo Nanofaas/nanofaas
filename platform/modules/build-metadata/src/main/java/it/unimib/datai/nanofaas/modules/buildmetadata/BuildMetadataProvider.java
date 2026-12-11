@@ -1,5 +1,7 @@
 package it.unimib.datai.nanofaas.modules.buildmetadata;
 
+import it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata;
+import it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadataSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -20,7 +22,7 @@ import java.util.Properties;
  * hands back the same immutable instance on every call. Never touches Docker
  * or Kubernetes, and never exposes raw JVM arguments.
  */
-final class BuildMetadataProvider {
+final class BuildMetadataProvider implements BuildMetadataSource {
 
     private static final String PROPERTIES_RESOURCE = "META-INF/nanofaas-build.properties";
     private static final Logger LOG = LoggerFactory.getLogger(BuildMetadataProvider.class);
@@ -62,7 +64,8 @@ final class BuildMetadataProvider {
                         sortedOrNull(garbageCollectors)));
     }
 
-    BuildMetadata get() {
+    @Override
+    public BuildMetadata get() {
         return metadata;
     }
 

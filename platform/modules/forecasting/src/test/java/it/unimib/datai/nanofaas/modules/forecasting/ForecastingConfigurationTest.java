@@ -18,7 +18,7 @@ class ForecastingConfigurationTest {
     @Test void enabledProviderAndObserverResolveWithCoreNoOpPresent() {
         runner.withPropertyValues("nanofaas.forecasting.enabled=true", "nanofaas.forecasting.node-id=edge",
                 "nanofaas.forecasting.window=10s", "nanofaas.forecasting.max-age=1m", "nanofaas.forecasting.provider=oracle")
-                .withBean("coreNoOp", ExternalArrivalObserver.class, ExternalArrivalObserver::noOp)
+                .withBean("coreNoOp", ExternalArrivalObserver.class, () -> arrival -> {})
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     assertThat(context.getBean(ForecastSource.class)).isNotNull();

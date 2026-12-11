@@ -3557,99 +3557,99 @@
   </BugInstance>
   <BugInstance type="EI_EXPOSE_REP" priority="2" rank="18" abbrev="EI" category="MALICIOUS_CODE" instanceHash="ca8356cbdf2ded92329a8c94ff477032" instanceOccurrenceNum="0" instanceOccurrenceMax="0" cweid="374">
     <ShortMessage>May expose internal representation by returning reference to mutable object</ShortMessage>
-    <LongMessage>it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata.modules() may expose internal representation by returning BuildMetadata.modules</LongMessage>
-    <Class classname="it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata" primary="true">
-      <SourceLine classname="it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata" start="10" end="10" sourcefile="BuildMetadata.java" sourcepath="it/unimib/datai/nanofaas/modules/buildmetadata/BuildMetadata.java" relSourcepath="java/it/unimib/datai/nanofaas/modules/buildmetadata/BuildMetadata.java">
+    <LongMessage>it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata.modules() may expose internal representation by returning BuildMetadata.modules</LongMessage>
+    <Class classname="it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata" primary="true">
+      <SourceLine classname="it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata" start="10" end="10" sourcefile="BuildMetadata.java" sourcepath="it/unimib/datai/nanofaas/buildmetadataapi/BuildMetadata.java" relSourcepath="java/it/unimib/datai/nanofaas/buildmetadataapi/BuildMetadata.java">
         <Message>At BuildMetadata.java:[line 10]</Message>
       </SourceLine>
-      <Message>In class it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata</Message>
+      <Message>In class it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata</Message>
     </Class>
-    <Method classname="it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata" name="modules" signature="()Ljava/util/List;" isStatic="false" primary="true">
-      <SourceLine classname="it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata" start="10" end="10" startBytecode="0" endBytecode="46" sourcefile="BuildMetadata.java" sourcepath="it/unimib/datai/nanofaas/modules/buildmetadata/BuildMetadata.java" relSourcepath="java/it/unimib/datai/nanofaas/modules/buildmetadata/BuildMetadata.java" />
-      <Message>In method it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata.modules()</Message>
+    <Method classname="it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata" name="modules" signature="()Ljava/util/List;" isStatic="false" primary="true">
+      <SourceLine classname="it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata" start="10" end="10" startBytecode="0" endBytecode="46" sourcefile="BuildMetadata.java" sourcepath="it/unimib/datai/nanofaas/buildmetadataapi/BuildMetadata.java" relSourcepath="java/it/unimib/datai/nanofaas/buildmetadataapi/BuildMetadata.java" />
+      <Message>In method it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata.modules()</Message>
     </Method>
-    <Field classname="it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata" name="modules" signature="Ljava/util/List;" isStatic="false" primary="true">
-      <SourceLine classname="it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata" sourcefile="BuildMetadata.java" sourcepath="it/unimib/datai/nanofaas/modules/buildmetadata/BuildMetadata.java" relSourcepath="java/it/unimib/datai/nanofaas/modules/buildmetadata/BuildMetadata.java">
+    <Field classname="it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata" name="modules" signature="Ljava/util/List;" isStatic="false" primary="true">
+      <SourceLine classname="it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata" sourcefile="BuildMetadata.java" sourcepath="it/unimib/datai/nanofaas/buildmetadataapi/BuildMetadata.java" relSourcepath="java/it/unimib/datai/nanofaas/buildmetadataapi/BuildMetadata.java">
         <Message>In BuildMetadata.java</Message>
       </SourceLine>
-      <Message>Field it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata.modules</Message>
+      <Message>Field it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata.modules</Message>
     </Field>
-    <SourceLine classname="it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata" primary="true" start="10" end="10" startBytecode="4" endBytecode="4" sourcefile="BuildMetadata.java" sourcepath="it/unimib/datai/nanofaas/modules/buildmetadata/BuildMetadata.java" relSourcepath="java/it/unimib/datai/nanofaas/modules/buildmetadata/BuildMetadata.java">
+    <SourceLine classname="it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata" primary="true" start="10" end="10" startBytecode="4" endBytecode="4" sourcefile="BuildMetadata.java" sourcepath="it/unimib/datai/nanofaas/buildmetadataapi/BuildMetadata.java" relSourcepath="java/it/unimib/datai/nanofaas/buildmetadataapi/BuildMetadata.java">
       <Message>At BuildMetadata.java:[line 10]</Message>
     </SourceLine>
   </BugInstance>
   <BugInstance type="EI_EXPOSE_REP2" priority="2" rank="18" abbrev="EI2" category="MALICIOUS_CODE" instanceHash="a4f972c579d6a4c59daed404bf518968" instanceOccurrenceNum="0" instanceOccurrenceMax="0" cweid="374">
     <ShortMessage>May expose internal representation by incorporating reference to mutable object</ShortMessage>
-    <LongMessage>new it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata(String, String, Boolean, List, BuildMetadata$Build, BuildMetadata$Runtime) may expose internal representation by storing an externally mutable object into BuildMetadata.modules</LongMessage>
-    <Class classname="it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata" primary="true">
-      <SourceLine classname="it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata" start="10" end="10" sourcefile="BuildMetadata.java" sourcepath="it/unimib/datai/nanofaas/modules/buildmetadata/BuildMetadata.java" relSourcepath="java/it/unimib/datai/nanofaas/modules/buildmetadata/BuildMetadata.java">
+    <LongMessage>new it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata(String, String, Boolean, List, BuildMetadata$Build, BuildMetadata$Runtime) may expose internal representation by storing an externally mutable object into BuildMetadata.modules</LongMessage>
+    <Class classname="it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata" primary="true">
+      <SourceLine classname="it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata" start="10" end="10" sourcefile="BuildMetadata.java" sourcepath="it/unimib/datai/nanofaas/buildmetadataapi/BuildMetadata.java" relSourcepath="java/it/unimib/datai/nanofaas/buildmetadataapi/BuildMetadata.java">
         <Message>At BuildMetadata.java:[line 10]</Message>
       </SourceLine>
-      <Message>In class it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata</Message>
+      <Message>In class it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata</Message>
     </Class>
-    <Method classname="it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata" name="&lt;init&gt;" signature="(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Boolean;Ljava/util/List;Lit/unimib/datai/nanofaas/modules/buildmetadata/BuildMetadata$Build;Lit/unimib/datai/nanofaas/modules/buildmetadata/BuildMetadata$Runtime;)V" isStatic="false" primary="true">
-      <SourceLine classname="it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata" start="10" end="10" startBytecode="0" endBytecode="157" sourcefile="BuildMetadata.java" sourcepath="it/unimib/datai/nanofaas/modules/buildmetadata/BuildMetadata.java" relSourcepath="java/it/unimib/datai/nanofaas/modules/buildmetadata/BuildMetadata.java" />
-      <Message>In method new it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata(String, String, Boolean, List, BuildMetadata$Build, BuildMetadata$Runtime)</Message>
+    <Method classname="it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata" name="&lt;init&gt;" signature="(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Boolean;Ljava/util/List;Lit/unimib/datai/nanofaas/buildmetadataapi/BuildMetadata$Build;Lit/unimib/datai/nanofaas/buildmetadataapi/BuildMetadata$Runtime;)V" isStatic="false" primary="true">
+      <SourceLine classname="it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata" start="10" end="10" startBytecode="0" endBytecode="157" sourcefile="BuildMetadata.java" sourcepath="it/unimib/datai/nanofaas/buildmetadataapi/BuildMetadata.java" relSourcepath="java/it/unimib/datai/nanofaas/buildmetadataapi/BuildMetadata.java" />
+      <Message>In method new it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata(String, String, Boolean, List, BuildMetadata$Build, BuildMetadata$Runtime)</Message>
     </Method>
-    <Field classname="it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata" name="modules" signature="Ljava/util/List;" isStatic="false" primary="true">
-      <SourceLine classname="it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata" sourcefile="BuildMetadata.java" sourcepath="it/unimib/datai/nanofaas/modules/buildmetadata/BuildMetadata.java" relSourcepath="java/it/unimib/datai/nanofaas/modules/buildmetadata/BuildMetadata.java">
+    <Field classname="it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata" name="modules" signature="Ljava/util/List;" isStatic="false" primary="true">
+      <SourceLine classname="it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata" sourcefile="BuildMetadata.java" sourcepath="it/unimib/datai/nanofaas/buildmetadataapi/BuildMetadata.java" relSourcepath="java/it/unimib/datai/nanofaas/buildmetadataapi/BuildMetadata.java">
         <Message>In BuildMetadata.java</Message>
       </SourceLine>
-      <Message>Field it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata.modules</Message>
+      <Message>Field it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata.modules</Message>
     </Field>
     <LocalVariable name="modules" register="4" pc="22" role="LOCAL_VARIABLE_NAMED">
       <Message>Local variable named modules</Message>
     </LocalVariable>
-    <SourceLine classname="it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata" primary="true" start="10" end="10" startBytecode="22" endBytecode="22" sourcefile="BuildMetadata.java" sourcepath="it/unimib/datai/nanofaas/modules/buildmetadata/BuildMetadata.java" relSourcepath="java/it/unimib/datai/nanofaas/modules/buildmetadata/BuildMetadata.java">
+    <SourceLine classname="it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata" primary="true" start="10" end="10" startBytecode="22" endBytecode="22" sourcefile="BuildMetadata.java" sourcepath="it/unimib/datai/nanofaas/buildmetadataapi/BuildMetadata.java" relSourcepath="java/it/unimib/datai/nanofaas/buildmetadataapi/BuildMetadata.java">
       <Message>At BuildMetadata.java:[line 10]</Message>
     </SourceLine>
   </BugInstance>
   <BugInstance type="EI_EXPOSE_REP" priority="2" rank="18" abbrev="EI" category="MALICIOUS_CODE" instanceHash="1184be1222f378e74b09a819692d997d" instanceOccurrenceNum="0" instanceOccurrenceMax="0" cweid="374">
     <ShortMessage>May expose internal representation by returning reference to mutable object</ShortMessage>
-    <LongMessage>it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata$Runtime.garbageCollectors() may expose internal representation by returning BuildMetadata$Runtime.garbageCollectors</LongMessage>
-    <Class classname="it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata$Runtime" primary="true">
-      <SourceLine classname="it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata$Runtime" start="24" end="24" sourcefile="BuildMetadata.java" sourcepath="it/unimib/datai/nanofaas/modules/buildmetadata/BuildMetadata.java" relSourcepath="java/it/unimib/datai/nanofaas/modules/buildmetadata/BuildMetadata.java">
+    <LongMessage>it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata$Runtime.garbageCollectors() may expose internal representation by returning BuildMetadata$Runtime.garbageCollectors</LongMessage>
+    <Class classname="it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata$Runtime" primary="true">
+      <SourceLine classname="it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata$Runtime" start="24" end="24" sourcefile="BuildMetadata.java" sourcepath="it/unimib/datai/nanofaas/buildmetadataapi/BuildMetadata.java" relSourcepath="java/it/unimib/datai/nanofaas/buildmetadataapi/BuildMetadata.java">
         <Message>At BuildMetadata.java:[line 24]</Message>
       </SourceLine>
-      <Message>In class it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata$Runtime</Message>
+      <Message>In class it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata$Runtime</Message>
     </Class>
-    <Method classname="it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata$Runtime" name="garbageCollectors" signature="()Ljava/util/List;" isStatic="false" primary="true">
-      <SourceLine classname="it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata$Runtime" start="24" end="24" startBytecode="0" endBytecode="46" sourcefile="BuildMetadata.java" sourcepath="it/unimib/datai/nanofaas/modules/buildmetadata/BuildMetadata.java" relSourcepath="java/it/unimib/datai/nanofaas/modules/buildmetadata/BuildMetadata.java" />
-      <Message>In method it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata$Runtime.garbageCollectors()</Message>
+    <Method classname="it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata$Runtime" name="garbageCollectors" signature="()Ljava/util/List;" isStatic="false" primary="true">
+      <SourceLine classname="it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata$Runtime" start="24" end="24" startBytecode="0" endBytecode="46" sourcefile="BuildMetadata.java" sourcepath="it/unimib/datai/nanofaas/buildmetadataapi/BuildMetadata.java" relSourcepath="java/it/unimib/datai/nanofaas/buildmetadataapi/BuildMetadata.java" />
+      <Message>In method it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata$Runtime.garbageCollectors()</Message>
     </Method>
-    <Field classname="it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata$Runtime" name="garbageCollectors" signature="Ljava/util/List;" isStatic="false" primary="true">
-      <SourceLine classname="it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata$Runtime" sourcefile="BuildMetadata.java" sourcepath="it/unimib/datai/nanofaas/modules/buildmetadata/BuildMetadata.java" relSourcepath="java/it/unimib/datai/nanofaas/modules/buildmetadata/BuildMetadata.java">
+    <Field classname="it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata$Runtime" name="garbageCollectors" signature="Ljava/util/List;" isStatic="false" primary="true">
+      <SourceLine classname="it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata$Runtime" sourcefile="BuildMetadata.java" sourcepath="it/unimib/datai/nanofaas/buildmetadataapi/BuildMetadata.java" relSourcepath="java/it/unimib/datai/nanofaas/buildmetadataapi/BuildMetadata.java">
         <Message>In BuildMetadata.java</Message>
       </SourceLine>
-      <Message>Field it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata$Runtime.garbageCollectors</Message>
+      <Message>Field it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata$Runtime.garbageCollectors</Message>
     </Field>
-    <SourceLine classname="it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata$Runtime" primary="true" start="24" end="24" startBytecode="4" endBytecode="4" sourcefile="BuildMetadata.java" sourcepath="it/unimib/datai/nanofaas/modules/buildmetadata/BuildMetadata.java" relSourcepath="java/it/unimib/datai/nanofaas/modules/buildmetadata/BuildMetadata.java">
+    <SourceLine classname="it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata$Runtime" primary="true" start="24" end="24" startBytecode="4" endBytecode="4" sourcefile="BuildMetadata.java" sourcepath="it/unimib/datai/nanofaas/buildmetadataapi/BuildMetadata.java" relSourcepath="java/it/unimib/datai/nanofaas/buildmetadataapi/BuildMetadata.java">
       <Message>At BuildMetadata.java:[line 24]</Message>
     </SourceLine>
   </BugInstance>
   <BugInstance type="EI_EXPOSE_REP2" priority="2" rank="18" abbrev="EI2" category="MALICIOUS_CODE" instanceHash="6759247445b7e99c384f524718df052e" instanceOccurrenceNum="0" instanceOccurrenceMax="0" cweid="374">
     <ShortMessage>May expose internal representation by incorporating reference to mutable object</ShortMessage>
-    <LongMessage>new it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata$Runtime(String, String, String, String, List) may expose internal representation by storing an externally mutable object into BuildMetadata$Runtime.garbageCollectors</LongMessage>
-    <Class classname="it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata$Runtime" primary="true">
-      <SourceLine classname="it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata$Runtime" start="24" end="24" sourcefile="BuildMetadata.java" sourcepath="it/unimib/datai/nanofaas/modules/buildmetadata/BuildMetadata.java" relSourcepath="java/it/unimib/datai/nanofaas/modules/buildmetadata/BuildMetadata.java">
+    <LongMessage>new it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata$Runtime(String, String, String, String, List) may expose internal representation by storing an externally mutable object into BuildMetadata$Runtime.garbageCollectors</LongMessage>
+    <Class classname="it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata$Runtime" primary="true">
+      <SourceLine classname="it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata$Runtime" start="24" end="24" sourcefile="BuildMetadata.java" sourcepath="it/unimib/datai/nanofaas/buildmetadataapi/BuildMetadata.java" relSourcepath="java/it/unimib/datai/nanofaas/buildmetadataapi/BuildMetadata.java">
         <Message>At BuildMetadata.java:[line 24]</Message>
       </SourceLine>
-      <Message>In class it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata$Runtime</Message>
+      <Message>In class it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata$Runtime</Message>
     </Class>
-    <Method classname="it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata$Runtime" name="&lt;init&gt;" signature="(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)V" isStatic="false" primary="true">
-      <SourceLine classname="it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata$Runtime" start="24" end="24" startBytecode="0" endBytecode="141" sourcefile="BuildMetadata.java" sourcepath="it/unimib/datai/nanofaas/modules/buildmetadata/BuildMetadata.java" relSourcepath="java/it/unimib/datai/nanofaas/modules/buildmetadata/BuildMetadata.java" />
-      <Message>In method new it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata$Runtime(String, String, String, String, List)</Message>
+    <Method classname="it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata$Runtime" name="&lt;init&gt;" signature="(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)V" isStatic="false" primary="true">
+      <SourceLine classname="it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata$Runtime" start="24" end="24" startBytecode="0" endBytecode="141" sourcefile="BuildMetadata.java" sourcepath="it/unimib/datai/nanofaas/buildmetadataapi/BuildMetadata.java" relSourcepath="java/it/unimib/datai/nanofaas/buildmetadataapi/BuildMetadata.java" />
+      <Message>In method new it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata$Runtime(String, String, String, String, List)</Message>
     </Method>
-    <Field classname="it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata$Runtime" name="garbageCollectors" signature="Ljava/util/List;" isStatic="false" primary="true">
-      <SourceLine classname="it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata$Runtime" sourcefile="BuildMetadata.java" sourcepath="it/unimib/datai/nanofaas/modules/buildmetadata/BuildMetadata.java" relSourcepath="java/it/unimib/datai/nanofaas/modules/buildmetadata/BuildMetadata.java">
+    <Field classname="it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata$Runtime" name="garbageCollectors" signature="Ljava/util/List;" isStatic="false" primary="true">
+      <SourceLine classname="it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata$Runtime" sourcefile="BuildMetadata.java" sourcepath="it/unimib/datai/nanofaas/buildmetadataapi/BuildMetadata.java" relSourcepath="java/it/unimib/datai/nanofaas/buildmetadataapi/BuildMetadata.java">
         <Message>In BuildMetadata.java</Message>
       </SourceLine>
-      <Message>Field it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata$Runtime.garbageCollectors</Message>
+      <Message>Field it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata$Runtime.garbageCollectors</Message>
     </Field>
     <LocalVariable name="garbageCollectors" register="5" pc="28" role="LOCAL_VARIABLE_NAMED">
       <Message>Local variable named garbageCollectors</Message>
     </LocalVariable>
-    <SourceLine classname="it.unimib.datai.nanofaas.modules.buildmetadata.BuildMetadata$Runtime" primary="true" start="24" end="24" startBytecode="28" endBytecode="28" sourcefile="BuildMetadata.java" sourcepath="it/unimib/datai/nanofaas/modules/buildmetadata/BuildMetadata.java" relSourcepath="java/it/unimib/datai/nanofaas/modules/buildmetadata/BuildMetadata.java">
+    <SourceLine classname="it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata$Runtime" primary="true" start="24" end="24" startBytecode="28" endBytecode="28" sourcefile="BuildMetadata.java" sourcepath="it/unimib/datai/nanofaas/buildmetadataapi/BuildMetadata.java" relSourcepath="java/it/unimib/datai/nanofaas/buildmetadataapi/BuildMetadata.java">
       <Message>At BuildMetadata.java:[line 24]</Message>
     </SourceLine>
   </BugInstance>

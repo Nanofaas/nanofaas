@@ -8,7 +8,10 @@ import it.unimib.datai.nanofaas.common.model.ConcurrencyControlMode;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
+import it.unimib.datai.nanofaas.concurrencycontrolapi.ConcurrencyTargets;
+
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -21,7 +24,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * this class used to have was left behind by a refactor: the gauges stopped reaching the registry
  * while every controller kept reporting into it.
  */
-final class ConcurrencyControlMetrics {
+final class ConcurrencyControlMetrics implements ConcurrencyTargets {
     private final MeterRegistry registry;
     private final Map<String, Values> byFunction = new ConcurrentHashMap<>();
 
@@ -34,6 +37,12 @@ final class ConcurrencyControlMetrics {
         Values values = byFunction.computeIfAbsent(functionName, this::register);
         values.target().set(Math.max(0, targetInFlightPerPod));
         values.byMode().forEach((candidate, flag) -> flag.set(candidate == mode ? 1 : 0));
+    }
+
+    @Override
+    public OptionalInt targetInFlightPerPod(String functionName) {
+        Values values = byFunction.get(functionName);
+        return values == null ? OptionalInt.empty() : OptionalInt.of(values.target().get());
     }
 
     void remove(String functionName) {

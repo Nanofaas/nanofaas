@@ -68,3 +68,13 @@ include('runtime-config-api'); project(':runtime-config-api').projectDir = file(
 include('offload-api'); project(':offload-api').projectDir = file('platform/modules/offload/api')
 
 include('sync-queue-api'); project(':sync-queue-api').projectDir = file('platform/modules/sync-queue/api')
+
+include('async-queue-api'); project(':async-queue-api').projectDir = file('platform/modules/async-queue/api')
+
+include('forecasting-wasm-api'); project(':forecasting-wasm-api').projectDir = file('platform/modules/forecasting-wasm/api')
+
+include('build-metadata-api'); project(':build-metadata-api').projectDir = file('platform/modules/build-metadata/api')
+
+include('autoscaler-api'); project(':autoscaler-api').projectDir = file('platform/modules/autoscaler/api')
+
+include('concurrency-control-api'); project(':concurrency-control-api').projectDir = file('platform/modules/concurrency-control/api')

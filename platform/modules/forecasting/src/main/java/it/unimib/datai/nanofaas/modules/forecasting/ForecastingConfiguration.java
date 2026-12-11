@@ -47,7 +47,7 @@ public class ForecastingConfiguration {
     }
     // Every windowed source observes whatever is selected, so a switch finds it already warm.
     @Bean @Primary ExternalArrivalObserver forecastExternalArrivalObserver(ForecastingProperties props,EwmaForecastSource ewma,TrendForecastSource trend) {
-        return props.enabled() ? arrival -> { ewma.record(arrival); trend.record(arrival); } : ExternalArrivalObserver.noOp();
+        return props.enabled() ? arrival -> { ewma.record(arrival); trend.record(arrival); } : arrival -> {};
     }
     @Bean ForecastController forecastController(ForecastingProperties props,OracleForecastStore oracle) { return new ForecastController(oracle,props.enabled()); }
     @Bean ForecastObservationLifecycle forecastObservationLifecycle(ForecastingProperties props,EwmaForecastSource ewma,TrendForecastSource trend,

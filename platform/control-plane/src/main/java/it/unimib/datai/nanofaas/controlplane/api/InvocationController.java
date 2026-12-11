@@ -70,7 +70,7 @@ public class InvocationController {
     private final ObjectReader bodies;
 
     public InvocationController(InvocationService invocationService) {
-        this(invocationService, ExternalArrivalObserver.noOp(), null);
+        this(invocationService, arrival -> {}, null);
     }
 
     @Autowired
@@ -78,7 +78,7 @@ public class InvocationController {
             ObjectProvider<ExternalArrivalObserver> observer,
             ObjectProvider<FunctionCapacityRegistry> capacity,
             ObjectProvider<JsonMapper> mapper) {
-        this(invocationService, observer.getIfAvailable(ExternalArrivalObserver::noOp), capacity.getIfAvailable(),
+        this(invocationService, observer.getIfAvailable(() -> arrival -> {}), capacity.getIfAvailable(),
                 mapper.getIfAvailable(JsonMapper::shared));
     }
 
