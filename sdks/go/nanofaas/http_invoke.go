@@ -1,6 +1,7 @@
 package nanofaas
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -126,7 +127,7 @@ func writeReadError(w http.ResponseWriter, readErr error) {
 	case errors.Is(readErr, context.Canceled):
 		// The client is gone: there is nobody to answer.
 	case errors.Is(readErr, errInvalidJSON):
-		writeRuntimeError(w, http.StatusBadRequest, "INVALID_JSON", "Invocation body is not valid JSON")
+		writeRuntimeError(w, http.StatusBadRequest, "INVALID_JSON", "Invocation body is not a JSON invocation envelope")
 	default:
 		writeErrorJSON(w, http.StatusBadRequest, "Malformed request body")
 	}
@@ -155,6 +156,10 @@ func (r *Runtime) readInvocationRequest(req *http.Request) (InvocationRequest, i
 		return InvocationRequest{}, 0, errPayloadTooLarge
 	}
 	var request InvocationRequest
+	// Unmarshal leaves a struct untouched on JSON null: only an object is an envelope.
+	if trimmed := bytes.TrimSpace(body); len(trimmed) == 0 || trimmed[0] != '{' {
+		return InvocationRequest{}, 0, errInvalidJSON
+	}
 	if err := json.Unmarshal(body, &request); err != nil {
 		return InvocationRequest{}, 0, fmt.Errorf("%w: %w", errInvalidJSON, err)
 	}

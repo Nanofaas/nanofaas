@@ -158,7 +158,7 @@ def test_malformed_json_returns_invalid_json(client):
 
     assert response.status_code == 400
     assert response.json() == {
-        "error": {"code": "INVALID_JSON", "message": "Request body must be valid JSON"}
+        "error": {"code": "INVALID_JSON", "message": "Request body must be a JSON invocation envelope"}
     }
 
 

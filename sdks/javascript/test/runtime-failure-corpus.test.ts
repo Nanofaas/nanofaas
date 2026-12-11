@@ -65,7 +65,7 @@ for (const source of corpus.callbackSources as string[]) {
             });
             await runtime.start();
             try {
-                const invoke = async (name: string, withId: boolean): Promise<void> => {
+                const invoke = async (name: string, withId: boolean, malformed = ""): Promise<void> => {
                     const expected = expectations[name]!;
                     behaviour = name;
                     const before = starts;
@@ -86,14 +86,14 @@ for (const source of corpus.callbackSources as string[]) {
                             upload.on("error", fail); upload.write("{");
                         });
                     } else {
-                        const body = name === "malformed-invocation-json" ? corpus.invocationEnvelope.malformed : JSON.stringify(corpus.invocationEnvelope.valid);
+                        const body = name === "malformed-invocation-json" ? malformed : JSON.stringify(corpus.invocationEnvelope.valid);
                         const res = await fetch(`${runtime.baseUrl}/invoke`, { method: "POST", headers, body });
                         response = { status: res.status, body: await res.json(), marker: res.headers.get("x-nanofaas-function-status") };
                     }
-                    assert.equal(response.status, expected.httpStatus, `${name}: ${JSON.stringify(response.body)}`);
+                    assert.equal(response.status, expected.httpStatus, `${name} ${malformed}: ${JSON.stringify(response.body)}`);
                     assert.equal(starts !== before, expected.handlerStarted, `${name}: handler start`);
                     if (expected.errorCode) {
-                        assert.equal(response.body.error?.code, expected.errorCode, name);
+                        assert.equal(response.body.error?.code, expected.errorCode, `${name} ${malformed}`);
                         assert.ok(response.body.error.message, `${name}: message`);
                         assert.equal(response.marker, null, `${name}: no function marker on a platform error`);
                     } else {
@@ -104,9 +104,12 @@ for (const source of corpus.callbackSources as string[]) {
                     const ids = name === "malformed-invocation-json"
                         ? (corpus.invocationEnvelope.malformedExecutionIds as string[]).map((id) => id === "present")
                         : [true];
-                    for (const withId of ids) {
-                        await invoke(name, withId);
-                        await invoke(corpus.followUpCase, true);
+                    const bodies: string[] = name === "malformed-invocation-json" ? corpus.invocationEnvelope.malformedBodies : [""];
+                    for (const malformed of bodies) {
+                        for (const withId of ids) {
+                            await invoke(name, withId, malformed);
+                            await invoke(corpus.followUpCase, true);
+                        }
                     }
                 }
                 const deadline = Date.now() + corpus.config.deadlineMs;

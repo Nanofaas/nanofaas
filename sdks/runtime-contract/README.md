@@ -16,7 +16,7 @@ through `POST /v1/internal/executions/{id}:complete`.
 Admission is fail-fast. A runtime must reserve input and handler count/byte capacity before
 starting the handler or making an avoidable large serialized copy. Handler admission saturation
 is `429 RUNTIME_HANDLER_SATURATED`. Oversized ingress is `413 RUNTIME_INPUT_TOO_LARGE`. A body
-that is not JSON is `400 INVALID_JSON`, before the handler starts and whether or not the request
+that is not a JSON invocation envelope is `400 INVALID_JSON`, before the handler starts and whether or not the request
 carries an execution ID: the body is parsed before the ID is checked. Output discovered after
 handler execution is `500 RUNTIME_OUTPUT_TOO_LARGE`: the handler did start and its oversized
 output is not retained. A request accepted after stop begins is `503 RUNTIME_STOPPING`, even
@@ -54,10 +54,12 @@ zero callback requests and physical resource release. The control plane remains 
 
 A portable invocation sends one JSON object with the function argument in `input`. Optional
 `metadata` and `headers` fields are objects with string values. A JSON `null` inside `input`
-is distinct from a top-level `null`. The shared fixture sends the portable shape and verifies
-that syntactically malformed JSON returns `400 INVALID_JSON` before the handler runs, with and
-without an execution ID. Handling of other shapes varies by runtime. Send the portable
-shape when the same producer targets more than one runtime.
+is distinct from a top-level `null`. A body that is not JSON, or is JSON but not an object, or
+has a `metadata` or `headers` that is not an object, returns `400 INVALID_JSON` before the
+handler runs, with and without an execution ID: `invocationEnvelope.malformedBodies` covers each
+of these. Unknown top-level fields are ignored, so the control plane can add fields. Whether a
+`metadata` or `headers` value that is not a string is accepted, coerced or rejected still
+varies by runtime.
 
 | Runtime | Envelope failure | Ingress deadline |
 | --- | --- | --- |

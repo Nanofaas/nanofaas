@@ -119,14 +119,15 @@ class SharedFailureWireCorpusTest {
                 var cases = corpus.path("contractDefinitions").properties();
                 for (var entry : cases) {
                     String name = entry.getKey();
-                    List<Boolean> idPresence = name.equals("malformed-invocation-json")
-                            ? List.of(true, false) : List.of(true);
-                    for (boolean withId : idPresence) {
-                        String label = name + (withId ? "" : " without execution ID");
-                        try {
-                            runCase(corpus, entry.getValue(), name, withId, header, port, handlers);
-                        } catch (AssertionError | Exception failure) {
-                            failures.add(label + ": " + failure.getMessage());
+                    for (String malformed : malformedBodies(corpus, name)) {
+                        for (boolean withId : idPresence(corpus, name)) {
+                            String label = name + (malformed == null ? "" : " " + malformed)
+                                    + (withId ? "" : " without execution ID");
+                            try {
+                                runCase(corpus, entry.getValue(), name, withId, malformed, header, port, handlers);
+                            } catch (AssertionError | Exception failure) {
+                                failures.add(label + ": " + failure.getMessage());
+                            }
                         }
                     }
                 }
@@ -138,7 +139,21 @@ class SharedFailureWireCorpusTest {
         }
     }
 
-    private static void runCase(JsonNode corpus, JsonNode expected, String name, boolean withId,
+    static List<String> malformedBodies(JsonNode corpus, String name) {
+        if (!name.equals("malformed-invocation-json")) return java.util.Collections.singletonList(null);
+        List<String> bodies = new ArrayList<>();
+        corpus.path("invocationEnvelope").path("malformedBodies").forEach(body -> bodies.add(body.asText()));
+        return bodies;
+    }
+
+    static List<Boolean> idPresence(JsonNode corpus, String name) {
+        if (!name.equals("malformed-invocation-json")) return List.of(true);
+        List<Boolean> ids = new ArrayList<>();
+        corpus.path("invocationEnvelope").path("malformedExecutionIds").forEach(id -> ids.add(id.asText().equals("present")));
+        return ids;
+    }
+
+    private static void runCase(JsonNode corpus, JsonNode expected, String name, boolean withId, String malformed,
                                 String callbackHeader, int port, HandlerExecutor handlers) throws Exception {
         JsonNode config = corpus.path("config");
         String executionId = config.path("executionId").asText() + "-" + name;
@@ -152,8 +167,7 @@ class SharedFailureWireCorpusTest {
             status = Integer.parseInt(response[0]);
             body = MAPPER.readTree(response[1]);
         } else {
-            String payload = name.equals("malformed-invocation-json")
-                    ? corpus.path("invocationEnvelope").path("malformed").asText()
+            String payload = malformed != null ? malformed
                     : corpus.path("invocationEnvelope").path("valid").toString();
             HttpResponse<String> response = invoke(port, payload, withId ? executionId : null,
                     callbackHeader, config);

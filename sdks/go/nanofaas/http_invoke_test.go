@@ -89,7 +89,7 @@ func TestInvokeReturnsInvalidJSONOnMalformedBodyWithOrWithoutExecutionID(t *test
 
 		rec := invokeRequest(rt, strings.NewReader(`{"input":`))
 
-		assertRuntimeError(t, rec, http.StatusBadRequest, "INVALID_JSON", "Invocation body is not valid JSON")
+		assertRuntimeError(t, rec, http.StatusBadRequest, "INVALID_JSON", "Invocation body is not a JSON invocation envelope")
 		if started.Load() {
 			t.Fatalf("malformed body started the handler (execution ID %q)", executionID)
 		}

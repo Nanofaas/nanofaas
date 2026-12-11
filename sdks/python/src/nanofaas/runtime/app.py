@@ -622,9 +622,11 @@ async def invoke(
             except (BodyReadTimeoutError, PayloadTooLargeError) as error:
                 return _body_rejection(error)
             except json.JSONDecodeError:
+                payload = None
+            if not _is_envelope(payload):
                 return _fail_response(
                     status_code=400, count_failure=False,
-                    error={"code": "INVALID_JSON", "message": "Request body must be valid JSON"},
+                    error={"code": "INVALID_JSON", "message": "Request body must be a JSON invocation envelope"},
                 )
             if not execution_id:
                 return JSONResponse(status_code=400, content={"detail": "Execution ID required"})
@@ -671,13 +673,16 @@ def _registered_handler():
     return handler
 
 
+def _is_envelope(payload) -> bool:
+    """A JSON object whose metadata and headers are absent, null or objects."""
+    return isinstance(payload, dict) and all(
+        isinstance(payload.get(field), (dict, type(None))) for field in ("metadata", "headers"))
+
+
 def _handler_input(payload):
     """Return the handler input and expose envelope fields in the context."""
     # Keep the Python runtime aligned with the Java InvocationRequest contract.
     # Handlers receive the input field rather than the transport envelope.
-    if not isinstance(payload, dict):
-        context.set_headers(None)
-        return payload
     # Request headers are captured and filtered by the control plane and ride in the
     # body; this runtime's own HTTP headers belong to the control-plane hop.
     context.set_headers(payload.get("headers"))

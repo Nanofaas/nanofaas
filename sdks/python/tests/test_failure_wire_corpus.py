@@ -73,7 +73,7 @@ def test_shared_failure_corpus_over_http_only(source, monkeypatch):
         yield b"{"
         await asyncio.Event().wait()
 
-    async def invoke(client, name, with_id):
+    async def invoke(client, name, with_id, malformed=None):
         expected = EXPECTED[name]
         behaviour["name"] = name
         before = len(starts)
@@ -89,15 +89,15 @@ def test_shared_failure_corpus_over_http_only(source, monkeypatch):
         if name == "ingress-io-timeout":
             content = stalled_body()
         elif name == "malformed-invocation-json":
-            content = CORPUS["invocationEnvelope"]["malformed"]
+            content = malformed
         else:
             content = json.dumps(CORPUS["invocationEnvelope"]["valid"])
         response = await client.post("/invoke", headers=headers, content=content)
         body = response.json()
-        assert response.status_code == expected["httpStatus"], (name, with_id, body)
+        assert response.status_code == expected["httpStatus"], (name, with_id, content, body)
         assert (len(starts) != before) == expected["handlerStarted"], name
         if expected["errorCode"]:
-            assert body["error"]["code"] == expected["errorCode"], name
+            assert body["error"]["code"] == expected["errorCode"], (name, content)
             assert body["error"]["message"], name
             assert "x-nanofaas-function-status" not in response.headers, name
         else:
@@ -107,12 +107,14 @@ def test_shared_failure_corpus_over_http_only(source, monkeypatch):
         transport = httpx.ASGITransport(app=runtime.app)
         async with httpx.AsyncClient(transport=transport, base_url="http://runtime") as client:
             for name in EXPECTED:
-                ids = (
-                    [item == "present" for item in CORPUS["invocationEnvelope"]["malformedExecutionIds"]]
-                    if name == "malformed-invocation-json" else [True]
+                envelope = CORPUS["invocationEnvelope"]
+                cases = (
+                    [(item == "present", body) for body in envelope["malformedBodies"]
+                     for item in envelope["malformedExecutionIds"]]
+                    if name == "malformed-invocation-json" else [(True, None)]
                 )
-                for with_id in ids:
-                    await invoke(client, name, with_id)
+                for with_id, malformed in cases:
+                    await invoke(client, name, with_id, malformed)
                     await invoke(client, CORPUS["followUpCase"], True)
         report = await runtime._runtime_work.shutdown(CONFIG["deadlineMs"] / 1000)
         assert report.drained

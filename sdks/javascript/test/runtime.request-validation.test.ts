@@ -90,7 +90,7 @@ test("metadata must be a string map", async () => {
         assert.equal(response.status, 400);
         assert.deepEqual(await response.json(), {
             error: {
-                code: "INVALID_REQUEST",
+                code: "INVALID_JSON",
                 message: "Invocation metadata must be a string map",
             },
         });

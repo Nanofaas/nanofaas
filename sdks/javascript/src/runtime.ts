@@ -105,8 +105,9 @@ const CANONICAL_RUNTIME_ERRORS: ErrorInfo[] = [
     INVALID_RESPONSE_STATUS,
     EXECUTION_ID_REQUIRED,
     { code: "INVALID_JSON", message: "Request body must be valid JSON" },
-    { code: "INVALID_REQUEST", message: "Invocation metadata must be a string map" },
-    { code: "INVALID_REQUEST", message: "Invocation headers must be a string map" },
+    { code: "INVALID_JSON", message: "Request body must be a JSON invocation envelope" },
+    { code: "INVALID_JSON", message: "Invocation metadata must be a string map" },
+    { code: "INVALID_JSON", message: "Invocation headers must be a string map" },
     { code: "NOT_FOUND", message: "Endpoint not found" },
     { code: "UNHANDLED_ERROR", message: "Internal server error" },
 ];
@@ -276,7 +277,7 @@ function resolveOptionalMetadata(
     message: string,
 ): Record<string, string> | undefined {
     if (value === undefined || value === null) return undefined;
-    if (!isMetadataRecord(value)) throw new NanofaasError("INVALID_REQUEST", message);
+    if (!isMetadataRecord(value)) throw new NanofaasError("INVALID_JSON", message);
     return value;
 }
 
@@ -295,7 +296,7 @@ function normalizeInvocationRequest(payload: unknown): InvocationRequest {
             ...(headers === undefined ? {} : { headers }),
         };
     }
-    return { input: payload as JsonValue };
+    throw new NanofaasError("INVALID_JSON", "Request body must be a JSON invocation envelope");
 }
 
 function writeJson(
@@ -514,8 +515,7 @@ function statusCodeForError(info: ErrorInfo): number {
     if (info.code === INPUT_TOO_LARGE.code) return 413;
     if (info.code === BODY_TIMEOUT.code) return 408;
     if (info.code === RUNTIME_STOPPING.code) return 503;
-    if (info.code === "INVALID_JSON" || info.code === "INVALID_REQUEST"
-        || info.code === EXECUTION_ID_REQUIRED.code) return 400;
+    if (info.code === "INVALID_JSON" || info.code === EXECUTION_ID_REQUIRED.code) return 400;
     return 500;
 }
 

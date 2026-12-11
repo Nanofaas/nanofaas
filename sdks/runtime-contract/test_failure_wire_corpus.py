@@ -27,6 +27,9 @@ def test_failure_corpus_completes_warm_invocations_over_http_only():
     malformed = data['contractDefinitions']['malformed-invocation-json']
     assert (malformed['httpStatus'], malformed['errorCode'], malformed['handlerStarted']) == (400, 'INVALID_JSON', False)
     assert data['invocationEnvelope']['malformedExecutionIds'] == ['present', 'absent']
+    # Incomplete JSON, then valid JSON that is not an invocation envelope: one answer for all.
+    assert data['invocationEnvelope']['malformedBodies'] == [
+        '{', '[]', 'null', '{"input":null,"metadata":"not-an-object"}']
     assert 'malformedCallbackRuntimes' not in data['invocationEnvelope']
 
 
@@ -39,6 +42,9 @@ MUTATIONS = {
     'missing-source': lambda d: d['callbackSources'].remove('none'),
     'legacy-runtime-list': lambda d: d['invocationEnvelope'].update(malformedCallbackRuntimes=['java-lite']),
     'missing-absent-id': lambda d: d['invocationEnvelope']['malformedExecutionIds'].remove('absent'),
+    'no-wrong-shape': lambda d: d['invocationEnvelope'].update(malformedBodies=['{']),
+    'valid-envelope-as-malformed': lambda d: d['invocationEnvelope']['malformedBodies'].append('{"input":1}'),
+    'complete-json-first': lambda d: d['invocationEnvelope']['malformedBodies'].reverse(),
     'callback-definition': lambda d: d['contractDefinitions'].update({'callback-io-timeout': {
         'httpStatus': 200, 'errorCode': None, 'handlerStarted': True, 'callbackRequests': 0}}),
     'attempt': lambda d: d['config'].update(dispatchAttempt=0),

@@ -95,6 +95,7 @@ async fn invoke(
     callback_url: &str,
     name: &str,
     with_id: bool,
+    malformed: &str,
 ) {
     let config = &corpus["config"];
     let mut expected = corpus["contractDefinitions"][name].clone();
@@ -105,12 +106,7 @@ async fn invoke(
     let before = served.starts.load(Ordering::SeqCst);
     let body = match name {
         "ingress-io-timeout" => Body::new(PendingBody),
-        "malformed-invocation-json" => Body::from(
-            corpus["invocationEnvelope"]["malformed"]
-                .as_str()
-                .unwrap()
-                .to_owned(),
-        ),
+        "malformed-invocation-json" => Body::from(malformed.to_owned()),
         _ => Body::from(corpus["invocationEnvelope"]["valid"].to_string()),
     };
     let mut request = invoke_request(body);
@@ -145,7 +141,7 @@ async fn invoke(
     assert_eq!(
         status,
         expected["httpStatus"].as_u64().unwrap(),
-        "{source}/{name}/{with_id}: {body}"
+        "{source}/{name}/{with_id} {malformed}: {body}"
     );
     assert_eq!(
         served.starts.load(Ordering::SeqCst) != before,
@@ -157,7 +153,7 @@ async fn invoke(
     } else {
         assert_eq!(
             body["error"]["code"], expected["errorCode"],
-            "{source}/{name}/{with_id}"
+            "{source}/{name}/{with_id} {malformed}"
         );
         assert!(
             body["error"]["message"]
@@ -200,19 +196,33 @@ async fn executes_shared_failure_lifecycles_over_http_only() {
             } else {
                 &plain
             };
-            let ids: Vec<bool> = if name == "malformed-invocation-json" {
-                corpus["invocationEnvelope"]["malformedExecutionIds"]
+            let envelope_cases = &corpus["invocationEnvelope"];
+            let cases: Vec<(bool, &str)> = if name == "malformed-invocation-json" {
+                let ids = envelope_cases["malformedExecutionIds"].as_array().unwrap();
+                envelope_cases["malformedBodies"]
                     .as_array()
                     .unwrap()
                     .iter()
-                    .map(|id| id == "present")
+                    .flat_map(|body| {
+                        ids.iter()
+                            .map(|id| (id == "present", body.as_str().unwrap()))
+                    })
                     .collect()
             } else {
-                vec![true]
+                vec![(true, "")]
             };
-            for with_id in ids {
-                invoke(&corpus, served, source, &callback_url, name, with_id).await;
-                invoke(&corpus, &plain, source, &callback_url, follow_up, true).await;
+            for (with_id, malformed) in cases {
+                invoke(
+                    &corpus,
+                    served,
+                    source,
+                    &callback_url,
+                    name,
+                    with_id,
+                    malformed,
+                )
+                .await;
+                invoke(&corpus, &plain, source, &callback_url, follow_up, true, "").await;
             }
         }
         for served in [&plain, &envelope] {

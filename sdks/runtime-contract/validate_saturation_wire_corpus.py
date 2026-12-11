@@ -314,14 +314,25 @@ def validate_failure_document(document: Any) -> None:
     for key in ("bodyReadTimeoutMs", "handlerTimeoutMs"):
         if config[key] >= config["deadlineMs"]:
             fail(f"$/config/{key}", "must expire within the harness deadline")
-    envelope = exact_keys(root["invocationEnvelope"], {"valid", "malformed", "malformedExecutionIds"},
+    envelope = exact_keys(root["invocationEnvelope"], {"valid", "malformedBodies", "malformedExecutionIds"},
         "$/invocationEnvelope")
     valid = exact_keys(envelope["valid"], {"input", "metadata", "headers"}, "$/invocationEnvelope/valid")
     for field in ("metadata", "headers"):
         for key, value in object_map(valid[field], f"$/invocationEnvelope/valid/{field}", nonempty=True).items():
             string(value, f"$/invocationEnvelope/valid/{field}/{key}")
-    if envelope["malformed"] != "{":
-        fail("$/invocationEnvelope/malformed", "must contain incomplete JSON")
+    bodies = envelope["malformedBodies"]
+    if not isinstance(bodies, list) or bodies[:1] != ["{"]:
+        fail("$/invocationEnvelope/malformedBodies", "must start with incomplete JSON")
+    if len(bodies) < 2:
+        fail("$/invocationEnvelope/malformedBodies", "must include valid JSON of the wrong shape")
+    for index, body in enumerate(bodies[1:], 1):
+        path = f"$/invocationEnvelope/malformedBodies/{index}"
+        try:
+            value = json.loads(string(body, path))
+        except json.JSONDecodeError:
+            fail(path, "must be complete JSON of the wrong shape")
+        if is_envelope(value):
+            fail(path, "must not be a valid invocation envelope")
     if envelope["malformedExecutionIds"] != ["present", "absent"]:
         fail("$/invocationEnvelope/malformedExecutionIds", "must cover a present and an absent execution ID")
     definitions = exact_keys(root["contractDefinitions"], set(FAILURE_CASES), "$/contractDefinitions")
@@ -703,6 +714,12 @@ def indexed_expected(value: Any, request_ids: set[str], keys: set[str],
     if set(result) != request_ids:
         fail(path, "must contain one entry per request")
     return result
+
+
+def is_envelope(value: Any) -> bool:
+    """A JSON object whose metadata and headers are absent, null or objects; unknown keys are allowed."""
+    return isinstance(value, dict) and all(
+        isinstance(value.get(field), (dict, type(None))) for field in ("metadata", "headers"))
 
 
 def resolve_path(context: Any, path: str) -> Any:

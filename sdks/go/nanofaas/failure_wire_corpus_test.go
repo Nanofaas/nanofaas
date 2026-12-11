@@ -22,7 +22,7 @@ type failureCorpus struct {
 	SuccessOutput      map[string]any
 	InvocationEnvelope struct {
 		Valid                 json.RawMessage
-		Malformed             string
+		MalformedBodies       []string `json:"malformedBodies"`
 		MalformedExecutionIDs []string `json:"malformedExecutionIds"`
 	}
 	Config struct {
@@ -101,7 +101,7 @@ func TestSharedFailureWireCorpus(t *testing.T) {
 				}
 				return corpus.SuccessOutput, nil
 			})
-			invoke := func(t *testing.T, name string, withID bool) {
+			invoke := func(t *testing.T, name string, withID bool, malformed string) {
 				t.Helper()
 				expected := corpus.ContractDefinitions[name]
 				mu.Lock()
@@ -112,7 +112,7 @@ func TestSharedFailureWireCorpus(t *testing.T) {
 				if name == "ingress-io-timeout" {
 					body = &blockingBody{closed: make(chan struct{})}
 				} else if name == "malformed-invocation-json" {
-					body = strings.NewReader(corpus.InvocationEnvelope.Malformed)
+					body = strings.NewReader(malformed)
 				}
 				req := httptest.NewRequest("POST", "/invoke", body)
 				if withID {
@@ -127,7 +127,7 @@ func TestSharedFailureWireCorpus(t *testing.T) {
 				rt.Handler().ServeHTTP(rec, req)
 				started := starts.Load() != before
 				if rec.Code != expected.HTTPStatus || started != expected.HandlerStarted {
-					t.Fatalf("%s: status=%d started=%v body=%s", name, rec.Code, started, rec.Body.String())
+					t.Fatalf("%s %q: status=%d started=%v body=%s", name, malformed, rec.Code, started, rec.Body.String())
 				}
 				var response map[string]any
 				if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
@@ -141,21 +141,27 @@ func TestSharedFailureWireCorpus(t *testing.T) {
 				}
 				e, _ := response["error"].(map[string]any)
 				if e == nil || e["code"] != *expected.ErrorCode || e["message"] == "" || e["message"] == nil {
-					t.Fatalf("%s: error=%v", name, response)
+					t.Fatalf("%s %q: error=%v", name, malformed, response)
 				}
 			}
 			for name := range corpus.ContractDefinitions {
 				t.Run(name, func(t *testing.T) {
-					ids := []bool{true}
+					type attempt struct {
+						withID    bool
+						malformed string
+					}
+					attempts := []attempt{{withID: true}}
 					if name == "malformed-invocation-json" {
-						ids = nil
-						for _, id := range corpus.InvocationEnvelope.MalformedExecutionIDs {
-							ids = append(ids, id == "present")
+						attempts = nil
+						for _, body := range corpus.InvocationEnvelope.MalformedBodies {
+							for _, id := range corpus.InvocationEnvelope.MalformedExecutionIDs {
+								attempts = append(attempts, attempt{id == "present", body})
+							}
 						}
 					}
-					for _, withID := range ids {
-						invoke(t, name, withID)
-						invoke(t, "success", true)
+					for _, a := range attempts {
+						invoke(t, name, a.withID, a.malformed)
+						invoke(t, "success", true, "")
 					}
 				})
 			}

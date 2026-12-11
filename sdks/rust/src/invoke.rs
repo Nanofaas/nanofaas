@@ -125,7 +125,11 @@ async fn admit(shared: &Arc<Shared>, request: Request) -> Result<Admitted, Respo
     // always INVALID_JSON, with or without an id.
     let body = read_body(body, &parts.headers, shared).await?;
     handler_reservation.retain_input(body.len());
-    let wire: WireRequest = serde_json::from_slice(&body).map_err(invalid_body)?;
+    // serde also reads a struct from a JSON array: only an object is an envelope.
+    if body.iter().find(|b| !b.is_ascii_whitespace()) != Some(&b'{') {
+        return Err(invalid_body());
+    }
+    let wire: WireRequest = serde_json::from_slice(&body).map_err(|_| invalid_body())?;
     let Some(execution_id) = execution_id else {
         return Err(legacy_error(
             StatusCode::BAD_REQUEST,
@@ -447,17 +451,13 @@ fn malformed() -> Response {
     legacy_error(StatusCode::BAD_REQUEST, "Malformed request body")
 }
 
-/// A body that is not JSON is INVALID_JSON; JSON of the wrong shape keeps the legacy answer.
-fn invalid_body(error: serde_json::Error) -> Response {
-    if error.is_syntax() || error.is_eof() {
-        runtime_error(
-            StatusCode::BAD_REQUEST,
-            "INVALID_JSON",
-            "Invocation body is not valid JSON",
-        )
-    } else {
-        malformed()
-    }
+/// A body that is not a JSON invocation envelope, whatever the reason.
+fn invalid_body() -> Response {
+    runtime_error(
+        StatusCode::BAD_REQUEST,
+        "INVALID_JSON",
+        "Invocation body is not a JSON invocation envelope",
+    )
 }
 #[cfg(test)]
 mod admission_tests {
@@ -707,11 +707,13 @@ mod admission_tests {
         })
         .await;
         let invalid_json = json!({"error": {"code": "INVALID_JSON",
-                                           "message": "Invocation body is not valid JSON"}});
+                                           "message": "Invocation body is not a JSON invocation envelope"}});
         let without_id = Request::post("/invoke").body(Body::from("{")).unwrap();
         for (request, expected) in [
             (invoke_request("{not json"), invalid_json.clone()),
-            (without_id, invalid_json),
+            (without_id, invalid_json.clone()),
+            (invoke_request("[]"), invalid_json.clone()),
+            (invoke_request(r#"{"metadata":"x"}"#), invalid_json),
             (
                 invoke_request(r#"{"input":{"name":42}}"#),
                 json!({"error": "Malformed request body"}),

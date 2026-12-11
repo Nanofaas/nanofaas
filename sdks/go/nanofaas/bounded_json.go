@@ -19,7 +19,7 @@ import (
 var (
 	errPayloadTooLarge      = errors.New("serialized payload exceeds limit")
 	errJSONSerialization    = errors.New("JSON serialization failed")
-	errInvalidJSON          = errors.New("invocation body is not valid JSON")
+	errInvalidJSON          = errors.New("invocation body is not a JSON invocation envelope")
 	errCustomJSONMarshaler  = errors.New("custom JSON marshaler is not supported by bounded encoding")
 	errJSONTraversalTooDeep = errors.New("JSON value exceeds bounded traversal depth")
 	jsonMarshalerType       = reflect.TypeFor[json.Marshaler]()
