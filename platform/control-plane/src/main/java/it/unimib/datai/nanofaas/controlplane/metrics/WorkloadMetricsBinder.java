@@ -1,4 +1,6 @@
-package it.unimib.datai.nanofaas.workloadmetrics;
+package it.unimib.datai.nanofaas.controlplane.metrics;
+
+import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadMetricsSource;
 
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.Meter;

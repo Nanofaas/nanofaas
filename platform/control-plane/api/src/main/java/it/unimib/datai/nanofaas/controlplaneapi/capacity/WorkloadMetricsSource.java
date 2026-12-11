@@ -1,4 +1,4 @@
-package it.unimib.datai.nanofaas.workloadmetrics;
+package it.unimib.datai.nanofaas.controlplaneapi.capacity;
 
 public interface WorkloadMetricsSource {
     int queueDepth(String functionName);

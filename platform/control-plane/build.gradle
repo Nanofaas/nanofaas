@@ -25,23 +25,16 @@ if (selectedOptionalControlPlaneModuleNames.contains('containerd-deployment-prov
 dependencies {
     implementation project(':common')
     implementation project(':logging-runtime')
-    implementation project(':control-plane-api')
+    api project(':control-plane-api')
     implementation project(':execution-runtime-api')
     implementation project(':offload-api')
     implementation project(':sync-queue-api')
     implementation project(':deployment-provider-api')
     implementation project(':forecasting-api')
-    // api, not implementation (Task 10 step 4, issue #208): control-plane's own PUBLIC types
-    // (ExecutionCompletionHandler, InvocationExecutionFactory, ...) reference ExecutionRecord,
-    // ExecutionStore and friends directly, so execution-runtime is part of this module's ABI.
-    // A downstream test-only consumer (testImplementation project(':control-plane'), as
-    // :offload and :concurrency-control do) needs these on its own compile classpath; the same
-    // shape as the Caffeine/Micrometer fix already applied in execution-runtime's own build.gradle.
-    api project(':execution-runtime')
+    implementation project(':execution-runtime')
     testFixturesApi(testFixtures(project(':execution-runtime')))
     // RegistryFixtures builds the production FunctionCatalog, which takes an ObjectMapper.
     testFixturesImplementation 'tools.jackson.core:jackson-databind'
-    implementation project(':workload-metrics')
     implementation 'com.github.ben-manes.caffeine:caffeine'
     selectedOptionalControlPlaneModuleProjects.each { moduleProject ->
         runtimeOnly project(moduleProject.path)
@@ -129,7 +122,7 @@ graalvmNative {
             // Kubernetes-oriented optional modules may still rely on SnakeYAML charsets.
             buildArgs.add('-H:+AddAllCharsets')
             // An executable, explicitly. This module applies `java-library` (Task 10 step 4,
-            // d456915f, so `api project(':execution-runtime')` exists alongside the Boot plugin),
+            // d456915f, with a compile API alongside the Boot plugin),
             // and native-build-tools 1.1.6's NativeImagePlugin.configureJavaProject registers
             // plugins.withId("java-library") -> options.getSharedLibrary().convention(true) --
             // a shared library, where the otherwise-identical plain `java` project gets the false

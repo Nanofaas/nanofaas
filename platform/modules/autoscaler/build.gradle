@@ -15,12 +15,12 @@ dependencies {
     implementation project(':control-plane-api')
     implementation project(':execution-runtime-api')
     implementation project(':deployment-provider-api')
-    implementation project(':workload-metrics')
 
     implementation 'org.springframework.boot:spring-boot-starter'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
 
     testImplementation project(':control-plane')
+    testImplementation project(':execution-runtime')
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-webflux'
     // The queue provider supplies WorkloadMetricsSource, which is what

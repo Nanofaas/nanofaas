@@ -1,4 +1,4 @@
-package it.unimib.datai.nanofaas.workloadmetrics;
+package it.unimib.datai.nanofaas.controlplane.metrics;
 
 public final class WorkloadMetricNames {
     public static final String QUEUE_DEPTH = "function_queue_depth";

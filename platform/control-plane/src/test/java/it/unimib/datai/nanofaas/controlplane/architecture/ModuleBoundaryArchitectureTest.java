@@ -31,16 +31,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ModuleBoundaryArchitectureTest {
     private static final String ROOT = "it.unimib.datai.nanofaas.";
-    private static final String SYNC_CONFIGURATION = ROOT + "modules.syncqueue.SyncQueueConfiguration";
-    private static final String ENQUEUER = ROOT + "controlplane.service.EngineInvocationEnqueuer";
-    private static final Set<String> SYNC_TARGETS = Set.of(
-            ROOT + "controlplane.service.EngineSyncQueueGateway",
-            ENQUEUER + "$AdmissionProfile",
-            ENQUEUER,
-            ROOT + "execution.SchedulerEngine",
-            ROOT + "execution.PendingWorkStore",
-            ROOT + "execution.admission.SyncQueueAdmissionController",
-            ROOT + "execution.admission.WaitEstimator");
     private static final Map<String, String> MODULE_PACKAGES = Map.ofEntries(
             Map.entry("async-queue", ROOT + "modules.asyncqueue"),
             Map.entry("sync-queue", ROOT + "modules.syncqueue"),
@@ -85,7 +75,7 @@ class ModuleBoundaryArchitectureTest {
     }
 
     static ArchCondition<JavaClass> moduleDependencyCondition() {
-        return new ArchCondition<>("depend on contracts and shared libraries, with explicit composition pairs") {
+        return new ArchCondition<>("depend on contracts and shared libraries") {
             @Override
             public void check(JavaClass origin, ConditionEvents events) {
                 for (var dependency : origin.getDirectDependenciesFromSelf()) {
@@ -97,25 +87,13 @@ class ModuleBoundaryArchitectureTest {
                             || CoreArchitectureTest.isRuntimeSource(source);
                     boolean unresolved = source == null && (target.getName().startsWith(ROOT + "controlplane.")
                             || target.getName().startsWith(ROOT + "execution."));
-                    boolean approved = isApprovedCompositionPair(origin.getName(), target.getName());
-                    // The enclosing type appears in enum metadata. A real access to it is forbidden.
-                    if (approved && target.getName().equals(ENQUEUER)) {
-                        approved = dependency.getDescription().startsWith("Class <" + origin.getName()
-                                + "> depends on <" + ENQUEUER + ">")
-                                && origin.getAccessesFromSelf().stream()
-                                .noneMatch(access -> access.getTargetOwner().getName().equals(ENQUEUER));
-                    }
-                    if (sibling || unresolved || (implementation && !approved)) {
+                    if (sibling || unresolved || implementation) {
                         events.add(SimpleConditionEvent.violated(dependency,
                                 dependency.getDescription() + (unresolved ? " (internal target source unresolved)" : "")));
                     }
                 }
             }
         };
-    }
-
-    static boolean isApprovedCompositionPair(String originName, String targetName) {
-        return originName.equals(SYNC_CONFIGURATION) && SYNC_TARGETS.contains(targetName);
     }
 
     static void assertSelectedModulesPresent(JavaClasses subjects, Set<String> selectedModules) {
@@ -166,10 +144,8 @@ class ModuleBoundaryArchitectureTest {
     }
 
     @Test
-    void rejectsConfigurationNameImpostor() {
+    void syncQueueConfigurationHasNoExemption() {
         assertRejected(SyncQueueConfiguration.class, "EngineSyncQueueGateway");
-        assertThat(isApprovedCompositionPair("it.unimib.datai.nanofaas.modules.syncqueue.SyncQueueConfiguration",
-                FunctionService.class.getName())).isFalse();
     }
 
     @Test

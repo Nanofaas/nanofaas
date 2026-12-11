@@ -3,8 +3,8 @@ package it.unimib.datai.nanofaas.modules.concurrencycontrol;
 import it.unimib.datai.nanofaas.common.model.ConcurrencyControlConfig;
 import it.unimib.datai.nanofaas.common.model.ConcurrencyControlMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
-import it.unimib.datai.nanofaas.workloadmetrics.WorkloadCapacityController;
-import it.unimib.datai.nanofaas.workloadmetrics.WorkloadMetricsSource;
+import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadCapacityController;
+import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadMetricsSource;
 
 /**
  * Computes the limit a function needs, from what the caller experiences rather than from service

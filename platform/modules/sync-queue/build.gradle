@@ -15,23 +15,11 @@ dependencies {
     implementation project(':execution-runtime-api')
     implementation project(':sync-queue-api')
     implementation project(':runtime-config-api')
-    implementation project(':workload-metrics')
-    // Task 8 (issue #208): EngineSyncQueueGateway composes this module's own admission
-    // collaborators (WaitEstimator, SyncQueueAdmissionController) onto the shared engine, so
-    // this module now depends on control-plane and execution-runtime directly instead of only
-    // on their test classpath. async-queue and sync-queue now share one classpath by design —
-    // the ambiguity this comment used to warn about (two schedulers, two WorkloadCapacityController
-    // beans) is exactly what SchedulerConfiguration's single-bean composition removes.
-    // compileOnly, not implementation: :control-plane is the host that loads this module, so a
-    // runtime edge would pack its own plain jar into its bootJar (BOOT-INF/lib) as a duplicate
-    // of BOOT-INF/classes.
-    compileOnly project(':control-plane')
-    implementation project(':execution-runtime')
-
     implementation 'org.springframework.boot:spring-boot-starter'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
 
     testImplementation project(':control-plane')
+    testImplementation project(':execution-runtime')
     testImplementation(testFixtures(project(':control-plane')))
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-webflux'

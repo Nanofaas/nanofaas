@@ -1,4 +1,4 @@
-package it.unimib.datai.nanofaas.modules.syncqueue;
+package it.unimib.datai.nanofaas.controlplane.service;
 
 import it.unimib.datai.nanofaas.execution.admission.WaitEstimator;
 import org.junit.jupiter.api.Test;
@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Task 13b (issue #208): the successor of {@code SyncSchedulerMaintenanceTest}. That test drove
  * the retired {@code SyncScheduler} only to make it run the estimator's timed maintenance from
- * its own tick loop; the loop is deleted and {@link SyncQueueConfiguration
+ * its own tick loop; the loop is deleted and {@link SchedulerConfiguration
  * #syncQueueEstimatorMaintenance} owns that job now, so this drives the real production bean
  * instead. Same property, same assertions: while the bean is alive an idle function's state is
  * dropped once it has no dispatch left in the configured window, and once the bean is shut down
@@ -31,7 +31,7 @@ class SyncQueueEstimatorMaintenanceTest {
         assertEquals(1, estimator.retentionSnapshot().functionStates());
 
         ScheduledExecutorService maintenance =
-                new SyncQueueConfiguration().syncQueueEstimatorMaintenance(estimator);
+                new SchedulerConfiguration().syncQueueEstimatorMaintenance(estimator);
         try {
             awaitTrue(() -> estimator.retentionSnapshot().functionStates() == 0,
                     Duration.ofSeconds(2));

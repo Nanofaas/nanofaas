@@ -6,8 +6,8 @@ import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionRegistrationLis
 import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView;
 import it.unimib.datai.nanofaas.controlplaneapi.scheduler.SchedulerExecutors;
 import it.unimib.datai.nanofaas.controlplaneapi.service.InvocationObservations;
-import it.unimib.datai.nanofaas.workloadmetrics.WorkloadCapacityController;
-import it.unimib.datai.nanofaas.workloadmetrics.WorkloadMetricsSource;
+import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadCapacityController;
+import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadMetricsSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfigureAfter;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;

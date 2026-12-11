@@ -19,13 +19,13 @@ dependencies {
     implementation project(':control-plane-api')
     implementation project(':execution-runtime-api')
     implementation project(':deployment-provider-api')
-    implementation project(':workload-metrics')
 
     implementation 'org.springframework.boot:spring-boot-starter'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
     implementation 'io.micrometer:micrometer-core'
 
     testImplementation project(':control-plane')
+    testImplementation project(':execution-runtime')
     testImplementation(testFixtures(project(':control-plane')))
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-webflux'

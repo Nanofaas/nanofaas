@@ -35,7 +35,6 @@ includeBuild('tools/build-tests') {
 
 include('container-deployment-runtime'); project(':container-deployment-runtime').projectDir = file('platform/modules/deployment-provider/container-runtime')
 include('common');            project(':common').projectDir = file('shared/java/common')
-include('workload-metrics');  project(':workload-metrics').projectDir = file('platform/libs/workload-metrics')
 include(':sdks:java');        project(':sdks:java').projectDir = file('sdks/java')
 include('control-plane-api'); project(':control-plane-api').projectDir = file('platform/control-plane/api')
 include('execution-runtime-api'); project(':execution-runtime-api').projectDir = file('platform/modules/execution-runtime/api')

@@ -14,7 +14,6 @@ dependencies {
     // scheduling strategy implements execution-runtime-api and needs nothing else of ours.
     implementation project(':common')
     implementation project(':execution-runtime-api')
-    implementation project(':workload-metrics')
 
     implementation 'org.springframework.boot:spring-boot-starter'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'

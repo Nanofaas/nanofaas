@@ -855,7 +855,7 @@
     private static final java.lang.String SUCCESS_TAG;
 }
 
--keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.workloadmetrics.WorkloadMetricsBinder {
+-keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.controlplane.metrics.WorkloadMetricsBinder {
     private static final java.lang.String FUNCTION_TAG;
 }
 
@@ -880,7 +880,7 @@
     static final java.lang.String ANNOTATION_PORT;
 }
 
--keep,includedescriptorclasses class it.unimib.datai.nanofaas.workloadmetrics.WorkloadMetricNames {
+-keep,includedescriptorclasses class it.unimib.datai.nanofaas.controlplane.metrics.WorkloadMetricNames {
     private <init>();
     public static final java.lang.String QUEUE_DEPTH;
     public static final java.lang.String IN_FLIGHT;
