@@ -7,8 +7,4 @@ import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
 public interface RetryScheduler {
     /** False/throw leaves cleanup with the caller; after true, late refusal calls onRejected once. */
     boolean enqueue(InvocationTask task, java.time.Instant notBefore, Runnable onRejected);
-
-    static RetryScheduler unavailable() {
-        return (task, notBefore, onRejected) -> false;
-    }
 }

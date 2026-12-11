@@ -5,9 +5,10 @@ import it.unimib.datai.nanofaas.common.model.InvocationResult;
 import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
 import reactor.core.publisher.Mono;
 
-final class NoOpOffloadGateway implements OffloadGateway {
+/** The core's {@link OffloadGateway} when the offload module is not selected. */
+public final class NoOpOffloadGateway implements OffloadGateway {
 
-    static final NoOpOffloadGateway INSTANCE = new NoOpOffloadGateway();
+    public static final NoOpOffloadGateway INSTANCE = new NoOpOffloadGateway();
 
     private NoOpOffloadGateway() {
     }

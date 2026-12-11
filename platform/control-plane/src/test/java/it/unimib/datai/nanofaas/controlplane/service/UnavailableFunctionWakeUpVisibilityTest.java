@@ -59,7 +59,7 @@ class UnavailableFunctionWakeUpVisibilityTest {
         when(provider.supports(any())).thenReturn(true);
         when(provider.provision(any())).thenReturn(new ProvisionResult("http://fn/invoke", "k8s"));
         FunctionService service = RegistryFixtures.functionService(
-                registry, new FunctionDefaults(1_000, 1, 10, 0), ImageValidator.noOp(), List.of(),
+                registry, new FunctionDefaults(1_000, 1, 10, 0), _ -> { }, List.of(),
                 new DeploymentProviderResolver(List.of(provider), new DeploymentProperties(null)));
         FunctionSpec function = function();
         service.register(function);

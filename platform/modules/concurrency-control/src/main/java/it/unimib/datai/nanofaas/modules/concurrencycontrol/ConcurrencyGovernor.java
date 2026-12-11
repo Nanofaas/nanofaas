@@ -8,7 +8,7 @@ import it.unimib.datai.nanofaas.controlplane.deployment.ReplicaObservation;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionCatalogView;
 import it.unimib.datai.nanofaas.controlplane.registry.ManagedReplicaControl;
 import it.unimib.datai.nanofaas.controlplane.registry.RegisteredFunction;
-import it.unimib.datai.nanofaas.controlplane.scheduler.SchedulerLifecycleSupport;
+import it.unimib.datai.nanofaas.controlplane.scheduler.SchedulerExecutors;
 import it.unimib.datai.nanofaas.controlplane.service.InvocationObservations;
 import it.unimib.datai.nanofaas.workloadmetrics.WorkloadCapacityController;
 import it.unimib.datai.nanofaas.workloadmetrics.WorkloadMetricsSource;
@@ -48,6 +48,7 @@ public class ConcurrencyGovernor implements SmartLifecycle {
     private final BudgetedConcurrencyController budgetedController;
     private final SojournConcurrencyController sojournController;
     private final InstantSource clock;
+    private final SchedulerExecutors schedulerExecutors;
     private final AtomicBoolean running = new AtomicBoolean(false);
     private ScheduledExecutorService executor;
 
@@ -62,11 +63,12 @@ public class ConcurrencyGovernor implements SmartLifecycle {
                                ManagedReplicaControl deploymentCoordinator,
                                WorkloadMetricsSource metricsSource,
                                WorkloadCapacityController capacityController,
-                               ConcurrencyControlMetrics concurrencyMetrics) {
+                               ConcurrencyControlMetrics concurrencyMetrics,
+                               SchedulerExecutors schedulerExecutors) {
         this(registry, metrics,
                 new ConcurrencyControllers(coordinator, new BudgetedConcurrencyController()),
                 properties, deploymentCoordinator, metricsSource, capacityController, concurrencyMetrics,
-                InstantSource.system());
+                InstantSource.system(), schedulerExecutors);
     }
 
     /**
@@ -94,7 +96,8 @@ public class ConcurrencyGovernor implements SmartLifecycle {
                                WorkloadMetricsSource metricsSource,
                                WorkloadCapacityController capacityController,
                                ConcurrencyControlMetrics concurrencyMetrics,
-                               InstantSource clock) {
+                               InstantSource clock,
+                               SchedulerExecutors schedulerExecutors) {
         this.registry = registry;
         this.metrics = metrics;
         this.coordinator = controllers.perFunction();
@@ -106,6 +109,7 @@ public class ConcurrencyGovernor implements SmartLifecycle {
         this.capacityController = capacityController;
         this.concurrencyMetrics = concurrencyMetrics;
         this.clock = clock;
+        this.schedulerExecutors = schedulerExecutors;
     }
 
     @Override
@@ -125,7 +129,7 @@ public class ConcurrencyGovernor implements SmartLifecycle {
     @Override
     public void stop() {
         if (running.compareAndSet(true, false)) {
-            SchedulerLifecycleSupport.shutdownExecutor(executor, log, "ConcurrencyGovernor");
+            schedulerExecutors.shutdown(executor, log, "ConcurrencyGovernor");
         }
     }
 

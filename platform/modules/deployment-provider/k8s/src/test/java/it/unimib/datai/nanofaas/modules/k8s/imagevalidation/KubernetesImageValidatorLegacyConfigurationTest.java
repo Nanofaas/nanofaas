@@ -13,6 +13,8 @@ import org.springframework.context.annotation.Fallback;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class KubernetesImageValidatorLegacyConfigurationTest {
+    /** Stands in for the core fallback, which this module cannot see. */
+    private static final ImageValidator CORE_FALLBACK = _ -> { };
 
     @Test
     void moduleBeanOverridesCoreDefaultWhenKubernetesPropertiesPresent() {
@@ -35,7 +37,7 @@ class KubernetesImageValidatorLegacyConfigurationTest {
             context.register(DefaultImageValidatorConfiguration.class, KubernetesImageValidatorConfiguration.class);
             context.refresh();
 
-            assertThat(context.getBean(ImageValidator.class)).isSameAs(ImageValidator.noOp());
+            assertThat(context.getBean(ImageValidator.class)).isSameAs(CORE_FALLBACK);
             assertThat(context.getBeansOfType(KubernetesImageValidator.class)).isEmpty();
         }
     }
@@ -46,7 +48,7 @@ class KubernetesImageValidatorLegacyConfigurationTest {
         @Fallback
         @ConditionalOnMissingBean(ImageValidator.class)
         ImageValidator imageValidator() {
-            return ImageValidator.noOp();
+            return CORE_FALLBACK;
         }
     }
 }

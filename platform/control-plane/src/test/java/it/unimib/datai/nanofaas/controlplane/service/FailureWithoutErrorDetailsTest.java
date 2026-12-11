@@ -43,7 +43,7 @@ class FailureWithoutErrorDetailsTest {
         var properties = ExecutionFixtures.properties(null, null, null);
         var store = ExecutionFixtures.store(properties, Ticker.systemTicker());
         var coordinator = AttemptFixtures.coordinator(store, new FunctionCapacityRegistry(),
-                RetryScheduler.unavailable(), mock(AttemptTransport.class), mock(AttemptObserver.class));
+                (_, _, _) -> false, mock(AttemptTransport.class), mock(AttemptObserver.class));
         var spec = new FunctionSpec("fn", "image", null, null, null,
                 30_000, 1, 10, 0, "http://function", ExecutionMode.EXTERNAL, null, null, null);
         var task = new InvocationTask("bare-failure", "fn", spec, new InvocationRequest("input", Map.of()),

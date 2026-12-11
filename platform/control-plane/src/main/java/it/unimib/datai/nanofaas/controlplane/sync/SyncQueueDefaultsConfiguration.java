@@ -12,7 +12,7 @@ class SyncQueueDefaultsConfiguration {
     @Bean
     @ConditionalOnMissingBean(SyncQueueGateway.class)
     SyncQueueGateway syncQueueGateway() {
-        return SyncQueueGateway.noOp();
+        return NoOpSyncQueueGateway.INSTANCE;
     }
 
     @Bean
@@ -24,6 +24,6 @@ class SyncQueueDefaultsConfiguration {
     @Bean
     @Fallback
     SyncQueueConfigSource syncQueueConfigSource(SyncQueueRuntimeDefaults defaults) {
-        return SyncQueueConfigSource.fixed(defaults);
+        return new FixedSyncQueueConfigSource(defaults);
     }
 }

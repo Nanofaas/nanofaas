@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.modules.concurrencycontrol;
 
+import it.unimib.datai.nanofaas.controlplane.scheduler.BoundedSchedulerExecutors;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.service.ServiceFixtures;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
@@ -84,7 +85,8 @@ class SojournRetryTimeoutMixTest {
                 metricsSource,
                 metricsSource,
                 concurrencyMetrics,
-                () -> Instant.ofEpochMilli(governorClock.getAndAdd(5_000)));
+                () -> Instant.ofEpochMilli(governorClock.getAndAdd(5_000)),
+                new BoundedSchedulerExecutors());
 
         // Baseline: fast, in-promise traffic — 50ms of service inside a 60ms total, promise 100ms.
         governor.governLoop();

@@ -43,7 +43,7 @@ class FunctionServiceConcurrencyTest {
         functionService = RegistryFixtures.functionService(
                 registry,
                 defaults,
-                ImageValidator.noOp(),
+                _ -> { },
                 List.of(),
                 new DeploymentProviderResolver(List.of(), new DeploymentProperties(null))
         );
@@ -160,7 +160,7 @@ class FunctionServiceConcurrencyTest {
         FunctionService localService = RegistryFixtures.functionService(
                 localRegistry,
                 defaults,
-                ImageValidator.noOp(),
+                _ -> { },
                 List.of(),
                 resolver(localProvider)
         );
@@ -213,7 +213,7 @@ class FunctionServiceConcurrencyTest {
         FunctionService localService = RegistryFixtures.functionService(
                 localRegistry,
                 defaults,
-                ImageValidator.noOp(),
+                _ -> { },
                 List.of(),
                 resolver(localProvider)
         );
@@ -267,7 +267,7 @@ class FunctionServiceConcurrencyTest {
         FunctionService localService = RegistryFixtures.functionService(
                 localRegistry,
                 defaults,
-                ImageValidator.noOp(),
+                _ -> { },
                 List.of(listener),
                 resolver(localProvider)
         );
@@ -326,7 +326,7 @@ class FunctionServiceConcurrencyTest {
         FunctionService localService = RegistryFixtures.functionService(
                 localRegistry,
                 defaults,
-                ImageValidator.noOp(),
+                _ -> { },
                 List.of(listener),
                 resolver(localProvider)
         );
@@ -385,7 +385,7 @@ class FunctionServiceConcurrencyTest {
         FunctionService localService = RegistryFixtures.functionService(
                 localRegistry,
                 defaults,
-                ImageValidator.noOp(),
+                _ -> { },
                 List.of(listener),
                 resolver(localProvider)
         );
@@ -454,7 +454,7 @@ class FunctionServiceConcurrencyTest {
             }
         };
         FunctionService localService = RegistryFixtures.functionService(localRegistry,
-                new FunctionDefaults(30000, 4, 100, 3), ImageValidator.noOp(), List.of(listener),
+                new FunctionDefaults(30000, 4, 100, 3), _ -> { }, List.of(listener),
                 new DeploymentProviderResolver(List.of(), new DeploymentProperties(null)));
         assertThat(localService.register(a)).isPresent();
 

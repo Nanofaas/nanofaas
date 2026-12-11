@@ -14,9 +14,9 @@ class SyncQueueDefaultsConfigurationTest {
             context.register(SyncQueueDefaultsConfiguration.class);
             context.refresh();
 
-            assertThat(context.getBean(SyncQueueGateway.class)).isSameAs(SyncQueueGateway.noOp());
+            assertThat(context.getBean(SyncQueueGateway.class)).isSameAs(NoOpSyncQueueGateway.INSTANCE);
             assertThat(context.getBean(SyncQueueRuntimeDefaults.class)).isEqualTo(SyncQueueRuntimeDefaults.defaults());
-            assertThat(context.getBean(SyncQueueConfigSource.class).getClass()).isEqualTo(SyncQueueConfigSource.fixed(SyncQueueRuntimeDefaults.defaults()).getClass());
+            assertThat(context.getBean(SyncQueueConfigSource.class)).isEqualTo(new FixedSyncQueueConfigSource(SyncQueueRuntimeDefaults.defaults()));
         }
     }
 
@@ -53,7 +53,7 @@ class SyncQueueDefaultsConfigurationTest {
         SyncQueueRuntimeDefaults runtimeDefaults = new SyncQueueRuntimeDefaults(
                 true, true, java.time.Duration.ofSeconds(3), java.time.Duration.ofSeconds(4), 5
         );
-        SyncQueueConfigSource configSource = SyncQueueConfigSource.fixed(runtimeDefaults);
+        SyncQueueConfigSource configSource = new FixedSyncQueueConfigSource(runtimeDefaults);
 
         try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
             context.registerBean(SyncQueueRuntimeDefaults.class, () -> runtimeDefaults);

@@ -12,6 +12,4 @@ public interface InvocationEnqueuer {
 
     /** Advisory early-refusal hint; enqueue remains authoritative. */
     default boolean isQueueFull(String functionName) { return false; }
-
-    static InvocationEnqueuer noOp() { return NoOpInvocationEnqueuer.INSTANCE; }
 }

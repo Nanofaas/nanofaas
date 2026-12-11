@@ -372,7 +372,7 @@ class FunctionApplicationPendingRecoveryTest {
         ManagedDeploymentProvider provider = provider();
         FunctionOperationLocks locks = spy(new FunctionOperationLocks());
         FunctionService service = RegistryFixtures.functionService(
-                registry, DEFAULTS, ImageValidator.noOp(), List.of(), resolver(provider), locks,
+                registry, DEFAULTS, _ -> { }, List.of(), resolver(provider), locks,
                 coordinator(registry, provider, locks));
         service.register(spec("fn"));
         CountDownLatch insideDeprovision = new CountDownLatch(1);
@@ -473,7 +473,7 @@ class FunctionApplicationPendingRecoveryTest {
     private static FunctionService service(FunctionRegistry registry,
                                            ManagedDeploymentProvider provider,
                                            FunctionRegistrationListener... listeners) {
-        return RegistryFixtures.functionService(registry, DEFAULTS, ImageValidator.noOp(), List.of(listeners), resolver(provider));
+        return RegistryFixtures.functionService(registry, DEFAULTS, _ -> { }, List.of(listeners), resolver(provider));
     }
 
     private static ManagedDeploymentCoordinator coordinator(FunctionRegistry registry,

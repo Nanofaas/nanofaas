@@ -18,15 +18,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * {@link SyncQueueRuntimeDefaults} rather than the module's own {@code SyncQueueProperties} record
  * this test used before the move: {@code execution-runtime} must not depend on an optional
  * module, even in tests, and {@code SyncQueueRuntimeDefaults} (control-plane-spi) is the exact
- * same data the module's {@code SyncQueueProperties.runtimeDefaults()} used to hand to
- * {@link SyncQueueConfigSource#fixed}. Every literal value below is unchanged from the original.
+ * same data the module's {@code SyncQueueProperties.runtimeDefaults()} used to hand to the
+ * core's fixed config source. {@link #configSource} is a local stand-in for that source, which
+ * this module cannot see. Every literal value below is unchanged from the original.
  */
 class SyncQueueAdmissionControllerTest {
 
     @Test
     void rejectsWhenDepthExceeded() {
         int maxDepth = 1;
-        SyncQueueConfigSource configSource = SyncQueueConfigSource.fixed(new SyncQueueRuntimeDefaults(
+        SyncQueueConfigSource configSource = configSource(new SyncQueueRuntimeDefaults(
                 true, false, Duration.ofSeconds(2), Duration.ofSeconds(2), 2));
         WaitEstimator estimator = new WaitEstimator(Duration.ofSeconds(10), 3);
         SyncQueueAdmissionController controller = new SyncQueueAdmissionController(configSource, maxDepth, estimator);
@@ -40,7 +41,7 @@ class SyncQueueAdmissionControllerTest {
     @Test
     void rejectsWhenEstimatedWaitTooHigh() {
         int maxDepth = 10;
-        SyncQueueConfigSource configSource = SyncQueueConfigSource.fixed(new SyncQueueRuntimeDefaults(
+        SyncQueueConfigSource configSource = configSource(new SyncQueueRuntimeDefaults(
                 true, true, Duration.ofSeconds(2), Duration.ofSeconds(2), 2));
         WaitEstimator estimator = new WaitEstimator(Duration.ofSeconds(10), 3);
         Instant now = Instant.parse("2026-02-01T00:00:10Z");
@@ -58,7 +59,7 @@ class SyncQueueAdmissionControllerTest {
     @Test
     void acceptsWhenUnderLimits() {
         int maxDepth = 10;
-        SyncQueueConfigSource configSource = SyncQueueConfigSource.fixed(new SyncQueueRuntimeDefaults(
+        SyncQueueConfigSource configSource = configSource(new SyncQueueRuntimeDefaults(
                 true, true, Duration.ofSeconds(30), Duration.ofSeconds(30), 2));
         WaitEstimator estimator = new WaitEstimator(Duration.ofSeconds(10), 3);
         Instant now = Instant.parse("2026-02-01T00:00:10Z");
@@ -91,7 +92,18 @@ class SyncQueueAdmissionControllerTest {
     }
 
     private static SyncQueueAdmissionController controllerWithMaxWait(Duration maxWait, WaitEstimator estimator) {
-        return new SyncQueueAdmissionController(SyncQueueConfigSource.fixed(new SyncQueueRuntimeDefaults(
+        return new SyncQueueAdmissionController(configSource(new SyncQueueRuntimeDefaults(
                 true, true, maxWait, Duration.ofSeconds(30), 2)), 10, estimator);
+    }
+
+    /** Serves the five getters from the case's values, as the core's fixed source does. */
+    private static SyncQueueConfigSource configSource(SyncQueueRuntimeDefaults values) {
+        return new SyncQueueConfigSource() {
+            @Override public boolean syncQueueEnabled() { return values.enabled(); }
+            @Override public boolean syncQueueAdmissionEnabled() { return values.admissionEnabled(); }
+            @Override public Duration syncQueueMaxEstimatedWait() { return values.maxEstimatedWait(); }
+            @Override public Duration syncQueueMaxQueueWait() { return values.maxQueueWait(); }
+            @Override public int syncQueueRetryAfterSeconds() { return values.retryAfterSeconds(); }
+        };
     }
 }

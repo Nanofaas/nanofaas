@@ -53,7 +53,7 @@ class AttemptCoordinatorTest {
         var record = ExecutionFixtures.record("remote-reject", task);
         var store = ExecutionFixtures.store(); store.put(record);
         var coordinator = AttemptFixtures.coordinator(store, new FunctionCapacityRegistry(),
-                RetryScheduler.unavailable(), mock(AttemptTransport.class), mock(AttemptObserver.class));
+                (_, _, _) -> false, mock(AttemptTransport.class), mock(AttemptObserver.class));
         var failure = new it.unimib.datai.nanofaas.controlplane.offload.OffloadFailedException(
                 "http://peer", 429, "1", "admission rejected");
         coordinator.failOffloadedExecution("remote-reject", failure);
@@ -72,7 +72,7 @@ class AttemptCoordinatorTest {
         record.markRunning();
         var store = ExecutionFixtures.store(); store.put(record);
         var coordinator = AttemptFixtures.coordinator(store, new FunctionCapacityRegistry(),
-                RetryScheduler.unavailable(), mock(AttemptTransport.class), mock(AttemptObserver.class));
+                (_, _, _) -> false, mock(AttemptTransport.class), mock(AttemptObserver.class));
         var result = new InvocationResult(false, null,
                 new it.unimib.datai.nanofaas.common.model.ErrorInfo("RUNTIME_HANDLER_SATURATED", "busy"),
                 429, java.util.Map.of("Retry-After", "1"), null);
@@ -95,7 +95,7 @@ class AttemptCoordinatorTest {
             if(path.equals("local")) record.transportOwnsCapacity();
             if(path.equals("cloud")) record.attributeExecutionNode("cloud");
             var store=ExecutionFixtures.store();store.put(record);
-            var coordinator=AttemptFixtures.coordinator(store,new FunctionCapacityRegistry(),RetryScheduler.unavailable(),mock(AttemptTransport.class),mock(AttemptObserver.class));
+            var coordinator=AttemptFixtures.coordinator(store,new FunctionCapacityRegistry(),(_, _, _) -> false,mock(AttemptTransport.class),mock(AttemptObserver.class));
             if(path.equals("local")) coordinator.completeExecution(path,DispatchResult.warm(InvocationResult.success("done")),1);
             else coordinator.completeOffloadedExecution(path,InvocationResult.success("done"));
             assertThat(record.completion().join().success()).isTrue();
@@ -112,7 +112,7 @@ class AttemptCoordinatorTest {
             record.pinPlannedRoute(it.unimib.datai.nanofaas.controlplane.offload.PlannedInvocationRoute.local("edge-b"));
             record.markRunning();
             var store=ExecutionFixtures.store();store.put(record);
-            var coordinator=AttemptFixtures.coordinator(store,new FunctionCapacityRegistry(),RetryScheduler.unavailable(),mock(AttemptTransport.class),mock(AttemptObserver.class));
+            var coordinator=AttemptFixtures.coordinator(store,new FunctionCapacityRegistry(),(_, _, _) -> false,mock(AttemptTransport.class),mock(AttemptObserver.class));
             var result=new DispatchResult(InvocationResult.error(executed?"HANDLER_ERROR":"RUNTIME_HANDLER_BUSY","failed"),false,null,null,executed);
             coordinator.completeExecution(task.executionId(),result,2);
             assertThat(record.executionNode()).isNull();
@@ -133,7 +133,7 @@ class AttemptCoordinatorTest {
         var store = ExecutionFixtures.store();
         store.put(record);
         var coordinator = AttemptFixtures.coordinator(store, new FunctionCapacityRegistry(),
-                RetryScheduler.unavailable(), mock(AttemptTransport.class), mock(AttemptObserver.class));
+                (_, _, _) -> false, mock(AttemptTransport.class), mock(AttemptObserver.class));
         coordinator.completeOffloadedExecution("origin", new InvocationResult(false, null,
                 new it.unimib.datai.nanofaas.common.model.ErrorInfo("HANDLER_ERROR", "failed"),
                 null, java.util.Map.of("X-NanoFaaS-Terminal-Execution-Id", "remote"), null));
@@ -184,7 +184,7 @@ class AttemptCoordinatorTest {
         var outcome = new CompletableFuture<DispatchResult>();
         var drained = new CompletableFuture<Void>();
         AttemptTransport transport = ignored -> new AttemptHandle(outcome, drained, mock(Future.class));
-        var coordinator = AttemptFixtures.coordinator(store, capacity, RetryScheduler.unavailable(),
+        var coordinator = AttemptFixtures.coordinator(store, capacity, (_, _, _) -> false,
                 transport, mock(AttemptObserver.class));
         coordinator.dispatch(task.withDispatchLease(lease));
         outcome.complete(DispatchResult.warm(InvocationResult.success("ok")));
@@ -234,7 +234,7 @@ class AttemptCoordinatorTest {
         var outcome = new CompletableFuture<DispatchResult>();
         var drained = new CompletableFuture<Void>();
         AttemptTransport transport = ignored -> new AttemptHandle(outcome, drained, mock(Future.class));
-        var coordinator = AttemptFixtures.coordinator(store, capacity, RetryScheduler.unavailable(),
+        var coordinator = AttemptFixtures.coordinator(store, capacity, (_, _, _) -> false,
                 transport, mock(AttemptObserver.class));
         coordinator.dispatch(task.withDispatchLease(lease));
 
@@ -332,7 +332,7 @@ class AttemptCoordinatorTest {
                 3_600_000, 1, 10, 0, null, ExecutionMode.LOCAL, null, null, null);
         AttemptTransport transport = ignored -> new AttemptHandle(
                 new CompletableFuture<>(), new CompletableFuture<>(), mock(Future.class));
-        var coordinator = AttemptFixtures.coordinator(store, capacity, RetryScheduler.unavailable(),
+        var coordinator = AttemptFixtures.coordinator(store, capacity, (_, _, _) -> false,
                 transport, mock(AttemptObserver.class));
 
         long before = java.util.concurrent.ForkJoinPool.commonPool().getDelayedTaskCount();

@@ -68,7 +68,7 @@ class P05WaiterTimeoutSharedOutcomeTest {
 
     /** A coordinator wired with a controllable backend dispatch future. */
     private static CoordinatorHarness harnessWithBackend(CompletableFuture<DispatchResult> backend) {
-        return harnessWithBackend(backend, InvocationEnqueuer.noOp());
+        return harnessWithBackend(backend, NoOpInvocationEnqueuer.INSTANCE);
     }
 
     private static CoordinatorHarness harnessWithBackend(CompletableFuture<DispatchResult> backend,

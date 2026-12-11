@@ -2,6 +2,7 @@ package it.unimib.datai.nanofaas.controlplane.service;
 
 import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
 
+/** The core's {@link InvocationEnqueuer} when no queue module is selected. */
 enum NoOpInvocationEnqueuer implements InvocationEnqueuer {
     INSTANCE;
     @Override public QueueStrategy queueStrategy() { return QueueStrategy.DIRECT; }

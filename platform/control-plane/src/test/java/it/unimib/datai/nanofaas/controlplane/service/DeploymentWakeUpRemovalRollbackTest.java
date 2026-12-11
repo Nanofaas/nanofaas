@@ -100,7 +100,7 @@ class DeploymentWakeUpRemovalRollbackTest {
         FunctionService service = RegistryFixtures.functionService(
                 registry,
                 new FunctionDefaults(30_000, 4, 100, 3),
-                ImageValidator.noOp(),
+                _ -> { },
                 List.of(gate, failingListener, capacityListener),
                 new DeploymentProviderResolver(List.of(), new DeploymentProperties(null)),
                 new FunctionOperationLocks(),

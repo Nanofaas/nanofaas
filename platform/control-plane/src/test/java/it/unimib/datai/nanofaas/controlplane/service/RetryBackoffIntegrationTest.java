@@ -123,7 +123,7 @@ class RetryBackoffIntegrationTest {
             var metrics = new Metrics(f.meters, new FunctionCapacityRegistry());
             var keys = ExecutionFixtures.keysOf(f.store);
             var runtime = TestWaiterCapacity.runtime(f.store, keys, metrics, f.capacity, "fn");
-            var coordinator = new ReactiveInvocationCoordinator(InvocationEnqueuer.noOp(), metrics,
+            var coordinator = new ReactiveInvocationCoordinator(NoOpInvocationEnqueuer.INSTANCE, metrics,
                     null, null, f.handler, new InvocationResponseMapper(), runtime.waiters());
             var spec = f.task.functionSpec();
             var request = new InvocationRequest("keyed payload", null);

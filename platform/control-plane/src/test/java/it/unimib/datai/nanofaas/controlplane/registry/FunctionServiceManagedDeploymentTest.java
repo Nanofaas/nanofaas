@@ -80,7 +80,7 @@ class FunctionServiceManagedDeploymentTest {
                      .withDefaults(java.time.InstantSource.system())) {
             var coordinator = new ManagedDeploymentCoordinator(resolver, registry, locks,
                     new it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry(), snapshot);
-            FunctionService service = RegistryFixtures.functionService(registry, defaults, ImageValidator.noOp(), List.of(),
+            FunctionService service = RegistryFixtures.functionService(registry, defaults, _ -> { }, List.of(),
                     resolver, locks, coordinator);
             service.register(deploymentSpec("fn", null));
 
@@ -151,7 +151,7 @@ class FunctionServiceManagedDeploymentTest {
         FunctionService service = RegistryFixtures.functionService(
                 RegistryFixtures.registry(),
                 defaults,
-                ImageValidator.noOp(),
+                _ -> { },
                 List.of(listener),
                 new DeploymentProviderResolver(List.of(provider), new DeploymentProperties(null))
         );
@@ -179,7 +179,7 @@ class FunctionServiceManagedDeploymentTest {
         FunctionService service = RegistryFixtures.functionService(
                 registry,
                 defaults,
-                ImageValidator.noOp(),
+                _ -> { },
                 List.of(),
                 new DeploymentProviderResolver(List.of(provider), new DeploymentProperties(null))
         );
@@ -233,7 +233,7 @@ class FunctionServiceManagedDeploymentTest {
         return RegistryFixtures.functionService(
                 RegistryFixtures.registry(),
                 defaults,
-                ImageValidator.noOp(),
+                _ -> { },
                 List.of(),
                 new DeploymentProviderResolver(List.of(providers), new DeploymentProperties(null))
         );

@@ -175,7 +175,7 @@ class FunctionServicePartialDeprovisionTest {
         return RegistryFixtures.functionService(
                 RegistryFixtures.registry(),
                 defaults,
-                ImageValidator.noOp(),
+                _ -> { },
                 List.of(listeners),
                 new DeploymentProviderResolver(List.of(provider), new DeploymentProperties(null))
         );

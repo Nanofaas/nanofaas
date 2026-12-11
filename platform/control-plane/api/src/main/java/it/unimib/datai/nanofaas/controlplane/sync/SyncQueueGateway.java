@@ -12,8 +12,4 @@ public interface SyncQueueGateway {
     boolean enabled();
 
     int retryAfterSeconds();
-
-    static SyncQueueGateway noOp() {
-        return NoOpSyncQueueGateway.INSTANCE;
-    }
 }

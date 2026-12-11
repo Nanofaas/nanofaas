@@ -228,7 +228,7 @@ class FunctionCatalogMutationContractTest {
         return RegistryFixtures.functionService(
                 registry,
                 new FunctionDefaults(1_000, 1, 1, 0),
-                ImageValidator.noOp(),
+                _ -> { },
                 listeners,
                 new DeploymentProviderResolver(List.of(provider), new DeploymentProperties(null)));
     }

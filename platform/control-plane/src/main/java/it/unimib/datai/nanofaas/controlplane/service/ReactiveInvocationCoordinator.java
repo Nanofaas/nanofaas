@@ -9,9 +9,11 @@ import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
 import it.unimib.datai.nanofaas.controlplane.execution.Outcome;
 import it.unimib.datai.nanofaas.controlplane.offload.OffloadContext;
 import it.unimib.datai.nanofaas.controlplane.offload.OffloadFailedException;
+import it.unimib.datai.nanofaas.controlplane.offload.NoOpOffloadGateway;
 import it.unimib.datai.nanofaas.controlplane.offload.OffloadGateway;
 import it.unimib.datai.nanofaas.controlplane.offload.OffloadTrigger;
 import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
+import it.unimib.datai.nanofaas.controlplane.sync.NoOpSyncQueueGateway;
 import it.unimib.datai.nanofaas.controlplane.sync.SyncQueueGateway;
 import it.unimib.datai.nanofaas.controlplane.sync.SyncQueueRejectReason;
 import it.unimib.datai.nanofaas.controlplane.sync.SyncQueueRejectedException;
@@ -45,10 +47,10 @@ public final class ReactiveInvocationCoordinator {
                                          ExecutionCompletionHandler completionHandler,
                                          InvocationResponseMapper responseMapper,
                                          WaiterCapacity waiterCapacity) {
-        this.enqueuer = enqueuer == null ? InvocationEnqueuer.noOp() : enqueuer;
+        this.enqueuer = enqueuer == null ? NoOpInvocationEnqueuer.INSTANCE : enqueuer;
         this.metrics = metrics;
-        this.syncQueueGateway = syncQueueGateway == null ? SyncQueueGateway.noOp() : syncQueueGateway;
-        this.offloadGateway = offloadGateway == null ? OffloadGateway.noOp() : offloadGateway;
+        this.syncQueueGateway = syncQueueGateway == null ? NoOpSyncQueueGateway.INSTANCE : syncQueueGateway;
+        this.offloadGateway = offloadGateway == null ? NoOpOffloadGateway.INSTANCE : offloadGateway;
         this.completionHandler = completionHandler;
         this.responseMapper = responseMapper;
         this.waiterCapacity = waiterCapacity;

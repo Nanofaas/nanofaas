@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.modules.concurrencycontrol;
 
+import it.unimib.datai.nanofaas.controlplane.scheduler.BoundedSchedulerExecutors;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import it.unimib.datai.nanofaas.common.model.ConcurrencyControlMode;
@@ -194,7 +195,8 @@ class ConcurrencyGovernorTest {
                 metricsSource,
                 metricsSource,
                 concurrencyMetrics,
-                InstantSource.fixed(Instant.ofEpochMilli(10_000))
+                InstantSource.fixed(Instant.ofEpochMilli(10_000)),
+                new BoundedSchedulerExecutors()
         );
     }
 
@@ -231,7 +233,8 @@ class ConcurrencyGovernorTest {
                 metricsSource,
                 metricsSource,
                 concurrencyMetrics,
-                () -> Instant.ofEpochMilli(clock.getAndAdd(5_000))
+                () -> Instant.ofEpochMilli(clock.getAndAdd(5_000)),
+                new BoundedSchedulerExecutors()
         );
 
         governor.governLoop();
@@ -272,7 +275,7 @@ class ConcurrencyGovernorTest {
             return snapshot;
         }, new ConcurrencyGovernor.ConcurrencyControllers(coordinator, new BudgetedConcurrencyController()),
                 properties, null, metricsSource, metricsSource, concurrencyMetrics,
-                InstantSource.fixed(Instant.ofEpochMilli(10_000)));
+                InstantSource.fixed(Instant.ofEpochMilli(10_000)), new BoundedSchedulerExecutors());
         try (var workers = java.util.concurrent.Executors.newFixedThreadPool(2)) {
             var cycle = workers.submit(governor::governLoop);
             assertThat(sampled.await(1, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
@@ -310,7 +313,8 @@ class ConcurrencyGovernorTest {
                 metricsSource,
                 metricsSource,
                 concurrencyMetrics,
-                InstantSource.fixed(Instant.ofEpochMilli(nowEpochMs))
+                InstantSource.fixed(Instant.ofEpochMilli(nowEpochMs)),
+                new BoundedSchedulerExecutors()
         );
     }
 

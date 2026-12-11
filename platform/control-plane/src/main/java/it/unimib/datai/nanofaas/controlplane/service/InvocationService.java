@@ -45,7 +45,7 @@ public class InvocationService {
                              InvocationResponseMapper responseMapper,
                              ReactiveInvocationCoordinator reactiveCoordinator) {
         this.functionService = functionService;
-        this.enqueuer = enqueuer == null ? InvocationEnqueuer.noOp() : enqueuer;
+        this.enqueuer = enqueuer == null ? NoOpInvocationEnqueuer.INSTANCE : enqueuer;
         this.executionStore = executionStore;
         this.metrics = metrics;
         this.completionHandler = completionHandler;

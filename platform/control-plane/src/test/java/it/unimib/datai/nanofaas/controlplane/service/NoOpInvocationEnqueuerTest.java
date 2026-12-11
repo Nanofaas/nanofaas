@@ -8,23 +8,23 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class NoOpInvocationEnqueuerTest {
 
     @Test
-    void noOpReturnsEnumSingleton() {
-        InvocationEnqueuer enqueuer = InvocationEnqueuer.noOp();
+    void noOpIsAnEnumSingleton() {
+        InvocationEnqueuer enqueuer = NoOpInvocationEnqueuer.INSTANCE;
 
-        assertThat(enqueuer).isSameAs(NoOpInvocationEnqueuer.INSTANCE);
         assertThat(enqueuer.getClass().isEnum()).isTrue();
+        assertThat(NoOpInvocationEnqueuer.values()).containsExactly(NoOpInvocationEnqueuer.INSTANCE);
     }
 
     @Test
     void enabledReturnsFalse() {
-        InvocationEnqueuer enqueuer = InvocationEnqueuer.noOp();
+        InvocationEnqueuer enqueuer = NoOpInvocationEnqueuer.INSTANCE;
 
         assertThat(enqueuer.supportsAsync()).isFalse();
     }
 
     @Test
     void enqueueThrows() {
-        InvocationEnqueuer enqueuer = InvocationEnqueuer.noOp();
+        InvocationEnqueuer enqueuer = NoOpInvocationEnqueuer.INSTANCE;
 
         assertThatThrownBy(() -> enqueuer.enqueue(null))
                 .isInstanceOf(UnsupportedOperationException.class)
@@ -33,7 +33,7 @@ class NoOpInvocationEnqueuerTest {
 
     @Test
     void admissionDoesNotExposeDispatchOwnership() {
-        assertThat(InvocationEnqueuer.noOp().queueStrategy()).isEqualTo(InvocationEnqueuer.QueueStrategy.DIRECT);
+        assertThat(NoOpInvocationEnqueuer.INSTANCE.queueStrategy()).isEqualTo(InvocationEnqueuer.QueueStrategy.DIRECT);
         assertThat(InvocationEnqueuer.class.getMethods()).noneMatch(method -> method.getName().contains("Slot"));
     }
 }

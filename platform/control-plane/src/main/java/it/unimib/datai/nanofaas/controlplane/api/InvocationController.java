@@ -211,7 +211,7 @@ public class InvocationController {
             @RequestHeader MultiValueMap<String, String> allHeaders) {
         IngressInvocationRequest request = read(body);
         if (request.input() == null) return inputRequired();
-        OffloadContext offloadContext = OffloadContext.fromHttp(offloadHop,traceparent,tracestate,allHeaders);
+        OffloadContext offloadContext = OffloadContextHeaders.fromHttp(offloadHop,traceparent,tracestate,allHeaders);
         if(offloadContext.invalidMetadata()) return Mono.just(ResponseEntity.badRequest().body(Map.of("error","INVALID_ONE_SHOT_METADATA")));
         InvocationRequest requestWithHeaders = withCallerHeaders(request, allHeaders);
         observeExternalArrival(name, offloadContext.offloadedHop());

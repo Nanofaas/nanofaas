@@ -160,7 +160,7 @@ class FunctionRestoreRetryTest {
 
     private FunctionService service(FunctionRegistry registry) {
         return RegistryFixtures.functionService(registry,
-                new FunctionDefaults(1_000, 1, 1, 0), ImageValidator.noOp(), List.of(), resolver);
+                new FunctionDefaults(1_000, 1, 1, 0), _ -> { }, List.of(), resolver);
     }
 
     private static ManagedDeploymentProvider provider() {

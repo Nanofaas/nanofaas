@@ -51,7 +51,7 @@ public final class ServiceFixtures {
                                                                FunctionCapacityRegistry capacity,
                                                                RetryProperties retryProperties) {
         return new ExecutionCompletionHandler(store,
-                retry == null ? RetryScheduler.unavailable() : retry,
+                retry == null ? (_, _, _) -> false : retry,
                 router, metrics,
                 readiness == null ? DeploymentReadiness.immediate() : readiness,
                 capacity == null ? new FunctionCapacityRegistry() : capacity,

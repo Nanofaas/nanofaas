@@ -53,7 +53,7 @@ class MaxLifetimeOverridesTheAttemptTimeoutTest {
         var capacity = new FunctionCapacityRegistry();
         capacity.register("fn", 1);
         var coordinator = AttemptFixtures.coordinator(store, capacity,
-                RetryScheduler.unavailable(), transport, mock(AttemptObserver.class));
+                (_, _, _) -> false, transport, mock(AttemptObserver.class));
 
         var spec = new FunctionSpec("fn", "image", null, null, null,
                 TIMEOUT_MS, 1, 10, 0, "http://function", ExecutionMode.EXTERNAL, null, null, null);

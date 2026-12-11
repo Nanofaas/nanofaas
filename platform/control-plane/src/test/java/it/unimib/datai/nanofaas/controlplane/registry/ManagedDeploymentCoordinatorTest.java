@@ -120,7 +120,7 @@ class ManagedDeploymentCoordinatorTest {
         FunctionService service = RegistryFixtures.functionService(
                 sharedRegistry,
                 new FunctionDefaults(30000, 4, 100, 3),
-                ImageValidator.noOp(),
+                _ -> { },
                 List.of(listener),
                 resolver,
                 sharedLocks,

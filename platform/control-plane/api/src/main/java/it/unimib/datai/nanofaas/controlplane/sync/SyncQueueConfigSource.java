@@ -39,33 +39,4 @@ public interface SyncQueueConfigSource {
                 syncQueueMaxQueueWait(),
                 syncQueueRetryAfterSeconds());
     }
-
-    static SyncQueueConfigSource fixed(SyncQueueRuntimeDefaults defaults) {
-        return new SyncQueueConfigSource() {
-            @Override
-            public boolean syncQueueEnabled() {
-                return defaults.enabled();
-            }
-
-            @Override
-            public boolean syncQueueAdmissionEnabled() {
-                return defaults.admissionEnabled();
-            }
-
-            @Override
-            public Duration syncQueueMaxEstimatedWait() {
-                return defaults.maxEstimatedWait();
-            }
-
-            @Override
-            public Duration syncQueueMaxQueueWait() {
-                return defaults.maxQueueWait();
-            }
-
-            @Override
-            public int syncQueueRetryAfterSeconds() {
-                return defaults.retryAfterSeconds();
-            }
-        };
-    }
 }

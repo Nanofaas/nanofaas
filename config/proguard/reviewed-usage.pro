@@ -419,10 +419,6 @@
     private <init>();
 }
 
--keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.controlplane.scheduler.SchedulerLifecycleSupport {
-    private <init>();
-}
-
 -keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.controlplane.service.InvocationEnqueueSupport {
     private <init>();
 }

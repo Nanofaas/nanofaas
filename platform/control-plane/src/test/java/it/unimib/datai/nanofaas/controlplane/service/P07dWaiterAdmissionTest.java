@@ -299,7 +299,7 @@ class P07dWaiterAdmissionTest {
                                          Function<InvocationTask, CompletableFuture<DispatchResult>> dispatch) {
         FunctionCapacityRegistry generations = generations("fn", "other", "third");
         return harness(generations, globalWaiters, perFunctionWaiters,
-                InvocationEnqueuer.noOp(), null, new LocalDispatcher() {
+                NoOpInvocationEnqueuer.INSTANCE, null, new LocalDispatcher() {
                     @Override
                     public CompletableFuture<DispatchResult> dispatch(InvocationTask task) {
                         return dispatch.apply(task);

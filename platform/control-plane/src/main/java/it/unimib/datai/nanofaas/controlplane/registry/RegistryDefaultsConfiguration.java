@@ -13,7 +13,9 @@ class RegistryDefaultsConfiguration {
     @Fallback
     @ConditionalOnMissingBean(ImageValidator.class)
     ImageValidator imageValidator() {
-        return ImageValidator.noOp();
+        return spec -> {
+            // No backend validates images.
+        };
     }
 
     /**

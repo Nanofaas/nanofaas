@@ -33,7 +33,7 @@ final class ExecutionInputResources {
 
     QueuedInputLease retainForQueue() {
         RetainedInputLease.Reference reference = admission.canonicalInput().retain();
-        return new QueuedInputLease(reference::close);
+        return new ReleaseOnceQueuedInputLease(reference::close);
     }
 
     /**

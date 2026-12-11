@@ -65,7 +65,7 @@ class InvocationServiceCoreRetryTest {
      */
     private ExecutionCompletionHandler newHandlerWithRealRetryEnqueuer(DispatcherRouter dispatcherRouter) {
         store = ExecutionFixtures.store();
-        retryExecutor = it.unimib.datai.nanofaas.controlplane.scheduler.SchedulerLifecycleSupport
+        retryExecutor = new it.unimib.datai.nanofaas.controlplane.scheduler.BoundedSchedulerExecutors()
                 .newBoundedExecutor("test-core-retry", 2, 4, 32);
         return handlerBackedBy(store, dispatcherRouter, retryExecutor);
     }
@@ -242,7 +242,7 @@ class InvocationServiceCoreRetryTest {
         store = ExecutionFixtures.store();
         // core=1, max=1, queue capacity=1: pin the worker and fill the queue before the
         // execution's own retry attempt is scheduled, forcing enqueue() to reject it.
-        retryExecutor = it.unimib.datai.nanofaas.controlplane.scheduler.SchedulerLifecycleSupport
+        retryExecutor = new it.unimib.datai.nanofaas.controlplane.scheduler.BoundedSchedulerExecutors()
                 .newBoundedExecutor("test-core-retry-saturated", 1, 1, 1);
         CountDownLatch workerStarted = new CountDownLatch(1);
         CountDownLatch releaseWorker = new CountDownLatch(1);

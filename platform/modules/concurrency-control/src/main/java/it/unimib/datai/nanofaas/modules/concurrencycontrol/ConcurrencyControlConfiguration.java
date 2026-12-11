@@ -4,6 +4,7 @@ import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.controlplane.registry.ManagedReplicaControl;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionRegistrationListener;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionCatalogView;
+import it.unimib.datai.nanofaas.controlplane.scheduler.SchedulerExecutors;
 import it.unimib.datai.nanofaas.controlplane.service.InvocationObservations;
 import it.unimib.datai.nanofaas.workloadmetrics.WorkloadCapacityController;
 import it.unimib.datai.nanofaas.workloadmetrics.WorkloadMetricsSource;
@@ -57,10 +58,11 @@ public class ConcurrencyControlConfiguration {
                                             WorkloadMetricsSource metricsSource,
                                             WorkloadCapacityController capacityController,
                                             ConcurrencyControlMetrics concurrencyMetrics,
-                                            ObjectProvider<ManagedReplicaControl> deploymentCoordinatorProvider) {
+                                            ObjectProvider<ManagedReplicaControl> deploymentCoordinatorProvider,
+                                            SchedulerExecutors schedulerExecutors) {
         return new ConcurrencyGovernor(registry, metrics, coordinator, properties,
                 deploymentCoordinatorProvider.getIfAvailable(), metricsSource, capacityController,
-                concurrencyMetrics);
+                concurrencyMetrics, schedulerExecutors);
     }
 
     @Bean

@@ -49,8 +49,4 @@ public interface OffloadGateway {
      * infrastructure failure (unreachable, non-2xx, remote 404, budget exceeded).
      */
     Mono<InvocationResult> invokeRemote(InvocationTask task, OffloadTrigger trigger, OffloadContext context, int timeoutBudgetMs);
-
-    static OffloadGateway noOp() {
-        return NoOpOffloadGateway.INSTANCE;
-    }
 }
