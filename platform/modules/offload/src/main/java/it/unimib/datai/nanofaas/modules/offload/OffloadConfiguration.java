@@ -16,6 +16,26 @@ import org.springframework.web.reactive.function.client.WebClient;
 public class OffloadConfiguration {
     private static final Logger log = LoggerFactory.getLogger(OffloadConfiguration.class);
 
+    /**
+     * One-shot injects a forecast source and a peer transport. Checked on the bean definitions, before any bean
+     * is created, so a build or configuration without them is rejected by name instead of by an unsatisfied
+     * dependency deep in the one-shot beans. Ordinary offload needs neither.
+     */
+    @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(prefix="nanofaas.offload.one-shot",name="enabled",havingValue="true")
+    static org.springframework.beans.factory.config.BeanFactoryPostProcessor oneShotRequirements() {
+        return beans -> {
+            if (beans.getBeanNamesForType(it.unimib.datai.nanofaas.forecastingapi.ForecastSource.class, true, false).length == 0) {
+                throw new IllegalStateException("nanofaas.offload.one-shot.enabled=true needs a forecast source: "
+                        + "build with the forecasting module and set nanofaas.forecasting.enabled=true");
+            }
+            if (beans.getBeanNamesForType(it.unimib.datai.nanofaas.p2papi.PeerTransport.class, true, false).length == 0) {
+                throw new IllegalStateException("nanofaas.offload.one-shot.enabled=true needs a peer transport: "
+                        + "build with the p2p-discovery module");
+            }
+        };
+    }
+
     @Bean
     @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(prefix="nanofaas.offload.one-shot",name="enabled",havingValue="true")
     it.unimib.datai.nanofaas.modules.offload.oneshot.coordination.ClockHealth oneShotClockHealth(
@@ -51,9 +71,8 @@ public class OffloadConfiguration {
     @org.springframework.context.annotation.Configuration(proxyBeanMethods=false)
     @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(prefix="nanofaas.offload.one-shot",name="enabled",havingValue="true")
     static class OneShotAdministration {
-        @Bean it.unimib.datai.nanofaas.modules.offload.oneshot.api.OneShotConfigurationStore oneShotConfigs(
-                ObjectProvider<it.unimib.datai.nanofaas.p2papi.PeerTransport> peers,ObjectProvider<it.unimib.datai.nanofaas.forecastingapi.ForecastSource> forecasts) {
-            return new it.unimib.datai.nanofaas.modules.offload.oneshot.api.OneShotConfigurationStore(()->peers.getIfAvailable()!=null,()->forecasts.getIfAvailable()!=null);
+        @Bean it.unimib.datai.nanofaas.modules.offload.oneshot.api.OneShotConfigurationStore oneShotConfigs() {
+            return new it.unimib.datai.nanofaas.modules.offload.oneshot.api.OneShotConfigurationStore();
         }
         @Bean it.unimib.datai.nanofaas.modules.offload.oneshot.api.ServiceProfileStore oneShotProfiles() { return new it.unimib.datai.nanofaas.modules.offload.oneshot.api.ServiceProfileStore(); }
         @Bean it.unimib.datai.nanofaas.modules.offload.oneshot.api.EpochEventStore oneShotEvents() { return new it.unimib.datai.nanofaas.modules.offload.oneshot.api.EpochEventStore(10000); }

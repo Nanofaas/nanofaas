@@ -56,7 +56,7 @@ class LogicalOperationsTest {
     }
     static final class Fixture implements AutoCloseable {
         final AtomicLong nano = new AtomicLong(100);
-        final OneShotConfigurationStore configs = new OneShotConfigurationStore(()->true,()->true);
+        final OneShotConfigurationStore configs = new OneShotConfigurationStore();
         final ServiceProfileStore profiles = mock(ServiceProfileStore.class);
         final ProfileEpochInputFactory inputs = mock(ProfileEpochInputFactory.class);
         final EpochCoordinator coordinator = mock(EpochCoordinator.class);

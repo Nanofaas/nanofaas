@@ -6,7 +6,9 @@ NanoLab workflows, Multipass provisioning and scientific Azure experiments are
 separate later phases. All measurements in local NanoFaaS tests are diagnostic.
 
 Load the `offload`, `forecasting`, `p2p-discovery` and local deployment modules.
-Enable one-shot explicitly with `nanofaas.offload.one-shot.enabled=true`.
+Enable one-shot explicitly with `nanofaas.offload.one-shot.enabled=true`. Startup
+rejects it, naming what is missing, when the build has no `p2p-discovery` module or no
+forecast source (the `forecasting` module with `nanofaas.forecasting.enabled=true`).
 Set bootstrap `auction-budget`, `peer-timeout`, `solver-budget`,
 `preparation-budget`, `clock-threshold` and `clock-max-age` as durations. Configure
 an explicit P2P invocation URI and the future external-arrival forecast provider.

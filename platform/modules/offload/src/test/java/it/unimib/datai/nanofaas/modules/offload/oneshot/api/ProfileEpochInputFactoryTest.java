@@ -14,7 +14,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 class ProfileEpochInputFactoryTest {
     @Test void pinnedInputUsesOneRevisionAndCannotUseUncalibratedReplicaRange() throws Exception {
-        var configs=new OneShotConfigurationStore(()->true,()->true);var first=configs.replace(0,OneShotConfigurationTest.config());
+        var configs=new OneShotConfigurationStore();var first=configs.replace(0,OneShotConfigurationTest.config());
         var profiles=new ServiceProfileStore();var bytes=ServiceProfileStoreTest.fixture();profiles.replace("profile",0,ServiceProfileStore.hash(bytes),bytes);
         var control=mock(ManagedReplicaControl.class);var peers=mock(PeerTransport.class);
         when(peers.localEndpoint()).thenReturn(Optional.of(new PeerEndpoint("a","run",java.net.URI.create("http://a:8080"))));
@@ -48,7 +48,7 @@ class ProfileEpochInputFactoryTest {
         var settings = new OneShotSettings(1, profileId, environment, original.purpose(),
                 false, original.cloudUri(), 8, 1, original.period(), original.leadTime(),
                 false, original.anchor(), original.preparationBudget(), .1, 1, original.functions());
-        var configs = new OneShotConfigurationStore(() -> true, () -> true);
+        var configs = new OneShotConfigurationStore();
         configs.replace(0, settings);
         var bytes = new String(ServiceProfileStoreTest.fixture(), java.nio.charset.StandardCharsets.UTF_8)
                 .replace("\"profileId\": \"profile\"", "\"profileId\": \"" + profileId + "\"")

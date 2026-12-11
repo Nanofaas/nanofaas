@@ -13,7 +13,7 @@ import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.*;
 class OneShotTimingQualificationTest {
     static final class Fixture implements AutoCloseable {
-        final OneShotConfigurationStore store=new OneShotConfigurationStore(()->true,()->true);
+        final OneShotConfigurationStore store=new OneShotConfigurationStore();
         final ServiceProfileStore profiles=mock(ServiceProfileStore.class);
         final ProfileEpochInputFactory inputs=mock(ProfileEpochInputFactory.class);
         final EpochCoordinator coordinator=mock(EpochCoordinator.class);
