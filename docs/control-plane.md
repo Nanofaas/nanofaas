@@ -730,6 +730,15 @@ A `CALLBACK_URL` in a function's own `env` is still dropped. `POST
 images from before this change during a mixed upgrade: an attempt concludes once, and a
 duplicate or stale completion, by callback or by response, changes nothing.
 
+Upgrading the control plane before rebuilding function images is safe: results still come
+from the HTTP response, which every earlier SDK also returned. Replicas created before the
+upgrade keep their `CALLBACK_URL` (the Kubernetes provider creates Deployments and never edits
+them) and keep calling back; those callbacks are deduplicated as above. Replicas the new
+control plane creates get no `CALLBACK_URL`, and an old image there is noisy but correct: the
+Java Spring and Java Lite runtimes log `CALLBACK_URL not configured, skipping callback` at WARN
+on every invocation, and the Rust runtime counts every invocation in
+`nanofaas_runtime_callback_drops_total`. Both stop once the image is rebuilt with the current SDK.
+
 An unmarked runtime error never reaches the caller with the runtime's own status. A runtime's
 `500 HANDLER_ERROR` becomes `502 EXTERNAL_ERROR` once the configured retries are spent; a
 runtime's `400 INVALID_JSON` is the answer to a malformed body sent to `/invoke` directly, which

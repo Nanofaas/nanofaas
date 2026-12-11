@@ -19,8 +19,22 @@ The SDK packages the runtime responsibilities that every function container need
 
 The request lifecycle starts when the control plane calls `POST /invoke` and ends with the HTTP
 response. The runtime never posts a completion callback: `CALLBACK_URL` and `X-Callback-Url` are
-ignored. A syntactically malformed body gets `400` with `error.code = "INVALID_JSON"` before the
-handler starts.
+ignored. A body that is not a JSON invocation envelope gets `400` with
+`error.code = "INVALID_JSON"` before the handler starts, with or without an execution ID.
+
+Migration from the callback runtime:
+- The SDK no longer defines a `RestClient` bean (nor `nanofaasCallbackHttpClient`). A function
+  that injected `RestClient` now fails at startup with "No qualifying bean of type RestClient":
+  inject Spring Boot's `RestClient.Builder` and call `build()`, or define its own bean.
+- `CallbackClient`, `CallbackDispatcher`, `CallbackPayload` and `CallbackSaturatedException` were
+  removed; the `InvokeController` constructors no longer take a `CallbackDispatcher` or a
+  `JsonOutputNormalizer`; `RuntimeSettings` lost its `callbackUrl` component.
+- The settings `nanofaas.callback.attempt.timeout-ms`, `max-attempts`, `max-payload-bytes`,
+  `max-pending`, `max-pending-bytes` and `worker-count`, and the variables
+  `NANOFAAS_CALLBACK_ATTEMPT_TIMEOUT(_MS)`, `NANOFAAS_CALLBACK_MAX_ATTEMPTS` and
+  `NANOFAAS_MAX_CALLBACK_PAYLOAD_BYTES`, have no effect.
+- The metrics `runtime_callback_failures`, `runtime_pending_callbacks` and
+  `runtime_pending_callback_bytes` are gone: remove them from dashboards and alerts.
 
 ## Minimal usage
 
