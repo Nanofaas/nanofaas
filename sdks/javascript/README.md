@@ -35,42 +35,43 @@ Runtime configuration comes from:
 - `PORT`
 - `EXECUTION_ID`
 - `TRACE_ID`
-- `CALLBACK_URL`
 - `FUNCTION_HANDLER`
 - `NANOFAAS_HANDLER_TIMEOUT`
 
-`createRuntime` also accepts finite positive ownership limits. Defaults retain the
-existing 128-callback behavior while making every retained resource finite:
+`createRuntime` also accepts finite positive ownership limits, so every retained
+resource is finite:
 
 - `maxConcurrentHandlers: 32`
 - `maxInputBytes: 1 MiB`
 - `maxOutputBytes: 1 MiB`
-- `maxCallbackPayloadBytes: 2 MiB`
-- `maxPendingCallbackBytes: 16 MiB`
 - `bodyReadTimeoutMs: 5000`
-- `callbackAttemptTimeoutMs: 5000`
-- `callbackMaxAttempts: 3`
 - `shutdownTimeoutMs: 5000`
 
-When an option is omitted, the byte, handler and attempt limits read the same
-variables as the other SDKs: `NANOFAAS_MAX_CONCURRENT_HANDLERS`,
-`NANOFAAS_MAX_INPUT_BYTES`, `NANOFAAS_MAX_OUTPUT_BYTES`,
-`NANOFAAS_MAX_CALLBACK_PAYLOAD_BYTES`, `NANOFAAS_MAX_PENDING_CALLBACK_BYTES` and
-`NANOFAAS_CALLBACK_MAX_ATTEMPTS`. An explicit option takes precedence.
+When an option is omitted, the byte and handler limits read the same variables as
+the other SDKs: `NANOFAAS_MAX_CONCURRENT_HANDLERS`, `NANOFAAS_MAX_INPUT_BYTES` and
+`NANOFAAS_MAX_OUTPUT_BYTES`. An explicit option takes precedence.
 
-Handler and callback admission is fail-fast. Retryable handler/callback saturation
-and stopping responses include `Retry-After: 1`. The metrics endpoint exposes
-active handler, retained input/output byte, and pending/serialized callback gauges.
-`maxCallbackPayloadBytes` must fit every canonical terminal error callback, and
-`maxPendingCallbackBytes` must be at least one callback payload reservation.
-`maxOutputBytes` therefore has a 102-byte minimum and `maxCallbackPayloadBytes`
-has a 132-byte minimum; configuration below either canonical-envelope bound is
-rejected when the runtime is created.
+Handler admission is fail-fast. Retryable handler saturation and stopping responses
+include `Retry-After: 1`. The metrics endpoint exposes active handler and retained
+input/output byte gauges. `maxOutputBytes` has a 102-byte minimum, so every canonical
+error envelope fits; a smaller value is rejected when the runtime is created.
+
+The result of a warm invocation travels only in the `/invoke` response: the runtime
+never posts a completion callback, and `CALLBACK_URL` and `X-Callback-Url` are ignored.
+The callback options and variables (`callbackUrl`, `callbackQueueSize`,
+`maxCallbackPayloadBytes`, `maxPendingCallbackBytes`, `callbackAttemptTimeoutMs`,
+`callbackMaxAttempts`, `NANOFAAS_MAX_PENDING_CALLBACKS`,
+`NANOFAAS_MAX_CALLBACK_PAYLOAD_BYTES`, `NANOFAAS_MAX_PENDING_CALLBACK_BYTES`,
+`NANOFAAS_CALLBACK_ATTEMPT_TIMEOUT`, `NANOFAAS_CALLBACK_MAX_ATTEMPTS`) and the
+`runtime_callback_failures`, `runtime_pending_callbacks`,
+`runtime_pending_callback_bytes` and `runtime_serialized_callback_bytes` metrics were
+removed. A malformed JSON body gets `400 INVALID_JSON` before the handler starts, with or
+without an execution ID; the ID is checked only once the body has been read.
 
 ## Stopping
 
 `start()` installs SIGTERM and SIGINT handlers: on either signal the runtime runs `stop()`
-(new invocations get `503 RUNTIME_STOPPING`, running handlers and pending callbacks settle
+(new invocations get `503 RUNTIME_STOPPING`, running handlers settle
 within `shutdownTimeoutMs`) and then exits with code 0. Without them, Node as a container's
 PID 1 ignores SIGTERM, so every stop would wait for the orchestrator's timeout and end in
 SIGKILL. `stop()` removes the handlers, and a second signal during the drain takes the default

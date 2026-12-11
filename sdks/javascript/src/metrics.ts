@@ -14,11 +14,7 @@ export type RuntimeMetrics = {
     activeHandlers: Gauge<string>;
     inputBytes: Gauge<string>;
     outputBytes: Gauge<string>;
-    pendingCallbacks: Gauge<string>;
-    pendingCallbackBytes: Gauge<string>;
-    serializedCallbackBytes: Gauge<string>;
     coldStarts: Counter<string>;
-    callbackFailures: Counter<string>;
 };
 
 export function createMetrics(): RuntimeMetrics {
@@ -60,21 +56,6 @@ export function createMetrics(): RuntimeMetrics {
         help: "Serialized handler output bytes retained by the runtime.",
         registers: [registry],
     });
-    const pendingCallbacks = new Gauge({
-        name: "runtime_pending_callbacks",
-        help: "Callback count reserved by admitted invocations.",
-        registers: [registry],
-    });
-    const pendingCallbackBytes = new Gauge({
-        name: "runtime_pending_callback_bytes",
-        help: "Callback bytes reserved by admitted invocations.",
-        registers: [registry],
-    });
-    const serializedCallbackBytes = new Gauge({
-        name: "runtime_serialized_callback_bytes",
-        help: "Serialized callback body bytes retained for delivery.",
-        registers: [registry],
-    });
 
     const coldStarts = new Counter({
         name: "runtime_cold_start",
@@ -82,11 +63,6 @@ export function createMetrics(): RuntimeMetrics {
         registers: [registry],
     });
 
-    const callbackFailures = new Counter({
-        name: "runtime_callback_failures",
-        help: "Total callback delivery failures.",
-        registers: [registry],
-    });
 
     return {
         registry,
@@ -96,10 +72,6 @@ export function createMetrics(): RuntimeMetrics {
         activeHandlers,
         inputBytes,
         outputBytes,
-        pendingCallbacks,
-        pendingCallbackBytes,
-        serializedCallbackBytes,
         coldStarts,
-        callbackFailures,
     };
 }

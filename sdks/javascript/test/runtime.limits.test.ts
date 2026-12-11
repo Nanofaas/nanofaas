@@ -10,26 +10,17 @@ type ExtendedRuntimeOptions = RuntimeOptions & {
     maxConcurrentHandlers: number;
     maxInputBytes: number;
     maxOutputBytes: number;
-    maxCallbackPayloadBytes: number;
-    maxPendingCallbackBytes: number;
     bodyReadTimeoutMs: number;
-    callbackAttemptTimeoutMs: number;
-    callbackMaxAttempts: number;
     shutdownTimeoutMs: number;
 };
 
 const boundedOptions: ExtendedRuntimeOptions = {
     port: 0,
     handlerTimeoutMs: 200,
-    callbackQueueSize: 1,
     maxConcurrentHandlers: 1,
     maxInputBytes: 1_024,
     maxOutputBytes: 1_024,
-    maxCallbackPayloadBytes: 1_024,
-    maxPendingCallbackBytes: 1_024,
     bodyReadTimeoutMs: 50,
-    callbackAttemptTimeoutMs: 50,
-    callbackMaxAttempts: 3,
     shutdownTimeoutMs: 100,
 };
 
@@ -130,24 +121,11 @@ async function waitForCountersToDrain(baseUrl: string): Promise<string> {
     const deadline = Date.now() + 500;
     while (Date.now() < deadline) {
         const metrics = await (await fetch(`${baseUrl}/metrics`)).text();
-        if (metricValue(metrics, "runtime_pending_callbacks") === 0) return metrics;
+        if (["runtime_active_handlers", "runtime_input_bytes", "runtime_output_bytes"]
+            .every((name) => metricValue(metrics, name) === 0)) return metrics;
         await new Promise<void>((resolve) => setImmediate(resolve));
     }
     throw new Error("runtime counters did not drain");
-}
-
-async function waitUntilAllCallbackOwnershipDrains(baseUrl: string): Promise<void> {
-    const deadline = Date.now() + 500;
-    while (Date.now() < deadline) {
-        const metrics = await (await fetch(`${baseUrl}/metrics`)).text();
-        if (
-            metricValue(metrics, "runtime_pending_callbacks") === 0
-            && metricValue(metrics, "runtime_pending_callback_bytes") === 0
-            && metricValue(metrics, "runtime_serialized_callback_bytes") === 0
-        ) return;
-        await new Promise<void>((resolve) => setImmediate(resolve));
-    }
-    throw new Error("callback ownership did not drain");
 }
 
 async function waitForMetric(baseUrl: string, name: string, expected: number): Promise<void> {
@@ -163,15 +141,10 @@ async function waitForMetric(baseUrl: string, name: string, expected: number): P
 test("all ownership limits reject zero, negative, NaN, and infinity", () => {
     const fields: Array<keyof ExtendedRuntimeOptions> = [
         "handlerTimeoutMs",
-        "callbackQueueSize",
         "maxConcurrentHandlers",
         "maxInputBytes",
         "maxOutputBytes",
-        "maxCallbackPayloadBytes",
-        "maxPendingCallbackBytes",
         "bodyReadTimeoutMs",
-        "callbackAttemptTimeoutMs",
-        "callbackMaxAttempts",
         "shutdownTimeoutMs",
     ];
 
@@ -184,56 +157,31 @@ test("all ownership limits reject zero, negative, NaN, and infinity", () => {
             );
         }
     }
-    assert.throws(
-        () => createRuntime(options({
-            maxCallbackPayloadBytes: 1,
-            maxPendingCallbackBytes: 1_024,
-        })),
-        /maxCallbackPayloadBytes must be at least/i,
-    );
-    assert.throws(
-        () => createRuntime(options({
-            maxCallbackPayloadBytes: 512,
-            maxPendingCallbackBytes: 511,
-        })),
-        /maxPendingCallbackBytes must be at least/i,
-    );
 });
 
-test("canonical runtime envelopes define exact output and callback byte minimums", () => {
+test("canonical runtime envelopes define the exact output byte minimum", () => {
     assert.throws(
         () => createRuntime(options({ maxOutputBytes: 101 })),
         /maxOutputBytes must be at least 102 bytes/i,
     );
     assert.doesNotThrow(() => createRuntime(options({ maxOutputBytes: 102 })));
-
-    assert.throws(
-        () => createRuntime(options({
-            maxCallbackPayloadBytes: 131,
-            maxPendingCallbackBytes: 1_024,
-        })),
-        /maxCallbackPayloadBytes must be at least 132 bytes/i,
-    );
-    assert.doesNotThrow(() => createRuntime(options({
-        maxCallbackPayloadBytes: 132,
-        maxPendingCallbackBytes: 132,
-    })));
 });
 
-test("early 400 rejection terminates an infinite chunked upload after flushing the response", async () => {
+test("an infinite chunked upload without an execution id ends at the body read deadline", async () => {
     const runtime = createRuntime(options());
     runtime.register("echo", async () => null);
     await runtime.start();
     const upload = infiniteUpload(runtime.baseUrl, {});
     try {
-        await assertRejectedUploadClosed(upload, 400, "EXECUTION_ID_REQUIRED");
+        // The body is parsed before the execution ID is checked, so a malformed body is INVALID_JSON.
+        await assertRejectedUploadClosed(upload, 408, "RUNTIME_BODY_TIMEOUT");
     } finally {
         upload.request.destroy();
         await runtime.stop();
     }
 });
 
-test("handler and callback saturation terminate infinite chunked uploads", async () => {
+test("handler saturation terminates infinite chunked uploads", async () => {
     const handlerEntered = deferred();
     const releaseHandler = deferred();
     const handlerRuntime = createRuntime(options());
@@ -253,34 +201,6 @@ test("handler and callback saturation terminate infinite chunked uploads", async
         releaseHandler.resolve();
         await admitted;
         await handlerRuntime.stop();
-    }
-
-    const callbackEntered = deferred();
-    const releaseCallback = deferred();
-    const callbackServer = createServer(async (_req, res) => {
-        res.writeHead(200);
-        res.write("partial");
-        callbackEntered.resolve();
-        await releaseCallback.promise;
-        res.end();
-    });
-    const callbackPort = await listen(callbackServer);
-    const callbackRuntime = createRuntime(options({
-        callbackUrl: `http://127.0.0.1:${callbackPort}`,
-        callbackAttemptTimeoutMs: 500,
-    }));
-    callbackRuntime.register("echo", async () => null);
-    await callbackRuntime.start();
-    await invoke(callbackRuntime.baseUrl, "callback-owner", null);
-    await callbackEntered.promise;
-    const callbackRejected = infiniteUpload(callbackRuntime.baseUrl, { "x-execution-id": "callback-rejected" });
-    try {
-        await assertRejectedUploadClosed(callbackRejected, 429, "RUNTIME_CALLBACK_SATURATED");
-    } finally {
-        callbackRejected.request.destroy();
-        releaseCallback.resolve();
-        await callbackRuntime.stop();
-        await close(callbackServer);
     }
 });
 
@@ -430,16 +350,10 @@ test("shutdown cancellation terminates a partial body read before the stop deadl
 
 test("body completion racing stop cannot start work or retain capacity across restart", async () => {
     let handlerCalls = 0;
-    const callbackServer = createServer((_req, res) => {
-        res.statusCode = 204;
-        res.end();
-    });
-    const callbackPort = await listen(callbackServer);
     const runtime = createRuntime(options({
         bodyReadTimeoutMs: 1_000,
         handlerTimeoutMs: 1_000,
         shutdownTimeoutMs: 40,
-        callbackUrl: `http://127.0.0.1:${callbackPort}`,
     }));
     runtime.register("echo", async (context) => {
         handlerCalls += 1;
@@ -465,7 +379,6 @@ test("body completion racing stop cannot start work or retain capacity across re
     } finally {
         upload.request.destroy();
         await runtime.stop();
-        await close(callbackServer);
     }
 });
 
@@ -531,7 +444,7 @@ test("handler capacity is reserved before execution and released on physical set
     const release = deferred();
     const started = deferred();
     let calls = 0;
-    const runtime = createRuntime(options({ callbackQueueSize: 2, maxPendingCallbackBytes: 2_048 }));
+    const runtime = createRuntime(options());
     runtime.register("echo", async () => {
         calls += 1;
         started.resolve();
@@ -563,8 +476,6 @@ test("a timed-out non-cooperative handler owns its permit and input until physic
     let calls = 0;
     const runtime = createRuntime(options({
         handlerTimeoutMs: 20,
-        callbackQueueSize: 2,
-        maxPendingCallbackBytes: 2_048,
     }));
     runtime.register("blocked", async () => {
         calls += 1;
@@ -588,23 +499,9 @@ test("a timed-out non-cooperative handler owns its permit and input until physic
     }
 });
 
-test("client cancellation aborts the handler, emits one canonical callback, and drains ownership", async () => {
+test("client cancellation aborts the handler and drains ownership", async () => {
     const started = deferred();
-    const delivered = deferred();
-    let callbackBody = "";
-    const callbackServer = createServer((req, res) => {
-        req.setEncoding("utf8");
-        req.on("data", (chunk) => { callbackBody += chunk; });
-        req.on("end", () => {
-            res.statusCode = 204;
-            res.end();
-            delivered.resolve();
-        });
-    });
-    const callbackPort = await listen(callbackServer);
-    const runtime = createRuntime(options({
-        callbackUrl: `http://127.0.0.1:${callbackPort}/callbacks`,
-    }));
+    const runtime = createRuntime(options());
     runtime.register("cancelled", async ({ signal }) => {
         started.resolve();
         await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }));
@@ -623,87 +520,18 @@ test("client cancellation aborts the handler, emits one canonical callback, and 
     try {
         await started.promise;
         invocation.destroy();
-        await Promise.race([
-            delivered.promise,
-            new Promise((_, reject) => setTimeout(() => reject(new Error("cancellation callback not delivered")), 250)),
-        ]);
-        assert.deepEqual(JSON.parse(callbackBody), {
-            success: false,
-            output: null,
-            error: { code: "INVOCATION_CANCELLED", message: "Invocation cancelled" },
-        });
         const drained = await waitForCountersToDrain(runtime.baseUrl);
         assert.equal(metricValue(drained, "runtime_active_handlers"), 0);
         assert.equal(metricValue(drained, "runtime_input_bytes"), 0);
-        assert.equal(metricValue(drained, "runtime_pending_callback_bytes"), 0);
         assert.match(drained, /runtime_invocations_total\{success="false"\}\s+1/);
     } finally {
         invocation.destroy();
         await runtime.stop();
-        await close(callbackServer);
     }
 });
 
-test("callback count and bytes are reserved before handler start and released after drain", async () => {
-    const callbackEntered = deferred();
-    const releaseCallback = deferred();
-    const callbackReleased = deferred();
-    let handlerCalls = 0;
-    const callbackServer = createServer(async (_req, res) => {
-        callbackEntered.resolve();
-        await releaseCallback.promise;
-        res.statusCode = 204;
-        res.end();
-        callbackReleased.resolve();
-    });
-    const callbackPort = await listen(callbackServer);
-    const runtime = createRuntime(options({
-        maxConcurrentHandlers: 2,
-        callbackQueueSize: 2,
-        callbackUrl: `http://127.0.0.1:${callbackPort}/callbacks`,
-    }));
-    runtime.register("echo", async () => {
-        handlerCalls += 1;
-        return { ok: true };
-    });
-    await runtime.start();
-    try {
-        assert.equal((await invoke(runtime.baseUrl, "callback-one", null)).status, 200);
-        await callbackEntered.promise;
-        const saturated = await invoke(runtime.baseUrl, "callback-two", null);
-        assert.equal(saturated.status, 429);
-        assert.equal(saturated.headers.get("retry-after"), "1");
-        assert.deepEqual(await saturated.json(), {
-            error: { code: "RUNTIME_CALLBACK_SATURATED", message: "Runtime callback capacity exhausted" },
-        });
-        assert.equal(handlerCalls, 1);
-        releaseCallback.resolve();
-        await callbackReleased.promise;
-        assert.equal((await invoke(runtime.baseUrl, "callback-three", null)).status, 200);
-    } finally {
-        releaseCallback.resolve();
-        await runtime.stop();
-        await close(callbackServer);
-    }
-});
-
-test("oversized handler output becomes the canonical 500 and bounded error callback", async () => {
-    const callbackBody = deferred();
-    let received = "";
-    const callbackServer = createServer((req, res) => {
-        req.setEncoding("utf8");
-        req.on("data", (chunk) => { received += chunk; });
-        req.on("end", () => {
-            res.statusCode = 204;
-            res.end();
-            callbackBody.resolve();
-        });
-    });
-    const callbackPort = await listen(callbackServer);
-    const runtime = createRuntime(options({
-        maxOutputBytes: 102,
-        callbackUrl: `http://127.0.0.1:${callbackPort}/callbacks`,
-    }));
+test("oversized handler output becomes the canonical 500", async () => {
+    const runtime = createRuntime(options({ maxOutputBytes: 102 }));
     runtime.register("large", async () => ({ value: "x".repeat(103) }));
     await runtime.start();
     try {
@@ -714,94 +542,8 @@ test("oversized handler output becomes the canonical 500 and bounded error callb
             message: "Runtime output exceeds configured byte limit",
         };
         assert.deepEqual(await response.json(), { error: expectedError });
-        await callbackBody.promise;
-        assert.deepEqual(JSON.parse(received), { success: false, output: null, error: expectedError });
     } finally {
         await runtime.stop();
-        await close(callbackServer);
-    }
-});
-
-test("a single oversized callback is converted to the bounded output error callback", async () => {
-    const delivered = deferred();
-    let received = "";
-    const callbackServer = createServer((req, res) => {
-        req.setEncoding("utf8");
-        req.on("data", (chunk) => { received += chunk; });
-        req.on("end", () => {
-            res.statusCode = 204;
-            res.end();
-            delivered.resolve();
-        });
-    });
-    const callbackPort = await listen(callbackServer);
-    const runtime = createRuntime(options({
-        maxOutputBytes: 256,
-        maxCallbackPayloadBytes: 180,
-        maxPendingCallbackBytes: 180,
-        callbackUrl: `http://127.0.0.1:${callbackPort}/callbacks`,
-    }));
-    runtime.register("large-callback", async () => ({ value: "x".repeat(140) }));
-    await runtime.start();
-    try {
-        const response = await invoke(runtime.baseUrl, "callback-large", null);
-        assert.equal(response.status, 500);
-        await delivered.promise;
-        assert.deepEqual(JSON.parse(received), {
-            success: false,
-            output: null,
-            error: {
-                code: "RUNTIME_OUTPUT_TOO_LARGE",
-                message: "Runtime output exceeds configured byte limit",
-            },
-        });
-    } finally {
-        await runtime.stop();
-        await close(callbackServer);
-    }
-});
-
-test("an oversized custom handler error cannot silently discard its reserved callback", async () => {
-    const delivered = deferred();
-    let received = "";
-    const callbackServer = createServer((req, res) => {
-        req.setEncoding("utf8");
-        req.on("data", (chunk) => { received += chunk; });
-        req.on("end", () => {
-            res.statusCode = 204;
-            res.end();
-            delivered.resolve();
-        });
-    });
-    const callbackPort = await listen(callbackServer);
-    const runtime = createRuntime(options({
-        maxCallbackPayloadBytes: 180,
-        maxPendingCallbackBytes: 180,
-        callbackUrl: `http://127.0.0.1:${callbackPort}/callbacks`,
-    }));
-    runtime.register("large-error", async () => {
-        throw new NanofaasError("CUSTOM", "x".repeat(500));
-    });
-    await runtime.start();
-    try {
-        const response = await invoke(runtime.baseUrl, "error-large", null);
-        assert.equal(response.status, 500);
-        assert.deepEqual(await response.json(), { error: {
-            code: "HANDLER_ERROR",
-            message: "Handler failed",
-        } });
-        await Promise.race([
-            delivered.promise,
-            new Promise((_, reject) => setTimeout(() => reject(new Error("error callback not delivered")), 250)),
-        ]);
-        assert.deepEqual(JSON.parse(received), {
-            success: false,
-            output: null,
-            error: { code: "HANDLER_ERROR", message: "Handler failed" },
-        });
-    } finally {
-        await runtime.stop();
-        await close(callbackServer);
     }
 });
 
@@ -827,20 +569,8 @@ test("a direct attacker-sized NanofaasError is replaced before HTTP serializatio
     }
 });
 
-test("invalid allowed response header emits one canonical failure callback", async () => {
-    const callbackBodies: unknown[] = [];
-    const callbackServer = createServer(async (req, res) => {
-        if (req.method === "GET") { res.writeHead(204).end(); return; }
-        const chunks: Buffer[] = [];
-        for await (const chunk of req) chunks.push(Buffer.from(chunk));
-        callbackBodies.push(JSON.parse(Buffer.concat(chunks).toString("utf8")));
-        res.statusCode = 204;
-        res.end();
-    });
-    const callbackPort = await listen(callbackServer);
-    const runtime = createRuntime(options({
-        callbackUrl: `http://127.0.0.1:${callbackPort}`,
-    }));
+test("invalid allowed response header is one canonical failure without the function marker", async () => {
+    const runtime = createRuntime(options());
     runtime.register("echo", async () => new HandlerResponse(
         { ok: true },
         200,
@@ -848,8 +578,6 @@ test("invalid allowed response header emits one canonical failure callback", asy
     ));
     await runtime.start();
     try {
-        await fetch(`http://127.0.0.1:${callbackPort}/ready`);
-        await (await fetch(`${runtime.baseUrl}/metrics`)).text();
         const response = await invoke(runtime.baseUrl, "invalid-response-header", null);
         assert.equal(response.status, 500);
         const expectedFailure = {
@@ -861,28 +589,14 @@ test("invalid allowed response header emits one canonical failure callback", asy
             },
         };
         assert.deepEqual(await response.json(), { error: expectedFailure.error });
-        await waitUntilAllCallbackOwnershipDrains(runtime.baseUrl);
-        assert.deepEqual(callbackBodies, [expectedFailure]);
+        assert.equal(response.headers.get("x-nanofaas-function-status"), null);
     } finally {
         await runtime.stop();
-        await close(callbackServer);
     }
 });
 
-test("attacker-sized invalid response status emits one bounded canonical callback and response", async () => {
-    const callbackBodies: unknown[] = [];
-    const callbackServer = createServer(async (req, res) => {
-        const chunks: Buffer[] = [];
-        for await (const chunk of req) chunks.push(Buffer.from(chunk));
-        callbackBodies.push(JSON.parse(Buffer.concat(chunks).toString("utf8")));
-        res.statusCode = 204;
-        res.end();
-    });
-    const callbackPort = await listen(callbackServer);
-    const runtime = createRuntime(options({
-        callbackUrl: `http://127.0.0.1:${callbackPort}`,
-        maxOutputBytes: 256,
-    }));
+test("attacker-sized invalid response status is one bounded canonical response", async () => {
+    const runtime = createRuntime(options({ maxOutputBytes: 256 }));
     const attackerStatus = {
         toString: (): string => "9".repeat(4_096),
     } as unknown as number;
@@ -902,85 +616,8 @@ test("attacker-sized invalid response status emits one bounded canonical callbac
         assert.equal(response.status, 500);
         assert.ok(Buffer.byteLength(responseText) <= 256);
         assert.deepEqual(JSON.parse(responseText), { error: expectedFailure.error });
-        await waitUntilAllCallbackOwnershipDrains(runtime.baseUrl);
-        assert.deepEqual(callbackBodies, [expectedFailure]);
     } finally {
         await runtime.stop();
-        await close(callbackServer);
-    }
-});
-
-test("each callback attempt times out and stop remains bounded with a full callback reservation", async () => {
-    let attempts = 0;
-    const attempted = deferred();
-    const attemptClosed = deferred();
-    const callbackServer = createServer((req, res) => {
-        attempts += 1;
-        attempted.resolve();
-        req.once("aborted", attemptClosed.resolve);
-        res.once("close", attemptClosed.resolve);
-    });
-    const callbackPort = await listen(callbackServer);
-    const runtime = createRuntime(options({
-        callbackAttemptTimeoutMs: 20,
-        callbackMaxAttempts: 1,
-        shutdownTimeoutMs: 60,
-        callbackUrl: `http://127.0.0.1:${callbackPort}/callbacks`,
-    }));
-    runtime.register("echo", async () => ({ ok: true }));
-    await runtime.start();
-    try {
-        assert.equal((await invoke(runtime.baseUrl, "callback-timeout", null)).status, 200);
-        await attempted.promise;
-        await Promise.race([
-            attemptClosed.promise,
-            new Promise((_, reject) => setTimeout(() => reject(new Error("callback attempt did not time out")), 250)),
-        ]);
-        assert.equal(attempts, 1);
-        await runtime.stop();
-        assert.equal(attempts, 1);
-    } finally {
-        await runtime.stop();
-        await close(callbackServer);
-    }
-});
-
-test("callback ownership includes the response body until completion or attempt timeout", async () => {
-    const headersSent = deferred();
-    const responseClosed = deferred();
-    const callbackServer = createServer((_req, res) => {
-        res.writeHead(200, { "content-type": "application/octet-stream" });
-        res.write("partial");
-        headersSent.resolve();
-        res.once("close", responseClosed.resolve);
-    });
-    const callbackPort = await listen(callbackServer);
-    const runtime = createRuntime(options({
-        callbackAttemptTimeoutMs: 50,
-        callbackMaxAttempts: 1,
-        callbackUrl: `http://127.0.0.1:${callbackPort}/callbacks`,
-    }));
-    runtime.register("echo", async () => ({ ok: true }));
-    await runtime.start();
-    try {
-        assert.equal((await invoke(runtime.baseUrl, "body-one", null)).status, 200);
-        await headersSent.promise;
-        const saturated = await invoke(runtime.baseUrl, "body-two", null);
-        assert.equal(saturated.status, 429);
-        assert.deepEqual(await saturated.json(), {
-            error: {
-                code: "RUNTIME_CALLBACK_SATURATED",
-                message: "Runtime callback capacity exhausted",
-            },
-        });
-        await Promise.race([
-            responseClosed.promise,
-            new Promise((_, reject) => setTimeout(() => reject(new Error("callback response body was not cancelled")), 250)),
-        ]);
-        await waitForCountersToDrain(runtime.baseUrl);
-    } finally {
-        await runtime.stop();
-        await close(callbackServer);
     }
 });
 
@@ -1023,51 +660,6 @@ test("output bytes remain owned until the HTTP response physically finishes or c
     } finally {
         response?.destroy();
         await runtime.stop();
-    }
-});
-
-test("owned resource counters expose reservations and return to zero after callback drain", async () => {
-    const entered = deferred();
-    const release = deferred();
-    const callbackServer = createServer(async (_req, res) => {
-        entered.resolve();
-        await release.promise;
-        res.statusCode = 204;
-        res.end();
-    });
-    const callbackPort = await listen(callbackServer);
-    const runtime = createRuntime(options({
-        callbackUrl: `http://127.0.0.1:${callbackPort}/callbacks`,
-    }));
-    runtime.register("echo", async () => ({ ok: true }));
-    await runtime.start();
-    try {
-        assert.equal((await invoke(runtime.baseUrl, "counter-one", null)).status, 200);
-        await entered.promise;
-        const retained = await (await fetch(`${runtime.baseUrl}/metrics`)).text();
-        assert.equal(metricValue(retained, "runtime_active_handlers"), 0);
-        assert.equal(metricValue(retained, "runtime_input_bytes"), 0);
-        assert.equal(metricValue(retained, "runtime_output_bytes"), 0);
-        assert.equal(metricValue(retained, "runtime_pending_callbacks"), 1);
-        // Admission reserved the 1 024-byte maximum; the pending callback now holds its serialized size.
-        assert.ok(metricValue(retained, "runtime_serialized_callback_bytes") > 0);
-        assert.equal(metricValue(retained, "runtime_pending_callback_bytes"),
-            metricValue(retained, "runtime_serialized_callback_bytes"));
-
-        release.resolve();
-        const drained = await waitForCountersToDrain(runtime.baseUrl);
-        for (const name of [
-            "runtime_active_handlers",
-            "runtime_input_bytes",
-            "runtime_output_bytes",
-            "runtime_pending_callbacks",
-            "runtime_pending_callback_bytes",
-            "runtime_serialized_callback_bytes",
-        ]) assert.equal(metricValue(drained, name), 0);
-    } finally {
-        release.resolve();
-        await runtime.stop();
-        await close(callbackServer);
     }
 });
 
@@ -1211,45 +803,6 @@ test("concurrent start callers await one bind and stop owns a pending bind", asy
     } finally {
         await stoppedDuringBind.stop();
         await runtime.stop();
-    }
-});
-
-// Admission reserves the largest callback payload, the output being unknown; held until
-// delivery, that capped pending callbacks at maxPendingCallbackBytes / maxCallbackPayloadBytes
-// (8 with the defaults) instead of callbackQueueSize. Once serialized, a callback holds its size.
-test("a pending callback holds its serialized size rather than the maximum payload", async () => {
-    const releaseCallbacks = deferred();
-    const twoPending = deferred();
-    let pending = 0;
-    const callbackServer = createServer(async (_req, res) => {
-        pending += 1;
-        if (pending === 2) twoPending.resolve();
-        await releaseCallbacks.promise;
-        res.writeHead(200);
-        res.end();
-    });
-    const callbackPort = await listen(callbackServer);
-    const runtime = createRuntime(options({
-        callbackUrl: `http://127.0.0.1:${callbackPort}`,
-        callbackAttemptTimeoutMs: 2_000,
-        callbackQueueSize: 8,
-        maxConcurrentHandlers: 4,
-        maxPendingCallbackBytes: 2_048,
-    }));
-    runtime.register("echo", async () => null);
-    await runtime.start();
-    try {
-        assert.equal((await invoke(runtime.baseUrl, "first", null)).status, 200);
-        assert.equal((await invoke(runtime.baseUrl, "second", null)).status, 200);
-        await twoPending.promise;
-
-        const third = await invoke(runtime.baseUrl, "third", null);
-
-        assert.equal(third.status, 200, "two small pending callbacks must not fill a budget of two maximum payloads");
-    } finally {
-        releaseCallbacks.resolve();
-        await runtime.stop();
-        await close(callbackServer);
     }
 });
 

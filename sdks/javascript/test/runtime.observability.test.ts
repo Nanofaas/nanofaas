@@ -3,26 +3,6 @@ import { test } from "node:test";
 
 import { createRuntime, NanofaasError } from "../src/index.js";
 
-test("callback failure logs retain both identities for concurrent invocations", async () => {
-    process.env.NANOFAAS_LOG_FORMAT = "json";
-    const original = console.log;
-    const events: Record<string, unknown>[] = [];
-    console.log = (line: unknown) => { try { events.push(JSON.parse(String(line))); } catch { /* non-JSON */ } };
-    const runtime = createRuntime({ port: 0, callbackUrl: "http://127.0.0.1:9/callbacks", callbackMaxAttempts: 1 });
-    runtime.register("echo", async (_ctx, req) => req.input);
-    await runtime.start();
-    try {
-        await Promise.all(["one", "two"].map(id => fetch(`${runtime.baseUrl}/invoke`, {
-            method: "POST", headers: {"content-type":"application/json", "x-execution-id":id, "x-trace-id":"trace-"+id}, body: JSON.stringify({input:"ok"}),
-        })));
-        const deadline = Date.now()+2000;
-        while (events.filter(e=>e.message === "callback delivery failed").length < 2 && Date.now() < deadline) await new Promise(resolve=>setTimeout(resolve,10));
-        const failures = events.filter(e=>e.message === "callback delivery failed");
-        assert.equal(failures.length, 2);
-        for (const event of failures) assert.equal(event.traceId, "trace-"+event.executionId);
-    } finally { await runtime.stop(); console.log=original; delete process.env.NANOFAAS_LOG_FORMAT; }
-});
-
 test("handler logger emits structured json with execution and trace ids", async () => {
     process.env.NANOFAAS_LOG_FORMAT = "json";
     const originalLog = console.log;
@@ -63,8 +43,8 @@ test("handler logger emits structured json with execution and trace ids", async 
     }
 });
 
-test("metrics expose success, failure, in-flight, cold-start, and callback-failure counters", async () => {
-    const runtime = createRuntime({ port: 0, callbackUrl: "http://127.0.0.1:9/callbacks" });
+test("metrics expose success, failure, in-flight and cold-start counters, and no callback metrics", async () => {
+    const runtime = createRuntime({ port: 0 });
     runtime.register("echo", async (_ctx, req) => {
         if (req.input === "boom") {
             throw new NanofaasError("BAD_INPUT", "Invalid payload");
@@ -115,7 +95,7 @@ test("metrics expose success, failure, in-flight, cold-start, and callback-failu
             assert.match(body, /runtime_invocations_total\{success="false"\}\s+1/);
             assert.match(body, /runtime_in_flight\s+0/);
             assert.match(body, /runtime_cold_start\s+1/);
-            assert.match(body, /runtime_callback_failures\s+[1-9]/);
+            assert.doesNotMatch(body, /runtime_(callback_failures|pending_callback|serialized_callback)/);
         });
     } finally {
         await runtime.stop();

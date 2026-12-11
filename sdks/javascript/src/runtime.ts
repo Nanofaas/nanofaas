@@ -15,42 +15,27 @@ import { createLogger } from "./logger.js";
 import { createMetrics, type RuntimeMetrics } from "./metrics.js";
 import { HandlerResponse, filterAllowedHeaders, isStatusCodeValid } from "./response.js";
 import type {
-    CallbackPayload, ErrorInfo, Handler, HandlerContext, InvocationRequest, JsonObject, JsonValue,
+    ErrorInfo, Handler, HandlerContext, InvocationRequest, JsonObject, JsonValue,
     Runtime, RuntimeOptions,
 } from "./types.js";
 
 const DEFAULT_HANDLER_TIMEOUT_MS = 30_000;
-const DEFAULT_CALLBACK_QUEUE_SIZE = 128;
 const DEFAULT_MAX_CONCURRENT_HANDLERS = 32;
 const DEFAULT_MAX_INPUT_BYTES = 1024 * 1024;
 const DEFAULT_MAX_OUTPUT_BYTES = 1024 * 1024;
-const DEFAULT_MAX_CALLBACK_PAYLOAD_BYTES = 2 * 1024 * 1024;
-const DEFAULT_MAX_PENDING_CALLBACK_BYTES = 16 * 1024 * 1024;
 const DEFAULT_BODY_READ_TIMEOUT_MS = 5_000;
-const DEFAULT_CALLBACK_ATTEMPT_TIMEOUT_MS = 5_000;
-const DEFAULT_CALLBACK_MAX_ATTEMPTS = 3;
 const DEFAULT_SHUTDOWN_TIMEOUT_MS = 5_000;
-const CALLBACK_RETRY_DELAYS_MS = [100, 500, 2_000];
 
 type ResolvedRuntimeOptions = RuntimeOptions & Required<Pick<RuntimeOptions,
-    "handlerTimeoutMs" | "callbackQueueSize" | "maxConcurrentHandlers" | "maxInputBytes"
-    | "maxOutputBytes" | "maxCallbackPayloadBytes" | "maxPendingCallbackBytes"
-    | "bodyReadTimeoutMs" | "callbackAttemptTimeoutMs" | "callbackMaxAttempts"
-    | "shutdownTimeoutMs"
+    "handlerTimeoutMs" | "maxConcurrentHandlers" | "maxInputBytes" | "maxOutputBytes"
+    | "bodyReadTimeoutMs" | "shutdownTimeoutMs"
 >>;
 
 type HandlerOutcome =
     | { kind: "success"; value: JsonValue | HandlerResponse }
     | { kind: "failure"; error: unknown };
 type WaitOutcome = HandlerOutcome | { kind: "timeout" } | { kind: "cancelled" };
-type CallbackReservation = { bytes: number; released: boolean };
 type InputReservation = { bytes: number };
-type CallbackTarget = {
-    callbackUrl: string | undefined;
-    executionId: string;
-    traceId: string | undefined;
-    dispatchAttempt: string | undefined;
-};
 
 type RuntimeState = {
     options: ResolvedRuntimeOptions;
@@ -62,16 +47,11 @@ type RuntimeState = {
     startedAt: number;
     metrics: RuntimeMetrics;
     logger: ReturnType<typeof createLogger>;
-    callbackController: AbortController;
-    callbacks: Set<Promise<void>>;
     handlerTasks: Set<Promise<HandlerOutcome>>;
     requestControllers: Set<AbortController>;
     handlerReservations: number;
     inputBytes: number;
     outputBytes: number;
-    pendingCallbacks: number;
-    pendingCallbackBytes: number;
-    serializedCallbackBytes: number;
     stopping: boolean;
     startPromise: Promise<void> | undefined;
     stopPromise: Promise<void> | undefined;
@@ -84,10 +64,6 @@ const INPUT_TOO_LARGE: ErrorInfo = {
 const OUTPUT_TOO_LARGE: ErrorInfo = {
     code: "RUNTIME_OUTPUT_TOO_LARGE",
     message: "Runtime output exceeds configured byte limit",
-};
-const CALLBACK_SATURATED: ErrorInfo = {
-    code: "RUNTIME_CALLBACK_SATURATED",
-    message: "Runtime callback capacity exhausted",
 };
 const HANDLER_SATURATED: ErrorInfo = {
     code: "RUNTIME_HANDLER_SATURATED",
@@ -111,6 +87,7 @@ const INVALID_RESPONSE_HEADERS: ErrorInfo = {
     code: "OUTPUT_SERIALIZATION_ERROR",
     message: "Handler response headers are invalid",
 };
+const EXECUTION_ID_REQUIRED: ErrorInfo = { code: "EXECUTION_ID_REQUIRED", message: "Execution ID required" };
 const INVALID_RESPONSE_STATUS: ErrorInfo = {
     code: "OUTPUT_SERIALIZATION_ERROR",
     message: "Handler response status is invalid",
@@ -118,7 +95,6 @@ const INVALID_RESPONSE_STATUS: ErrorInfo = {
 const CANONICAL_RUNTIME_ERRORS: ErrorInfo[] = [
     INPUT_TOO_LARGE,
     OUTPUT_TOO_LARGE,
-    CALLBACK_SATURATED,
     HANDLER_SATURATED,
     RUNTIME_STOPPING,
     BODY_TIMEOUT,
@@ -127,7 +103,7 @@ const CANONICAL_RUNTIME_ERRORS: ErrorInfo[] = [
     HANDLER_ERROR,
     INVALID_RESPONSE_HEADERS,
     INVALID_RESPONSE_STATUS,
-    { code: "EXECUTION_ID_REQUIRED", message: "Execution ID required" },
+    EXECUTION_ID_REQUIRED,
     { code: "INVALID_JSON", message: "Request body must be valid JSON" },
     { code: "INVALID_REQUEST", message: "Invocation metadata must be a string map" },
     { code: "INVALID_REQUEST", message: "Invocation headers must be a string map" },
@@ -136,13 +112,6 @@ const CANONICAL_RUNTIME_ERRORS: ErrorInfo[] = [
 ];
 const MIN_OUTPUT_PAYLOAD_BYTES = Math.max(...CANONICAL_RUNTIME_ERRORS.map(
     (error) => Buffer.byteLength(JSON.stringify({ error }), "utf8"),
-));
-const MIN_CALLBACK_PAYLOAD_BYTES = Math.max(...CANONICAL_RUNTIME_ERRORS.map(
-    (error) => Buffer.byteLength(JSON.stringify({
-    success: false,
-    output: null,
-    error,
-    }), "utf8"),
 ));
 
 function readEnvString(name: string): string | undefined {
@@ -188,21 +157,6 @@ function readEnvNumber(name: string, alias?: string): number | undefined {
 }
 
 function resolveOptions(options: RuntimeOptions): ResolvedRuntimeOptions {
-    const callbackQueueSize = finitePositive(
-        "callbackQueueSize",
-        options.callbackQueueSize ?? readEnvNumber("NANOFAAS_MAX_PENDING_CALLBACKS") ?? DEFAULT_CALLBACK_QUEUE_SIZE,
-        true,
-    );
-    const maxCallbackPayloadBytes = finitePositive(
-        "maxCallbackPayloadBytes",
-        options.maxCallbackPayloadBytes ?? readEnvNumber("NANOFAAS_MAX_CALLBACK_PAYLOAD_BYTES") ?? DEFAULT_MAX_CALLBACK_PAYLOAD_BYTES,
-        true,
-    );
-    if (maxCallbackPayloadBytes < MIN_CALLBACK_PAYLOAD_BYTES) {
-        throw new Error(
-            `maxCallbackPayloadBytes must be at least ${MIN_CALLBACK_PAYLOAD_BYTES} bytes`,
-        );
-    }
     const maxOutputBytes = finitePositive(
         "maxOutputBytes", options.maxOutputBytes ?? readEnvNumber("NANOFAAS_MAX_OUTPUT_BYTES") ?? DEFAULT_MAX_OUTPUT_BYTES, true,
     );
@@ -214,7 +168,6 @@ function resolveOptions(options: RuntimeOptions): ResolvedRuntimeOptions {
         handlerTimeoutMs: finitePositive(
             "handlerTimeoutMs", resolveHandlerTimeoutMs(options.handlerTimeoutMs),
         ),
-        callbackQueueSize,
         maxConcurrentHandlers: finitePositive(
             "maxConcurrentHandlers",
             options.maxConcurrentHandlers ?? readEnvNumber("NANOFAAS_MAX_CONCURRENT_HANDLERS") ?? DEFAULT_MAX_CONCURRENT_HANDLERS,
@@ -224,31 +177,15 @@ function resolveOptions(options: RuntimeOptions): ResolvedRuntimeOptions {
             "maxInputBytes", options.maxInputBytes ?? readEnvNumber("NANOFAAS_MAX_INPUT_BYTES") ?? DEFAULT_MAX_INPUT_BYTES, true,
         ),
         maxOutputBytes,
-        maxCallbackPayloadBytes,
-        maxPendingCallbackBytes: finitePositive(
-            "maxPendingCallbackBytes",
-            options.maxPendingCallbackBytes ?? readEnvNumber("NANOFAAS_MAX_PENDING_CALLBACK_BYTES") ?? DEFAULT_MAX_PENDING_CALLBACK_BYTES,
-            true,
-        ),
         bodyReadTimeoutMs: finitePositive(
             "bodyReadTimeoutMs",
             options.bodyReadTimeoutMs ?? readEnvNumber("NANOFAAS_BODY_READ_TIMEOUT", "NANOFAAS_BODY_READ_TIMEOUT_MS") ?? DEFAULT_BODY_READ_TIMEOUT_MS,
-        ),
-        callbackAttemptTimeoutMs: finitePositive(
-            "callbackAttemptTimeoutMs",
-            options.callbackAttemptTimeoutMs ?? readEnvNumber("NANOFAAS_CALLBACK_ATTEMPT_TIMEOUT", "NANOFAAS_CALLBACK_ATTEMPT_TIMEOUT_MS") ?? DEFAULT_CALLBACK_ATTEMPT_TIMEOUT_MS,
-        ),
-        callbackMaxAttempts: finitePositive(
-            "callbackMaxAttempts", options.callbackMaxAttempts ?? readEnvNumber("NANOFAAS_CALLBACK_MAX_ATTEMPTS") ?? DEFAULT_CALLBACK_MAX_ATTEMPTS, true,
         ),
         shutdownTimeoutMs: finitePositive(
             "shutdownTimeoutMs",
             options.shutdownTimeoutMs ?? readEnvNumber("NANOFAAS_SHUTDOWN_TIMEOUT", "NANOFAAS_SHUTDOWN_TIMEOUT_MS") ?? DEFAULT_SHUTDOWN_TIMEOUT_MS,
         ),
     };
-    if (resolved.maxPendingCallbackBytes < resolved.maxCallbackPayloadBytes) {
-        throw new Error("maxPendingCallbackBytes must be at least maxCallbackPayloadBytes");
-    }
     return resolved;
 }
 
@@ -510,193 +447,6 @@ function selectHandler(state: RuntimeState): Handler {
     return state.handlers.values().next().value as Handler;
 }
 
-function callbackUrlForRequest(state: RuntimeState, req: IncomingMessage): string | undefined {
-    const header = req.headers["x-callback-url"];
-    if (typeof header === "string" && header.trim() !== "") return header.trim();
-    return state.options.callbackUrl ?? readEnvString("CALLBACK_URL");
-}
-
-function buildCallbackUrl(baseUrl: string, executionId: string): string {
-    let base = baseUrl;
-    while (base.endsWith("/")) base = base.slice(0, -1);
-    if (base.endsWith(":complete")) base = base.slice(0, base.lastIndexOf("/"));
-    return `${base}/${encodeURIComponent(executionId)}:complete`;
-}
-
-function isPermanentStatus(status: number): boolean {
-    return status >= 400 && status < 500 && status !== 408 && status !== 429;
-}
-
-function recordCallbackFailure(
-    state: RuntimeState,
-    executionId: string,
-    details: Record<string, JsonValue>,
-    traceId?: string,
-): void {
-    state.metrics.callbackFailures.inc();
-    runWithContext({executionId, ...(traceId ? {traceId} : {})}, () => state.logger.warn("callback delivery failed", details));
-}
-
-async function sleepWithAbort(signal: AbortSignal, delayMs: number): Promise<boolean> {
-    if (signal.aborted) return false;
-    return new Promise((resolve) => {
-        const done = (value: boolean): void => {
-            clearTimeout(timer);
-            signal.removeEventListener("abort", onAbort);
-            resolve(value);
-        };
-        const onAbort = (): void => done(false);
-        const timer = setTimeout(() => done(true), delayMs);
-        signal.addEventListener("abort", onAbort, { once: true });
-    });
-}
-
-async function deliverCallbackOnce(
-    state: RuntimeState,
-    url: string,
-    headers: Record<string, string>,
-    body: string,
-    signal: AbortSignal,
-    attempt: number,
-    executionId: string,
-): Promise<boolean> {
-    const attemptController = new AbortController();
-    const timer = setTimeout(
-        () => attemptController.abort(),
-        state.options.callbackAttemptTimeoutMs,
-    );
-    try {
-        const response = await fetch(url, {
-            method: "POST",
-            headers,
-            body,
-            signal: AbortSignal.any([signal, attemptController.signal]),
-        });
-        if (response.body) {
-            const reader = response.body.getReader();
-            try {
-                while (!(await reader.read()).done) {
-                    // Discard each bounded transport chunk without accumulating the response body.
-                }
-            } finally {
-                reader.releaseLock();
-            }
-        }
-        if (response.ok) return false;
-        if (isPermanentStatus(response.status) || attempt === state.options.callbackMaxAttempts - 1) {
-            recordCallbackFailure(state, executionId, { statusCode: response.status }, headers["x-trace-id"]);
-            return false;
-        }
-    } catch (error) {
-        if (signal.aborted) return false;
-        if (attempt === state.options.callbackMaxAttempts - 1) {
-            recordCallbackFailure(state, executionId, { error: toErrorInfo(error).message }, headers["x-trace-id"]);
-            return false;
-        }
-    } finally {
-        clearTimeout(timer);
-    }
-    return true;
-}
-
-async function sendCallback(
-    state: RuntimeState,
-    target: CallbackTarget,
-    body: string,
-    signal: AbortSignal,
-): Promise<void> {
-    if (!target.callbackUrl) return;
-    const headers: Record<string, string> = { "content-type": "application/json" };
-    if (target.traceId) headers["x-trace-id"] = target.traceId;
-    if (target.dispatchAttempt) headers["x-dispatch-attempt"] = target.dispatchAttempt;
-    const url = buildCallbackUrl(target.callbackUrl, target.executionId);
-    for (let attempt = 0; attempt < state.options.callbackMaxAttempts; attempt += 1) {
-        if (!(await deliverCallbackOnce(
-            state, url, headers, body, signal, attempt, target.executionId,
-        ))) return;
-        const configuredDelay = CALLBACK_RETRY_DELAYS_MS[
-            Math.min(attempt, CALLBACK_RETRY_DELAYS_MS.length - 1)
-        ]!;
-        const delay = Math.min(configuredDelay, state.options.callbackAttemptTimeoutMs);
-        if (!(await sleepWithAbort(signal, delay))) return;
-    }
-}
-
-function reserveCallback(
-    state: RuntimeState,
-    callbackUrl: string | undefined,
-): CallbackReservation | undefined | false {
-    if (!callbackUrl) return undefined;
-    const bytes = state.options.maxCallbackPayloadBytes;
-    if (
-        state.pendingCallbacks >= state.options.callbackQueueSize
-        || state.pendingCallbackBytes + bytes > state.options.maxPendingCallbackBytes
-    ) return false;
-    state.pendingCallbacks += 1;
-    state.pendingCallbackBytes += bytes;
-    state.metrics.pendingCallbacks.inc();
-    state.metrics.pendingCallbackBytes.inc(bytes);
-    return { bytes, released: false };
-}
-
-function releaseCallback(
-    state: RuntimeState,
-    reservation: CallbackReservation | undefined,
-): void {
-    if (!reservation || reservation.released) return;
-    reservation.released = true;
-    state.pendingCallbacks -= 1;
-    state.pendingCallbackBytes -= reservation.bytes;
-    state.metrics.pendingCallbacks.dec();
-    state.metrics.pendingCallbackBytes.dec(reservation.bytes);
-}
-
-// Admission reserved the largest payload, the output being unknown. Held until delivery, that
-// capped pending callbacks at maxPendingCallbackBytes / maxCallbackPayloadBytes rather than
-// callbackQueueSize; once serialized, the callback keeps only its own size. Never grows.
-function shrinkCallback(state: RuntimeState, reservation: CallbackReservation, bytes: number): void {
-    if (reservation.released || bytes >= reservation.bytes) return;
-    const returned = reservation.bytes - bytes;
-    reservation.bytes = bytes;
-    state.pendingCallbackBytes -= returned;
-    state.metrics.pendingCallbackBytes.dec(returned);
-}
-
-function dispatchCallback(
-    state: RuntimeState,
-    reservation: CallbackReservation | undefined,
-    target: CallbackTarget,
-    payload: CallbackPayload,
-): boolean {
-    if (!target.callbackUrl) return true;
-    if (!reservation) return false;
-    let body: string;
-    try {
-        body = serializeJsonBounded(payload, state.options.maxCallbackPayloadBytes);
-    } catch {
-        return false;
-    }
-    const bodyBytes = Buffer.byteLength(body, "utf8");
-    shrinkCallback(state, reservation, bodyBytes);
-    state.serializedCallbackBytes += bodyBytes;
-    state.metrics.serializedCallbackBytes.inc(bodyBytes);
-    const callback = sendCallback(state, target, body, state.callbackController.signal);
-    state.callbacks.add(callback);
-    void callback.then(() => {
-        state.callbacks.delete(callback);
-        state.serializedCallbackBytes -= bodyBytes;
-        state.metrics.serializedCallbackBytes.dec(bodyBytes);
-        releaseCallback(state, reservation);
-    }, (error) => {
-        state.callbacks.delete(callback);
-        state.serializedCallbackBytes -= bodyBytes;
-        state.metrics.serializedCallbackBytes.dec(bodyBytes);
-        releaseCallback(state, reservation);
-        recordCallbackFailure(state, target.executionId, { error: toErrorInfo(error).message }, target.traceId);
-    });
-    return true;
-}
-
 function reserveHandler(state: RuntimeState): boolean {
     if (state.handlerReservations >= state.options.maxConcurrentHandlers) return false;
     state.handlerReservations += 1;
@@ -764,68 +514,41 @@ function statusCodeForError(info: ErrorInfo): number {
     if (info.code === INPUT_TOO_LARGE.code) return 413;
     if (info.code === BODY_TIMEOUT.code) return 408;
     if (info.code === RUNTIME_STOPPING.code) return 503;
-    if (info.code === "INVALID_JSON" || info.code === "INVALID_REQUEST") return 400;
+    if (info.code === "INVALID_JSON" || info.code === "INVALID_REQUEST"
+        || info.code === EXECUTION_ID_REQUIRED.code) return 400;
     return 500;
 }
-
-function failurePayload(error: ErrorInfo): CallbackPayload {
-    return { success: false, output: null, error };
-}
-
-type Admission = {
-    handler: Handler;
-    target: CallbackTarget;
-    callbackReservation: CallbackReservation | undefined;
-};
-
-/** Tracks whether the callback reservation was handed off, as soon as it happens. */
-type InvocationProgress = { callbackDispatched: boolean };
 
 /** What the outcome writers need about one admitted invocation. */
 type InvocationScope = {
     req: IncomingMessage;
     res: ServerResponse;
-    target: CallbackTarget;
-    callbackReservation: CallbackReservation | undefined;
-    progress: InvocationProgress;
+    executionId: string | undefined;
+    traceId: string | undefined;
 };
+
+function withIdentity<T>(scope: InvocationScope, fn: () => T): T {
+    if (!scope.executionId) return fn();
+    return runWithContext(
+        { executionId: scope.executionId, ...(scope.traceId ? { traceId: scope.traceId } : {}) }, fn,
+    );
+}
 
 function admitInvocation(
     state: RuntimeState,
     req: IncomingMessage,
     res: ServerResponse,
-): Admission | undefined {
+): Handler | undefined {
     if (state.stopping) {
         writeEarlyRejection(req, res, 503, { error: RUNTIME_STOPPING }, { "retry-after": "1" });
         return undefined;
     }
     const handler = selectHandler(state);
-    const executionId = resolveRequestHeader(req.headers["x-execution-id"])
-        ?? readEnvString("EXECUTION_ID");
-    const traceId = resolveRequestHeader(req.headers["x-trace-id"]) ?? readEnvString("TRACE_ID");
-    const dispatchAttempt = resolveRequestHeader(req.headers["x-dispatch-attempt"]);
-    if (!executionId) {
-        writeEarlyRejection(req, res, 400, {
-            error: { code: "EXECUTION_ID_REQUIRED", message: "Execution ID required" },
-        });
-        return undefined;
-    }
     if (!reserveHandler(state)) {
         writeEarlyRejection(req, res, 429, { error: HANDLER_SATURATED }, { "retry-after": "1" });
         return undefined;
     }
-    const callbackUrl = callbackUrlForRequest(state, req);
-    const callbackReservation = reserveCallback(state, callbackUrl);
-    if (callbackReservation === false) {
-        releaseHandler(state);
-        writeEarlyRejection(req, res, 429, { error: CALLBACK_SATURATED }, { "retry-after": "1" });
-        return undefined;
-    }
-    return {
-        handler,
-        target: { callbackUrl, executionId, traceId, dispatchAttempt },
-        callbackReservation,
-    };
+    return handler;
 }
 
 async function handleInvoke(
@@ -833,18 +556,21 @@ async function handleInvoke(
     req: IncomingMessage,
     res: ServerResponse,
 ): Promise<void> {
-    const admission = admitInvocation(state, req, res);
-    if (!admission) return;
-    const { handler, target, callbackReservation } = admission;
-    const { executionId, traceId } = target;
+    const handler = admitInvocation(state, req, res);
+    if (!handler) return;
+    // The execution ID is checked only once the body parsed, so a malformed body is INVALID_JSON.
+    const scope: InvocationScope = {
+        req,
+        res,
+        executionId: resolveRequestHeader(req.headers["x-execution-id"]) ?? readEnvString("EXECUTION_ID"),
+        traceId: resolveRequestHeader(req.headers["x-trace-id"]) ?? readEnvString("TRACE_ID"),
+    };
 
     const coldStart = state.firstInvocation;
     state.firstInvocation = false;
     if (coldStart) state.metrics.coldStarts.inc();
     const inputReservation: InputReservation = { bytes: 0 };
     let handlerStarted = false;
-    const progress: InvocationProgress = { callbackDispatched: false };
-    const scope: InvocationScope = { req, res, target, callbackReservation, progress };
     const requestController = new AbortController();
     state.requestControllers.add(requestController);
     state.metrics.inFlight.inc();
@@ -861,6 +587,10 @@ async function handleInvoke(
             throw new NanofaasError(RUNTIME_STOPPING.code, RUNTIME_STOPPING.message);
         }
         const payload = normalizeInvocationRequest(body);
+        const { executionId, traceId } = scope;
+        if (!executionId) {
+            throw new NanofaasError(EXECUTION_ID_REQUIRED.code, EXECUTION_ID_REQUIRED.message);
+        }
         const context: HandlerContext = {
             executionId,
             logger: createLogger("nanofaas.handler"),
@@ -871,11 +601,9 @@ async function handleInvoke(
         const running = startHandler(state, handler, context, payload, inputReservation.bytes);
         handlerStarted = running.started;
         const outcome = await running.wait;
-        runWithContext({executionId, ...(traceId ? {traceId} : {})}, () =>
-            writeOutcome(state, scope, outcome, coldStart));
+        withIdentity(scope, () => writeOutcome(state, scope, outcome, coldStart));
     } catch (error) {
-        runWithContext({executionId, ...(traceId ? {traceId} : {})}, () =>
-            writeInvocationError(state, scope, error));
+        withIdentity(scope, () => writeInvocationError(state, scope, error));
     } finally {
         req.off("aborted", cancelRequest);
         res.off("close", cancelRequest);
@@ -885,49 +613,39 @@ async function handleInvoke(
             state.metrics.inputBytes.dec(inputReservation.bytes);
             releaseHandler(state);
         }
-        if (!progress.callbackDispatched) releaseCallback(state, callbackReservation);
         durationTimer();
         state.metrics.inFlight.dec();
     }
 }
 
+/** Answers one handler outcome; the HTTP response is the only completion. */
 function writeOutcome(
     state: RuntimeState,
     scope: InvocationScope,
     outcome: WaitOutcome,
     coldStart: boolean,
 ): void {
-    const { req, res, target, callbackReservation, progress } = scope;
+    const { req, res } = scope;
     switch (outcome.kind) {
         case "cancelled":
             state.metrics.invocations.inc({ success: "false" });
             if (state.stopping) {
                 writeEarlyRejection(req, res, 503, { error: RUNTIME_STOPPING }, { "retry-after": "1" });
-                return;
             }
-            progress.callbackDispatched = dispatchCallback(
-                state, callbackReservation, target, failurePayload(INVOCATION_CANCELLED),
-            );
             return;
         case "timeout":
             state.metrics.invocations.inc({ success: "false" });
-            progress.callbackDispatched = dispatchCallback(
-                state, callbackReservation, target, failurePayload(HANDLER_TIMEOUT),
-            );
             writeJson(res, 504, { error: HANDLER_TIMEOUT });
             return;
         case "failure":
-            writeHandlerFailure(state, scope, outcome.error);
+            writeHandlerFailure(state, res, outcome.error);
             return;
         default:
-            progress.callbackDispatched = writeInvokeResult(
-                state, res, outcome.value, target, callbackReservation, coldStart,
-            );
+            writeInvokeResult(state, scope, outcome.value, coldStart);
     }
 }
 
-function writeHandlerFailure(state: RuntimeState, scope: InvocationScope, error: unknown): void {
-    const { res, target, callbackReservation, progress } = scope;
+function writeHandlerFailure(state: RuntimeState, res: ServerResponse, error: unknown): void {
     const converted = toErrorInfo(error);
     let info = error instanceof NanofaasError ? converted : HANDLER_ERROR;
     try {
@@ -936,32 +654,13 @@ function writeHandlerFailure(state: RuntimeState, scope: InvocationScope, error:
         info = HANDLER_ERROR;
     }
     state.metrics.invocations.inc({ success: "false" });
-    progress.callbackDispatched = dispatchCallback(
-        state, callbackReservation, target, failurePayload(info),
-    );
-    if (!progress.callbackDispatched && target.callbackUrl) {
-        info = HANDLER_ERROR;
-        progress.callbackDispatched = dispatchCallback(
-            state, callbackReservation, target, failurePayload(info),
-        );
-    }
     writeJson(res, statusCodeForError(info), { error: info });
 }
 
-/** Errors the runtime reports itself rather than as a handler callback. */
-const LOCAL_ONLY_ERROR_CODES = new Set([
-    INPUT_TOO_LARGE.code, BODY_TIMEOUT.code, INVOCATION_CANCELLED.code, RUNTIME_STOPPING.code,
-]);
-
 function writeInvocationError(state: RuntimeState, scope: InvocationScope, error: unknown): void {
-    const { req, res, target, callbackReservation, progress } = scope;
+    const { req, res } = scope;
     const info = toErrorInfo(error);
     state.metrics.invocations.inc({ success: "false" });
-    if (!LOCAL_ONLY_ERROR_CODES.has(info.code)) {
-        progress.callbackDispatched = dispatchCallback(
-            state, callbackReservation, target, failurePayload(info),
-        );
-    }
     if (info.code === RUNTIME_STOPPING.code) {
         writeEarlyRejection(req, res, 503, { error: info }, { "retry-after": "1" });
     } else {
@@ -977,18 +676,18 @@ function coldStartHeaders(state: RuntimeState, coldStart: boolean): Record<strin
     };
 }
 
-/** Adds an envelope's allowed headers to the response and returns its status and callback. */
+/** Adds an envelope's allowed headers and the function marker to the response; returns its status. */
 function applyEnvelope(
     state: RuntimeState,
     result: HandlerResponse,
-    target: CallbackTarget,
+    executionId: string | undefined,
     responseHeaders: Record<string, string>,
-): { statusCode: number; callbackPayload: CallbackPayload } {
+): number {
     const allowed = filterAllowedHeaders(result.headers);
     const dropped = Object.keys(result.headers).filter((key) => !(key in allowed));
     if (dropped.length > 0) {
         state.logger.warn("dropped response header(s)", {
-            executionId: target.executionId,
+            ...(executionId === undefined ? {} : { executionId }),
             dropped: dropped.join(", "),
         });
     }
@@ -997,38 +696,24 @@ function applyEnvelope(
     if (result.encoding !== undefined) {
         responseHeaders["x-nanofaas-encoding"] = result.encoding;
     }
-    return {
-        statusCode: result.statusCode,
-        callbackPayload: {
-            success: true,
-            output: result.output,
-            error: null,
-            statusCode: result.statusCode,
-            headers: allowed,
-            ...(result.encoding === undefined ? {} : { encoding: result.encoding }),
-        },
-    };
+    return result.statusCode;
 }
 
 function writeInvokeResult(
     state: RuntimeState,
-    res: ServerResponse,
+    scope: InvocationScope,
     result: JsonValue | HandlerResponse,
-    target: CallbackTarget,
-    callbackReservation: CallbackReservation | undefined,
     coldStart: boolean,
-): boolean {
+): void {
+    const { res, executionId } = scope;
     const isEnvelope = result instanceof HandlerResponse;
     if (isEnvelope && !isStatusCodeValid(result.statusCode)) {
         state.logger.warn("Handler returned invalid statusCode", {
-            executionId: target.executionId,
+            ...(executionId === undefined ? {} : { executionId }),
         });
         state.metrics.invocations.inc({ success: "false" });
-        const dispatched = dispatchCallback(
-            state, callbackReservation, target, failurePayload(INVALID_RESPONSE_STATUS),
-        );
         writeJson(res, 500, { error: INVALID_RESPONSE_STATUS });
-        return dispatched;
+        return;
     }
 
     const output = isEnvelope ? result.output : result;
@@ -1037,41 +722,21 @@ function writeInvokeResult(
         serializedOutput = serializeJsonBounded(output, state.options.maxOutputBytes);
     } catch {
         state.metrics.invocations.inc({ success: "false" });
-        const dispatched = dispatchCallback(
-            state, callbackReservation, target, failurePayload(OUTPUT_TOO_LARGE),
-        );
         writeJson(res, 500, { error: OUTPUT_TOO_LARGE });
-        return dispatched;
+        return;
     }
     const outputBytes = Buffer.byteLength(serializedOutput, "utf8");
     state.outputBytes += outputBytes;
     state.metrics.outputBytes.inc(outputBytes);
     const responseHeaders = coldStartHeaders(state, coldStart);
-    const { statusCode, callbackPayload }: { statusCode: number; callbackPayload: CallbackPayload } = isEnvelope
-        ? applyEnvelope(state, result, target, responseHeaders)
-        : { statusCode: 200, callbackPayload: { success: true, output: result, error: null } };
+    const statusCode = isEnvelope ? applyEnvelope(state, result, executionId, responseHeaders) : 200;
 
     if (!responseHeadersAreValid(responseHeaders)) {
         state.outputBytes -= outputBytes;
         state.metrics.outputBytes.dec(outputBytes);
         state.metrics.invocations.inc({ success: "false" });
-        const dispatched = dispatchCallback(
-            state, callbackReservation, target, failurePayload(INVALID_RESPONSE_HEADERS),
-        );
         writeJson(res, 500, { error: INVALID_RESPONSE_HEADERS });
-        return dispatched;
-    }
-
-    let dispatched = dispatchCallback(state, callbackReservation, target, callbackPayload);
-    if (!dispatched && target.callbackUrl) {
-        dispatched = dispatchCallback(
-            state, callbackReservation, target, failurePayload(OUTPUT_TOO_LARGE),
-        );
-        state.outputBytes -= outputBytes;
-        state.metrics.outputBytes.dec(outputBytes);
-        state.metrics.invocations.inc({ success: "false" });
-        writeJson(res, 500, { error: OUTPUT_TOO_LARGE });
-        return dispatched;
+        return;
     }
     state.metrics.invocations.inc({ success: "true" });
     let released = false;
@@ -1091,7 +756,6 @@ function writeInvokeResult(
     } finally {
         if (!written) releaseOutput();
     }
-    return dispatched;
 }
 
 async function routeRequest(
@@ -1185,16 +849,11 @@ export function createRuntime(options: RuntimeOptions = {}): Runtime {
         startedAt: Date.now(),
         metrics: createMetrics(),
         logger: createLogger("nanofaas.runtime"),
-        callbackController: new AbortController(),
-        callbacks: new Set(),
         handlerTasks: new Set(),
         requestControllers: new Set(),
         handlerReservations: 0,
         inputBytes: 0,
         outputBytes: 0,
-        pendingCallbacks: 0,
-        pendingCallbackBytes: 0,
-        serializedCallbackBytes: 0,
         stopping: false,
         startPromise: undefined,
         stopPromise: undefined,
@@ -1222,9 +881,6 @@ export function createRuntime(options: RuntimeOptions = {}): Runtime {
             const startPromise = (async (): Promise<void> => {
                 if (state.server) return;
                 state.stopping = false;
-                if (state.callbackController.signal.aborted) {
-                    state.callbackController = new AbortController();
-                }
                 const server = createRuntimeServer(state);
                 state.server = server;
                 try {
@@ -1260,7 +916,6 @@ export function createRuntime(options: RuntimeOptions = {}): Runtime {
             // A second signal during the drain then takes the default action (a forced exit).
             removeSignalHandlers();
             state.stopping = true;
-            state.callbackController.abort();
             for (const controller of state.requestControllers) controller.abort();
             const pendingStart = state.startPromise;
             const shutdownDeadline = Date.now() + state.options.shutdownTimeoutMs;
@@ -1274,7 +929,7 @@ export function createRuntime(options: RuntimeOptions = {}): Runtime {
                 state.server = undefined;
                 const closePromise = closeServer(server);
                 await settleWithin(
-                    [closePromise, ...state.callbacks, ...state.handlerTasks],
+                    [closePromise, ...state.handlerTasks],
                     Math.max(0, shutdownDeadline - Date.now()),
                 );
                 for (const socket of connections) socket.destroy();

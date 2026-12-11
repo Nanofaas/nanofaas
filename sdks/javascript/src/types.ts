@@ -20,21 +20,6 @@ export type ErrorInfo = {
     message: string;
 };
 
-export type CallbackPayload =
-    | {
-        success: true;
-        output: JsonValue;
-        error: null;
-        statusCode?: number;
-        headers?: Record<string, string>;
-        encoding?: string;
-    }
-    | {
-        success: false;
-        output: null;
-        error: ErrorInfo;
-    };
-
 export interface Logger {
     debug(message: string, fields?: Record<string, JsonValue>): void;
     info(message: string, fields?: Record<string, JsonValue>): void;
@@ -58,16 +43,10 @@ export type Handler = (
 export type RuntimeOptions = {
     port?: number;
     handlerTimeoutMs?: number;
-    callbackUrl?: string;
-    callbackQueueSize?: number;
     maxConcurrentHandlers?: number;
     maxInputBytes?: number;
     maxOutputBytes?: number;
-    maxCallbackPayloadBytes?: number;
-    maxPendingCallbackBytes?: number;
     bodyReadTimeoutMs?: number;
-    callbackAttemptTimeoutMs?: number;
-    callbackMaxAttempts?: number;
     shutdownTimeoutMs?: number;
     functionHandler?: string;
     /**

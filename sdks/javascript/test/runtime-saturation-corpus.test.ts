@@ -1,22 +1,15 @@
-process.env.NANOFAAS_LOG_FORMAT = "json";
 import assert from "node:assert/strict";
-import {
-    createServer, request, type ClientRequest, type IncomingHttpHeaders, type Server,
-} from "node:http";
+import { request, type ClientRequest } from "node:http";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { test } from "node:test";
 
-import { createRuntime, type JsonValue, type Runtime } from "../src/index.js";
+import { createRuntime, type Runtime } from "../src/index.js";
 
-type JsonRecord = Record<string, unknown>;
 type RuntimeCounters = {
     activeHandlers: number;
     inputBytes: number;
     outputBytes: number;
-    pendingCallbacks: number;
-    pendingCallbackBytes: number;
-    serializedCallbackBytes: number;
 };
 type CorpusRequest = {
     id: string;
@@ -27,7 +20,6 @@ type CorpusRequest = {
         executionId: string | null;
         dispatchAttempt: number | null;
         traceId: string | null;
-        callbackUrl: string | null;
     };
     payload: { inputBytes: number; relationToInputLimit: string };
 };
@@ -38,21 +30,6 @@ type ExpectedResponse = {
     body: unknown;
     requiredHeaders: Record<string, string>;
 };
-type ExpectedCallback = {
-    requestId: string;
-    required: boolean;
-    attempted: boolean;
-    delivered: boolean;
-    attempts: number;
-    dispatchAttempts: number[];
-    terminal: string;
-    requestProjection: null | {
-        method: string;
-        url: string;
-        headers: Record<string, string>;
-        payload: unknown;
-    };
-};
 type Scenario = {
     id: string;
     kind: string;
@@ -60,7 +37,6 @@ type Scenario = {
     requests: CorpusRequest[];
     backend: {
         handlers: Array<{ requestId: string; behavior: string }>;
-        callbacks: Array<{ requestId: string; behavior: string }>;
     };
     harness: {
         barriers: Array<{ id: string; initialState: "closed" }>;
@@ -81,7 +57,6 @@ type Scenario = {
             cancelRequested: boolean;
             terminal: string;
         }>;
-        callbacks: ExpectedCallback[];
         identity: { executionId: string | null; requestDispatchAttempts: number[]; runtimeRedispatchCount: number };
         observations: string[];
         finalCounters: RuntimeCounters;
@@ -93,11 +68,7 @@ type Corpus = {
         maxConcurrentHandlers: number;
         maxInputBytes: number;
         maxOutputBytes: number;
-        maxPendingCallbacks: number;
-        maxPendingCallbackBytes: number;
         handlerTimeoutMs: number;
-        callbackAttemptTimeoutMs: number;
-        callbackMaxAttempts: number;
         bodyReadTimeoutMs: number;
         shutdownTimeoutMs: number;
     }>;
@@ -110,13 +81,6 @@ type ActualResponse = {
     headers: Headers;
 };
 type HandlerObservation = { started: boolean; cancelRequested: boolean; terminal: string };
-type CallbackAttempt = {
-    method: string;
-    url: string;
-    headers: IncomingHttpHeaders;
-    payload: unknown;
-    responseStatus: number;
-};
 
 const corpus = JSON.parse(
     await readFile(resolve("..", "runtime-contract", "saturation-wire-corpus.json"), "utf8"),
@@ -126,18 +90,6 @@ function deferred(): { promise: Promise<void>; resolve: () => void } {
     let resolvePromise!: () => void;
     const promise = new Promise<void>((resolve) => { resolvePromise = resolve; });
     return { promise, resolve: resolvePromise };
-}
-
-async function listen(server: Server): Promise<number> {
-    await new Promise<void>((resolvePromise) => server.listen(0, "127.0.0.1", resolvePromise));
-    const address = server.address();
-    if (!address || typeof address === "string") throw new Error("fixture server did not bind");
-    return address.port;
-}
-
-async function close(server: Server): Promise<void> {
-    server.closeAllConnections();
-    await new Promise<void>((resolvePromise) => server.close(() => resolvePromise()));
 }
 
 async function waitUntil(predicate: () => boolean | Promise<boolean>, deadlineMs: number, label: string): Promise<void> {
@@ -170,9 +122,6 @@ async function runtimeCounters(runtime: Runtime): Promise<RuntimeCounters> {
         "activeHandlers",
         "inputBytes",
         "outputBytes",
-        "pendingCallbacks",
-        "pendingCallbackBytes",
-        "serializedCallbackBytes",
     ].map((name) => [
         name,
         metricValue(metrics, `runtime_${name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)}`),
@@ -181,7 +130,6 @@ async function runtimeCounters(runtime: Runtime): Promise<RuntimeCounters> {
 
 async function invokeFixture(
     runtimeBaseUrl: string,
-    callbackBaseUrl: string,
     requestFixture: CorpusRequest,
 ): Promise<ActualResponse> {
     if (requestFixture.role === "health") {
@@ -204,9 +152,6 @@ async function invokeFixture(
         if (requestFixture.metadata.traceId !== null) {
             headers["x-trace-id"] = requestFixture.metadata.traceId;
         }
-        if (requestFixture.metadata.callbackUrl !== null) {
-            headers["x-callback-url"] = callbackBaseUrl;
-        }
         const response = await fetch(`${runtimeBaseUrl}${requestFixture.path}`, {
             method: requestFixture.method,
             headers,
@@ -225,7 +170,6 @@ async function invokeFixture(
 
 function startCancelledInvocation(
     runtimeBaseUrl: string,
-    callbackBaseUrl: string,
     requestFixture: CorpusRequest,
 ): { request: ClientRequest; response: Promise<ActualResponse> } {
     let clientRequest!: ClientRequest;
@@ -237,7 +181,6 @@ function startCancelledInvocation(
                 "x-execution-id": requestFixture.metadata.executionId!,
                 "x-dispatch-attempt": String(requestFixture.metadata.dispatchAttempt),
                 "x-trace-id": requestFixture.metadata.traceId!,
-                "x-callback-url": callbackBaseUrl,
             },
         }, (incoming) => {
             const chunks: Buffer[] = [];
@@ -284,8 +227,6 @@ function assertResponse(actual: ActualResponse, expected: ExpectedResponse): voi
 async function runScenario(scenario: Scenario): Promise<void> {
     let startedAt = 0;
     const config = corpus.runtimeConfigurations[scenario.runtimeConfigRef]!;
-    const callbackRelease = deferred();
-    const callbackEntered = deferred();
     const handlerRelease = deferred();
     const harnessBarriers = new Map(scenario.harness.barriers.map((item) => [item.id, deferred()]));
     const handlerEntered = new Map(scenario.requests.map((item) => [item.id, deferred()]));
@@ -293,93 +234,18 @@ async function runScenario(scenario: Scenario): Promise<void> {
         scenario.requests.map((item) => [item.id, { started: false, cancelRequested: false, terminal: "not-started" }]),
     );
     const handlerStartCounts = new Map<string, number>();
-    const callbackAttempts: CallbackAttempt[] = [];
-    const structuredLogs: JsonRecord[] = [];
-    const originalConsoleLog = console.log;
-    console.log = (...values: unknown[]): void => {
-        if (typeof values[0] !== "string") return;
-        try {
-            const parsed = JSON.parse(values[0]) as JsonRecord;
-            structuredLogs.push(parsed);
-        } catch {
-            // Non-JSON output is not a runtime structured log.
-        }
-    };
-    const requestsByIdentity = new Map(
-        scenario.requests.filter((item) => item.metadata.executionId !== null).map((item) => [
-            `${item.metadata.executionId}:${item.metadata.dispatchAttempt}`,
-            item,
-        ]),
-    );
-    const callbackBehavior = new Map(scenario.backend.callbacks.map((item) => [item.requestId, item.behavior]));
-    const callbackServer = createServer(async (req, res) => {
-        if (req.method === "GET") { res.writeHead(204).end(); return; }
-        const chunks: Buffer[] = [];
-        for await (const chunk of req) chunks.push(Buffer.from(chunk));
-        if (req.url?.includes("fixture-callback")) {
-            assert.equal(
-                Buffer.concat(chunks).byteLength,
-                scenario.initialCounters.serializedCallbackBytes,
-                "callback capacity fixture must retain the corpus byte count",
-            );
-            callbackEntered.resolve();
-            await callbackRelease.promise;
-            res.statusCode = 204;
-            res.end();
-            return;
-        }
-        if (req.url?.includes("fixture-handler")) {
-            res.statusCode = 204;
-            res.end();
-            return;
-        }
-        const fixtureKey = `${decodeURIComponent(
-            (req.url ?? "").split("/").at(-1)?.replace(/:complete$/, "") ?? "",
-        )}:${req.headers["x-dispatch-attempt"]}`;
-        const fixture = requestsByIdentity.get(fixtureKey);
-        const responseStatus = fixture && callbackBehavior.get(fixture.id) === "retryable-failure" ? 429 : 204;
-        const attempt: CallbackAttempt = {
-            method: req.method ?? "",
-            url: req.url ?? "",
-            headers: req.headers,
-            payload: JSON.parse(Buffer.concat(chunks).toString("utf8")),
-            responseStatus,
-        };
-        callbackAttempts.push(attempt);
-        res.statusCode = responseStatus;
-        res.end();
-    });
-    const callbackPort = await listen(callbackServer);
-    const callbackBaseUrl = `http://127.0.0.1:${callbackPort}`;
-    await fetch(`${callbackBaseUrl}/ready`);
-    const initialCallbackBytes = scenario.initialCounters.pendingCallbackBytes;
     const runtime = createRuntime({
         port: 0,
         maxConcurrentHandlers: config.maxConcurrentHandlers,
         maxInputBytes: config.maxInputBytes,
         maxOutputBytes: config.maxOutputBytes,
-        callbackQueueSize: config.maxPendingCallbacks,
-        maxCallbackPayloadBytes: initialCallbackBytes > 0
-            ? initialCallbackBytes
-            : config.maxPendingCallbackBytes,
-        maxPendingCallbackBytes: config.maxPendingCallbackBytes,
         handlerTimeoutMs: config.handlerTimeoutMs,
-        callbackAttemptTimeoutMs: config.callbackAttemptTimeoutMs,
-        callbackMaxAttempts: config.callbackMaxAttempts,
         bodyReadTimeoutMs: config.bodyReadTimeoutMs,
         shutdownTimeoutMs: config.shutdownTimeoutMs,
     });
     const handlerBehavior = new Map(scenario.backend.handlers.map((item) => [item.requestId, item.behavior]));
     runtime.register("corpus", async (context, invocation) => {
         const requestId = invocation.metadata?.requestId ?? "";
-        if (requestId === "fixture-callback") {
-            const emptyCallbackBytes = Buffer.byteLength(JSON.stringify({
-                success: true,
-                output: "",
-                error: null,
-            }));
-            return "x".repeat(scenario.initialCounters.serializedCallbackBytes - emptyCallbackBytes);
-        }
         if (requestId === "fixture-handler") {
             handlerEntered.get(requestId)?.resolve();
             await handlerRelease.promise;
@@ -434,29 +300,7 @@ async function runScenario(scenario: Scenario): Promise<void> {
         // Fixture startup and the first fetch initialization are outside the lifecycle budget.
         startedAt = Date.now();
     };
-    const fillCallback = async (): Promise<void> => {
-        const fixture: CorpusRequest = {
-            id: "fixture-callback",
-            role: "invoke",
-            method: "POST",
-            path: "/invoke",
-            metadata: { executionId: "fixture-callback", dispatchAttempt: 1, traceId: null, callbackUrl: "fixture" },
-            payload: { inputBytes: 64, relationToInputLimit: "below-limit" },
-        };
-        const response = await fetch(`${runtimeBaseUrl}/invoke`, {
-            method: "POST",
-            headers: {
-                "content-type": "application/json",
-                "x-execution-id": "fixture-callback",
-                "x-callback-url": callbackBaseUrl,
-            },
-            body: exactInvocationBody(fixture),
-        });
-        assert.equal(response.status, 200);
-        await response.arrayBuffer();
-        await callbackEntered.promise;
-    };
-    const fillHandler = async (withCallbackReservation: boolean): Promise<void> => {
+    const fillHandler = async (): Promise<void> => {
         const entered = deferred();
         handlerEntered.set("fixture-handler", entered);
         const fixture: CorpusRequest = {
@@ -464,19 +308,13 @@ async function runScenario(scenario: Scenario): Promise<void> {
             role: "invoke",
             method: "POST",
             path: "/invoke",
-            metadata: { executionId: "fixture-handler", dispatchAttempt: 1, traceId: null, callbackUrl: null },
+            metadata: { executionId: "fixture-handler", dispatchAttempt: 1, traceId: null },
             payload: {
                 inputBytes: scenario.initialCounters.inputBytes,
                 relationToInputLimit: "below-limit",
             },
         };
-        fixtureHandlerResponse = invokeFixture(
-            runtimeBaseUrl,
-            withCallbackReservation ? callbackBaseUrl : "",
-            withCallbackReservation
-                ? { ...fixture, metadata: { ...fixture.metadata, callbackUrl: "fixture" } }
-                : fixture,
-        );
+        fixtureHandlerResponse = invokeFixture(runtimeBaseUrl, fixture);
         void fixtureHandlerResponse.catch(() => undefined);
         await entered.promise;
     };
@@ -493,18 +331,14 @@ async function runScenario(scenario: Scenario): Promise<void> {
             await runtime.start();
             runtimeBaseUrl = runtime.baseUrl;
             return;
-        case "fill-callback-capacity":
-            await fillCallback();
-            if (scenario.initialCounters.activeHandlers > 0) await fillHandler(false);
-            return;
         case "fill-handler-capacity":
-            await fillHandler(true);
+            await fillHandler();
             return;
         case "send-request": {
             const requestFixture = requestById.get(action.requestId!)!;
             const willCancel = actions.some((item) =>
                 item.action === "cancel-request" && item.requestId === requestFixture.id);
-            const pending = startCancelledInvocation(runtimeBaseUrl, callbackBaseUrl, requestFixture);
+            const pending = startCancelledInvocation(runtimeBaseUrl, requestFixture);
             pendingResponses.set(requestFixture.id, pending.response);
             if (willCancel) {
                 cancellableRequests.set(requestFixture.id, pending.request);
@@ -515,7 +349,7 @@ async function runScenario(scenario: Scenario): Promise<void> {
             const requestFixture = requestById.get(action.requestId!)!;
             pendingResponses.set(
                 requestFixture.id,
-                invokeFixture(runtimeBaseUrl, callbackBaseUrl, requestFixture),
+                invokeFixture(runtimeBaseUrl, requestFixture),
             );
             return;
         }
@@ -533,17 +367,6 @@ async function runScenario(scenario: Scenario): Promise<void> {
             cancellableRequests.get(action.requestId!)!.destroy();
             actualResponses.set(action.requestId!, await pendingResponses.get(action.requestId!)!);
             return;
-        case "await-callback": {
-            const expected = scenario.expected.callbacks.find((item) => item.requestId === action.requestId)!;
-            await waitUntil(() => {
-                const requestFixture = requestById.get(action.requestId!)!;
-                return callbackAttempts.filter((item) =>
-                    item.url.endsWith(`/${encodeURIComponent(requestFixture.metadata.executionId!)}:complete`)
-                    && item.headers["x-dispatch-attempt"] === String(requestFixture.metadata.dispatchAttempt)).length
-                    >= expected.attempts;
-            }, scenario.deadlineMs, `${scenario.id}/${action.requestId} callback`);
-            return;
-        }
         case "begin-stop":
             stopPromise = runtime.stop();
             if (action.barrier) harnessBarriers.get(action.barrier)!.resolve();
@@ -561,11 +384,6 @@ async function runScenario(scenario: Scenario): Promise<void> {
             stopped = false;
             observed.add("restart-complete");
             return;
-        case "drain-callbacks":
-            callbackRelease.resolve();
-            handlerRelease.resolve();
-            if (fixtureHandlerResponse) await fixtureHandlerResponse;
-            return;
         case "drain-handlers":
             handlerRelease.resolve();
             if (fixtureHandlerResponse) await fixtureHandlerResponse;
@@ -581,7 +399,6 @@ async function runScenario(scenario: Scenario): Promise<void> {
         for (const action of actions) await executeAction(action);
         await assertInitialCounters();
 
-        callbackRelease.resolve();
         handlerRelease.resolve();
         if (fixtureHandlerResponse) await fixtureHandlerResponse;
 
@@ -618,43 +435,6 @@ async function runScenario(scenario: Scenario): Promise<void> {
             if (actual.started) observed.add("handler-start");
             if (actual.cancelRequested) observed.add("handler-cancel");
         }
-        for (const expected of scenario.expected.callbacks) {
-            const fixture = requestById.get(expected.requestId)!;
-            const required = fixture.role === "invoke" && fixture.metadata.callbackUrl !== null;
-            const attempts = callbackAttempts.filter((item) =>
-                item.url.endsWith(`/${encodeURIComponent(fixture.metadata.executionId!)}:complete`)
-                && item.headers["x-dispatch-attempt"] === String(fixture.metadata.dispatchAttempt));
-            const attempted = attempts.length > 0;
-            const delivered = attempts.some((item) => item.responseStatus >= 200 && item.responseStatus < 300);
-            const terminal = !required
-                ? "not-required"
-                : !attempted
-                    ? "rejected-before-handler"
-                    : delivered
-                        ? "delivered"
-                        : attempts.length === config.callbackMaxAttempts ? "exhausted" : "cancelled";
-            assert.equal(required, expected.required, `${scenario.id}/${expected.requestId} callback required`);
-            assert.equal(attempted, expected.attempted, `${scenario.id}/${expected.requestId} callback attempted`);
-            assert.equal(delivered, expected.delivered, `${scenario.id}/${expected.requestId} callback delivered`);
-            assert.equal(terminal, expected.terminal, `${scenario.id}/${expected.requestId} callback terminal`);
-            assert.equal(attempts.length, expected.attempts, `${scenario.id}/${expected.requestId} callback attempts`);
-            assert.deepEqual(
-                attempts.map((item) => Number(item.headers["x-dispatch-attempt"])),
-                expected.dispatchAttempts,
-            );
-            if (attempted) observed.add("callback-attempt");
-            if (delivered) observed.add("callback-delivery");
-            if (expected.requestProjection) {
-                const attempt = attempts[0]!;
-                assert.equal(attempt.method, expected.requestProjection.method);
-                assert.equal(`http://callback.invalid${attempt.url}`, expected.requestProjection.url);
-                for (const [name, value] of Object.entries(expected.requestProjection.headers)) {
-                    assert.equal(attempt.headers[name], value);
-                }
-                assert.deepEqual(attempt.payload, expected.requestProjection.payload);
-            }
-        }
-
         const requestDispatchAttempts = scenario.requests
             .map((item) => item.metadata.dispatchAttempt)
             .filter((item): item is number => item !== null);
@@ -676,25 +456,12 @@ async function runScenario(scenario: Scenario): Promise<void> {
             && scenario.expected.observations.includes("runtime-redispatch-zero")
         ) observed.add("runtime-redispatch-zero");
 
-        const metrics = await (await fetch(`${runtimeBaseUrl}/metrics`)).text();
-        if (metricValue(metrics, "runtime_callback_failures") > 0) {
-            observed.add("callback-failure-metric");
-        }
-        if (structuredLogs.some((entry) =>
-            entry.logger === "nanofaas.runtime"
-            && entry.message === "callback delivery failed"
-            && entry.executionId === scenario.expected.identity.executionId)) {
-            observed.add("structured-log");
-        }
         assert.deepEqual([...observed].sort(), [...scenario.expected.observations].sort());
         assert.ok(elapsedMs <= scenario.deadlineMs, `${scenario.id} exceeded corpus deadline`);
     } finally {
-        callbackRelease.resolve();
         handlerRelease.resolve();
         for (const clientRequest of cancellableRequests.values()) clientRequest.destroy();
         await runtime.stop();
-        await close(callbackServer);
-        console.log = originalConsoleLog;
     }
 }
 

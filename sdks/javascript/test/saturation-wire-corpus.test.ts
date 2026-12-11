@@ -13,7 +13,6 @@ type ScenarioProjection = {
     requestIds: string[];
     actionCount: number;
     deadlineMs: number;
-    callbackStates: Array<[boolean, boolean, boolean, number]>;
     observations: string[];
     finalCounters: Record<string, number>;
 };
@@ -54,7 +53,7 @@ function projectScenario(value: unknown): ScenarioProjection {
         string(request.role, "request.role"); string(request.method, "request.method");
         string(request.path, "request.path"); number(payload.inputBytes, "payload.inputBytes");
         string(payload.relationToInputLimit, "payload.relationToInputLimit");
-        for (const key of ["executionId", "dispatchAttempt", "traceId", "callbackUrl"]) {
+        for (const key of ["executionId", "dispatchAttempt", "traceId"]) {
             assert.ok(key in metadata, `metadata.${key} is required`);
         }
         return string(request.id, "request.id");
@@ -65,11 +64,6 @@ function projectScenario(value: unknown): ScenarioProjection {
         string(handler.requestId, "handler.requestId"); string(handler.behavior, "handler.behavior");
         number(handler.outputBytes, "handler.outputBytes"); string(handler.outputRelationToLimit, "handler.outputRelationToLimit");
         assert.ok("barrier" in handler);
-    }
-    for (const entry of array(backend.callbacks, "backend.callbacks")) {
-        const callback = record(entry, "callback backend");
-        string(callback.requestId, "callback.requestId"); string(callback.behavior, "callback.behavior");
-        assert.ok("barrier" in callback);
     }
     const harness = record(scenario.harness, "scenario.harness");
     for (const entry of array(harness.barriers, "harness.barriers")) {
@@ -95,19 +89,7 @@ function projectScenario(value: unknown): ScenarioProjection {
         boolean(handler.started, "handler.started"); boolean(handler.cancelRequested, "handler.cancelRequested");
         string(handler.terminal, "handler.terminal");
     }
-    const callbackStates = array(expected.callbacks, "expected.callbacks").map((entry): [boolean, boolean, boolean, number] => {
-        const callback = record(entry, "expected callback"); string(callback.requestId, "callback.requestId");
-        string(callback.lifecycleRef, "callback.lifecycleRef"); string(callback.envelopeRef, "callback.envelopeRef");
-        string(callback.terminal, "callback.terminal"); array(callback.dispatchAttempts, "callback.dispatchAttempts");
-        assert.ok("requestProjection" in callback);
-        if (callback.requestProjection !== null) {
-            const projection = record(callback.requestProjection, "callback.requestProjection");
-            string(projection.method, "callback request method"); string(projection.url, "callback request url");
-            record(projection.headers, "callback request headers"); assert.ok("payload" in projection);
-        }
-        return [boolean(callback.required, "callback.required"), boolean(callback.attempted, "callback.attempted"),
-            boolean(callback.delivered, "callback.delivered"), number(callback.attempts, "callback.attempts")];
-    });
+    assert.ok(!("callbacks" in expected), "warm completion has no callback expectations");
     const identity = record(expected.identity, "expected.identity");
     assert.ok("executionId" in identity); array(identity.requestDispatchAttempts, "identity.requestDispatchAttempts");
     number(identity.runtimeRedispatchCount, "identity.runtimeRedispatchCount");
@@ -116,7 +98,7 @@ function projectScenario(value: unknown): ScenarioProjection {
     return {
         id: string(scenario.id, "scenario.id"), kind: string(scenario.kind, "scenario.kind"),
         requestIds: requests, actionCount: array(harness.actions, "harness.actions").length,
-        deadlineMs: number(scenario.deadlineMs, "scenario.deadlineMs"), callbackStates,
+        deadlineMs: number(scenario.deadlineMs, "scenario.deadlineMs"),
         observations: array(expected.observations, "expected.observations").map((item) => string(item, "observation")),
         finalCounters: Object.fromEntries(Object.entries(counters).map(([key, item]) => [key, number(item, `counter.${key}`)])),
     };
@@ -137,8 +119,7 @@ test("consumes the shared runtime saturation wire contract", async () => {
         array(items, `vocabulary.${key}`).forEach((item) => string(item, `vocabulary.${key} value`)));
     const scenarioKinds = array(vocabulary.scenarioKinds, "vocabulary.scenarioKinds").map((item) => string(item, "scenarioKind"));
     for (const field of ["actorActionCompatibility", "handlerLifecycles", "handlerBehaviorLifecycleRefs",
-        "callbackLifecycles", "callbackBehaviorLifecycleRefs", "wireOutcomes", "callbackEnvelopes",
-        "callbackRequestTemplate", "sizeRelationOperators", "finalCountersRule", "identityRules",
+        "wireOutcomes", "sizeRelationOperators", "finalCountersRule", "identityRules",
         "crossFieldRules", "observationSets"]) {
         assert.ok(field in definitions, `definitions.${field} is required`);
     }
@@ -147,9 +128,6 @@ test("consumes the shared runtime saturation wire contract", async () => {
         const typed = record(rule, "rule"); string(typed.id, "rule.id"); string(typed.scope, "rule.scope");
         string(typed.operator, "rule.operator"); string(typed.source, "rule.source");
     }
-    const callbackTemplate = record(definitions.callbackRequestTemplate, "callbackRequestTemplate");
-    string(callbackTemplate.method, "callback method"); record(callbackTemplate.url, "callback url expression");
-    record(callbackTemplate.headers, "callback headers");
     const configurations = record(corpus.runtimeConfigurations, "runtimeConfigurations");
     Object.entries(configurations).forEach(([name, item]) =>
         Object.entries(record(item, `runtimeConfigurations.${name}`))
