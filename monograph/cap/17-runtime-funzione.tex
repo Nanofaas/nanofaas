@@ -81,7 +81,10 @@ runtime interno nel modo \code{HTTP}. Il control plane invia un
 callback per invocazione.
 
 Il regime one-shot, precedente, avvia il processo una volta per invocazione e ne
-riporta l'esito con una callback verso \code{CALLBACK\_URL}. \`E il regime che
+riporta l'esito con una callback verso \code{CALLBACK\_URL}; senza
+\code{CALLBACK\_URL} ed \code{EXECUTION\_ID} il watchdog non parte. Nessun
+deployment provider avvia oggi container one-shot: le variabili del regime le
+imposta chi esegue il watchdog in quel modo. \`E il regime che
 paga un'inizializzazione per ogni richiesta, e la sua esistenza \`e ci\`o che
 rende \code{coldStart} e \code{initDurationMs} campi significativi in
 \code{ExecutionStatus}.

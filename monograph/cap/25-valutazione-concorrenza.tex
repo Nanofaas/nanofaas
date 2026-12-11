@@ -417,7 +417,10 @@ a caldo & 237/300 & 300/300 & 421 & 11 \\
 Complessivamente 900 su 900 successi contro 742 su 900. Gli errori della
 revisione di base erano \code{EXTERNAL\_ERROR} con
 \code{RUNTIME\_CALLBACK\_SATURATED}: senza attesa, le riprove tornavano a
-saturare la stessa coda di callback che le aveva rifiutate.
+saturare la stessa coda di callback che le aveva rifiutate. La misura \`e
+anteriore al completamento solo HTTP: oggi i runtime warm non hanno pi\`u una
+coda di callback, e quel rifiuto arriva solo da immagini precedenti
+(\cref{sec:18-saturazione}).
 
 Un secondo esperimento usa un upstream \code{EXTERNAL} controllato che risponde
 \code{429} con \code{Retry-After: 1} per un secondo e poi \code{200}. Su 300

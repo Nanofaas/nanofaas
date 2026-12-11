@@ -69,9 +69,11 @@ handling, error codes, per-mode examples — lives in
 
 ### One-shot mode (legacy cold mode)
 
-`EXECUTION_ID`, `CALLBACK_URL`, `INVOCATION_PAYLOAD`, `TIMEOUT_MS`,
-`TRACE_ID`, `WATCHDOG_CMD`, `EXECUTION_MODE` are injected into the container
-environment.
+The watchdog reads `EXECUTION_ID`, `CALLBACK_URL`, `INVOCATION_PAYLOAD`,
+`TIMEOUT_MS`, `TRACE_ID`, `WATCHDOG_CMD` and `EXECUTION_MODE` from its
+environment, and refuses to start without `CALLBACK_URL` and `EXECUTION_ID`.
+No deployment provider launches one-shot containers: whoever runs the watchdog
+in this mode sets them.
 
 ### Warm DEPLOYMENT mode
 
