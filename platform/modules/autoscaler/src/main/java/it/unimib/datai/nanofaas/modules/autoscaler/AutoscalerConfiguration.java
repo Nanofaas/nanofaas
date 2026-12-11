@@ -79,6 +79,7 @@ public class AutoscalerConfiguration {
             @Override
             public void onRegister(FunctionSpec spec) {
                 targetLoadMetrics.update(spec);
+                scalingDecisionMetrics.register(spec.name());
             }
 
             @Override

@@ -29,45 +29,53 @@ import java.util.function.ToDoubleFunction;
 public class ScalingDecisionMetrics implements ScalingDecisions {
 
     private final MeterRegistry registry;
-    private final Map<String, Values> byFunction = new ConcurrentHashMap<>();
+    private final Map<String, Registration> byFunction = new ConcurrentHashMap<>();
 
     public ScalingDecisionMetrics(MeterRegistry registry) {
         this.registry = registry;
     }
 
-    /** Record a decision, registering the function's gauges on first sight. */
-    public void recordDecision(String functionName, ScalingDecision decision) {
-        byFunction.compute(functionName, (name, values) -> {
-            if (values == null) {
-                return register(name, decision);
+    void register(String functionName) {
+        byFunction.computeIfAbsent(functionName, Registration::new);
+    }
+
+    Registration registration(String functionName) {
+        return byFunction.get(functionName);
+    }
+
+    /** Publishes only to the same registration that owned the scaling observation. */
+    void recordDecision(Registration observed, ScalingDecision decision) {
+        byFunction.computeIfPresent(observed.functionName, (name, current) -> {
+            if (current == observed) {
+                current.decision.set(decision);
+                if (current.meterIds.isEmpty()) {
+                    current.meterIds = registerMeters(name, current.decision);
+                }
             }
-            values.decision().set(decision);
-            return values;
+            return current;
         });
     }
 
     @Override
     public Optional<ScalingDecision> latest(String functionName) {
-        Values values = byFunction.get(functionName);
-        return values == null ? Optional.empty() : Optional.of(values.decision().get());
+        Registration current = byFunction.get(functionName);
+        return current == null ? Optional.empty() : Optional.ofNullable(current.decision.get());
     }
 
     public void remove(String functionName) {
-        byFunction.computeIfPresent(functionName, (name, values) -> {
-            values.meterIds().forEach(registry::remove);
+        byFunction.computeIfPresent(functionName, (name, current) -> {
+            current.meterIds.forEach(registry::remove);
             return null;
         });
     }
 
-    private Values register(String functionName, ScalingDecision initial) {
-        var decision = new AtomicReference<>(initial);
-        List<Meter.Id> ids = List.of(
+    private List<Meter.Id> registerMeters(String functionName, AtomicReference<ScalingDecision> decision) {
+        return List.of(
                 gauge("function_scaling_recommended_replicas", decision, functionName, ScalingDecision::recommendedReplicas),
                 gauge("function_scaling_desired_replicas", decision, functionName, ScalingDecision::desiredReplicas),
                 gauge("function_scaling_limited", decision, functionName, value -> value.limited() ? 1 : 0),
                 gauge("function_scaling_ratio_milli", decision, functionName,
                         value -> Math.round(value.maxRatio() * 1000)));
-        return new Values(decision, ids);
     }
 
     private Meter.Id gauge(String name, AtomicReference<ScalingDecision> decision, String functionName,
@@ -78,5 +86,14 @@ public class ScalingDecisionMetrics implements ScalingDecisions {
                 .getId();
     }
 
-    private record Values(AtomicReference<ScalingDecision> decision, List<Meter.Id> meterIds) {}
+    static final class Registration {
+        private final String functionName;
+        private final AtomicReference<ScalingDecision> decision = new AtomicReference<>();
+        // Registration and removal serialize on the function's map entry.
+        private List<Meter.Id> meterIds = List.of();
+
+        private Registration(String functionName) {
+            this.functionName = functionName;
+        }
+    }
 }

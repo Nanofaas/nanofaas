@@ -35,7 +35,7 @@ import org.springframework.context.SmartLifecycle;
  * external HPA) still gets a governed concurrency limit.</p>
  */
 @SuppressWarnings("FutureReturnValueIgnored") // Lifecycle shutdown owns the periodic task.
-public class ConcurrencyGovernor implements SmartLifecycle {
+public final class ConcurrencyGovernor implements SmartLifecycle {
     private static final Logger log = LoggerFactory.getLogger(ConcurrencyGovernor.class);
 
     private final FunctionCatalogView registry;

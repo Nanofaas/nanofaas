@@ -81,7 +81,7 @@ esegue tre:
 ./gradlew :control-plane:test -PcontrolPlaneModules=none --tests '*CoreOnlyApiTest'
 ./gradlew :control-plane-modules:concurrency-control:test \
           :control-plane-modules:sync-queue:test \
-          -PcontrolPlaneModules=sync-queue,concurrency-control,runtime-config
+          -PcontrolPlaneModules=sync-queue,concurrency-control,forecasting,runtime-config
 \end{lstlisting}
 
 La prima \`e la suite di ci\`o che viene distribuito; \code{--continue} impedisce

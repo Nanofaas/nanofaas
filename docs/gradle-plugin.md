@@ -40,6 +40,12 @@ The old repository-local ID `it.unimib.datai.nanofaas.control-plane-modules` was
 published and is replaced by the organization-owned Portal namespace.
 Module selectors, recipe formats and task names are unchanged.
 
+The module-owned layout requires a plugin release that discovers nested module
+projects and supports `nanofaasExplicitModuleDependencies=true`. With this
+property, descriptors validate module selection and Gradle build files declare
+dependencies on APIs. The Portal pin must be updated after a compatible release.
+During development, build with the compatible plugin checkout below.
+
 ## Work on both repositories
 
 Clone the plugin beside NanoFaaS, then select the checkout explicitly:
