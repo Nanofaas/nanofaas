@@ -10,9 +10,9 @@ import static org.junit.jupiter.api.Assertions.*;
 class ForecastWasmSourceTest {
     static final class MutableClock extends Clock {
         volatile Instant now=Instant.EPOCH;
-        public ZoneId getZone(){return ZoneOffset.UTC;}
-        public Clock withZone(ZoneId zone){return this;}
-        public Instant instant(){return now;}
+        @Override public ZoneId getZone(){return ZoneOffset.UTC;}
+        @Override public Clock withZone(ZoneId zone){return this;}
+        @Override public Instant instant(){return now;}
     }
     final MutableClock clock=new MutableClock();
     final TrendForecastSource.Holt model=new TrendForecastSource.Holt(.4,.4,.95);

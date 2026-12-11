@@ -6,9 +6,9 @@ import static org.assertj.core.api.Assertions.*;
 class EwmaForecastSourceTest {
     static final class MutableClock extends Clock {
         Instant now = Instant.parse("2026-10-04T12:00:00Z");
-        public ZoneId getZone() { return ZoneOffset.UTC; }
-        public Clock withZone(ZoneId zone) { return this; }
-        public Instant instant() { return now; }
+        @Override public ZoneId getZone() { return ZoneOffset.UTC; }
+        @Override public Clock withZone(ZoneId zone) { return this; }
+        @Override public Instant instant() { return now; }
     }
     final MutableClock clock = new MutableClock();
     final Instant start = clock.instant();
