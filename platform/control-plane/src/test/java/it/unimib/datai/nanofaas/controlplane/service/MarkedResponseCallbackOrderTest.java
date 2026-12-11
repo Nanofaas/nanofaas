@@ -12,22 +12,25 @@ import it.unimib.datai.nanofaas.controlplane.execution.*;
 import okhttp3.mockwebserver.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-/** A warm marked response concludes from HTTP alone; a callback from an older image, in either order, changes nothing. */
 import org.springframework.web.reactive.function.client.WebClient;
 import java.util.*;
 import java.util.concurrent.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.awaitility.Awaitility.await;
 
+/**
+ * A warm marked response concludes from HTTP alone. A callback from an older image carries a different
+ * output, so the test shows that whichever completion arrives first is the answer and the second changes nothing.
+ */
 class MarkedResponseCallbackOrderTest {
     @ParameterizedTest
     @ValueSource(strings={"http-only","callback-first","http-first"})
-    void httpAndCallbackPublishTheSameOutputInBothOrders(String order) throws Exception {
+    void theFirstCompletionIsTheAnswerAndTheSecondChangesNothing(String order) throws Exception {
         boolean callbackFirst=order.equals("callback-first");
         var requestStarted=new CountDownLatch(1);var releaseResponse=new CountDownLatch(1);var httpFinished=new CountDownLatch(1);
         try(var server=new MockWebServer()) {
             server.setDispatcher(new okhttp3.mockwebserver.Dispatcher() {
-                public MockResponse dispatch(RecordedRequest request) throws InterruptedException {
+                @Override public MockResponse dispatch(RecordedRequest request) throws InterruptedException {
                     requestStarted.countDown();
                     if(!releaseResponse.await(5,TimeUnit.SECONDS)) return new MockResponse().setResponseCode(500);
                     return new MockResponse().setResponseCode(202).setBody("\"hello\"")
@@ -47,7 +50,8 @@ class MarkedResponseCallbackOrderTest {
             var request=new InvocationRequest("p",Map.of());
             var lookup=runtime.factory().createOrReuseExecution("fn",spec,request,"key",null,InvocationKind.SYNC);
             var waiting=coordinator.invoke(lookup,spec,5000).toFuture();
-            var callback=InvocationResult.successWithEnvelope("hello",202,Map.of("Content-Type","text/plain"),null);
+            var callback=InvocationResult.successWithEnvelope("legacy",201,Map.of("Content-Type","text/plain"),null);
+            String expectedOutput=callbackFirst?"legacy":"hello";int expectedStatus=callbackFirst?201:202;
             try {
                 assertThat(requestStarted.await(2,TimeUnit.SECONDS)).isTrue();
                 String id=lookup.executionRecord().executionId();
@@ -56,10 +60,10 @@ class MarkedResponseCallbackOrderTest {
                 var answer=waiting.get(3,TimeUnit.SECONDS).response();
                 if(order.equals("http-first")) handler.completeExecution(id,callback);
                 assertThat(httpFinished.await(2,TimeUnit.SECONDS)).isTrue();
-                assertThat(answer.output()).isEqualTo("hello");assertThat(answer.statusCode()).isEqualTo(202);
+                assertThat(answer.output()).isEqualTo(expectedOutput);assertThat(answer.statusCode()).isEqualTo(expectedStatus);
                 assertThat(answer.headers()).containsEntry("Content-Type","text/plain");
                 var replay=coordinator.invoke(runtime.factory().createOrReuseExecution("fn",spec,request,"key",null,InvocationKind.SYNC),spec,5000).block();
-                assertThat(replay.response().output()).isEqualTo("hello");
+                assertThat(replay.response().output()).isEqualTo(expectedOutput);
                 assertThat(replay.response().statusCode()).isEqualTo(answer.statusCode());
                 // The shared answer is published before the terminal record is removed.
                 await().atMost(2,TimeUnit.SECONDS).untilAsserted(() -> assertThat(ExecutionFixtures.inFlight(store)).isZero());
