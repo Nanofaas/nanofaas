@@ -923,6 +923,9 @@ export function createRuntime(options: RuntimeOptions = {}): Runtime {
                 if (pendingStart) await pendingStart.catch(() => undefined);
                 await new Promise<void>((resolve) => setImmediate(resolve));
                 await new Promise<void>((resolve) => setImmediate(resolve));
+                // Keep listening while handlers drain: a request arriving meanwhile gets
+                // 503 RUNTIME_STOPPING (admitInvocation) instead of a refused connection.
+                await settleWithin(state.handlerTasks, Math.max(0, shutdownDeadline - Date.now()));
                 const server = state.server;
                 const connections = [...state.serverConnections];
                 const connectionsClosed = connections.map(socketClosed);
