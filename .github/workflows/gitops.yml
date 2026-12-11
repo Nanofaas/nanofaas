@@ -93,10 +93,10 @@ jobs:
       # Both queues are enabled by default; concurrency-control selects sync
       # when both are present. Run each provider explicitly to cover both governors.
       - name: Run Async-Queue Concurrency Tests
-        run: ./gradlew :control-plane-modules:concurrency-control:test -PcontrolPlaneModules=async-queue,concurrency-control,runtime-config
+        run: ./gradlew :control-plane-modules:concurrency-control:test -PcontrolPlaneModules=async-queue,concurrency-control,forecasting,runtime-config
 
       - name: Run Sync-Queue Concurrency Tests
-        run: ./gradlew :control-plane-modules:concurrency-control:test :control-plane-modules:sync-queue:test -PcontrolPlaneModules=sync-queue,concurrency-control,runtime-config
+        run: ./gradlew :control-plane-modules:concurrency-control:test :control-plane-modules:sync-queue:test -PcontrolPlaneModules=sync-queue,concurrency-control,forecasting,runtime-config
 
       - name: Build the one-shot diagnostic Rust workload
         run: docker build -f functions/rust/one-shot-workload/Dockerfile -t nanofaas-one-shot-workload .

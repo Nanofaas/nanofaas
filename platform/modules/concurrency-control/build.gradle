@@ -20,6 +20,7 @@ dependencies {
     implementation project(':control-plane-api')
     implementation project(':execution-runtime-api')
     implementation project(':deployment-provider-api')
+    implementation project(':forecasting-api')
 
     implementation 'org.springframework.boot:spring-boot-starter'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
@@ -27,6 +28,7 @@ dependencies {
 
     testImplementation project(':control-plane')
     testImplementation project(':execution-runtime')
+    testImplementation project(':control-plane-modules:forecasting')
     testImplementation(testFixtures(project(':control-plane')))
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-webflux'

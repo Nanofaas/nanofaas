@@ -122,7 +122,7 @@ between modules with equal `defaultEnabled` values are ambiguous and fail the
 build. Unknown names and other constraint violations also fail the build. The
 default selects only descriptors whose `defaultEnabled=true`: every module
 except `container-deployment-provider`, `containerd-deployment-provider`,
-`forecasting` and `p2p-discovery`.
+`forecasting-wasm` and `p2p-discovery`.
 With `-Precipe=<file>`, a [distribution recipe](recipes.md)'s
 `controlPlane.modules` is the only selection source: `-PcontrolPlaneModules` is
 rejected and the environment selector is ignored.
@@ -168,7 +168,8 @@ Current modules:
 - `autoscaler` — internal replica scaler and scaling metrics integration
 - `concurrency-control` — per-function concurrency governor (`FIXED`,
   `STATIC_PER_POD`, `ADAPTIVE_PER_POD`, `BUDGETED`, `SOJOURN`); **requires
-  one of `async-queue` or `sync-queue`**
+  one of `async-queue` or `sync-queue`, and `forecasting`**, whose Holt update
+  SOJOURN uses
 - `runtime-config` — hot runtime config service and namespaced admin API; modules
   contribute their editable parameters through the runtime-config extension SPI
 - `build-metadata` — `/modules/build-metadata` diagnostics endpoint
@@ -182,7 +183,8 @@ Current modules:
   instance
 - `forecasting` — per-function external arrival-rate forecasts (EWMA, Holt, ARI
   or an uploaded oracle trace), switchable through the runtime-config
-  `forecasting` namespace; inert unless enabled — see [forecasting](forecasting.md)
+  `forecasting` namespace; default-enabled and inert unless enabled, except for
+  the shared `HoltUpdate` bean — see [forecasting](forecasting.md)
 - `p2p-discovery` — node discovery, latency measurement, neighbour selection
   and messaging between NanoFaaS nodes; primitives only, invocations are not
   routed through it — see `platform/modules/p2p-discovery/README.md`

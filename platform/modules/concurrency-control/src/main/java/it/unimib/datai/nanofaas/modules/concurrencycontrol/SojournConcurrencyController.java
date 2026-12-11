@@ -5,6 +5,7 @@ import it.unimib.datai.nanofaas.common.model.ConcurrencyControlMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadCapacityController;
 import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadMetricsSource;
+import it.unimib.datai.nanofaas.forecastingapi.HoltUpdate;
 
 /**
  * Computes the limit a function needs, from what the caller experiences rather than from service
@@ -68,8 +69,8 @@ public class SojournConcurrencyController {
     private final LatencyIntervals serviceIntervals;
     private final LoadForecast forecast;
 
-    public SojournConcurrencyController() {
-        this(new LatencyIntervals(), new LatencyIntervals(), new LoadForecast());
+    public SojournConcurrencyController(HoltUpdate holt) {
+        this(new LatencyIntervals(), new LatencyIntervals(), new LoadForecast(holt));
     }
 
     SojournConcurrencyController(

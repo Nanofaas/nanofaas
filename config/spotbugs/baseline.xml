@@ -1889,17 +1889,17 @@
       <Message>At EngineInvocationEnqueuer.java:[line 83]</Message>
     </SourceLine>
   </BugInstance>
-  <BugInstance type="EI_EXPOSE_REP2" priority="2" rank="18" abbrev="EI2" category="MALICIOUS_CODE" instanceHash="2852136634dd8a9a22546ca7ba099cad" instanceOccurrenceNum="0" instanceOccurrenceMax="0" cweid="374">
+  <BugInstance type="EI_EXPOSE_REP2" priority="2" rank="18" abbrev="EI2" category="MALICIOUS_CODE" instanceHash="1ce60d5c6b3100ef6f8233b2d336c6a7" instanceOccurrenceNum="0" instanceOccurrenceMax="0" cweid="374">
     <ShortMessage>May expose internal representation by incorporating reference to mutable object</ShortMessage>
     <LongMessage>new it.unimib.datai.nanofaas.controlplane.service.ExecutionCompletionHandler(ExecutionStore, RetryScheduler, DispatcherRouter, Metrics, DeploymentReadiness, FunctionCapacityRegistry, RetryProperties, Timer) may expose internal representation by storing an externally mutable object into ExecutionCompletionHandler.metrics</LongMessage>
     <Class classname="it.unimib.datai.nanofaas.controlplane.service.ExecutionCompletionHandler" primary="true" classAnnotationNames="org.springframework.stereotype.Service">
-      <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.ExecutionCompletionHandler" start="40" end="187" sourcefile="ExecutionCompletionHandler.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/ExecutionCompletionHandler.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/ExecutionCompletionHandler.java">
-        <Message>At ExecutionCompletionHandler.java:[lines 40-187]</Message>
+      <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.ExecutionCompletionHandler" start="41" end="195" sourcefile="ExecutionCompletionHandler.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/ExecutionCompletionHandler.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/ExecutionCompletionHandler.java">
+        <Message>At ExecutionCompletionHandler.java:[lines 41-195]</Message>
       </SourceLine>
       <Message>In class it.unimib.datai.nanofaas.controlplane.service.ExecutionCompletionHandler</Message>
     </Class>
-    <Method classname="it.unimib.datai.nanofaas.controlplane.service.ExecutionCompletionHandler" name="&lt;init&gt;" signature="(Lit/unimib/datai/nanofaas/controlplane/execution/ExecutionStore;Lit/unimib/datai/nanofaas/controlplane/service/RetryScheduler;Lit/unimib/datai/nanofaas/controlplane/dispatch/DispatcherRouter;Lit/unimib/datai/nanofaas/controlplane/service/Metrics;Lit/unimib/datai/nanofaas/controlplane/deployment/DeploymentReadiness;Lit/unimib/datai/nanofaas/controlplane/capacity/FunctionCapacityRegistry;Lit/unimib/datai/nanofaas/controlplane/config/RetryProperties;Lio/netty/util/Timer;)V" isStatic="false" primary="true">
-      <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.ExecutionCompletionHandler" start="59" end="67" startBytecode="0" endBytecode="224" sourcefile="ExecutionCompletionHandler.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/ExecutionCompletionHandler.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/ExecutionCompletionHandler.java"/>
+    <Method classname="it.unimib.datai.nanofaas.controlplane.service.ExecutionCompletionHandler" name="&lt;init&gt;" signature="(Lit/unimib/datai/nanofaas/controlplane/execution/ExecutionStore;Lit/unimib/datai/nanofaas/controlplaneapi/service/RetryScheduler;Lit/unimib/datai/nanofaas/controlplane/dispatch/DispatcherRouter;Lit/unimib/datai/nanofaas/controlplane/service/Metrics;Lit/unimib/datai/nanofaas/controlplane/deployment/DeploymentReadiness;Lit/unimib/datai/nanofaas/controlplane/capacity/FunctionCapacityRegistry;Lit/unimib/datai/nanofaas/controlplane/config/RetryProperties;Lio/netty/util/Timer;)V" isStatic="false" primary="true">
+      <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.ExecutionCompletionHandler" start="60" end="68" startBytecode="0" endBytecode="224" sourcefile="ExecutionCompletionHandler.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/ExecutionCompletionHandler.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/ExecutionCompletionHandler.java"/>
       <Message>In method new it.unimib.datai.nanofaas.controlplane.service.ExecutionCompletionHandler(ExecutionStore, RetryScheduler, DispatcherRouter, Metrics, DeploymentReadiness, FunctionCapacityRegistry, RetryProperties, Timer)</Message>
     </Method>
     <Field classname="it.unimib.datai.nanofaas.controlplane.service.ExecutionCompletionHandler" name="metrics" signature="Lit/unimib/datai/nanofaas/controlplane/service/Metrics;" isStatic="false" primary="true">
@@ -1911,21 +1911,21 @@
     <LocalVariable name="metrics" register="4" pc="7" role="LOCAL_VARIABLE_NAMED">
       <Message>Local variable named metrics</Message>
     </LocalVariable>
-    <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.ExecutionCompletionHandler" primary="true" start="60" end="60" startBytecode="7" endBytecode="7" sourcefile="ExecutionCompletionHandler.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/ExecutionCompletionHandler.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/ExecutionCompletionHandler.java">
-      <Message>At ExecutionCompletionHandler.java:[line 60]</Message>
+    <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.ExecutionCompletionHandler" primary="true" start="61" end="61" startBytecode="7" endBytecode="7" sourcefile="ExecutionCompletionHandler.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/ExecutionCompletionHandler.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/ExecutionCompletionHandler.java">
+      <Message>At ExecutionCompletionHandler.java:[line 61]</Message>
     </SourceLine>
   </BugInstance>
-  <BugInstance type="EI_EXPOSE_REP2" priority="2" rank="18" abbrev="EI2" category="MALICIOUS_CODE" instanceHash="c2dc0934acdf8c6214a7960acc49f3fd" instanceOccurrenceNum="0" instanceOccurrenceMax="0" cweid="374">
+  <BugInstance type="EI_EXPOSE_REP2" priority="2" rank="18" abbrev="EI2" category="MALICIOUS_CODE" instanceHash="f59f9930f159f1bcfeaf05f338a37c12" instanceOccurrenceNum="0" instanceOccurrenceMax="0" cweid="374">
     <ShortMessage>May expose internal representation by incorporating reference to mutable object</ShortMessage>
     <LongMessage>new it.unimib.datai.nanofaas.controlplane.service.InvocationService(FunctionService, InvocationEnqueuer, ExecutionStore, Metrics, ExecutionCompletionHandler, InvocationExecutionFactory, InvocationResponseMapper, ReactiveInvocationCoordinator) may expose internal representation by storing an externally mutable object into InvocationService.executionStore</LongMessage>
     <Class classname="it.unimib.datai.nanofaas.controlplane.service.InvocationService" primary="true" classAnnotationNames="org.springframework.stereotype.Service">
-      <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.InvocationService" start="44" end="187" sourcefile="InvocationService.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/InvocationService.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/InvocationService.java">
-        <Message>At InvocationService.java:[lines 44-187]</Message>
+      <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.InvocationService" start="47" end="215" sourcefile="InvocationService.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/InvocationService.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/InvocationService.java">
+        <Message>At InvocationService.java:[lines 47-215]</Message>
       </SourceLine>
       <Message>In class it.unimib.datai.nanofaas.controlplane.service.InvocationService</Message>
     </Class>
-    <Method classname="it.unimib.datai.nanofaas.controlplane.service.InvocationService" name="&lt;init&gt;" signature="(Lit/unimib/datai/nanofaas/controlplane/registry/FunctionService;Lit/unimib/datai/nanofaas/controlplane/service/InvocationEnqueuer;Lit/unimib/datai/nanofaas/controlplane/execution/ExecutionStore;Lit/unimib/datai/nanofaas/controlplane/service/Metrics;Lit/unimib/datai/nanofaas/controlplane/service/ExecutionCompletionHandler;Lit/unimib/datai/nanofaas/controlplane/service/InvocationExecutionFactory;Lit/unimib/datai/nanofaas/controlplane/service/InvocationResponseMapper;Lit/unimib/datai/nanofaas/controlplane/service/ReactiveInvocationCoordinator;)V" isStatic="false" primary="true" classAnnotationNames="org.springframework.beans.factory.annotation.Autowired">
-      <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.InvocationService" start="44" end="53" startBytecode="0" endBytecode="302" sourcefile="InvocationService.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/InvocationService.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/InvocationService.java" />
+    <Method classname="it.unimib.datai.nanofaas.controlplane.service.InvocationService" name="&lt;init&gt;" signature="(Lit/unimib/datai/nanofaas/controlplane/registry/FunctionService;Lit/unimib/datai/nanofaas/controlplaneapi/service/InvocationEnqueuer;Lit/unimib/datai/nanofaas/controlplane/execution/ExecutionStore;Lit/unimib/datai/nanofaas/controlplane/service/Metrics;Lit/unimib/datai/nanofaas/controlplane/service/ExecutionCompletionHandler;Lit/unimib/datai/nanofaas/controlplane/service/InvocationExecutionFactory;Lit/unimib/datai/nanofaas/controlplane/service/InvocationResponseMapper;Lit/unimib/datai/nanofaas/controlplane/service/ReactiveInvocationCoordinator;)V" isStatic="false" primary="true" classAnnotationNames="org.springframework.beans.factory.annotation.Autowired">
+      <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.InvocationService" start="47" end="56" startBytecode="0" endBytecode="302" sourcefile="InvocationService.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/InvocationService.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/InvocationService.java"/>
       <Message>In method new it.unimib.datai.nanofaas.controlplane.service.InvocationService(FunctionService, InvocationEnqueuer, ExecutionStore, Metrics, ExecutionCompletionHandler, InvocationExecutionFactory, InvocationResponseMapper, ReactiveInvocationCoordinator)</Message>
     </Method>
     <Field classname="it.unimib.datai.nanofaas.controlplane.service.InvocationService" name="executionStore" signature="Lit/unimib/datai/nanofaas/controlplane/execution/ExecutionStore;" isStatic="false" primary="true">
@@ -1937,21 +1937,21 @@
     <LocalVariable name="executionStore" register="3" pc="26" role="LOCAL_VARIABLE_NAMED">
       <Message>Local variable named executionStore</Message>
     </LocalVariable>
-    <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.InvocationService" primary="true" start="47" end="47" startBytecode="26" endBytecode="26" sourcefile="InvocationService.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/InvocationService.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/InvocationService.java">
-      <Message>At InvocationService.java:[line 47]</Message>
+    <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.InvocationService" primary="true" start="50" end="50" startBytecode="26" endBytecode="26" sourcefile="InvocationService.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/InvocationService.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/InvocationService.java">
+      <Message>At InvocationService.java:[line 50]</Message>
     </SourceLine>
   </BugInstance>
-  <BugInstance type="EI_EXPOSE_REP2" priority="2" rank="18" abbrev="EI2" category="MALICIOUS_CODE" instanceHash="78586d1711d44499576f990d67945b86" instanceOccurrenceNum="0" instanceOccurrenceMax="0" cweid="374">
+  <BugInstance type="EI_EXPOSE_REP2" priority="2" rank="18" abbrev="EI2" category="MALICIOUS_CODE" instanceHash="1ceb16a20437a9afbbc3d912f5b4422d" instanceOccurrenceNum="0" instanceOccurrenceMax="0" cweid="374">
     <ShortMessage>May expose internal representation by incorporating reference to mutable object</ShortMessage>
     <LongMessage>new it.unimib.datai.nanofaas.controlplane.service.InvocationService(FunctionService, InvocationEnqueuer, ExecutionStore, Metrics, ExecutionCompletionHandler, InvocationExecutionFactory, InvocationResponseMapper, ReactiveInvocationCoordinator) may expose internal representation by storing an externally mutable object into InvocationService.functionService</LongMessage>
     <Class classname="it.unimib.datai.nanofaas.controlplane.service.InvocationService" primary="true" classAnnotationNames="org.springframework.stereotype.Service">
-      <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.InvocationService" start="44" end="187" sourcefile="InvocationService.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/InvocationService.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/InvocationService.java">
-        <Message>At InvocationService.java:[lines 44-187]</Message>
+      <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.InvocationService" start="47" end="215" sourcefile="InvocationService.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/InvocationService.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/InvocationService.java">
+        <Message>At InvocationService.java:[lines 47-215]</Message>
       </SourceLine>
       <Message>In class it.unimib.datai.nanofaas.controlplane.service.InvocationService</Message>
     </Class>
-    <Method classname="it.unimib.datai.nanofaas.controlplane.service.InvocationService" name="&lt;init&gt;" signature="(Lit/unimib/datai/nanofaas/controlplane/registry/FunctionService;Lit/unimib/datai/nanofaas/controlplane/service/InvocationEnqueuer;Lit/unimib/datai/nanofaas/controlplane/execution/ExecutionStore;Lit/unimib/datai/nanofaas/controlplane/service/Metrics;Lit/unimib/datai/nanofaas/controlplane/service/ExecutionCompletionHandler;Lit/unimib/datai/nanofaas/controlplane/service/InvocationExecutionFactory;Lit/unimib/datai/nanofaas/controlplane/service/InvocationResponseMapper;Lit/unimib/datai/nanofaas/controlplane/service/ReactiveInvocationCoordinator;)V" isStatic="false" primary="true" classAnnotationNames="org.springframework.beans.factory.annotation.Autowired">
-      <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.InvocationService" start="44" end="53" startBytecode="0" endBytecode="302" sourcefile="InvocationService.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/InvocationService.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/InvocationService.java" />
+    <Method classname="it.unimib.datai.nanofaas.controlplane.service.InvocationService" name="&lt;init&gt;" signature="(Lit/unimib/datai/nanofaas/controlplane/registry/FunctionService;Lit/unimib/datai/nanofaas/controlplaneapi/service/InvocationEnqueuer;Lit/unimib/datai/nanofaas/controlplane/execution/ExecutionStore;Lit/unimib/datai/nanofaas/controlplane/service/Metrics;Lit/unimib/datai/nanofaas/controlplane/service/ExecutionCompletionHandler;Lit/unimib/datai/nanofaas/controlplane/service/InvocationExecutionFactory;Lit/unimib/datai/nanofaas/controlplane/service/InvocationResponseMapper;Lit/unimib/datai/nanofaas/controlplane/service/ReactiveInvocationCoordinator;)V" isStatic="false" primary="true" classAnnotationNames="org.springframework.beans.factory.annotation.Autowired">
+      <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.InvocationService" start="47" end="56" startBytecode="0" endBytecode="302" sourcefile="InvocationService.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/InvocationService.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/InvocationService.java"/>
       <Message>In method new it.unimib.datai.nanofaas.controlplane.service.InvocationService(FunctionService, InvocationEnqueuer, ExecutionStore, Metrics, ExecutionCompletionHandler, InvocationExecutionFactory, InvocationResponseMapper, ReactiveInvocationCoordinator)</Message>
     </Method>
     <Field classname="it.unimib.datai.nanofaas.controlplane.service.InvocationService" name="functionService" signature="Lit/unimib/datai/nanofaas/controlplane/registry/FunctionService;" isStatic="false" primary="true">
@@ -1963,21 +1963,21 @@
     <LocalVariable name="functionService" register="1" pc="6" role="LOCAL_VARIABLE_NAMED">
       <Message>Local variable named functionService</Message>
     </LocalVariable>
-    <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.InvocationService" primary="true" start="45" end="45" startBytecode="6" endBytecode="6" sourcefile="InvocationService.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/InvocationService.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/InvocationService.java">
-      <Message>At InvocationService.java:[line 45]</Message>
+    <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.InvocationService" primary="true" start="48" end="48" startBytecode="6" endBytecode="6" sourcefile="InvocationService.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/InvocationService.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/InvocationService.java">
+      <Message>At InvocationService.java:[line 48]</Message>
     </SourceLine>
   </BugInstance>
-  <BugInstance type="EI_EXPOSE_REP2" priority="2" rank="18" abbrev="EI2" category="MALICIOUS_CODE" instanceHash="cfa9f61fba2fa90a514501fec033d28b" instanceOccurrenceNum="0" instanceOccurrenceMax="0" cweid="374">
+  <BugInstance type="EI_EXPOSE_REP2" priority="2" rank="18" abbrev="EI2" category="MALICIOUS_CODE" instanceHash="b94d096de3a5d3e8cecd598a4e90cb39" instanceOccurrenceNum="0" instanceOccurrenceMax="0" cweid="374">
     <ShortMessage>May expose internal representation by incorporating reference to mutable object</ShortMessage>
     <LongMessage>new it.unimib.datai.nanofaas.controlplane.service.InvocationService(FunctionService, InvocationEnqueuer, ExecutionStore, Metrics, ExecutionCompletionHandler, InvocationExecutionFactory, InvocationResponseMapper, ReactiveInvocationCoordinator) may expose internal representation by storing an externally mutable object into InvocationService.metrics</LongMessage>
     <Class classname="it.unimib.datai.nanofaas.controlplane.service.InvocationService" primary="true" classAnnotationNames="org.springframework.stereotype.Service">
-      <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.InvocationService" start="44" end="187" sourcefile="InvocationService.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/InvocationService.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/InvocationService.java">
-        <Message>At InvocationService.java:[lines 44-187]</Message>
+      <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.InvocationService" start="47" end="215" sourcefile="InvocationService.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/InvocationService.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/InvocationService.java">
+        <Message>At InvocationService.java:[lines 47-215]</Message>
       </SourceLine>
       <Message>In class it.unimib.datai.nanofaas.controlplane.service.InvocationService</Message>
     </Class>
-    <Method classname="it.unimib.datai.nanofaas.controlplane.service.InvocationService" name="&lt;init&gt;" signature="(Lit/unimib/datai/nanofaas/controlplane/registry/FunctionService;Lit/unimib/datai/nanofaas/controlplane/service/InvocationEnqueuer;Lit/unimib/datai/nanofaas/controlplane/execution/ExecutionStore;Lit/unimib/datai/nanofaas/controlplane/service/Metrics;Lit/unimib/datai/nanofaas/controlplane/service/ExecutionCompletionHandler;Lit/unimib/datai/nanofaas/controlplane/service/InvocationExecutionFactory;Lit/unimib/datai/nanofaas/controlplane/service/InvocationResponseMapper;Lit/unimib/datai/nanofaas/controlplane/service/ReactiveInvocationCoordinator;)V" isStatic="false" primary="true" classAnnotationNames="org.springframework.beans.factory.annotation.Autowired">
-      <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.InvocationService" start="44" end="53" startBytecode="0" endBytecode="302" sourcefile="InvocationService.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/InvocationService.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/InvocationService.java" />
+    <Method classname="it.unimib.datai.nanofaas.controlplane.service.InvocationService" name="&lt;init&gt;" signature="(Lit/unimib/datai/nanofaas/controlplane/registry/FunctionService;Lit/unimib/datai/nanofaas/controlplaneapi/service/InvocationEnqueuer;Lit/unimib/datai/nanofaas/controlplane/execution/ExecutionStore;Lit/unimib/datai/nanofaas/controlplane/service/Metrics;Lit/unimib/datai/nanofaas/controlplane/service/ExecutionCompletionHandler;Lit/unimib/datai/nanofaas/controlplane/service/InvocationExecutionFactory;Lit/unimib/datai/nanofaas/controlplane/service/InvocationResponseMapper;Lit/unimib/datai/nanofaas/controlplane/service/ReactiveInvocationCoordinator;)V" isStatic="false" primary="true" classAnnotationNames="org.springframework.beans.factory.annotation.Autowired">
+      <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.InvocationService" start="47" end="56" startBytecode="0" endBytecode="302" sourcefile="InvocationService.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/InvocationService.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/InvocationService.java"/>
       <Message>In method new it.unimib.datai.nanofaas.controlplane.service.InvocationService(FunctionService, InvocationEnqueuer, ExecutionStore, Metrics, ExecutionCompletionHandler, InvocationExecutionFactory, InvocationResponseMapper, ReactiveInvocationCoordinator)</Message>
     </Method>
     <Field classname="it.unimib.datai.nanofaas.controlplane.service.InvocationService" name="metrics" signature="Lit/unimib/datai/nanofaas/controlplane/service/Metrics;" isStatic="false" primary="true">
@@ -1989,8 +1989,8 @@
     <LocalVariable name="metrics" register="4" pc="32" role="LOCAL_VARIABLE_NAMED">
       <Message>Local variable named metrics</Message>
     </LocalVariable>
-    <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.InvocationService" primary="true" start="48" end="48" startBytecode="32" endBytecode="32" sourcefile="InvocationService.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/InvocationService.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/InvocationService.java">
-      <Message>At InvocationService.java:[line 48]</Message>
+    <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.InvocationService" primary="true" start="51" end="51" startBytecode="32" endBytecode="32" sourcefile="InvocationService.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/InvocationService.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/InvocationService.java">
+      <Message>At InvocationService.java:[line 51]</Message>
     </SourceLine>
   </BugInstance>
   <BugInstance type="EI_EXPOSE_REP2" priority="2" rank="18" abbrev="EI2" category="MALICIOUS_CODE" instanceHash="d0ef5723660cfbb5e5a570189be994b0" instanceOccurrenceNum="0" instanceOccurrenceMax="0" cweid="374">
@@ -2045,17 +2045,17 @@
       <Message>At Metrics.java:[line 46]</Message>
     </SourceLine>
   </BugInstance>
-  <BugInstance type="EI_EXPOSE_REP2" priority="2" rank="18" abbrev="EI2" category="MALICIOUS_CODE" instanceHash="da3ccf1ed97fc9058fe46cd7ddba9311" instanceOccurrenceNum="0" instanceOccurrenceMax="0" cweid="374">
+  <BugInstance type="EI_EXPOSE_REP2" priority="2" rank="18" abbrev="EI2" category="MALICIOUS_CODE" instanceHash="716ebb25f3272d13bd6be1c51d2c2f2c" instanceOccurrenceNum="0" instanceOccurrenceMax="0" cweid="374">
     <ShortMessage>May expose internal representation by incorporating reference to mutable object</ShortMessage>
     <LongMessage>new it.unimib.datai.nanofaas.controlplane.service.ReactiveInvocationCoordinator(InvocationEnqueuer, Metrics, SyncQueueGateway, OffloadGateway, ExecutionCompletionHandler, InvocationResponseMapper, WaiterCapacity) may expose internal representation by storing an externally mutable object into ReactiveInvocationCoordinator.metrics</LongMessage>
     <Class classname="it.unimib.datai.nanofaas.controlplane.service.ReactiveInvocationCoordinator" primary="true" classAnnotationNames="org.springframework.stereotype.Service">
-      <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.ReactiveInvocationCoordinator" start="29" end="282" sourcefile="ReactiveInvocationCoordinator.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/ReactiveInvocationCoordinator.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/ReactiveInvocationCoordinator.java">
-        <Message>At ReactiveInvocationCoordinator.java:[lines 29-282]</Message>
+      <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.ReactiveInvocationCoordinator" start="33" end="328" sourcefile="ReactiveInvocationCoordinator.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/ReactiveInvocationCoordinator.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/ReactiveInvocationCoordinator.java">
+        <Message>At ReactiveInvocationCoordinator.java:[lines 33-328]</Message>
       </SourceLine>
       <Message>In class it.unimib.datai.nanofaas.controlplane.service.ReactiveInvocationCoordinator</Message>
     </Class>
-    <Method classname="it.unimib.datai.nanofaas.controlplane.service.ReactiveInvocationCoordinator" name="&lt;init&gt;" signature="(Lit/unimib/datai/nanofaas/controlplane/service/InvocationEnqueuer;Lit/unimib/datai/nanofaas/controlplane/service/Metrics;Lit/unimib/datai/nanofaas/controlplane/sync/SyncQueueGateway;Lit/unimib/datai/nanofaas/controlplane/offload/OffloadGateway;Lit/unimib/datai/nanofaas/controlplane/service/ExecutionCompletionHandler;Lit/unimib/datai/nanofaas/controlplane/service/InvocationResponseMapper;Lit/unimib/datai/nanofaas/controlplane/capacity/WaiterCapacity;)V" isStatic="false" primary="true" classAnnotationNames="org.springframework.beans.factory.annotation.Autowired">
-      <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.ReactiveInvocationCoordinator" start="46" end="54" startBytecode="0" endBytecode="379" sourcefile="ReactiveInvocationCoordinator.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/ReactiveInvocationCoordinator.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/ReactiveInvocationCoordinator.java" />
+    <Method classname="it.unimib.datai.nanofaas.controlplane.service.ReactiveInvocationCoordinator" name="&lt;init&gt;" signature="(Lit/unimib/datai/nanofaas/controlplaneapi/service/InvocationEnqueuer;Lit/unimib/datai/nanofaas/controlplane/service/Metrics;Lit/unimib/datai/nanofaas/syncqueueapi/SyncQueueGateway;Lit/unimib/datai/nanofaas/offloadapi/OffloadGateway;Lit/unimib/datai/nanofaas/controlplane/service/ExecutionCompletionHandler;Lit/unimib/datai/nanofaas/controlplane/service/InvocationResponseMapper;Lit/unimib/datai/nanofaas/controlplane/capacity/WaiterCapacity;)V" isStatic="false" primary="true" classAnnotationNames="org.springframework.beans.factory.annotation.Autowired">
+      <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.ReactiveInvocationCoordinator" start="50" end="58" startBytecode="0" endBytecode="379" sourcefile="ReactiveInvocationCoordinator.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/ReactiveInvocationCoordinator.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/ReactiveInvocationCoordinator.java"/>
       <Message>In method new it.unimib.datai.nanofaas.controlplane.service.ReactiveInvocationCoordinator(InvocationEnqueuer, Metrics, SyncQueueGateway, OffloadGateway, ExecutionCompletionHandler, InvocationResponseMapper, WaiterCapacity)</Message>
     </Method>
     <Field classname="it.unimib.datai.nanofaas.controlplane.service.ReactiveInvocationCoordinator" name="metrics" signature="Lit/unimib/datai/nanofaas/controlplane/service/Metrics;" isStatic="false" primary="true">
@@ -2067,8 +2067,8 @@
     <LocalVariable name="metrics" register="2" pc="21" role="LOCAL_VARIABLE_NAMED">
       <Message>Local variable named metrics</Message>
     </LocalVariable>
-    <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.ReactiveInvocationCoordinator" primary="true" start="48" end="48" startBytecode="21" endBytecode="21" sourcefile="ReactiveInvocationCoordinator.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/ReactiveInvocationCoordinator.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/ReactiveInvocationCoordinator.java">
-      <Message>At ReactiveInvocationCoordinator.java:[line 48]</Message>
+    <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.ReactiveInvocationCoordinator" primary="true" start="52" end="52" startBytecode="21" endBytecode="21" sourcefile="ReactiveInvocationCoordinator.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/ReactiveInvocationCoordinator.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/ReactiveInvocationCoordinator.java">
+      <Message>At ReactiveInvocationCoordinator.java:[line 52]</Message>
     </SourceLine>
   </BugInstance>
   <BugInstance type="EI_EXPOSE_REP2" priority="2" rank="18" abbrev="EI2" category="MALICIOUS_CODE" instanceHash="f7ccdf41cc6d3602e513fdacea0209e3" instanceOccurrenceNum="0" instanceOccurrenceMax="0" cweid="374">

@@ -8,6 +8,7 @@ import it.unimib.datai.nanofaas.controlplaneapi.scheduler.SchedulerExecutors;
 import it.unimib.datai.nanofaas.controlplaneapi.service.InvocationObservations;
 import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadCapacityController;
 import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadMetricsSource;
+import it.unimib.datai.nanofaas.forecastingapi.HoltUpdate;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfigureAfter;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -59,10 +60,11 @@ public class ConcurrencyControlConfiguration {
                                             WorkloadCapacityController capacityController,
                                             ConcurrencyControlMetrics concurrencyMetrics,
                                             ObjectProvider<ManagedReplicaControl> deploymentCoordinatorProvider,
-                                            SchedulerExecutors schedulerExecutors) {
+                                            SchedulerExecutors schedulerExecutors,
+                                            HoltUpdate holt) {
         return new ConcurrencyGovernor(registry, metrics, coordinator, properties,
                 deploymentCoordinatorProvider.getIfAvailable(), metricsSource, capacityController,
-                concurrencyMetrics, schedulerExecutors);
+                concurrencyMetrics, schedulerExecutors, holt);
     }
 
     @Bean

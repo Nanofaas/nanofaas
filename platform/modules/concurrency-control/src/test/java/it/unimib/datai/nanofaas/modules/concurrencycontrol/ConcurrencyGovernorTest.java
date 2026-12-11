@@ -1,6 +1,7 @@
 package it.unimib.datai.nanofaas.modules.concurrencycontrol;
 
 import it.unimib.datai.nanofaas.controlplane.scheduler.BoundedSchedulerExecutors;
+import it.unimib.datai.nanofaas.modules.forecasting.DampedHoltUpdate;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import it.unimib.datai.nanofaas.common.model.ConcurrencyControlMode;
@@ -189,7 +190,7 @@ class ConcurrencyGovernorTest {
                 registry,
                 metrics,
                 new ConcurrencyGovernor.ConcurrencyControllers(
-                        coordinator, new BudgetedConcurrencyController()),
+                        coordinator, new BudgetedConcurrencyController(), new DampedHoltUpdate()),
                 new ConcurrencyControlProperties(5000L, 2, budget),
                 null,
                 metricsSource,
@@ -227,7 +228,7 @@ class ConcurrencyGovernorTest {
                 registry,
                 metrics,
                 new ConcurrencyGovernor.ConcurrencyControllers(
-                        coordinator, new BudgetedConcurrencyController()),
+                        coordinator, new BudgetedConcurrencyController(), new DampedHoltUpdate()),
                 properties,
                 null,
                 metricsSource,
@@ -273,7 +274,7 @@ class ConcurrencyGovernorTest {
             try { finishSample.await(); }
             catch (InterruptedException failure) { Thread.currentThread().interrupt(); throw new IllegalStateException(failure); }
             return snapshot;
-        }, new ConcurrencyGovernor.ConcurrencyControllers(coordinator, new BudgetedConcurrencyController()),
+        }, new ConcurrencyGovernor.ConcurrencyControllers(coordinator, new BudgetedConcurrencyController(), new DampedHoltUpdate()),
                 properties, null, metricsSource, metricsSource, concurrencyMetrics,
                 InstantSource.fixed(Instant.ofEpochMilli(10_000)), new BoundedSchedulerExecutors());
         try (var workers = java.util.concurrent.Executors.newFixedThreadPool(2)) {
@@ -307,7 +308,7 @@ class ConcurrencyGovernorTest {
                 registry,
                 metrics,
                 new ConcurrencyGovernor.ConcurrencyControllers(
-                        coordinator, new BudgetedConcurrencyController()),
+                        coordinator, new BudgetedConcurrencyController(), new DampedHoltUpdate()),
                 properties,
                 coordinatorOrNull,
                 metricsSource,

@@ -143,14 +143,14 @@ It goes through `sync-queue` if that module is present, otherwise through
 | `async-queue` | Per-function queues and scheduler for asynchronous calls | ✓ |
 | `sync-queue` | Admission control and backpressure for synchronous calls | ✓ |
 | `autoscaler` | Replica scaling driven by workload metrics | ✓ |
-| `concurrency-control` | Per-function concurrency governor | ✓ |
+| `concurrency-control` | Per-function concurrency governor; requires `forecasting` | ✓ |
 | `runtime-config` | Hot reconfiguration through an admin API | ✓ |
 | `offload` | Transparent proxying of synchronous calls to a remote NanoFaaS | ✓ |
 | `build-metadata` | Build diagnostics endpoint | ✓ |
 | `k8s-deployment-provider` | Kubernetes backend | ✓ |
 | `container-deployment-provider` | Docker-compatible local backend | |
 | `containerd-deployment-provider` | Rootless containerd backend | |
-| `forecasting` | Per-function arrival-rate forecasts (EWMA or an uploaded trace) | |
+| `forecasting` | Per-function arrival-rate forecasts (EWMA or an uploaded trace) and the shared Holt update | ✓ |
 | `p2p-discovery` | Peer discovery, latency measurement and messaging between nodes | |
 
 Select a set with `-PcontrolPlaneModules=<list|all|none>`; the three providers

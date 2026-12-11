@@ -12,6 +12,7 @@ import it.unimib.datai.nanofaas.controlplaneapi.scheduler.SchedulerExecutors;
 import it.unimib.datai.nanofaas.controlplaneapi.service.InvocationObservations;
 import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadCapacityController;
 import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadMetricsSource;
+import it.unimib.datai.nanofaas.forecastingapi.HoltUpdate;
 import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
@@ -65,9 +66,10 @@ public class ConcurrencyGovernor implements SmartLifecycle {
                                WorkloadMetricsSource metricsSource,
                                WorkloadCapacityController capacityController,
                                ConcurrencyControlMetrics concurrencyMetrics,
-                               SchedulerExecutors schedulerExecutors) {
+                               SchedulerExecutors schedulerExecutors,
+                               HoltUpdate holt) {
         this(registry, metrics,
-                new ConcurrencyControllers(coordinator, new BudgetedConcurrencyController()),
+                new ConcurrencyControllers(coordinator, new BudgetedConcurrencyController(), holt),
                 properties, deploymentCoordinator, metricsSource, capacityController, concurrencyMetrics,
                 InstantSource.system(), schedulerExecutors);
     }
@@ -83,8 +85,8 @@ public class ConcurrencyGovernor implements SmartLifecycle {
             SojournConcurrencyController sojourn
     ) {
         public ConcurrencyControllers(
-                ConcurrencyControlCoordinator perFunction, BudgetedConcurrencyController budgeted) {
-            this(perFunction, budgeted, new SojournConcurrencyController());
+                ConcurrencyControlCoordinator perFunction, BudgetedConcurrencyController budgeted, HoltUpdate holt) {
+            this(perFunction, budgeted, new SojournConcurrencyController(holt));
         }
     }
 
