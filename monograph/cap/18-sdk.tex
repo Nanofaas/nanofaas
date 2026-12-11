@@ -112,8 +112,7 @@ tecnica.
 
 L'SDK Go (1\,914 righe) incorpora un runtime HTTP nel binario della
 funzione ed espone un proprio endpoint \code{/metrics} Prometheus, con contatori
-lato runtime per invocazioni, durata dell'handler, cold start e callback
-asincrone scartate. \`E l'unico SDK che strumenta autonomamente il proprio lato
+lato runtime per invocazioni, durata dell'handler e cold start. \`E l'unico SDK che strumenta autonomamente il proprio lato
 del confine, il che lo rende lo strumento pi\`u diretto per separare il tempo
 speso dentro l'handler da quello speso nel trasporto.
 
@@ -135,11 +134,12 @@ fatto un contratto verificabile allo stesso modo della parit\`a funzionale.
 
 Il contratto vale sia per le chiamate dirette a \code{POST /invoke} sia per i
 dispacci del piano di controllo. L'ammissione \`e \emph{fail-fast}: il runtime
-riserva capacit\`a di conteggio e di byte per ingresso, handler e callback
+riserva capacit\`a di conteggio e di byte per ingresso e handler
 \emph{prima} di avviare l'handler o di produrre una copia serializzata di grandi
-dimensioni. Una callback richiesta dall'invocazione fa parte dell'ammissione: un
-runtime non pu\`o accettare il lavoro e scartare in silenzio la sua callback
-terminale.
+dimensioni. Il completamento di un'invocazione warm \`e la sola risposta HTTP di
+\code{POST /invoke}: nessun runtime invia callback di completamento, e
+\code{CALLBACK\_URL} e \code{X-Callback-Url} vengono ignorati; il piano di
+controllo chiude il tentativo da quella risposta.
 
 \begin{center}
 \small
@@ -149,12 +149,13 @@ terminale.
 \textbf{Esito} & \textbf{Codice} & \textbf{Quando} \\
 \midrule
 429 & \code{RUNTIME\_HANDLER\_SATURATED} & ammissione dell'handler satura \\
-429 & \code{RUNTIME\_CALLBACK\_SATURATED} & capacit\`a di callback satura \\
+400 & \code{INVALID\_JSON} & corpo non JSON, prima dell'handler e con o senza
+identificativo di esecuzione \\
 413 & \code{RUNTIME\_INPUT\_TOO\_LARGE} & ingresso oltre il limite di byte \\
 500 & \code{RUNTIME\_OUTPUT\_TOO\_LARGE} & uscita scoperta \emph{dopo} l'esecuzione;
-l'handler \`e partito, l'uscita non viene trattenuta e una callback d'errore
-limitata \`e comunque dovuta \\
-503 & \code{RUNTIME\_STOPPING} & richiesta accettata dopo l'inizio dell'arresto \\
+l'handler \`e partito e l'uscita non viene trattenuta \\
+503 & \code{RUNTIME\_STOPPING} & richiesta accettata dopo l'inizio dell'arresto,
+anche con tutti i posti di handler occupati \\
 504 & \code{HANDLER\_TIMEOUT} & attesa dell'handler scaduta, a livello di
 tentativo (non il \code{408} per singolo attendente) \\
 \bottomrule
@@ -189,15 +190,8 @@ I limiti hanno valori predefiniti finiti e sono configurabili per variabile
 d'ambiente. Il runtime Go e quello Python condividono lo stesso vocabolario
 (\code{NANOFAAS\_MAX\_CONCURRENT\_HANDLERS}, 32 predefiniti;
 \code{NANOFAAS\_MAX\_INPUT\_BYTES} e \code{NANOFAAS\_MAX\_OUTPUT\_BYTES}, 1\,MiB;
-\code{NANOFAAS\_MAX\_PENDING\_CALLBACKS}, 128;
-\code{NANOFAAS\_MAX\_CALLBACK\_PAYLOAD\_BYTES}, 2\,MiB;
-\code{NANOFAAS\_MAX\_PENDING\_CALLBACK\_BYTES}, 16\,MiB; timeout di lettura del
-corpo, di tentativo di callback e di arresto di 5\,s), e valori oltre i massimi
-di produzione ricadono sui predefiniti prima che venga allocato alcunch\'e. Un
-dettaglio che mostra il criterio: la capacit\`a di callback effettiva \`e il
-minimo fra il limite di conteggio e il rapporto fra il tetto aggregato di byte e
-il tetto per singola callback, perch\'e il runtime riserva un'intera quota di
-callback prima di avviare l'handler.
+timeout di lettura del corpo e di arresto di 5\,s), e valori oltre i massimi
+di produzione ricadono sui predefiniti prima che venga allocato alcunch\'e.
 
 \`E la stessa filosofia dell'ArchUnit del piano di controllo
 (\cref{sec:26-archunit}) applicata ai runtime: un limite che non \`e imposto e

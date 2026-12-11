@@ -11,7 +11,6 @@ import re
 import sys
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
 
 
 class ContractError(ValueError):
@@ -704,17 +703,6 @@ def indexed_expected(value: Any, request_ids: set[str], keys: set[str],
     if set(result) != request_ids:
         fail(path, "must contain one entry per request")
     return result
-
-
-def evaluate_value_rule(rule: dict[str, Any], config: dict[str, Any], path: str) -> int:
-    if rule["operator"] == "literal":
-        return rule["value"]
-    if rule["operator"] == "config-field":
-        field = rule["field"]
-        if field not in config:
-            fail(path, "references a missing runtime configuration field")
-        return config[field]
-    fail(path, "uses an unsupported value operator")
 
 
 def resolve_path(context: Any, path: str) -> Any:
