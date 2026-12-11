@@ -108,7 +108,6 @@ class ContainerdPropertiesTest {
                     assertThat(properties.systemdCgroup()).isFalse();
                     assertThat(properties.cgroupsPath()).isEqualTo("canonical.slice");
                     assertThat(properties.cpuset()).isEqualTo("2-3");
-                    assertThat(properties.callbackUrl()).isEqualTo("http://10.90.0.1:8080");
                     assertThat(properties.readinessTimeout()).isEqualTo(java.time.Duration.ofSeconds(22));
                     assertThat(properties.readinessPollInterval()).isEqualTo(java.time.Duration.ofMillis(350));
                 });

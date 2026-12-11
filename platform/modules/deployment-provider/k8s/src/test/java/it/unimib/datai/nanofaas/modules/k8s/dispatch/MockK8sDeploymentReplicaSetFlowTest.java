@@ -38,7 +38,7 @@ class MockK8sDeploymentReplicaSetFlowTest {
 
     @BeforeEach
     void setUp() {
-        KubernetesProperties properties = new KubernetesProperties("default", null);
+        KubernetesProperties properties = new KubernetesProperties("default");
         @SuppressWarnings("unchecked")
         ObjectProvider<KubernetesClient> clientProvider = mock(ObjectProvider.class);
         when(clientProvider.getObject()).thenReturn(client);

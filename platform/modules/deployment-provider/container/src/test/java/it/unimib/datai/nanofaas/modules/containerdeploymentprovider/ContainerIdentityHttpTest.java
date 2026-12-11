@@ -26,7 +26,7 @@ class ContainerIdentityHttpTest {
     void distinctFunctionNamesDoNotReplaceEachOther(String first, String second) throws Exception {
         try (var adapter = new LoopbackAdapter();
              var provider = new ContainerLocalDeploymentProvider(adapter,
-                     new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(1), Duration.ofMillis(10), null),
+                     new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(1), Duration.ofMillis(10)),
                      new EndpointProbe() {
                          public void awaitReady(String url, Duration timeout, Duration interval) { }
                          public boolean isReady(String url) { return true; }

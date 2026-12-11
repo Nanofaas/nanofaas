@@ -113,7 +113,7 @@ class R6DeprovisionFailureOwnershipRegressionTest {
         ContainerLocalDeploymentProvider provider = new ContainerLocalDeploymentProvider(
                 adapter,
                 new ContainerLocalProperties("docker", "127.0.0.1",
-                        Duration.ofSeconds(5), Duration.ofMillis(10), null),
+                        Duration.ofSeconds(5), Duration.ofMillis(10)),
                 new EndpointProbe() {
                     @Override
                     public void awaitReady(String baseUrl, Duration timeout, Duration pollInterval) {

@@ -107,7 +107,7 @@ class ParallelScaleUpTest {
 
     private LocalManagedDeploymentProvider provider(ManagedReplicaPoolFactory factory) {
         return new LocalManagedDeploymentProvider("container-local",
-                new LocalDeploymentSettings(null, Duration.ofSeconds(5), Duration.ofMillis(1)), adapter, probe, factory);
+                new LocalDeploymentSettings(Duration.ofSeconds(5), Duration.ofMillis(1)), adapter, probe, factory);
     }
 
     private static FunctionSpec spec() {

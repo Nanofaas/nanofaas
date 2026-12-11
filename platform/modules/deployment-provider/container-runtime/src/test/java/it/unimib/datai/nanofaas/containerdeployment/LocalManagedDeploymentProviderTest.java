@@ -30,7 +30,7 @@ class LocalManagedDeploymentProviderTest {
         when(adapter.runContainer(any())).thenThrow(new IllegalStateException("name occupied"));
         when(adapter.listManagedContainers("echo")).thenReturn(List.of());
         var provider = new LocalManagedDeploymentProvider("test-runtime",
-                new LocalDeploymentSettings(null, Duration.ofSeconds(1), Duration.ofMillis(10)),
+                new LocalDeploymentSettings(Duration.ofSeconds(1), Duration.ofMillis(10)),
                 adapter, mock(EndpointProbe.class), factoryReturning(proxy));
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> provider.provision(spec()))
                 .isInstanceOf(IllegalStateException.class);
@@ -46,7 +46,7 @@ class LocalManagedDeploymentProviderTest {
         when(adapter.runContainer(any())).thenReturn(
                 new ManagedContainer("nanofaas-echo-r1", 1, endpoint, true));
         LocalManagedDeploymentProvider provider = new LocalManagedDeploymentProvider("test-runtime",
-                new LocalDeploymentSettings(null, Duration.ofSeconds(5), Duration.ofMillis(10)),
+                new LocalDeploymentSettings(Duration.ofSeconds(5), Duration.ofMillis(10)),
                 adapter, probe, factoryReturning(proxy));
 
 
@@ -64,7 +64,7 @@ class LocalManagedDeploymentProviderTest {
         when(adapter.listManagedContainers("echo")).thenReturn(List.of(
                 new ManagedContainer("owned-echo-instance1", 1, "http://10.90.0.5:8080", true)));
         LocalManagedDeploymentProvider provider = new LocalManagedDeploymentProvider("test-runtime",
-                new LocalDeploymentSettings(null, Duration.ofSeconds(5), Duration.ofMillis(10)),
+                new LocalDeploymentSettings(Duration.ofSeconds(5), Duration.ofMillis(10)),
                 adapter, probe, factoryReturning(proxy)) {
             @Override
             protected String containerNamePrefix(String functionName) {
@@ -92,7 +92,7 @@ class LocalManagedDeploymentProviderTest {
         when(adapter.runContainer(any())).thenReturn(new ManagedContainer("nanofaas-echo-r1",1,"http://127.0.0.1:1234",true));
         var base=spec();
         var spec=new FunctionSpec(base.name(),base.image(),base.command(),Map.of("NANOFAAS_ONE_SHOT_PROFILE","true","NANOFAAS_MAX_CONCURRENT_HANDLERS","1"),base.resources(),base.timeoutMs(),4,base.queueSize(),base.maxRetries(),null,base.executionMode(),base.runtimeMode(),null,base.scalingConfig());
-        var provider=new LocalManagedDeploymentProvider("test-runtime",new LocalDeploymentSettings(null,Duration.ofMillis(100),Duration.ofMillis(10)),adapter,probe,factoryReturning(proxy));
+        var provider=new LocalManagedDeploymentProvider("test-runtime",new LocalDeploymentSettings(Duration.ofMillis(100),Duration.ofMillis(10)),adapter,probe,factoryReturning(proxy));
         provider.provision(spec);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> provider.setReplicas("echo",0)).isInstanceOf(IllegalStateException.class);
         verify(proxy).beginDrain("http://127.0.0.1:1234");
@@ -110,7 +110,7 @@ class LocalManagedDeploymentProviderTest {
                 new ManagedContainer("nanofaas-echo-r1", 1, "http://10.90.0.5:8080", true),
                 new ManagedContainer("nanofaas-echo-r2", 2, "http://10.90.0.6:8080", true)));
         LocalManagedDeploymentProvider provider = new LocalManagedDeploymentProvider("test-runtime",
-                new LocalDeploymentSettings(null, Duration.ofSeconds(5), Duration.ofMillis(10)),
+                new LocalDeploymentSettings(Duration.ofSeconds(5), Duration.ofMillis(10)),
                 adapter, mock(EndpointProbe.class), factoryReturning(proxy));
         var base = spec();
         var wide = new FunctionSpec(base.name(), base.image(), base.command(), base.env(), base.resources(),
@@ -173,7 +173,7 @@ class LocalManagedDeploymentProviderTest {
             return new ManagedContainer(started.containerName(), index, "http://10.90.1." + index + ":8080", true);
         });
         var provider = new LocalManagedDeploymentProvider("test-runtime",
-                new LocalDeploymentSettings(null, Duration.ofSeconds(5), Duration.ofMillis(10)),
+                new LocalDeploymentSettings(Duration.ofSeconds(5), Duration.ofMillis(10)),
                 adapter, mock(EndpointProbe.class), factoryReturning(mock(ManagedReplicaSet.class)));
         provider.reconcile(spec(), 3, Map.of(ProvisionResult.CONTAINER_NAME_PREFIX, "nanofaas-echo"));
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> provider.updateSpec(updated()))

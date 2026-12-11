@@ -41,7 +41,7 @@ class OneShotHopGuardE2eTest {
         var probe = org.mockito.Mockito.mock(it.unimib.datai.nanofaas.containerdeployment.EndpointProbe.class);
         org.mockito.Mockito.when(probe.isReady(org.mockito.ArgumentMatchers.anyString())).thenReturn(true);
         return new it.unimib.datai.nanofaas.containerdeployment.LocalManagedDeploymentProvider("test-direct",
-                new it.unimib.datai.nanofaas.containerdeployment.LocalDeploymentSettings(null, Duration.ofSeconds(2), Duration.ofMillis(10)),
+                new it.unimib.datai.nanofaas.containerdeployment.LocalDeploymentSettings(Duration.ofSeconds(2), Duration.ofMillis(10)),
                 adapter, probe, factory);
     }
 

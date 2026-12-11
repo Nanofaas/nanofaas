@@ -53,7 +53,7 @@ class LogicalProviderTransitionTest {
         doAnswer(a -> { live.remove(a.getArgument(0));return null; }).when(adapter).removeContainer(anyString());
         var probe = mock(EndpointProbe.class);when(probe.isReady(anyString())).thenReturn(true);
         var provider = new LocalManagedDeploymentProvider("local",
-                new LocalDeploymentSettings(null, Duration.ofMillis(10), Duration.ofMillis(1)), adapter, probe, factory);
+                new LocalDeploymentSettings(Duration.ofMillis(10), Duration.ofMillis(1)), adapter, probe, factory);
         var functions = List.of(ReplicaPlanActuatorTest.registered("f", 1), ReplicaPlanActuatorTest.registered("g", 1));
         functions.forEach(f -> provider.provision(f.spec()));
         var control = mock(ManagedReplicaControl.class);

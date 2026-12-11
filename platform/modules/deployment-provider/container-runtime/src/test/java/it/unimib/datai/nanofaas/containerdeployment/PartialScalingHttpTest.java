@@ -132,8 +132,7 @@ class PartialScalingHttpTest {
     private static LocalManagedDeploymentProvider provider(ContainerRuntimeAdapter adapter, ManagedReplicaPoolFactory factory) {
         var probe = mock(EndpointProbe.class);
         when(probe.isReady(anyString())).thenReturn(true);
-        return new LocalManagedDeploymentProvider("test", new LocalDeploymentSettings(null,
-                Duration.ofSeconds(1), Duration.ofMillis(10)), adapter, probe, factory);
+        return new LocalManagedDeploymentProvider("test", new LocalDeploymentSettings(Duration.ofSeconds(1), Duration.ofMillis(10)), adapter, probe, factory);
     }
     private static ManagedReplicaPoolFactory factory(ManagedReplicaSet proxy) {
         var factory = mock(ManagedReplicaPoolFactory.class);

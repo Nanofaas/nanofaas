@@ -55,7 +55,7 @@ class KubernetesManagedDeploymentProviderTest {
         @SuppressWarnings("unchecked")
         ObjectProvider<KubernetesClient> clients = mock(ObjectProvider.class);
         when(clients.getObject()).thenReturn(client);
-        var resourceManager = new KubernetesResourceManager(clients, new KubernetesProperties("default", null));
+        var resourceManager = new KubernetesResourceManager(clients, new KubernetesProperties("default"));
         provider = new KubernetesManagedDeploymentProvider(resourceManager, clients);
     }
 
@@ -306,7 +306,7 @@ class KubernetesManagedDeploymentProviderTest {
         @SuppressWarnings("unchecked")
         ObjectProvider<KubernetesClient> clients = mock(ObjectProvider.class);
         when(clients.getObject()).thenReturn(client);
-        var resourceManager = spy(new KubernetesResourceManager(clients, new KubernetesProperties("default", null)));
+        var resourceManager = spy(new KubernetesResourceManager(clients, new KubernetesProperties("default")));
         doThrow(new KubernetesClientException("delete refused")).when(resourceManager).deprovision("echo");
         var failing = new KubernetesManagedDeploymentProvider(resourceManager, clients);
         var result = failing.provision(spec("echo", 4));
@@ -356,7 +356,7 @@ class KubernetesManagedDeploymentProviderTest {
         ObjectProvider<KubernetesClient> forbidden = mock(ObjectProvider.class);
         when(forbidden.getObject()).thenThrow(new KubernetesClientException("endpointslices is forbidden"));
         return new KubernetesManagedDeploymentProvider(
-                new KubernetesResourceManager(clients, new KubernetesProperties("default", null)), forbidden);
+                new KubernetesResourceManager(clients, new KubernetesProperties("default")), forbidden);
     }
 
     @Test

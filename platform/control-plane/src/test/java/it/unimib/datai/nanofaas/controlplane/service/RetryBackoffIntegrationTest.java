@@ -194,6 +194,52 @@ class RetryBackoffIntegrationTest {
     }
 
     /**
+     * A warm runtime reports a handler failure in its HTTP response alone. The control plane
+     * retries it under the same execution ID up to the configured budget and concludes once, as a
+     * gateway error: the runtime's own 500 never reaches the caller as such.
+     */
+    @ParameterizedTest(name = "platform error: {0}")
+    @MethodSource("profiles")
+    void aPlatformErrorResponseIsRetriedAndConcludesOnce(String profile) throws Exception {
+        try (var f = new Fixture(profile, Duration.ofSeconds(30))) {
+            for (int i = 0; i < 4; i++) f.server.enqueue(handlerError());
+            f.start();
+            for (int attempt = 1; attempt <= 3; attempt++) f.advance(f.publications.poll(5, TimeUnit.SECONDS));
+            var result = f.record.completion().get(5, TimeUnit.SECONDS);
+            assertThat(result.success()).isFalse();
+            assertThat(result.statusCode()).isEqualTo(502);
+            assertThat(result.error().code()).isEqualTo("EXTERNAL_ERROR");
+            assertThat(f.server.getRequestCount()).isEqualTo(4);
+            for (int attempt = 1; attempt <= 4; attempt++) {
+                var request = f.server.takeRequest(1, TimeUnit.SECONDS);
+                assertThat(request.getHeader("X-Execution-Id")).isEqualTo("e1");
+                assertThat(request.getHeader("X-Dispatch-Attempt")).isEqualTo(String.valueOf(attempt));
+            }
+            assertThat(f.publications).isEmpty();
+        }
+    }
+
+    /** The runtime received the request but its response was lost: the next attempt answers. */
+    @ParameterizedTest(name = "lost response: {0}")
+    @MethodSource("profiles")
+    void aResponseLostAfterTheRequestIsRetriedUnderTheSameIdentity(String profile) throws Exception {
+        try (var f = new Fixture(profile, Duration.ofSeconds(30))) {
+            f.server.enqueue(new MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST));
+            f.server.enqueue(ok());
+            f.start();
+            f.advance(f.publications.poll(5, TimeUnit.SECONDS));
+            var result = f.record.completion().get(5, TimeUnit.SECONDS);
+            assertThat(result.success()).isTrue();
+            assertThat(result.output()).isEqualTo("ok");
+            assertThat(f.server.takeRequest(1, TimeUnit.SECONDS).getHeader("X-Dispatch-Attempt")).isEqualTo("1");
+            var second = f.server.takeRequest(1, TimeUnit.SECONDS);
+            assertThat(second.getHeader("X-Dispatch-Attempt")).isEqualTo("2");
+            assertThat(second.getHeader("X-Execution-Id")).isEqualTo("e1");
+            assertThat(f.server.getRequestCount()).isEqualTo(2);
+        }
+    }
+
+    /**
      * An upstream hint that outlasts the execution's whole lifetime (one minute here) leaves the
      * retry nothing to do but wait to be expired as EXECUTION_EXPIRED. The execution concludes at
      * once with the function's own answer instead, in every admission profile. The sync queue's
@@ -246,6 +292,11 @@ class RetryBackoffIntegrationTest {
 
     private static MockResponse busy() {
         return new MockResponse().setResponseCode(429).addHeader("Retry-After", "1").setBody("busy");
+    }
+
+    private static MockResponse handlerError() {
+        return new MockResponse().setResponseCode(500).addHeader("Content-Type", "application/json")
+                .setBody("{\"error\":{\"code\":\"HANDLER_ERROR\",\"message\":\"Handler failed\"}}");
     }
 
     private static MockResponse ok() {

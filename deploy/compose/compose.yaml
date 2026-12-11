@@ -23,7 +23,6 @@ services:
       NANOFAAS_DEPLOYMENT_DEFAULT_BACKEND: container-local
       NANOFAAS_CONTAINER_LOCAL_RUNTIME_ADAPTER: docker-java
       NANOFAAS_CONTAINER_LOCAL_NETWORK_NAME: nanofaas
-      NANOFAAS_CONTAINER_LOCAL_CALLBACK_URL: http://control-plane:8080/v1/internal/executions
       # Empty by default: every function gets its own CPU quota and they never compete. Set it
       # (e.g. "0-3") to put them all on the same cores, which is the only way a co-tenancy
       # measurement is about cores rather than about sharing a control plane.

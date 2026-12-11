@@ -40,7 +40,7 @@ class KubernetesManagedDeploymentProviderCloseTest {
         ObjectProvider<KubernetesClient> clients = mock(ObjectProvider.class);
         when(clients.getObject()).thenReturn(client);
         var provider = new KubernetesManagedDeploymentProvider(
-                new KubernetesResourceManager(clients, new KubernetesProperties("default", null)), clients);
+                new KubernetesResourceManager(clients, new KubernetesProperties("default")), clients);
         var result = provider.provision(new FunctionSpec("echo", "img:latest", List.of(), Map.of(), null, 30_000, 4, 100, 3, null,
                 ExecutionMode.DEPLOYMENT, RuntimeMode.HTTP, null, new ScalingConfig(ScalingStrategy.INTERNAL, 1, 10, List.of())));
         client.discovery().v1().endpointSlices().inNamespace("default").resource(new EndpointSliceBuilder()

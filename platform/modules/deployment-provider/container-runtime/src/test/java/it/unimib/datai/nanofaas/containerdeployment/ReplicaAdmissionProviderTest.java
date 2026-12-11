@@ -84,7 +84,7 @@ class ReplicaAdmissionProviderTest {
                     new ManagedContainer("f-r1", 1, "http://a", true),
                     new ManagedContainer("f-r2", 2, "http://b", true));
             provider = new LocalManagedDeploymentProvider("local",
-                    new LocalDeploymentSettings(null, Duration.ofMillis(10), Duration.ofMillis(1)),
+                    new LocalDeploymentSettings(Duration.ofMillis(10), Duration.ofMillis(1)),
                     adapter, mock(EndpointProbe.class), factory);
             provider.provision(spec("f", Map.of("NANOFAAS_ONE_SHOT_PROFILE", "true", "NANOFAAS_MAX_CONCURRENT_HANDLERS", "1")));
         }

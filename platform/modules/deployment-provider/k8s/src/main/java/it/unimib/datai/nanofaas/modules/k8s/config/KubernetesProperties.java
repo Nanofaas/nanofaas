@@ -6,11 +6,10 @@ import org.springframework.boot.context.properties.bind.ConstructorBinding;
 @ConfigurationProperties(prefix = "nanofaas.k8s")
 public record KubernetesProperties(
         String namespace,
-        String callbackUrl,
         String imagePullPolicy
 ) {
-    public KubernetesProperties(String namespace, String callbackUrl) {
-        this(namespace, callbackUrl, null);
+    public KubernetesProperties(String namespace) {
+        this(namespace, null);
     }
 
     @ConstructorBinding

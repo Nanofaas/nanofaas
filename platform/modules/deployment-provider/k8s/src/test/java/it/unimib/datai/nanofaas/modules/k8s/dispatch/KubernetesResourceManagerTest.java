@@ -33,7 +33,7 @@ class KubernetesResourceManagerTest {
 
     @BeforeEach
     void setUp() {
-        KubernetesProperties properties = new KubernetesProperties("default", null);
+        KubernetesProperties properties = new KubernetesProperties("default");
         @SuppressWarnings("unchecked")
         ObjectProvider<KubernetesClient> clientProvider = mock(ObjectProvider.class);
         when(clientProvider.getObject()).thenReturn(client);
@@ -105,7 +105,7 @@ class KubernetesResourceManagerTest {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 1, 10,
                 List.of(new ScalingMetric("queue_depth", "5", null)));
         KubernetesDeploymentBuilder deploymentBuilder = new KubernetesDeploymentBuilder(
-                new KubernetesProperties("default", null));
+                new KubernetesProperties("default"));
         client.apps().deployments().inNamespace("default")
                 .resource(deploymentBuilder.buildDeployment(spec(scaling)))
                 .create();

@@ -90,7 +90,7 @@ class CliContainerRuntimeAdapterTest {
         var probe=org.mockito.Mockito.mock(it.unimib.datai.nanofaas.containerdeployment.EndpointProbe.class);
         org.mockito.Mockito.when(probe.isReady(org.mockito.ArgumentMatchers.anyString())).thenReturn(true);
         return new ContainerLocalDeploymentProvider(adapter,
-                new ContainerLocalProperties("docker","127.0.0.1",java.time.Duration.ofSeconds(1),java.time.Duration.ofMillis(10),null),probe,factory);
+                new ContainerLocalProperties("docker","127.0.0.1",java.time.Duration.ofSeconds(1),java.time.Duration.ofMillis(10)),probe,factory);
     }
 
     private static it.unimib.datai.nanofaas.common.model.FunctionSpec spec() {

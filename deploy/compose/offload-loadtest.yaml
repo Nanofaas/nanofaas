@@ -33,7 +33,6 @@ services:
       NANOFAAS_DEPLOYMENT_DEFAULT_BACKEND: container-local
       NANOFAAS_CONTAINER_LOCAL_RUNTIME_ADAPTER: docker-java
       NANOFAAS_CONTAINER_LOCAL_NETWORK_NAME: nanofaas-offload-loadtest
-      NANOFAAS_CONTAINER_LOCAL_CALLBACK_URL: http://cloud-control-plane:8080/v1/internal/executions
       NANOFAAS_METRICS_PROFILE: advanced
       NANOFAAS_REGISTRY_PATH: /var/lib/nanofaas/functions.json
     ports:

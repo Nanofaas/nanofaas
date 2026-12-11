@@ -16,6 +16,6 @@ def test_offload_loadtest_compose_has_isolated_edge_and_cloud_control_planes():
     assert "edge-control-plane-data:/var/lib/nanofaas" in compose
     assert "cloud-control-plane-data:/var/lib/nanofaas" in compose
     assert "NANOFAAS_OFFLOAD_TARGETURL: http://cloud-control-plane:8080" in compose
-    assert "NANOFAAS_CONTAINER_LOCAL_CALLBACK_URL: http://cloud-control-plane:8080/v1/internal/executions" in compose
+    assert "CALLBACK_URL" not in compose
     assert "NANOFAAS_CONTAINER_LOCAL_NETWORK_NAME: nanofaas-offload-loadtest" in compose
     assert "/var/run/docker.sock:/var/run/docker.sock" in compose

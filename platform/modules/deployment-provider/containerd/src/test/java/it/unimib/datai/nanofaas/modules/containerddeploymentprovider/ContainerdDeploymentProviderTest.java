@@ -87,7 +87,7 @@ class ContainerdDeploymentProviderTest {
                         null, java.nio.file.Path.of("/home/service/.config/cni/net.d"),
                         java.nio.file.Path.of("/home/service/.local/share/nanofaas/cni"),
                         java.nio.file.Path.of("/home/service/.local/share/nanofaas/containerd"), null, null, null, null, null,
-                        null, null, null, null, null, null),
+                        null, null, null, null, null),
                 mock(EndpointProbe.class), factory);
     }
 

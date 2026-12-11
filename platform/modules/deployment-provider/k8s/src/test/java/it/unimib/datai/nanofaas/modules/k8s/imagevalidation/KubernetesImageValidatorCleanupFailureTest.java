@@ -56,7 +56,7 @@ class KubernetesImageValidatorCleanupFailureTest {
         when(clientProvider.getObject()).thenReturn(client);
         KubernetesImageValidator validator = new KubernetesImageValidator(
                 clientProvider,
-                new KubernetesProperties("test", null),
+                new KubernetesProperties("test"),
                 Duration.ofSeconds(1),
                 Duration.ofMillis(1));
 

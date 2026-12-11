@@ -21,7 +21,7 @@ class KubernetesDeploymentBuilderTest {
 
     @BeforeEach
     void setUp() {
-        KubernetesProperties properties = new KubernetesProperties("default", "http://control-plane:8080/v1/internal/executions");
+        KubernetesProperties properties = new KubernetesProperties("default");
         builder = new KubernetesDeploymentBuilder(properties);
     }
 
@@ -189,7 +189,7 @@ class KubernetesDeploymentBuilderTest {
     @Test
     void buildDeployment_usesConfiguredImagePullPolicy() {
         KubernetesDeploymentBuilder customBuilder = new KubernetesDeploymentBuilder(
-                new KubernetesProperties("default", null, "IfNotPresent")
+                new KubernetesProperties("default", "IfNotPresent")
         );
         Deployment deployment = customBuilder.buildDeployment(spec(null));
         Container container = deployment.getSpec().getTemplate().getSpec().getContainers().get(0);
@@ -319,14 +319,22 @@ class KubernetesDeploymentBuilderTest {
         assertNull(builder.buildHpa(spec(null)));
     }
 
+    /** Warm functions answer over HTTP: no callback destination, even from the function's own env. */
     @Test
-    void buildDeployment_containsCallbackUrlEnvVar() {
-        Deployment deployment = builder.buildDeployment(spec(null));
+    void buildDeployment_neverInjectsCallbackUrl() {
+        FunctionSpec overriding = new FunctionSpec(
+                "echo", "nanofaas/java-warm-echo:0.5.0",
+                List.of(), Map.of("MY_VAR", "hello", "CALLBACK_URL", "http://override/v1/internal/executions"),
+                null, 30000, 4, 100, 3,
+                null, ExecutionMode.DEPLOYMENT, RuntimeMode.HTTP, null,
+                null
+        );
+        Deployment deployment = builder.buildDeployment(overriding);
         Container container = deployment.getSpec().getTemplate().getSpec().getContainers().get(0);
         List<EnvVar> envVars = container.getEnv();
 
-        assertTrue(envVars.stream().anyMatch(e -> "CALLBACK_URL".equals(e.getName())
-                && "http://control-plane:8080/v1/internal/executions".equals(e.getValue())));
+        assertTrue(envVars.stream().noneMatch(e -> "CALLBACK_URL".equals(e.getName())), envVars.toString());
+        assertTrue(envVars.stream().anyMatch(e -> "MY_VAR".equals(e.getName())));
     }
 
     @Test

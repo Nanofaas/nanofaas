@@ -161,5 +161,5 @@ helm upgrade --install nanofaas deploy/helm/nanofaas \
 ```
 
 The chart rejects these two environment keys in `controlPlane.extraEnv` to avoid
-duplicate or inconsistent port definitions. If `controlPlane.callbackUrl` is
-set explicitly, keep its port consistent with the reachable callback endpoint.
+duplicate or inconsistent port definitions. Function pods answer over HTTP and get
+no callback URL; a `controlPlane.callbackUrl` left in old values has no effect.

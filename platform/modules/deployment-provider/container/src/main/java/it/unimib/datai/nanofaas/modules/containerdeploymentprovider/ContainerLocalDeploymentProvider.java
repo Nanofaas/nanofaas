@@ -35,8 +35,7 @@ public class ContainerLocalDeploymentProvider extends LocalManagedDeploymentProv
                                             ContainerLocalProperties properties,
                                             EndpointProbe endpointProbe,
                                             ManagedReplicaPoolFactory proxyFactory) {
-        super(BACKEND_ID, new LocalDeploymentSettings(properties.callbackUrl(),
-                properties.readinessTimeout(), properties.readinessPollInterval()),
+        super(BACKEND_ID, new LocalDeploymentSettings(properties.readinessTimeout(), properties.readinessPollInterval()),
                 adapter, endpointProbe, proxyFactory);
         namespace=properties.namespace();
     }

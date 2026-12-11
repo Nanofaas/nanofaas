@@ -36,6 +36,7 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
     public static final String MANAGED_LABEL = "io.nanofaas.managed";
     public static final String FUNCTION_LABEL = "io.nanofaas.function";
     public static final String REPLICA_LABEL = "io.nanofaas.replica";
+    // CALLBACK_URL stays reserved: warm functions answer over HTTP, so a spec cannot set one.
     private static final Set<String> RESERVED_ENV = Set.of(
             "FUNCTION_NAME", "WARM", "TIMEOUT_MS", "EXECUTION_MODE", "WATCHDOG_CMD", "CALLBACK_URL"
     );
@@ -775,9 +776,6 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
         }
         if (spec.runtimeCommand() != null && !spec.runtimeCommand().isBlank()) {
             env.put("WATCHDOG_CMD", spec.runtimeCommand());
-        }
-        if (settings.callbackUrl() != null && !settings.callbackUrl().isBlank()) {
-            env.put("CALLBACK_URL", settings.callbackUrl());
         }
         if (spec.env() != null) {
             spec.env().forEach((key, value) -> {

@@ -269,7 +269,7 @@ class ContainerLocalDeprovisionRecoveryTest {
     private static ContainerLocalDeploymentProvider namespaced(ContainerRuntimeAdapter adapter, String namespace) {
         return new ContainerLocalDeploymentProvider(adapter,
                 new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10),
-                        null, null, null, namespace),
+                        null, null, namespace),
                 new AlwaysReadyProbe(), mock(ManagedReplicaPoolFactory.class));
     }
 
@@ -285,7 +285,7 @@ class ContainerLocalDeprovisionRecoveryTest {
         return new ContainerLocalDeploymentProvider(
                 adapter,
                 new ContainerLocalProperties("docker", "127.0.0.1",
-                        Duration.ofSeconds(5), Duration.ofMillis(10), null),
+                        Duration.ofSeconds(5), Duration.ofMillis(10)),
                 new AlwaysReadyProbe(),
                 proxyFactory);
     }

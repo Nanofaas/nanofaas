@@ -22,7 +22,7 @@ class DirectProviderTest {
             });
             try (var factory = new ManagedReplicaPoolFactory();
                  var provider = new LocalManagedDeploymentProvider(backend,
-                         new LocalDeploymentSettings(null, Duration.ofMillis(20), Duration.ofMillis(1)), adapter, probe, factory)) {
+                         new LocalDeploymentSettings(Duration.ofMillis(20), Duration.ofMillis(1)), adapter, probe, factory)) {
                 var first = provider.provision(spec("f")); assertThat(first.endpointUrl()).isNull();
                 try (var target = provider.acquireInvocationTarget("f", first.deploymentObjects(), "one", "1").target()) {
                     assertThat(target.endpointUrl()).isEqualTo("http://replica1/invoke");
@@ -70,7 +70,7 @@ class DirectProviderTest {
             var factory = mock(ManagedReplicaPoolFactory.class);
             when(factory.create(anyString())).thenReturn(pool);
             try (var provider = new LocalManagedDeploymentProvider("container-local",
-                    new LocalDeploymentSettings(null, Duration.ofMillis(20), Duration.ofMillis(1)), adapter, health, factory)) {
+                    new LocalDeploymentSettings(Duration.ofMillis(20), Duration.ofMillis(1)), adapter, health, factory)) {
                 var oneShot = new FunctionSpec("f", "image", null,
                         Map.of("NANOFAAS_ONE_SHOT_PROFILE", "true", "NANOFAAS_MAX_CONCURRENT_HANDLERS", "1"),
                         null, 1000, 1, 10, 0, null, ExecutionMode.DEPLOYMENT, RuntimeMode.HTTP, null, null);

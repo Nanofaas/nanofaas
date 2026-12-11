@@ -12,6 +12,7 @@ import it.unimib.datai.nanofaas.controlplane.execution.*;
 import okhttp3.mockwebserver.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+/** A warm marked response concludes from HTTP alone; a callback from an older image, in either order, changes nothing. */
 import org.springframework.web.reactive.function.client.WebClient;
 import java.util.*;
 import java.util.concurrent.*;
@@ -20,8 +21,9 @@ import static org.awaitility.Awaitility.await;
 
 class MarkedResponseCallbackOrderTest {
     @ParameterizedTest
-    @ValueSource(booleans={false,true})
-    void httpAndCallbackPublishTheSameOutputInBothOrders(boolean callbackFirst) throws Exception {
+    @ValueSource(strings={"http-only","callback-first","http-first"})
+    void httpAndCallbackPublishTheSameOutputInBothOrders(String order) throws Exception {
+        boolean callbackFirst=order.equals("callback-first");
         var requestStarted=new CountDownLatch(1);var releaseResponse=new CountDownLatch(1);var httpFinished=new CountDownLatch(1);
         try(var server=new MockWebServer()) {
             server.setDispatcher(new okhttp3.mockwebserver.Dispatcher() {
@@ -52,7 +54,7 @@ class MarkedResponseCallbackOrderTest {
                 if(callbackFirst) handler.completeExecution(id,callback);
                 releaseResponse.countDown();
                 var answer=waiting.get(3,TimeUnit.SECONDS).response();
-                if(!callbackFirst) handler.completeExecution(id,callback);
+                if(order.equals("http-first")) handler.completeExecution(id,callback);
                 assertThat(httpFinished.await(2,TimeUnit.SECONDS)).isTrue();
                 assertThat(answer.output()).isEqualTo("hello");assertThat(answer.statusCode()).isEqualTo(202);
                 assertThat(answer.headers()).containsEntry("Content-Type","text/plain");

@@ -51,7 +51,7 @@ class KubernetesImageValidatorConfigurationTest {
     void kubernetesModuleProvidesTheKubernetesImageValidator() {
         try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
             TestPropertyValues.of("nanofaas.deployment.default-backend=k8s").applyTo(context);
-            context.registerBean(KubernetesProperties.class, () -> new KubernetesProperties("nanofaas", null));
+            context.registerBean(KubernetesProperties.class, () -> new KubernetesProperties("nanofaas"));
             context.register(KubernetesImageValidatorConfiguration.class);
             context.refresh();
 

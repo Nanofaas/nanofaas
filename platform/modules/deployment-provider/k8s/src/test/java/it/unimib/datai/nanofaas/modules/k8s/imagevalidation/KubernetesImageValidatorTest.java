@@ -31,7 +31,7 @@ class KubernetesImageValidatorTest {
 
         KubernetesImageValidator validator = new KubernetesImageValidator(
                 mocks.provider,
-                new KubernetesProperties("nanofaas", null)
+                new KubernetesProperties("nanofaas")
         );
 
         validator.validate(deploymentSpec("word-stats-java", "ghcr.io/miciav/nanofaas/java-word-stats:v0.11.4-arm64", null));
@@ -46,7 +46,7 @@ class KubernetesImageValidatorTest {
 
         KubernetesImageValidator validator = new KubernetesImageValidator(
                 mocks.provider,
-                new KubernetesProperties("nanofaas", null)
+                new KubernetesProperties("nanofaas")
         );
 
         String previous = System.getProperty("org.graalvm.nativeimage.imagecode");
@@ -87,7 +87,7 @@ class KubernetesImageValidatorTest {
 
         KubernetesImageValidator validator = new KubernetesImageValidator(
                 provider,
-                new KubernetesProperties("nanofaas", null)
+                new KubernetesProperties("nanofaas")
         );
 
         FunctionSpec localSpec = new FunctionSpec(
@@ -120,7 +120,7 @@ class KubernetesImageValidatorTest {
 
         KubernetesImageValidator validator = new KubernetesImageValidator(
                 provider,
-                new KubernetesProperties("nanofaas", null)
+                new KubernetesProperties("nanofaas")
         );
 
         FunctionSpec spec = deploymentSpec("fn", "ghcr.io/example/fn:v1", null);
@@ -137,7 +137,7 @@ class KubernetesImageValidatorTest {
 
         KubernetesImageValidator validator = new KubernetesImageValidator(
                 mocks.provider,
-                new KubernetesProperties("nanofaas", null)
+                new KubernetesProperties("nanofaas")
         );
 
         FunctionSpec spec = deploymentSpec("fn", "ghcr.io/example/missing:v1", null);
@@ -154,7 +154,7 @@ class KubernetesImageValidatorTest {
 
         KubernetesImageValidator validator = new KubernetesImageValidator(
                 mocks.provider,
-                new KubernetesProperties("nanofaas", null)
+                new KubernetesProperties("nanofaas")
         );
 
         FunctionSpec spec = deploymentSpec("fn", "ghcr.io/private/fn:v1", null);
@@ -171,7 +171,7 @@ class KubernetesImageValidatorTest {
 
         KubernetesImageValidator validator = new KubernetesImageValidator(
                 mocks.provider,
-                new KubernetesProperties("nanofaas", null)
+                new KubernetesProperties("nanofaas")
         );
 
         FunctionSpec spec = deploymentSpec("fn", "not_a_valid_ref", null);
@@ -187,7 +187,7 @@ class KubernetesImageValidatorTest {
 
         KubernetesImageValidator validator = new KubernetesImageValidator(
                 mocks.provider,
-                new KubernetesProperties("  ", null)
+                new KubernetesProperties("  ")
         );
 
         validator.validate(deploymentSpec("fn", "ghcr.io/example/fn:v1", null));
@@ -201,7 +201,7 @@ class KubernetesImageValidatorTest {
 
         KubernetesImageValidator validator = new KubernetesImageValidator(
                 mocks.provider,
-                new KubernetesProperties(null, null)
+                new KubernetesProperties(null)
         );
 
         validator.validate(deploymentSpec("fn", "ghcr.io/example/fn:v1", null));
@@ -216,7 +216,7 @@ class KubernetesImageValidatorTest {
 
         KubernetesImageValidator validator = new KubernetesImageValidator(
                 mocks.provider,
-                new KubernetesProperties("nanofaas", null, "IfNotPresent")
+                new KubernetesProperties("nanofaas", "IfNotPresent")
         );
 
         validator.validate(deploymentSpec("fn", "nanofaas/local:dev", null));
@@ -235,7 +235,7 @@ class KubernetesImageValidatorTest {
 
         KubernetesImageValidator validator = new KubernetesImageValidator(
                 mocks.provider,
-                new KubernetesProperties("nanofaas", null, "Never"),
+                new KubernetesProperties("nanofaas", "Never"),
                 java.time.Duration.ofMillis(300),
                 java.time.Duration.ofMillis(10)
         );
@@ -252,7 +252,7 @@ class KubernetesImageValidatorTest {
 
         KubernetesImageValidator validator = new KubernetesImageValidator(
                 mocks.provider,
-                new KubernetesProperties("nanofaas", null)
+                new KubernetesProperties("nanofaas")
         );
 
         validator.validate(deploymentSpec(
@@ -277,7 +277,7 @@ class KubernetesImageValidatorTest {
         K8sMocks mocks = mockK8s(runningPod(), null);
         when(mocks.podResource.create()).thenThrow(new io.fabric8.kubernetes.client.KubernetesClientException(
                 "pods already exists", 409, null));
-        KubernetesImageValidator validator = new KubernetesImageValidator(mocks.provider, new KubernetesProperties("nanofaas", null));
+        KubernetesImageValidator validator = new KubernetesImageValidator(mocks.provider, new KubernetesProperties("nanofaas"));
 
         assertThatThrownBy(() -> validator.validate(deploymentSpec("fn", "ghcr.io/example/fn:v1", null)));
 
@@ -290,7 +290,7 @@ class KubernetesImageValidatorTest {
         Pod replacement = runningPod();
         replacement.getMetadata().setUid("someone-else");
         K8sMocks mocks = mockK8s(replacement, null);
-        KubernetesImageValidator validator = new KubernetesImageValidator(mocks.provider, new KubernetesProperties("nanofaas", null));
+        KubernetesImageValidator validator = new KubernetesImageValidator(mocks.provider, new KubernetesProperties("nanofaas"));
 
         validator.validate(deploymentSpec("fn", "ghcr.io/example/fn:v1", null));
 

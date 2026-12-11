@@ -78,7 +78,7 @@ class ContainerDeploymentProviderConfigurationTest {
     @ValueSource(strings = {"docker", "podman", "nerdctl"})
     void configuration_rejectsCliNetworkBeforeAllocatingPortsOrRunningCommands(String runtime) {
         ContainerLocalProperties properties = new ContainerLocalProperties(
-                runtime, "127.0.0.1", null, null, null, "nanofaas");
+                runtime, "127.0.0.1", null, null, "nanofaas");
         CliCommandExecutor executor = mock(CliCommandExecutor.class);
         PortAllocator allocator = mock(PortAllocator.class);
         ContainerDeploymentProviderConfiguration configuration = new ContainerDeploymentProviderConfiguration();

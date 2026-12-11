@@ -11,8 +11,8 @@ pods.
   provision on register, deprovision on delete, replica updates (also driven
   by the autoscaler module).
 - `KubernetesDeploymentBuilder` — builds the Deployment/Service from the
-  `FunctionSpec` (image, command, env, resources, `imagePullSecrets`) and
-  injects the `CALLBACK_URL` env var from `nanofaas.k8s.callbackUrl`.
+  `FunctionSpec` (image, command, env, resources, `imagePullSecrets`). Function pods
+  answer over HTTP: no `CALLBACK_URL` is injected, and one in the spec's env is dropped.
 - `KubernetesResourceManager`, `KubernetesMetricsTranslator`,
   `KubernetesClientConfig` (fabric8 client over the JDK HTTP client), `Fabric8RuntimeHints` (native
   image support).
@@ -23,7 +23,6 @@ pods.
 nanofaas:
   k8s:
     namespace: ""    # empty = client default
-    callbackUrl: "http://control-plane.default.svc.cluster.local:8080/v1/internal/executions"
 ```
 
 Backend selection: `nanofaas.deployment.default-backend` picks the provider

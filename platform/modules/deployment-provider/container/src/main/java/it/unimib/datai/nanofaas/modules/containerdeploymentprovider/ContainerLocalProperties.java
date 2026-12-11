@@ -20,38 +20,34 @@ public record ContainerLocalProperties(
         String bindHost,
         Duration readinessTimeout,
         Duration readinessPollInterval,
-        String callbackUrl,
         String networkName,
         String cpuset,
         String namespace,
         boolean strictMemory
 ) {
     public ContainerLocalProperties(String adapter, String host, Duration timeout, Duration poll,
-                                    String callback, String network, String cpuset, String namespace) {
-        this(adapter, host, timeout, poll, callback, network, cpuset, namespace, false);
+                                    String network, String cpuset, String namespace) {
+        this(adapter, host, timeout, poll, network, cpuset, namespace, false);
     }
 
-    public ContainerLocalProperties(String adapter,String host,Duration timeout,Duration poll,String callback,String network,String cpuset) {
-        this(adapter,host,timeout,poll,callback,network,cpuset,null);
+    public ContainerLocalProperties(String adapter, String host, Duration timeout, Duration poll,
+                                    String network, String cpuset) {
+        this(adapter, host, timeout, poll, network, cpuset, null);
+    }
+
+    public ContainerLocalProperties(String runtimeAdapter,
+                                    String bindHost,
+                                    Duration readinessTimeout,
+                                    Duration readinessPollInterval) {
+        this(runtimeAdapter, bindHost, readinessTimeout, readinessPollInterval, null, null);
     }
 
     public ContainerLocalProperties(String runtimeAdapter,
                                     String bindHost,
                                     Duration readinessTimeout,
                                     Duration readinessPollInterval,
-                                    String callbackUrl) {
-        this(runtimeAdapter, bindHost, readinessTimeout, readinessPollInterval, callbackUrl,
-                null, null);
-    }
-
-    public ContainerLocalProperties(String runtimeAdapter,
-                                    String bindHost,
-                                    Duration readinessTimeout,
-                                    Duration readinessPollInterval,
-                                    String callbackUrl,
                                     String networkName) {
-        this(runtimeAdapter, bindHost, readinessTimeout, readinessPollInterval, callbackUrl,
-                networkName, null);
+        this(runtimeAdapter, bindHost, readinessTimeout, readinessPollInterval, networkName, null);
     }
 
     @ConstructorBinding

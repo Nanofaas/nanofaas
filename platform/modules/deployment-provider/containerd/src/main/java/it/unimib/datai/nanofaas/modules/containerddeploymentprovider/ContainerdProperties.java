@@ -26,7 +26,6 @@ public record ContainerdProperties(
         Boolean systemdCgroup,
         String cgroupsPath,
         String cpuset,
-        String callbackUrl,
         Duration readinessTimeout,
         Duration readinessPollInterval,
         Path registryHostsDirectory,
@@ -57,7 +56,6 @@ public record ContainerdProperties(
         readinessPollInterval = positive(readinessPollInterval, Duration.ofMillis(250), "readinessPollInterval");
         systemdCgroup = systemdCgroup == null ? Boolean.TRUE : systemdCgroup;
         cpuset = blankToNull(cpuset);
-        callbackUrl = blankToNull(callbackUrl);
         requireAbsolute(Path.of(socketPath), cniPluginDirectory, cniConfigDirectory, cniCacheDirectory, stateDirectory);
         if (registryHostsDirectory != null) requireAbsolute(registryHostsDirectory);
     }
@@ -78,7 +76,7 @@ public record ContainerdProperties(
         return new ContainerdProperties(runtime + "/containerd/containerd.sock", null, null, null,
                 null, Path.of(home, ".config/cni/net.d"), Path.of(home, ".local/share/nanofaas/cni"),
                 Path.of(home, ".local/share/nanofaas/containerd"), null, null, null, null, null,
-                null, null, null, null, null, null);
+                null, null, null, null, null);
     }
 
     /** Called once by the selected module's Spring configuration; the client is shared by all replicas. */

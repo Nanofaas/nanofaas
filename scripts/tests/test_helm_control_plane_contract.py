@@ -30,7 +30,7 @@ def test_chart_rejects_unsupported_control_plane_replica_count(count):
 
 
 @pytest.mark.parametrize("http,actuator", [(8080, 8081), (18080, 18081)])
-def test_listening_ports_match_service_probes_callbacks_and_bootstrap(http, actuator):
+def test_listening_ports_match_service_probes_and_bootstrap(http, actuator):
     args = ("--set", f"controlPlane.service.ports.http={http}",
             "--set", f"controlPlane.service.ports.actuator={actuator}")
     deployment = helm_template("--show-only", "templates/control-plane-deployment.yaml", *args)
@@ -38,7 +38,7 @@ def test_listening_ports_match_service_probes_callbacks_and_bootstrap(http, actu
     env = dict(re.findall(r'name: ([A-Z0-9_]+)\n\s+value: "([^"\n]*)"', deployment.stdout))
     assert env["SERVER_PORT"] == str(http)
     assert env["MANAGEMENT_SERVER_PORT"] == str(actuator)
-    assert env["NANOFAAS_K8S_CALLBACKURL"] == f"http://control-plane.nanofaas.svc.cluster.local:{http}/v1/internal/executions"
+    assert "NANOFAAS_K8S_CALLBACKURL" not in env
     assert f"containerPort: {http}" in deployment.stdout
     assert f"containerPort: {actuator}" in deployment.stdout
     for probe in ("readiness", "liveness"):

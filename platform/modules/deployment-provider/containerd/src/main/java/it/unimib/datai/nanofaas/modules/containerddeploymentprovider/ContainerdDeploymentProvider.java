@@ -20,8 +20,7 @@ public final class ContainerdDeploymentProvider extends LocalManagedDeploymentPr
 
     public ContainerdDeploymentProvider(ContainerRuntimeAdapter adapter, ContainerdProperties properties,
                                         EndpointProbe endpointProbe, ManagedReplicaPoolFactory proxyFactory) {
-        super("containerd", new LocalDeploymentSettings(properties.callbackUrl(),
-                properties.readinessTimeout(), properties.readinessPollInterval()),
+        super("containerd", new LocalDeploymentSettings(properties.readinessTimeout(), properties.readinessPollInterval()),
                 adapter, endpointProbe, proxyFactory);
         this.namespace = properties.namespace();
         this.unrecordedCatalogNamespace = properties.unrecordedCatalogNamespace();
