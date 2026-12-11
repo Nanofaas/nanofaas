@@ -1,5 +1,7 @@
 package it.unimib.datai.nanofaas.modules.concurrencycontrol;
 
+import it.unimib.datai.nanofaas.modules.forecasting.DampedHoltUpdate;
+
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.service.ServiceFixtures;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
@@ -78,7 +80,7 @@ class SojournRetryTimeoutMixTest {
                         new ConcurrencyControlCoordinator(
                                 metricsSource, concurrencyMetrics, properties,
                                 new StaticPerPodConcurrencyController(), new AdaptivePerPodConcurrencyController()),
-                        new BudgetedConcurrencyController()),
+                        new BudgetedConcurrencyController(), new DampedHoltUpdate()),
                 properties,
                 null,
                 metricsSource,

@@ -1,5 +1,7 @@
 package it.unimib.datai.nanofaas.modules.concurrencycontrol;
 
+import it.unimib.datai.nanofaas.modules.forecasting.DampedHoltUpdate;
+
 import it.unimib.datai.nanofaas.common.model.ConcurrencyControlMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.controlplane.service.RecordingWorkloadMetricsSource;
@@ -21,7 +23,7 @@ class SojournConcurrencyControllerTest {
     private final SimpleMeterRegistry concurrencyRegistry = new SimpleMeterRegistry();
     private final ConcurrencyControlMetrics concurrencyMetrics =
             new ConcurrencyControlMetrics(concurrencyRegistry);
-    private final SojournConcurrencyController controller = new SojournConcurrencyController();
+    private final SojournConcurrencyController controller = new SojournConcurrencyController(new DampedHoltUpdate());
 
     // Cumulative timers, so ticks advance and totals accumulate: handed the same instant twice the
     // controller has been shown no interval at all.

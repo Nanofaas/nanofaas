@@ -18,12 +18,15 @@ dependencies {
     implementation project(':common')
     implementation project(':control-plane-spi')
     implementation project(':workload-metrics')
+    // The Holt update contract; the forecasting module (requires.strong) provides it at runtime.
+    implementation project(':forecasting-api')
 
     implementation 'org.springframework.boot:spring-boot-starter'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
     implementation 'io.micrometer:micrometer-core'
 
     testImplementation project(':control-plane')
+    testImplementation project(':control-plane-modules:forecasting')
     testImplementation(testFixtures(project(':control-plane')))
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-webflux'

@@ -3,6 +3,7 @@ package it.unimib.datai.nanofaas.modules.concurrencycontrol;
 import it.unimib.datai.nanofaas.common.model.ConcurrencyControlConfig;
 import it.unimib.datai.nanofaas.common.model.ConcurrencyControlMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
+import it.unimib.datai.nanofaas.forecastingapi.HoltUpdate;
 import it.unimib.datai.nanofaas.workloadmetrics.WorkloadCapacityController;
 import it.unimib.datai.nanofaas.workloadmetrics.WorkloadMetricsSource;
 
@@ -68,8 +69,8 @@ public class SojournConcurrencyController {
     private final LatencyIntervals serviceIntervals;
     private final LoadForecast forecast;
 
-    public SojournConcurrencyController() {
-        this(new LatencyIntervals(), new LatencyIntervals(), new LoadForecast());
+    public SojournConcurrencyController(HoltUpdate holt) {
+        this(new LatencyIntervals(), new LatencyIntervals(), new LoadForecast(holt));
     }
 
     SojournConcurrencyController(
