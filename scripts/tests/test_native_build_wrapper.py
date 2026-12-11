@@ -10,7 +10,8 @@ def test_native_builds_leave_out_only_the_experimental_wasm_module() -> None:
     native = next(line.split("=", 1)[1] for line in properties.splitlines()
                   if line.startswith("nativeControlPlaneModules="))
     modules = {line.split("=", 1)[1]
-               for path in (REPO_ROOT / "platform" / "modules").glob("*/module.properties")
+               for path in (REPO_ROOT / "platform" / "modules").rglob("module.properties")
+               if not {"build", "src"} & set(path.relative_to(REPO_ROOT).parts)
                for line in path.read_text(encoding="utf-8").splitlines() if line.startswith("id=")}
     # `all` without forecasting-wasm: the two local providers conflict with the default Kubernetes one.
     local_providers = {"container-deployment-provider", "containerd-deployment-provider"}

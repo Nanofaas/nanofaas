@@ -56,13 +56,18 @@ Select modules at build time with Gradle:
 ```
 
 The settings plugin `io.github.nanofaas.build` discovers
-the immediate Gradle projects under `platform/modules`, reads the required
-`module.properties` descriptor, and validates selection before any task runs.
+the Gradle projects under `platform/modules` that carry a `module.properties`
+descriptor, at any depth, and validates selection before any task runs. A module
+is selected by its descriptor ID, not by its directory: the Kubernetes backend in
+`platform/modules/deployment-provider/k8s` is `k8s-deployment-provider`. Projects
+without a descriptor (`execution-runtime`, `deployment-provider/container-runtime`
+and the `api/` contract projects) are structural: `settings.gradle` includes them
+and they are never selected.
 
 ### What a module compiles against
 
 Optional modules compile against `:control-plane-spi` — a mandatory contract library at
-`platform/libs/control-plane-spi`, not an optional module, and therefore never selected or
+`platform/control-plane/api`, not an optional module, and therefore never selected or
 deselected. It holds the dispatch, admission, capacity, lifecycle-event, observation,
 provider and replica contracts, and nothing else: no store, no record, no mutable capacity,
 no registry, no controller, no executor and no autoconfiguration, all of which stay in the

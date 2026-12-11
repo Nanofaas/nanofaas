@@ -3,7 +3,7 @@
 Optional managed `DEPLOYMENT` backend `containerd`. It uses the rootless user's
 containerd daemon, `crun`, and CNI. The module owns containerd configuration and
 the adapter; lifecycle reconciliation, HTTP readiness and the bounded function
-proxy live in the shared [`container-deployment-runtime`](../../container-deployment-runtime/)
+proxy live in the shared [`container-deployment-runtime`](../container-runtime/)
 project. The shared project has no Spring auto-configuration.
 
 Select this provider alone among the managed deployment providers:
@@ -14,9 +14,9 @@ Select this provider alone among the managed deployment providers:
 ```
 
 The libraries are published on Maven Central under `io.github.nanofaas` and
-resolve without credentials. For reproducible source builds, use [`scripts/bootstrap-containerd-dependencies.sh`](../../../scripts/bootstrap-containerd-dependencies.sh)
+resolve without credentials. For reproducible source builds, use [`scripts/bootstrap-containerd-dependencies.sh`](../../../../scripts/bootstrap-containerd-dependencies.sh)
 with checkouts containing the exact commits in
-[`dependencies.env`](../../../deploy/containerd-rootless/dependencies.env), then
+[`dependencies.env`](../../../../deploy/containerd-rootless/dependencies.env), then
 add `-PcontainerdMavenLocal=true -Dmaven.repo.local="$PWD/.gradle/containerd-m2"`
 to the build command. This module has no Docker or Kubernetes runtime dependency. `all` and the default
 selection continue to include Kubernetes; an explicit pair of deployment
@@ -35,5 +35,5 @@ the daemon in its own filesystem and forwarded by `containerd-java` 0.26.0 in
 Transfer requests. Unset means the default resolver; authentication credentials
 are not supplied by this setting.
 
-See [rootless containerd deployment](../../../docs/deployment-containerd.md)
+See [rootless containerd deployment](../../../../docs/deployment-containerd.md)
 for paths, networking, image transfer, native builds, and operational limits.

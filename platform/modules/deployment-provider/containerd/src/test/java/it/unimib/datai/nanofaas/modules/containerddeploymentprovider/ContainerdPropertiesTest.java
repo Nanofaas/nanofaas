@@ -129,7 +129,7 @@ class ContainerdPropertiesTest {
     void theGuideDocumentsOnlyBoundSettingsAndNoUnusedBindHost() throws Exception {
         var components = java.util.Arrays.stream(ContainerdProperties.class.getRecordComponents())
                 .map(c -> c.getName().toUpperCase(java.util.Locale.ROOT)).toList();
-        String guide = java.nio.file.Files.readString(Path.of("../../../docs/deployment-containerd.md"));
+        String guide = java.nio.file.Files.readString(Path.of("../../../../docs/deployment-containerd.md"));
         var documented = java.util.regex.Pattern.compile("NANOFAAS_CONTAINERD_([A-Z]+)").matcher(guide)
                 .results().map(m -> m.group(1)).distinct().toList();
         assertThat(documented).isNotEmpty();

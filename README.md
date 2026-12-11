@@ -199,9 +199,10 @@ PMD findings fail this command; the public-code report remains advisory. See the
 ./gradlew :control-plane:bootJar -PcontrolPlaneModules=all
 ```
 
-Each module declares its defaults, requirements and conflicts in
-`platform/modules/<id>/module.properties`. An invalid selection fails before any
-task runs.
+Each module declares its ID, defaults, requirements and conflicts in the
+`module.properties` at its root, usually `platform/modules/<id>/`; the three
+deployment backends live under `platform/modules/deployment-provider/`. An
+invalid selection fails before any task runs.
 
 </details>
 

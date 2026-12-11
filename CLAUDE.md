@@ -91,7 +91,7 @@ Spring WebFlux (non-blocking). Ports: 8080 (API), 8081 (management/metrics).
 ### sdks/python/
 Python function SDK providing the FastAPI-based runtime for Python handlers.
 
-### platform/libs/common/
+### shared/java/common/
 Shared contracts: `FunctionSpec`, `InvocationRequest`, `InvocationResponse`, `ExecutionStatus`, `FunctionHandler` interface.
 
 ## Request Flow

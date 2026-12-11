@@ -2,7 +2,7 @@
 
 ## Project Structure & Module Organization
 
-- `platform/libs/common/` contains shared DTOs and runtime interfaces (e.g., handler contracts used by both services).
+- `shared/java/common/` contains shared DTOs and runtime interfaces (e.g., handler contracts used by both services).
 - `platform/control-plane/` is the API gateway + scheduler + in-memory queues + dispatch logic (execution modes: `LOCAL`, `EXTERNAL`, and managed `DEPLOYMENT` via backend providers).
 - `sdks/java/` provides the reusable Java invocation runtime; `services/java/warm-echo/` is its runnable long-running example service.
 - `sdks/python/` provides the Python function SDK and FastAPI runtime.

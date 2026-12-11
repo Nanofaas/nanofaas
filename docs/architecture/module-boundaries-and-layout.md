@@ -7,14 +7,16 @@ The platform separates host contracts, optional capabilities and shared implemen
 | Location/name | Role and semantics |
 | --- | --- |
 | `platform/control-plane` | Application composition: HTTP entrypoints, lifecycle and dispatch orchestration. |
-| `platform/libs/common` | Shared DTOs, handler contracts and support code. `api` would imply a pure contract library; `shared` would add no precision. |
-| `platform/libs/control-plane-spi` | Host extension contracts used by optional modules. `spi` denotes extension ports. |
-| `platform/libs/p2p-api`, `platform/libs/forecasting-api` | Consumer contracts for the named capabilities. `api` denotes what consumers may reference. |
-| `platform/libs/execution-runtime` | Shared execution state and lifecycle implementation. |
-| `platform/libs/container-deployment-runtime` | Shared managed-container implementation used by Docker and containerd providers. |
-| `platform/libs/workload-metrics` | Small shared workload metrics library; its capability name is already precise. |
+| `platform/control-plane/api` (`:control-plane-spi`) | Host extension contracts used by optional modules. The directory belongs to the core, which owns the contract; the Gradle name is kept until the contract split renames it. |
+| `shared/java/common`, `shared/java/logging-runtime` | Shared DTOs, handler contracts, support code and the structured-log encoder, used by the platform, SDKs and functions alike. |
+| `platform/modules/execution-runtime` | Mandatory execution state and lifecycle implementation. A structural project: it sits beside the modules but has no descriptor and is always composed, also with `none`. |
+| `platform/modules/deployment-provider/` | Container directory of the deployment family (README only, no build file). The backends live in `k8s/`, `container/` and `containerd/` under their unchanged IDs; `container-runtime/` (`:container-deployment-runtime`) is their shared managed-container implementation. |
+| `platform/modules/forecasting/api` (`:forecasting-api`), `platform/modules/p2p-discovery/api` (`:p2p-api`) | Consumer contracts for the named capabilities, inside the module that owns them. `api` denotes what consumers may reference. |
+| `platform/libs/workload-metrics` | Small shared workload metrics library, the last project left in `platform/libs/` until its types move to their owners. |
 | `platform/modules/<capability>` | Optional implementations, identified by their descriptor ID. Queue, offload, forecasting and configuration names retain their semantics. |
 | `sdks/<language>`, `services/<language>`, `functions/<language>` | SDKs, runnable services and function examples, with their existing execution semantics. |
+
+Three kinds of project live under `platform/modules`. A **selectable module** has a `module.properties` beside its build file; the plugin discovers it at any depth and includes it as `:control-plane-modules:<id>`, whatever its directory name. A **structural project** (`execution-runtime`, `container-runtime`) has a build file and no descriptor; `settings.gradle` includes it under its own name and it is never selected. An **API project** (`<module>/api/`) is the contract of the component that contains it; `settings.gradle` includes it too, and discovery never descends into it.
 
 Shared implementations retain `runtime` names; they are not presented as interface libraries. Optional deployment implementations retain `*-deployment-provider` IDs. The `container-deployment-provider` module implements the `container-local` backend: a module ID and a public runtime backend identifier have different roles. No package or public identifier is renamed for directory consistency.
 

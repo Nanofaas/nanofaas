@@ -20,7 +20,7 @@ via Docker Java or a Docker-compatible CLI, no Kubernetes required.
   bound (see below).
 
 The lifecycle, runtime contract, readiness probe and proxy live in the ordinary
-[`container-deployment-runtime`](../../container-deployment-runtime/) library.
+[`container-deployment-runtime`](../container-runtime/) library.
 It has no Spring auto-configuration or Docker dependency. This module owns Docker
 configuration, port allocation and adapters; `ContainerLocalDeploymentProvider`
 selects the `container-local` backend and retains its persisted container names.

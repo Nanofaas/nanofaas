@@ -33,12 +33,12 @@ includeBuild('tools/build-tests') {
     name = 'nanofaas-build-tests'
 }
 
-include('container-deployment-runtime'); project(':container-deployment-runtime').projectDir = file('platform/libs/container-deployment-runtime')
-include('common');            project(':common').projectDir = file('platform/libs/common')
+include('container-deployment-runtime'); project(':container-deployment-runtime').projectDir = file('platform/modules/deployment-provider/container-runtime')
+include('common');            project(':common').projectDir = file('shared/java/common')
 include('workload-metrics');  project(':workload-metrics').projectDir = file('platform/libs/workload-metrics')
 include(':sdks:java');        project(':sdks:java').projectDir = file('sdks/java')
-include('control-plane-spi'); project(':control-plane-spi').projectDir = file('platform/libs/control-plane-spi')
-include('execution-runtime'); project(':execution-runtime').projectDir = file('platform/libs/execution-runtime')
+include('control-plane-spi'); project(':control-plane-spi').projectDir = file('platform/control-plane/api')
+include('execution-runtime'); project(':execution-runtime').projectDir = file('platform/modules/execution-runtime')
 include('control-plane');     project(':control-plane').projectDir = file('platform/control-plane')
 include(':services:java:warm-echo'); project(':services:java:warm-echo').projectDir = file('services/java/warm-echo')
 include('nanofaas-cli');      project(':nanofaas-cli').projectDir = file('clients/cli')
@@ -55,8 +55,8 @@ include 'functions:java:qr-code'
 include 'functions:java:handler-envelope'
 include 'functions:java:binary-envelope'
 
-include('p2p-api'); project(':p2p-api').projectDir = file('platform/libs/p2p-api')
+include('p2p-api'); project(':p2p-api').projectDir = file('platform/modules/p2p-discovery/api')
 
-include('forecasting-api'); project(':forecasting-api').projectDir = file('platform/libs/forecasting-api')
+include('forecasting-api'); project(':forecasting-api').projectDir = file('platform/modules/forecasting/api')
 
-include('logging-runtime'); project(':logging-runtime').projectDir = file('platform/libs/logging-runtime')
+include('logging-runtime'); project(':logging-runtime').projectDir = file('shared/java/logging-runtime')

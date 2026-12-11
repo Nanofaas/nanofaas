@@ -8,8 +8,10 @@ plugins {
 }
 
 def selectedOptionalControlPlaneModuleNames = gradle.ext.nanofaasSelectedControlPlaneModules
-def selectedOptionalControlPlaneModuleProjects = rootProject.subprojects
-        .findAll { selectedOptionalControlPlaneModuleNames.contains(it.name) }
+// Logical paths of the discovered modules: a module directory need not carry its ID
+// (deployment-provider/k8s), and API or structural projects are never selectable.
+def selectedOptionalControlPlaneModuleProjects = selectedOptionalControlPlaneModuleNames
+        .collect { rootProject.project(":control-plane-modules:${it}") }
 
 if (selectedOptionalControlPlaneModuleNames.contains('containerd-deployment-provider')) {
     dependencyManagement {
@@ -83,7 +85,7 @@ tasks.named('test') {
     // task stays UP-TO-DATE when only the spec or a doc changes, and never notices the drift.
     inputs.files(
             rootProject.file('openapi/core.yaml'),
-            rootProject.fileTree('platform/modules') { include '*/openapi.yaml' },
+            rootProject.project(':control-plane-modules').subprojects.collect { it.file('openapi.yaml') },
             rootProject.file('docs/slo.md'),
             rootProject.file('docs/quickstart.md'),
             rootProject.file('docs/example-function.md')
