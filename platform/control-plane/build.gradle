@@ -13,6 +13,8 @@ def selectedOptionalControlPlaneModuleNames = gradle.ext.nanofaasSelectedControl
 def selectedOptionalControlPlaneModuleProjects = selectedOptionalControlPlaneModuleNames
         .collect { rootProject.project(":control-plane-modules:${it}") }
 
+def reservedContractApis = ['async-queue-api', 'forecasting-wasm-api']
+
 if (selectedOptionalControlPlaneModuleNames.contains('containerd-deployment-provider')) {
     dependencyManagement {
         dependencies {
@@ -52,6 +54,7 @@ dependencies {
     // Test the actual managed dispatch fence without adding a production provider dependency.
     testImplementation project(':container-deployment-runtime')
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    reservedContractApis.each { id -> testRuntimeOnly project(":${id}") }
     testImplementation project(':autoscaler-api')
     testImplementation project(':build-metadata-api')
     testImplementation project(':concurrency-control-api')
@@ -92,6 +95,11 @@ tasks.named('test') {
             rootProject.file('docs/quickstart.md'),
             rootProject.file('docs/example-function.md')
     ).withPathSensitivity(PathSensitivity.RELATIVE)
+    reservedContractApis.each { id ->
+        def artifact = rootProject.project(":${id}").tasks.named('jar', Jar).flatMap { it.archiveFile }
+        inputs.file(artifact).withPathSensitivity(PathSensitivity.RELATIVE)
+        systemProperty "nanofaas.${id}.jar", artifact.get().asFile.absolutePath
+    }
     systemProperty 'project.version', project.version.toString()
     systemProperty 'nanofaas.selectedControlPlaneModules', selectedOptionalControlPlaneModuleProjects.collect { it.name }.sort().join(',')
     dependsOn 'bootJar'

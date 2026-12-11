@@ -3,16 +3,21 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.common.model.InvocationRequest;
+import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
+import it.unimib.datai.nanofaas.controlplane.capacity.InvocationCapacity;
 import it.unimib.datai.nanofaas.controlplane.config.ExecutionStoreProperties;
+import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
-import it.unimib.datai.nanofaas.controlplane.execution.IdempotencyStore;
+import it.unimib.datai.nanofaas.controlplane.input.RetainedInputEstimator;
+import it.unimib.datai.nanofaas.controlplane.json.RawJsonReader;
+import it.unimib.datai.nanofaas.controlplane.service.ServiceFixtures;
+import tools.jackson.databind.json.JsonMapper;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
 import it.unimib.datai.nanofaas.controlplane.service.InvocationExecutionFactory;
 import it.unimib.datai.nanofaas.controlplane.service.Metrics;
 
 import java.lang.management.ManagementFactory;
-import java.lang.reflect.Method;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -42,9 +47,9 @@ public final class P07Calibration {
     }
 
     private static void runT1() {
-        ExecutionStore store = new ExecutionStore();
-        InvocationExecutionFactory factory = factory(store, new IdempotencyStore());
+        ExecutionStore store = ExecutionFixtures.store();
         FunctionSpec spec = spec("t1-sync");
+        InvocationExecutionFactory factory = factory(store, spec);
         InvocationRequest request = new InvocationRequest("ok", Map.of());
         for (int i = 0; i < WARMUP_OPERATIONS; i++) {
             complete(factory, store, spec, request, null, InvocationKind.SYNC);
@@ -76,10 +81,10 @@ public final class P07Calibration {
                 operations, operations, elapsed / 1_000_000d, operations * 1_000_000_000d / elapsed,
                 percentile(samples, sampled, 0.50) / 1_000d,
                 percentile(samples, sampled, 0.95) / 1_000d,
-                bytesPerOperation, store.size(), store.inFlightCount());
+                bytesPerOperation, ExecutionFixtures.outcomesHeld(store), ExecutionFixtures.inFlight(store));
     }
 
-    private static void runT2() throws Exception {
+    private static void runT2() {
         Map<String, Object> shapes = new LinkedHashMap<>();
         shapes.put("flat", new ArrayList<>(List.of("alpha", 7L, true)));
         Object deep = "leaf";
@@ -91,13 +96,13 @@ public final class P07Calibration {
         shapes.put("large", "x".repeat(256 * 1_024));
 
         for (Map.Entry<String, Object> shape : shapes.entrySet()) {
-            ExecutionStore store = new ExecutionStore(
-                    ExecutionStoreProperties.of(Duration.ofMinutes(5), Duration.ofMinutes(30),
-                            Duration.ofSeconds(30), 1), new SimpleMeterRegistry());
-            IdempotencyStore keys = new IdempotencyStore();
-            InvocationExecutionFactory factory = factory(store, keys);
+            // Keep a few small outcomes so the replay exercises an actual byte-budget eviction.
+            ExecutionStore store = ExecutionFixtures.store(new ExecutionStoreProperties(
+                    Duration.ofMinutes(5), Duration.ofMinutes(30), Duration.ofSeconds(30), 0, 0, 1024));
             FunctionSpec spec = spec("t2-" + shape.getKey());
-            InvocationRequest request = new InvocationRequest(shape.getValue(), Map.of());
+            InvocationExecutionFactory factory = factory(store, spec);
+            var input = RawJsonReader.read(JsonMapper.shared().writeValueAsBytes(shape.getValue()));
+            InvocationRequest request = new InvocationRequest(input, Map.of());
             int offered = 200;
             int admitted = 0;
             for (int i = 0; i < offered; i++) {
@@ -105,13 +110,26 @@ public final class P07Calibration {
                 complete(factory, store, spec, request, key, InvocationKind.ASYNC);
                 admitted++;
             }
+            String evictedKey = null;
+            for (int i = 0; i < offered; i++) {
+                String key = "key-" + i;
+                String id = ExecutionFixtures.boundExecutionId(ExecutionFixtures.keysOf(store), spec.name(), key)
+                        .orElseThrow();
+                if (store.outcomeOf(id) == null) {
+                    evictedKey = key;
+                    break;
+                }
+            }
+            if (evictedKey == null || ExecutionFixtures.outcomesHeld(store) == 0) {
+                throw new IllegalStateException("Expected both retained and evicted outcomes");
+            }
             InvocationExecutionFactory.ExecutionLookup replay = factory.createOrReuseExecution(
-                    spec.name(), spec, request, "key-0", null, InvocationKind.ASYNC);
+                    spec.name(), spec, request, evictedKey, null, InvocationKind.ASYNC);
             int redispatched = replay.isNew() ? 1 : 0;
             if (replay.isNew()) replay.abandonAdmission();
-            System.out.printf("T2 shape=%s offered=%d admitted=%d canonicalBytes=%s outcomes=%d live=%d redispatchAfterEviction=%d%n",
-                    shape.getKey(), offered, admitted, canonicalBytes(request), store.size(),
-                    store.inFlightCount(), redispatched);
+            System.out.printf("T2 shape=%s offered=%d admitted=%d retainedInputBytes=%d outcomes=%d live=%d redispatchAfterEviction=%d%n",
+                    shape.getKey(), offered, admitted, retainedInputBytes(request), ExecutionFixtures.outcomesHeld(store),
+                    ExecutionFixtures.inFlight(store), redispatched);
         }
     }
 
@@ -127,8 +145,12 @@ public final class P07Calibration {
         store.settle(record);
     }
 
-    private static InvocationExecutionFactory factory(ExecutionStore store, IdempotencyStore keys) {
-        return new InvocationExecutionFactory(store, keys, new Metrics(new SimpleMeterRegistry()));
+    private static InvocationExecutionFactory factory(ExecutionStore store, FunctionSpec spec) {
+        FunctionCapacityRegistry generations = new FunctionCapacityRegistry();
+        generations.register(spec.name(), spec.concurrency());
+        InvocationCapacity capacity = new InvocationCapacity(generations, 100_000, 10_000, 1L << 30, 256L << 20, 64);
+        Metrics metrics = new Metrics(new SimpleMeterRegistry(), generations);
+        return ServiceFixtures.factory(store, metrics, capacity, ServiceFixtures.INPUT_LIMITS);
     }
 
     private static FunctionSpec spec(String name) {
@@ -140,20 +162,8 @@ public final class P07Calibration {
         return size == 0 ? 0 : samples[Math.min(size - 1, (int) Math.floor((size - 1) * percentile))];
     }
 
-    private static String canonicalBytes(InvocationRequest request) throws Exception {
-        try {
-            Class<?> limitsType = Class.forName(
-                    "it.unimib.datai.nanofaas.controlplane.input.RetainedInputEstimator$Limits");
-            Object limits = limitsType.getConstructor(int.class, int.class, int.class, long.class)
-                    .newInstance(32, 16_384, 65_536, 1L << 20);
-            Class<?> canonical = Class.forName(
-                    "it.unimib.datai.nanofaas.controlplane.input.CanonicalInvocationInput");
-            Method method = canonical.getMethod("canonicalize", InvocationRequest.class, limitsType);
-            Object result = method.invoke(null, request, limits);
-            Method retainedBytes = result.getClass().getMethod("retainedBytes");
-            return String.valueOf(retainedBytes.invoke(result));
-        } catch (ClassNotFoundException _) {
-            return "not-available-on-P00";
-        }
+    private static long retainedInputBytes(InvocationRequest request) {
+        var measurement = new RetainedInputEstimator(ServiceFixtures.INPUT_LIMITS).estimate(request.input());
+        return ((RetainedInputEstimator.Measured) measurement).retainedBytes();
     }
 }

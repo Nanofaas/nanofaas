@@ -1,6 +1,7 @@
 package it.unimib.datai.nanofaas.controlplane.architecture;
 
 import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import it.unimib.datai.nanofaas.autoscalerapi.ScalingDecision;
 import it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata;
@@ -16,10 +17,13 @@ import it.unimib.datai.nanofaas.runtimeconfigapi.RuntimeConfigExtension;
 import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueGateway;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.lang.reflect.Modifier;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.jar.JarFile;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -28,7 +32,7 @@ class ModuleContractPurityTest {
     private static final String ROOT = "it.unimib.datai.nanofaas.";
 
     @Test
-    void contractArtifactsContainOnlyContractTypesAndAllowedDependencies() {
+    void contractArtifactsContainOnlyContractTypesAndAllowedDependencies() throws IOException {
         check(FunctionCatalogView.class, "controlplaneapi", ROOT + "common", ROOT + "deploymentproviderapi",
                 ROOT + "executionruntimeapi", "org.slf4j");
         check(SchedulingStrategy.class, "executionruntimeapi", ROOT + "common");
@@ -41,11 +45,25 @@ class ModuleContractPurityTest {
         check(ScalingDecision.class, "autoscalerapi");
         check(BuildMetadata.class, "buildmetadataapi");
         check(ConcurrencyTargets.class, "concurrencycontrolapi");
+        checkReservedApi("async-queue-api", "asyncqueueapi");
+        checkReservedApi("forecasting-wasm-api", "forecastingwasmapi");
+    }
+
+    private static void checkReservedApi(String project, String namespace) throws IOException {
+        Path jar = Path.of(System.getProperty("nanofaas." + project + ".jar"));
+        assertThat(jar).isRegularFile();
+        try (JarFile artifact = new JarFile(jar.toFile())) {
+            checkTypes(new ClassFileImporter().importJar(artifact), namespace);
+        }
     }
 
     private static void check(Class<?> marker, String namespace, String... allowedPackages) {
         var subjects = new ClassFileImporter().importUrl(marker.getProtectionDomain().getCodeSource().getLocation());
         assertThat(subjects.contain(marker.getName())).as("artifact contains %s", marker.getName()).isTrue();
+        checkTypes(subjects, namespace, allowedPackages);
+    }
+
+    private static void checkTypes(JavaClasses subjects, String namespace, String... allowedPackages) {
         Set<String> ownTypes = subjects.stream().map(JavaClass::getName).collect(Collectors.toSet());
         var violations = new ArrayList<String>();
         for (JavaClass subject : subjects) {
