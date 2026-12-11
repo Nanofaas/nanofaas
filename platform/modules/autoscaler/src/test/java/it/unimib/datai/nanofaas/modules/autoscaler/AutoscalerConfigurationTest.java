@@ -1,7 +1,7 @@
 package it.unimib.datai.nanofaas.modules.autoscaler;
 
 import it.unimib.datai.nanofaas.controlplane.ControlPlaneApplication;
-import it.unimib.datai.nanofaas.workloadmetrics.WorkloadMetricsSource;
+import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadMetricsSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;

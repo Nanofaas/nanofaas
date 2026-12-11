@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.capacity;
 
+import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 

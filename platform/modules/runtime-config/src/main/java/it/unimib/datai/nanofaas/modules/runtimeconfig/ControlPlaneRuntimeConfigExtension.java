@@ -1,7 +1,7 @@
 package it.unimib.datai.nanofaas.modules.runtimeconfig;
 
-import it.unimib.datai.nanofaas.controlplane.config.RuntimeConfigExtension;
-import it.unimib.datai.nanofaas.controlplane.capacity.AdmissionLimitsControl;
+import it.unimib.datai.nanofaas.runtimeconfigapi.RuntimeConfigExtension;
+import it.unimib.datai.nanofaas.controlplaneapi.capacity.AdmissionLimitsControl;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;

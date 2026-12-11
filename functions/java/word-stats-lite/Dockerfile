@@ -22,8 +22,8 @@ COPY gradle/ gradle/
 COPY functions/java/word-stats-lite/settings.gradle.docker settings.gradle
 
 # Copy only required modules
-COPY platform/libs/common/ common/
-COPY platform/libs/logging-runtime/ logging-runtime/
+COPY shared/java/common/ common/
+COPY shared/java/logging-runtime/ logging-runtime/
 COPY sdks/java-lite/ sdks/java-lite/
 COPY functions/java/word-stats-lite/ functions/java/word-stats-lite/
 

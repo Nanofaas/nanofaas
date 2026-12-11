@@ -1,6 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.api;
 
-import it.unimib.datai.nanofaas.controlplane.deployment.ReplicaStatus;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaStatus;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionService;
 import it.unimib.datai.nanofaas.controlplane.service.InvocationService;
 import it.unimib.datai.nanofaas.controlplane.service.RateLimiter;

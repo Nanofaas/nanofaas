@@ -1,19 +1,19 @@
 package it.unimib.datai.nanofaas.modules.concurrencycontrol;
 
+import it.unimib.datai.nanofaas.controlplane.scheduler.BoundedSchedulerExecutors;
 import it.unimib.datai.nanofaas.modules.forecasting.DampedHoltUpdate;
-
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import it.unimib.datai.nanofaas.common.model.ConcurrencyControlMode;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.controlplane.registry.ManagedDeploymentCoordinator;
-import it.unimib.datai.nanofaas.controlplane.deployment.ManagedDeploymentTarget;
-import it.unimib.datai.nanofaas.controlplane.deployment.ReplicaObservation;
-import it.unimib.datai.nanofaas.controlplane.deployment.ReplicaStatus;
-import it.unimib.datai.nanofaas.controlplane.registry.DeploymentMetadata;
+import it.unimib.datai.nanofaas.controlplaneapi.deployment.ManagedDeploymentTarget;
+import it.unimib.datai.nanofaas.controlplaneapi.deployment.ReplicaObservation;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaStatus;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.DeploymentMetadata;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionRegistry;
-import it.unimib.datai.nanofaas.controlplane.registry.RegisteredFunction;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
 import it.unimib.datai.nanofaas.controlplane.service.Metrics;
 import it.unimib.datai.nanofaas.controlplane.service.RecordingWorkloadMetricsSource;
 import org.junit.jupiter.api.BeforeEach;
@@ -196,7 +196,8 @@ class ConcurrencyGovernorTest {
                 metricsSource,
                 metricsSource,
                 concurrencyMetrics,
-                InstantSource.fixed(Instant.ofEpochMilli(10_000))
+                InstantSource.fixed(Instant.ofEpochMilli(10_000)),
+                new BoundedSchedulerExecutors()
         );
     }
 
@@ -233,7 +234,8 @@ class ConcurrencyGovernorTest {
                 metricsSource,
                 metricsSource,
                 concurrencyMetrics,
-                () -> Instant.ofEpochMilli(clock.getAndAdd(5_000))
+                () -> Instant.ofEpochMilli(clock.getAndAdd(5_000)),
+                new BoundedSchedulerExecutors()
         );
 
         governor.governLoop();
@@ -274,7 +276,7 @@ class ConcurrencyGovernorTest {
             return snapshot;
         }, new ConcurrencyGovernor.ConcurrencyControllers(coordinator, new BudgetedConcurrencyController(), new DampedHoltUpdate()),
                 properties, null, metricsSource, metricsSource, concurrencyMetrics,
-                InstantSource.fixed(Instant.ofEpochMilli(10_000)));
+                InstantSource.fixed(Instant.ofEpochMilli(10_000)), new BoundedSchedulerExecutors());
         try (var workers = java.util.concurrent.Executors.newFixedThreadPool(2)) {
             var cycle = workers.submit(governor::governLoop);
             assertThat(sampled.await(1, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
@@ -312,7 +314,8 @@ class ConcurrencyGovernorTest {
                 metricsSource,
                 metricsSource,
                 concurrencyMetrics,
-                InstantSource.fixed(Instant.ofEpochMilli(nowEpochMs))
+                InstantSource.fixed(Instant.ofEpochMilli(nowEpochMs)),
+                new BoundedSchedulerExecutors()
         );
     }
 

@@ -153,7 +153,7 @@ Keep the process running; use a second terminal for requests. The catalog path
 must be writable and retained across restarts. API URL: `http://localhost:8080`.
 For a containerized control plane, mount durable storage and give it access to
 the daemon and reachable function endpoints; see [Local development](local.md)
-and the [provider guide](../platform/modules/container-deployment-provider/README.md).
+and the [provider guide](../platform/modules/deployment-provider/container/README.md).
 
 ### Kubernetes / k3s
 

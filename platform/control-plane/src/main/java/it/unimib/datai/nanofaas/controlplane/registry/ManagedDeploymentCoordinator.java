@@ -1,18 +1,23 @@
 package it.unimib.datai.nanofaas.controlplane.registry;
 
+import it.unimib.datai.nanofaas.controlplaneapi.registry.ManagedReplicaControl;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.ReplicaControlLease;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.ReplicaOwnershipException;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.ReplicaQuiesceToken;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
-import it.unimib.datai.nanofaas.controlplane.capacity.DispatchOwnership;
+import it.unimib.datai.nanofaas.executionruntimeapi.DispatchOwnership;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
-import it.unimib.datai.nanofaas.controlplane.capacity.FunctionGeneration;
+import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentProviderResolver;
-import it.unimib.datai.nanofaas.controlplane.deployment.ManagedDeploymentProvider;
-import it.unimib.datai.nanofaas.controlplane.deployment.ManagedDeploymentTarget;
-import it.unimib.datai.nanofaas.controlplane.deployment.ManagedInvocationTarget;
-import it.unimib.datai.nanofaas.controlplane.deployment.ManagedTargetResolution;
-import it.unimib.datai.nanofaas.controlplane.deployment.ReplicaObservation;
-import it.unimib.datai.nanofaas.controlplane.deployment.ReplicaStatus;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider;
+import it.unimib.datai.nanofaas.controlplaneapi.deployment.ManagedDeploymentTarget;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedInvocationTarget;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedTargetResolution;
+import it.unimib.datai.nanofaas.controlplaneapi.deployment.ReplicaObservation;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaStatus;
 import it.unimib.datai.nanofaas.controlplane.deployment.ReplicaStatusSnapshot;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.time.Duration;

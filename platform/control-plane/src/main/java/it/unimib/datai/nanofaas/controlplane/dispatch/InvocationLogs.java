@@ -1,6 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.dispatch;
 
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import it.unimib.datai.nanofaas.logging.LoggingContext;
 import org.slf4j.Logger;
 import java.util.HashMap;

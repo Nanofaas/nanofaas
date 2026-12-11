@@ -1,8 +1,8 @@
 package it.unimib.datai.nanofaas.modules.runtimeconfig;
 
-import it.unimib.datai.nanofaas.controlplane.config.PreparedRuntimeConfigChange;
-import it.unimib.datai.nanofaas.controlplane.config.PreparedRuntimeConfigExtension;
-import it.unimib.datai.nanofaas.controlplane.config.RuntimeConfigExtension;
+import it.unimib.datai.nanofaas.runtimeconfigapi.PreparedRuntimeConfigChange;
+import it.unimib.datai.nanofaas.runtimeconfigapi.PreparedRuntimeConfigExtension;
+import it.unimib.datai.nanofaas.runtimeconfigapi.RuntimeConfigExtension;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;

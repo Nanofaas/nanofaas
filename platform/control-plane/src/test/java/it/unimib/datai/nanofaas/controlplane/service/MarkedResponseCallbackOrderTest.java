@@ -1,5 +1,7 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchFixtures;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
@@ -7,7 +9,6 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import it.unimib.datai.nanofaas.common.model.*;
 import it.unimib.datai.nanofaas.controlplane.dispatch.*;
 import it.unimib.datai.nanofaas.controlplane.execution.*;
-import it.unimib.datai.nanofaas.controlplane.scheduler.*;
 import okhttp3.mockwebserver.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;

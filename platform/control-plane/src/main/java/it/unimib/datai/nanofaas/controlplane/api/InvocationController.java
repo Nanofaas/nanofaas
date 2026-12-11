@@ -12,10 +12,10 @@ import it.unimib.datai.nanofaas.common.model.ExecutionStatus;
 import it.unimib.datai.nanofaas.common.model.InvocationRequest;
 import it.unimib.datai.nanofaas.common.model.InvocationResponse;
 import it.unimib.datai.nanofaas.common.model.InvocationResult;
-import it.unimib.datai.nanofaas.controlplane.capacity.InvocationQuotaExceededException;
+import it.unimib.datai.nanofaas.controlplaneapi.capacity.InvocationQuotaExceededException;
 import it.unimib.datai.nanofaas.common.runtime.ResponseHeaderPolicy;
-import it.unimib.datai.nanofaas.controlplane.offload.OffloadContext;
-import it.unimib.datai.nanofaas.controlplane.offload.OffloadFailedException;
+import it.unimib.datai.nanofaas.offloadapi.OffloadContext;
+import it.unimib.datai.nanofaas.offloadapi.OffloadFailedException;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionNotFoundException;
 import it.unimib.datai.nanofaas.controlplane.service.AsyncQueueUnavailableException;
 import it.unimib.datai.nanofaas.controlplane.service.IdempotencyBudgetExhaustedException;
@@ -23,8 +23,8 @@ import it.unimib.datai.nanofaas.controlplane.service.IdempotencyKeyBusyException
 import it.unimib.datai.nanofaas.controlplane.service.InvocationService;
 import it.unimib.datai.nanofaas.controlplane.service.OutcomeGoneException;
 import it.unimib.datai.nanofaas.controlplane.service.SyncInvocation;
-import it.unimib.datai.nanofaas.controlplane.queue.QueueFullException;
-import it.unimib.datai.nanofaas.controlplane.sync.SyncQueueRejectedException;
+import it.unimib.datai.nanofaas.controlplaneapi.capacity.QueueFullException;
+import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRejectedException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.slf4j.Logger;
@@ -70,7 +70,7 @@ public class InvocationController {
     private final ObjectReader bodies;
 
     public InvocationController(InvocationService invocationService) {
-        this(invocationService, ExternalArrivalObserver.noOp(), null);
+        this(invocationService, arrival -> {}, null);
     }
 
     @Autowired
@@ -78,7 +78,7 @@ public class InvocationController {
             ObjectProvider<ExternalArrivalObserver> observer,
             ObjectProvider<FunctionCapacityRegistry> capacity,
             ObjectProvider<JsonMapper> mapper) {
-        this(invocationService, observer.getIfAvailable(ExternalArrivalObserver::noOp), capacity.getIfAvailable(),
+        this(invocationService, observer.getIfAvailable(() -> arrival -> {}), capacity.getIfAvailable(),
                 mapper.getIfAvailable(JsonMapper::shared));
     }
 
@@ -211,14 +211,14 @@ public class InvocationController {
             @RequestHeader MultiValueMap<String, String> allHeaders) {
         IngressInvocationRequest request = read(body);
         if (request.input() == null) return inputRequired();
-        OffloadContext offloadContext = OffloadContext.fromHttp(offloadHop,traceparent,tracestate,allHeaders);
+        OffloadContext offloadContext = OffloadContextHeaders.fromHttp(offloadHop,traceparent,tracestate,allHeaders);
         if(offloadContext.invalidMetadata()) return Mono.just(ResponseEntity.badRequest().body(Map.of("error","INVALID_ONE_SHOT_METADATA")));
         InvocationRequest requestWithHeaders = withCallerHeaders(request, allHeaders);
         observeExternalArrival(name, offloadContext.offloadedHop());
         // defer: a synchronously thrown service exception must flow through onErrorResume
         return Mono.defer(() -> invocationService.invokeSyncReactive(name, requestWithHeaders, idempotencyKey, traceId, timeoutMs, offloadContext))
                 .map(InvocationController::toResponse)
-                .onErrorResume(it.unimib.datai.nanofaas.controlplane.offload.PlannedRouteRejectedException.class, ex -> Mono.just(ResponseEntity.status(429).body(Map.of("error","ONE_SHOT_ADMISSION_REJECTED","message",ex.getMessage()))))
+                .onErrorResume(it.unimib.datai.nanofaas.offloadapi.PlannedRouteRejectedException.class, ex -> Mono.just(ResponseEntity.status(429).body(Map.of("error","ONE_SHOT_ADMISSION_REJECTED","message",ex.getMessage()))))
                 .onErrorResume(FunctionNotFoundException.class, ex ->
                         Mono.just(ResponseEntity.notFound().<Object>build()))
                 .onErrorResume(SyncQueueRejectedException.class, ex ->

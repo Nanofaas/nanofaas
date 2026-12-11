@@ -8,13 +8,13 @@ import it.unimib.datai.nanofaas.common.model.ScalingMetric;
 import it.unimib.datai.nanofaas.common.model.ScalingStrategy;
 import it.unimib.datai.nanofaas.controlplane.registry.ManagedDeploymentCoordinator;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentWakeUpCoordinator;
-import it.unimib.datai.nanofaas.controlplane.deployment.ManagedDeploymentTarget;
-import it.unimib.datai.nanofaas.controlplane.deployment.ReplicaObservation;
-import it.unimib.datai.nanofaas.controlplane.deployment.ReplicaStatus;
-import it.unimib.datai.nanofaas.controlplane.capacity.FunctionGeneration;
-import it.unimib.datai.nanofaas.controlplane.registry.DeploymentMetadata;
+import it.unimib.datai.nanofaas.controlplaneapi.deployment.ManagedDeploymentTarget;
+import it.unimib.datai.nanofaas.controlplaneapi.deployment.ReplicaObservation;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaStatus;
+import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.DeploymentMetadata;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionRegistry;
-import it.unimib.datai.nanofaas.controlplane.registry.RegisteredFunction;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -254,7 +254,7 @@ class InternalScalerTargetAwareScalingTest {
         var capacity = wakeUpResources.generations();
         var other = capacity.register("other", 1).generation();
         var acquired = new java.util.concurrent.atomic.AtomicReference<
-                it.unimib.datai.nanofaas.controlplane.capacity.DispatchOwnership>();
+                it.unimib.datai.nanofaas.executionruntimeapi.DispatchOwnership>();
         var otherAcquired = new java.util.concurrent.atomic.AtomicBoolean();
         when(deploymentCoordinator.setReplicas(any(FunctionGeneration.class), eq(target), eq(0)))
                 .thenAnswer(invocation -> {

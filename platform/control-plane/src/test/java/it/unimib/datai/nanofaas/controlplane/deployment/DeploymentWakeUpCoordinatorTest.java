@@ -1,8 +1,9 @@
 package it.unimib.datai.nanofaas.controlplane.deployment;
 
+import it.unimib.datai.nanofaas.controlplaneapi.deployment.ManagedDeploymentTarget;
 import it.unimib.datai.nanofaas.controlplane.service.WakeUpMeters;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
-import it.unimib.datai.nanofaas.controlplane.capacity.FunctionGeneration;
+import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;

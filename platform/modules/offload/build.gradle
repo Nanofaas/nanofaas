@@ -10,9 +10,12 @@ dependencyManagement {
 }
 
 dependencies {
-    // P21: contract library only; the core implementation stays on the test classpath.
+    // Contract libraries only; the core implementation stays on the test classpath.
     implementation project(':common')
-    implementation project(':control-plane-spi')
+    implementation project(':control-plane-api')
+    implementation project(':execution-runtime-api')
+    implementation project(':offload-api')
+    implementation project(':deployment-provider-api')
     implementation project(':p2p-api')
     implementation project(':forecasting-api')
 
@@ -21,6 +24,7 @@ dependencies {
     implementation 'io.micrometer:micrometer-core'
 
     testImplementation project(':control-plane')
+    testImplementation project(':execution-runtime')
     testImplementation(testFixtures(project(':control-plane')))
     testImplementation project(':container-deployment-runtime')
     testImplementation project(':control-plane-modules:p2p-discovery')

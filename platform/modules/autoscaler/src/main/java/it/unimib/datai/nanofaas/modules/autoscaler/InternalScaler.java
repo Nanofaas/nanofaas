@@ -1,16 +1,17 @@
 package it.unimib.datai.nanofaas.modules.autoscaler;
 
+import it.unimib.datai.nanofaas.autoscalerapi.ScalingDecision;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.common.model.ScalingConfig;
 import it.unimib.datai.nanofaas.common.model.ScalingStrategy;
-import it.unimib.datai.nanofaas.controlplane.capacity.FunctionGeneration;
-import it.unimib.datai.nanofaas.controlplane.registry.ManagedReplicaControl;
-import it.unimib.datai.nanofaas.controlplane.deployment.ManagedDeploymentTarget;
-import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentWakeUpControl;
-import it.unimib.datai.nanofaas.controlplane.deployment.ReplicaObservation;
-import it.unimib.datai.nanofaas.controlplane.deployment.ReplicaStatus;
-import it.unimib.datai.nanofaas.controlplane.registry.FunctionCatalogView;
-import it.unimib.datai.nanofaas.controlplane.registry.RegisteredFunction;
+import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.ManagedReplicaControl;
+import it.unimib.datai.nanofaas.controlplaneapi.deployment.ManagedDeploymentTarget;
+import it.unimib.datai.nanofaas.controlplaneapi.deployment.DeploymentWakeUpControl;
+import it.unimib.datai.nanofaas.controlplaneapi.deployment.ReplicaObservation;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaStatus;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -142,9 +143,11 @@ public class InternalScaler implements SmartLifecycle {
                 registeredFunction.managedDeploymentTarget().ifPresent(target -> {
                     if (scaling != null
                         && scaling.strategy() == ScalingStrategy.INTERNAL) {
+                        // Capture lifecycle ownership before validating the observed catalog entry.
+                        var registration = decisionMetrics == null ? null : decisionMetrics.registration(spec.name());
                         FunctionGeneration generation = deploymentCoordinator.generationOf(registeredFunction);
                         if (generation != null) {
-                            scaleFunction(generation, target, spec);
+                            scaleFunction(generation, target, spec, registration);
                         }
                     }
                 });
@@ -156,9 +159,10 @@ public class InternalScaler implements SmartLifecycle {
 
     private void scaleFunction(FunctionGeneration generation,
                                ManagedDeploymentTarget target,
-                               FunctionSpec spec) {
+                               FunctionSpec spec,
+                               ScalingDecisionMetrics.Registration registration) {
         try {
-            evaluateAndScale(generation, target, spec);
+            evaluateAndScale(generation, target, spec, registration);
         } catch (Exception ex) {
             cooldownTracker.resetScaleToZero(spec.name());
             log.error("Error scaling function {}", spec.name(), ex);
@@ -167,7 +171,8 @@ public class InternalScaler implements SmartLifecycle {
 
     private void evaluateAndScale(FunctionGeneration generation,
                                   ManagedDeploymentTarget target,
-                                  FunctionSpec spec) {
+                                  FunctionSpec spec,
+                                  ScalingDecisionMetrics.Registration registration) {
         String functionName = spec.name();
         // Desired and ready are read from the SAME snapshot so a decision can never be
         // based on a target that has already moved on (or a ready count from another pass).
@@ -190,8 +195,8 @@ public class InternalScaler implements SmartLifecycle {
         // *serving* (ready) replicas — the formula's semantics are preserved; only the
         // comparison against the already-requested target changes.
         ScalingDecision decision = decisionCalculator.calculate(spec, readyReplicas);
-        if (decisionMetrics != null) {
-            decisionMetrics.recordDecision(functionName, decision);
+        if (registration != null) {
+            decisionMetrics.recordDecision(registration, decision);
         }
 
         Instant now = instantSource.instant();

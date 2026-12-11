@@ -82,7 +82,7 @@ body is an `InvocationRequest`.
 
 ## Kubernetes resources (DEPLOYMENT mode)
 
-The `k8s` deployment provider (`platform/modules/k8s-deployment-provider`)
+The `k8s` deployment provider (`platform/modules/deployment-provider/k8s`)
 provisions one Deployment + Service per function in the configured namespace:
 
 ```

@@ -3,9 +3,9 @@ package it.unimib.datai.nanofaas.controlplane.dispatch;
 import it.unimib.datai.nanofaas.common.model.ErrorInfo;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.InvocationResult;
-import it.unimib.datai.nanofaas.controlplane.deployment.ManagedTargetResolution;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedTargetResolution;
 import it.unimib.datai.nanofaas.controlplane.registry.ManagedDeploymentCoordinator;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import org.springframework.stereotype.Component;
 
 import java.util.concurrent.CompletableFuture;

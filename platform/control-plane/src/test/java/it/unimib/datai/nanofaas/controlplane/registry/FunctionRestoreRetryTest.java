@@ -1,11 +1,14 @@
 package it.unimib.datai.nanofaas.controlplane.registry;
 
+import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionRegistrationListener;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.DeploymentMetadata;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentProperties;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentProviderResolver;
-import it.unimib.datai.nanofaas.controlplane.deployment.ManagedDeploymentProvider;
-import it.unimib.datai.nanofaas.controlplane.deployment.ProvisionResult;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.DefaultApplicationArguments;
@@ -160,7 +163,7 @@ class FunctionRestoreRetryTest {
 
     private FunctionService service(FunctionRegistry registry) {
         return RegistryFixtures.functionService(registry,
-                new FunctionDefaults(1_000, 1, 1, 0), ImageValidator.noOp(), List.of(), resolver);
+                new FunctionDefaults(1_000, 1, 1, 0), _ -> { }, List.of(), resolver);
     }
 
     private static ManagedDeploymentProvider provider() {

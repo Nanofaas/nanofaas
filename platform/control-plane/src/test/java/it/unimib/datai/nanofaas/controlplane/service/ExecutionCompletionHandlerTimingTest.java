@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplaneapi.service.RetryScheduler;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
 import io.micrometer.core.instrument.Timer;
@@ -13,9 +14,9 @@ import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
 import it.unimib.datai.nanofaas.controlplane.execution.IdempotencyStore;
 import it.unimib.datai.nanofaas.controlplane.execution.MutableClock;
-import it.unimib.datai.nanofaas.controlplane.offload.OffloadFailedException;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationKind;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
+import it.unimib.datai.nanofaas.offloadapi.OffloadFailedException;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 

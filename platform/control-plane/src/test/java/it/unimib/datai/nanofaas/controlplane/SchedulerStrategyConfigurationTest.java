@@ -1,7 +1,7 @@
 package it.unimib.datai.nanofaas.controlplane;
 
-import it.unimib.datai.nanofaas.controlplane.scheduler.SchedulerControl;
-import it.unimib.datai.nanofaas.controlplane.scheduler.SchedulingStrategy;
+import it.unimib.datai.nanofaas.executionruntimeapi.SchedulerControl;
+import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
 import it.unimib.datai.nanofaas.execution.StrategyRegistry;
 import java.util.ArrayList;
 import java.util.HashMap;

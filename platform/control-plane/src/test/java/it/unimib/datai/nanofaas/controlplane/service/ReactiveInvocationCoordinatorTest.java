@@ -2,7 +2,7 @@ package it.unimib.datai.nanofaas.controlplane.service;
 
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationKind;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
 
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;

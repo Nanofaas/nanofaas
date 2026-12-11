@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.modules.buildmetadata;
 
+import it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadataSource;
 import org.springframework.aot.hint.RuntimeHints;
 import org.springframework.aot.hint.RuntimeHintsRegistrar;
 import org.springframework.context.annotation.Bean;
@@ -11,8 +12,13 @@ import org.springframework.context.annotation.ImportRuntimeHints;
 public class BuildMetadataConfiguration {
 
     @Bean
-    BuildMetadataController buildMetadataController() {
-        return new BuildMetadataController(new BuildMetadataProvider());
+    BuildMetadataSource buildMetadataSource() {
+        return new BuildMetadataProvider();
+    }
+
+    @Bean
+    BuildMetadataController buildMetadataController(BuildMetadataSource source) {
+        return new BuildMetadataController(source);
     }
 
     // Spring Boot AOT processing overwrites static resource-config.json files placed

@@ -1,6 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.deployment;
 
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 
 import java.util.concurrent.CompletableFuture;
 

@@ -1,12 +1,13 @@
 package it.unimib.datai.nanofaas.controlplane.registry;
 
+import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionRegistrationListener;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentProperties;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentProviderResolver;
-import it.unimib.datai.nanofaas.controlplane.deployment.ManagedDeploymentProvider;
-import it.unimib.datai.nanofaas.controlplane.deployment.PartialDeprovisionException;
-import it.unimib.datai.nanofaas.controlplane.deployment.ProvisionResult;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider;
+import it.unimib.datai.nanofaas.deploymentproviderapi.PartialDeprovisionException;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -175,7 +176,7 @@ class FunctionServicePartialDeprovisionTest {
         return RegistryFixtures.functionService(
                 RegistryFixtures.registry(),
                 defaults,
-                ImageValidator.noOp(),
+                _ -> { },
                 List.of(listeners),
                 new DeploymentProviderResolver(List.of(provider), new DeploymentProperties(null))
         );

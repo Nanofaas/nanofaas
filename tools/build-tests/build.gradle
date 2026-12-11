@@ -43,8 +43,14 @@ tasks.withType(Test).configureEach {
     inputs.file(file('../../gradle/spring-aot-native-only.gradle'))
     inputs.file(file('../../gradle/dead-code.gradle'))
     inputs.file(file('../../config/pmd/dead-code.xml'))
+    // RepositoryModuleDescriptorsTest reads the nested module layout and the settings that register
+    // the structural and API projects.
     inputs.files(fileTree('../../platform/modules') {
-        include '*/module.properties', '*/build.gradle', '*/build.gradle.kts'
-    })
+        include '**/module.properties', '**/build.gradle', '**/build.gradle.kts', '**/README.md'
+        exclude '**/build/**', '**/src/**'
+    }).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(file('../../settings.gradle'))
+    inputs.files(fileTree('../../shared/java') { include '*/build.gradle' })
+    inputs.file(file('../../platform/control-plane/api/build.gradle'))
     systemProperty 'nanofaas.warmEchoBuildScript', warmEchoScript.absolutePath
 }

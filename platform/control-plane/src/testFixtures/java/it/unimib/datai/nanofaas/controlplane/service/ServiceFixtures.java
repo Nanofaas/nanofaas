@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplaneapi.service.RetryScheduler;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.capacity.InvocationCapacity;
 import it.unimib.datai.nanofaas.controlplane.config.RetryProperties;
@@ -51,7 +52,7 @@ public final class ServiceFixtures {
                                                                FunctionCapacityRegistry capacity,
                                                                RetryProperties retryProperties) {
         return new ExecutionCompletionHandler(store,
-                retry == null ? RetryScheduler.unavailable() : retry,
+                retry == null ? (_, _, _) -> false : retry,
                 router, metrics,
                 readiness == null ? DeploymentReadiness.immediate() : readiness,
                 capacity == null ? new FunctionCapacityRegistry() : capacity,

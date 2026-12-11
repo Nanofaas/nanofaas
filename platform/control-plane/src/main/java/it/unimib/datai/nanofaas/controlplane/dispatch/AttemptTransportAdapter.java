@@ -2,7 +2,7 @@ package it.unimib.datai.nanofaas.controlplane.dispatch;
 
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentReadiness;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import it.unimib.datai.nanofaas.execution.AttemptCoordinator;
 import it.unimib.datai.nanofaas.execution.AttemptHandle;
 import it.unimib.datai.nanofaas.execution.AttemptTransport;

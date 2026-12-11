@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.modules.buildmetadata;
 
+import it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata;
 import org.junit.jupiter.api.Test;
 
 import java.net.URL;

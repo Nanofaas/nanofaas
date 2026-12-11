@@ -1,6 +1,6 @@
 package it.unimib.datai.nanofaas.modules.p2pdiscovery;
 
-import it.unimib.datai.nanofaas.controlplane.deployment.ImageInventory;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ImageInventory;
 import java.time.Instant;
 import java.util.List;
 

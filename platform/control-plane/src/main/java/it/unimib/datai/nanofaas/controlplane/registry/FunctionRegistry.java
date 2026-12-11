@@ -1,5 +1,7 @@
 package it.unimib.datai.nanofaas.controlplane.registry;
 
+import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 
 import java.util.Collection;

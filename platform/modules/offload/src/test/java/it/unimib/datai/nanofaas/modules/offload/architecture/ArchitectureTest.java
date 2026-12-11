@@ -29,24 +29,16 @@ class ArchitectureTest {
      * P22: the module consumes contracts, never the core implementations behind them.
      *
      * <p>The build graph already makes this impossible — this module's compile classpath holds the
-     * contract library and not {@code :control-plane} — so the rule is a second line of defence
-     * that names what must stay out if that dependency is ever added back. It is expressed by type
-     * name rather than by package because the core and the contract library deliberately share
-     * package names: {@code controlplane.service} holds both the {@code InvocationEnqueuer}
-     * contract and the {@code Metrics} implementation.</p>
+     * contract libraries and not {@code :control-plane} — so the rule is a second line of defence
+     * that names what must stay out if that dependency is ever added back. It is expressed by
+     * package: the contracts live in their owners' namespaces ({@code controlplaneapi},
+     * {@code executionruntimeapi}, {@code offloadapi}, {@code syncqueueapi}, ...), so everything
+     * left under {@code controlplane..} and {@code execution..} is a core or engine implementation.</p>
      */
     @ArchTest
     static final ArchRule does_not_depend_on_core_implementations =
             noClasses()
                     .should().dependOnClassesThat()
-                    .haveNameMatching("it\\.unimib\\.datai\\.nanofaas\\.controlplane\\."
-                            + "(execution\\..*"
-                            + "|service\\.(Metrics|InvocationService|ReactiveInvocationCoordinator"
-                            + "|ExecutionCompletionHandler|RateLimiter)"
-                            + "|capacity\\.(FunctionCapacityRegistry|FunctionCapacityState|DispatchLease"
-                            + "|InvocationCapacity|WaiterCapacity|ResourceQuota)"
-                            + "|registry\\.(FunctionRegistry|FunctionService|FunctionCatalog"
-                            + "|ManagedDeploymentCoordinator)"
-                            + "|deployment\\.(ReplicaStatusSnapshot|DeploymentWakeUpCoordinator))")
+                    .resideInAnyPackage("it.unimib.datai.nanofaas.controlplane..", "it.unimib.datai.nanofaas.execution..")
                     .as("a module consumes contracts and ports, never core implementations");
 }

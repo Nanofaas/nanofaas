@@ -1,0 +1,47 @@
+package it.unimib.datai.nanofaas.controlplane.execution;
+
+import it.unimib.datai.nanofaas.controlplane.capacity.InvocationCapacity;
+import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
+import it.unimib.datai.nanofaas.executionruntimeapi.QueuedInputLease;
+import it.unimib.datai.nanofaas.controlplane.capacity.RetainedInputLease;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
+
+/** Capacity ownership attached to one logical execution without duplicating generation identity. */
+final class ExecutionInputResources {
+    private final InvocationCapacity.Admission admission;
+
+    ExecutionInputResources(InvocationCapacity.Admission admission) {
+        this.admission = admission;
+    }
+
+    void publish() {
+        admission.publish();
+    }
+
+    void rollback() {
+        admission.rollback();
+    }
+
+    void settleLogicalExecution() {
+        admission.logicalExecution().close();
+        admission.canonicalInput().close();
+    }
+
+    FunctionGeneration generation() {
+        return admission.canonicalInput().generation();
+    }
+
+    QueuedInputLease retainForQueue() {
+        RetainedInputLease.Reference reference = admission.canonicalInput().retain();
+        return new ReleaseOnceQueuedInputLease(reference::close);
+    }
+
+    /**
+     * One more owner of the retained input, for as long as an attempt's transport may read it.
+     * The input is immutable text (or a scalar), so the attempt reads the retained value itself:
+     * there is no per-attempt copy to make or to account for.
+     */
+    PhysicalInput open(InvocationTask source) {
+        return new PhysicalInput(source, admission.canonicalInput().retain());
+    }
+}

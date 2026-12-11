@@ -1,5 +1,9 @@
 package it.unimib.datai.nanofaas.controlplane.registry;
 
+import it.unimib.datai.nanofaas.controlplaneapi.registry.DeploymentMetadata;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionRegistrationListener;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ImageValidator;
 import it.unimib.datai.nanofaas.common.model.ConcurrencyControlConfig;
 import it.unimib.datai.nanofaas.common.model.ConcurrencyControlMode;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
@@ -9,9 +13,9 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentProperties;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentProviderResolver;
-import it.unimib.datai.nanofaas.controlplane.deployment.ManagedDeploymentProvider;
-import it.unimib.datai.nanofaas.controlplane.deployment.ManagedDeploymentTarget;
-import it.unimib.datai.nanofaas.controlplane.deployment.ProvisionResult;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider;
+import it.unimib.datai.nanofaas.controlplaneapi.deployment.ManagedDeploymentTarget;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult;
 import jakarta.validation.Validation;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

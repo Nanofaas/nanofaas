@@ -1,24 +1,14 @@
 package it.unimib.datai.nanofaas.controlplane.execution;
 
-// T3 - memory: the outcome cap is a COUNT, not a byte budget.
-//
-// application.yml prices it as "a compact outcome measures 116 bytes, so this cap
-// costs about 12 MB" with max-outcomes=100000. True for a compact outcome. But A5
-// retains the payload for *readable* outcomes (ASYNC or idempotency-keyed), and
-// there the payload is whatever the caller sent: 100,000 outcomes at 64 KB are
-// not 12 MB.
-//
-// It lives in the store's package because the constructor taking properties
-// without a MeterRegistry is package-private.
-//
-// Measures: heap retained after GC with N readable outcomes of growing payload,
-// and the cost of estimating their weight once at insertion.
+// T3 measures the heap retained by readable outcomes under the configured byte budget
+// and the cost of freezing and weighing each output at insertion.
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.common.model.InvocationRequest;
+import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.config.ExecutionStoreProperties;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationKind;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -54,9 +44,11 @@ public class T3MemoryBench {
     }
 
     static long[] measure(int payloadBytes) throws Exception {
-        ExecutionStoreProperties props = ExecutionStoreProperties.of(
+        ExecutionStoreProperties props = ExecutionFixtures.properties(
                 Duration.ofMinutes(30), Duration.ofMinutes(30), Duration.ofMinutes(30), OUTCOMES);
-        ExecutionStore store = new ExecutionStore(props);
+        ExecutionStore store = ExecutionFixtures.store(props);
+        FunctionCapacityRegistry capacity = new FunctionCapacityRegistry();
+        capacity.register("fn", 1);
         char[] template = new char[payloadBytes];
         java.util.Arrays.fill(template, 'x');
 
@@ -67,13 +59,13 @@ public class T3MemoryBench {
             // large payloads cost nothing. That is the mistake this benchmark made.
             String payload = new String(template);
             // ASYNC: readableAfterFinishing, so the payload is retained.
-            ExecutionRecord record = new ExecutionRecord("exec-" + i, task("fn", "exec-" + i));
+            ExecutionRecord record = ExecutionFixtures.record("exec-" + i, task("fn", "exec-" + i), capacity);
             store.put(record);
             record.markSuccess(payload);
             store.settle(record);
         }
-        int stored = store.size();
         long after = usedHeap();
+        long stored = ExecutionFixtures.outcomesHeld(store);
         long retained = Math.max(0, after - before);
         return new long[]{retained, stored == 0 ? 0 : retained / stored, stored};
     }
@@ -82,13 +74,13 @@ public class T3MemoryBench {
     static long weighCost(Object output) {
         Outcome outcome = outcomeWith(output);
         for (int i = 0; i < 20_000; i++) {
-            OutcomeWeigher.weigh(outcome);
+            OutcomeWeigher.freeze("w", outcome);
         }
         int rounds = 200_000;
         long start = System.nanoTime();
         long sink = 0;
         for (int i = 0; i < rounds; i++) {
-            sink += OutcomeWeigher.weigh(outcome);
+            sink += OutcomeWeigher.freeze("w", outcome).weight();
         }
         long ns = (System.nanoTime() - start) / rounds;
         if (sink == Long.MIN_VALUE) System.out.print("");
@@ -96,7 +88,7 @@ public class T3MemoryBench {
     }
 
     static Outcome outcomeWith(Object output) {
-        ExecutionRecord record = new ExecutionRecord("w", task("fn", "w"));
+        ExecutionRecord record = ExecutionFixtures.record("w", task("fn", "w"));
         record.markSuccess(output);
         return record.toOutcome();
     }

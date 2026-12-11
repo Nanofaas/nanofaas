@@ -9,8 +9,8 @@ import it.unimib.datai.nanofaas.common.model.ConcurrencyControlConfig;
 import it.unimib.datai.nanofaas.common.model.ConcurrencyControlMode;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionService;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionUpdateRequest;
-import it.unimib.datai.nanofaas.controlplane.registry.RegisteredFunction;
-import it.unimib.datai.nanofaas.controlplane.registry.DeploymentMetadata;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.DeploymentMetadata;
 import it.unimib.datai.nanofaas.controlplane.service.RateLimiter;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -446,9 +446,9 @@ class FunctionControllerTest {
                 new DeploymentMetadata(requested, effective, backend, degradationReason)
         );
     }    @Test void ownedReplicaControlReturnsConflictForManualScalingAndPatch() {
-        when(functionService.setReplicas("echo",2)).thenThrow(new it.unimib.datai.nanofaas.controlplane.registry.ReplicaOwnershipException("echo"));
+        when(functionService.setReplicas("echo",2)).thenThrow(new it.unimib.datai.nanofaas.controlplaneapi.registry.ReplicaOwnershipException("echo"));
         webClient.put().uri("/v1/functions/echo/replicas").bodyValue(java.util.Map.of("replicas",2)).exchange().expectStatus().isEqualTo(409).expectBody().jsonPath("$.error").isEqualTo("REPLICA_CONTROL_OWNED");
-        when(functionService.update(org.mockito.ArgumentMatchers.eq("echo"),org.mockito.ArgumentMatchers.any())).thenThrow(new it.unimib.datai.nanofaas.controlplane.registry.ReplicaOwnershipException("echo"));
+        when(functionService.update(org.mockito.ArgumentMatchers.eq("echo"),org.mockito.ArgumentMatchers.any())).thenThrow(new it.unimib.datai.nanofaas.controlplaneapi.registry.ReplicaOwnershipException("echo"));
         webClient.patch().uri("/v1/functions/echo").bodyValue(java.util.Map.of("concurrency",2)).exchange().expectStatus().isEqualTo(409);
     }
 

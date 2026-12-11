@@ -1,0 +1,51 @@
+plugins {
+    id 'java-library'
+    id 'io.spring.dependency-management'
+}
+
+dependencyManagement {
+    imports {
+        mavenBom "org.springframework.boot:spring-boot-dependencies:${springBootVersion}"
+    }
+}
+
+dependencies {
+    // P21: the module compiles against the contract library only. The core implementation is
+    // available to tests, where module integration tests legitimately run against the consumer.
+    implementation project(':common')
+    implementation project(':deployment-provider-api')
+    // The replica pool the local container providers use: the control plane picks the pod itself.
+    implementation project(':container-deployment-runtime')
+
+    implementation 'org.springframework.boot:spring-boot-starter'
+    // The JDK HTTP client, not the Vert.x default: Vert.x is a second Netty stack beside
+    // reactor-netty, with its own event loops and blocked-thread checker.
+    // Of the API groups' models kubernetes-client-api brings, the provider uses core, apps,
+    // autoscaling and discovery, and KubernetesClientImpl's constructor loads batch, certificates
+    // and extensions. The others cost native code plus their reflection metadata, and the client
+    // loads a group's classes only when that group is called.
+    def unusedFabric8 = ['kubernetes-httpclient-vertx-5'] + [
+            'admissionregistration', 'apiextensions', 'coordination', 'events', 'flowcontrol',
+            'gatewayapi', 'metrics', 'networking', 'node', 'policy', 'rbac', 'resource',
+            'scheduling', 'storageclass'
+    ].collect { "kubernetes-model-$it" }
+    // Gradle drops a module only when every path to it excludes it.
+    implementation('io.fabric8:kubernetes-client:8.0.0') {
+        unusedFabric8.each { exclude group: 'io.fabric8', module: it }
+    }
+    implementation('io.fabric8:kubernetes-httpclient-jdk:8.0.0') {
+        unusedFabric8.each { exclude group: 'io.fabric8', module: it }
+    }
+
+    testImplementation project(':control-plane')
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-webflux'
+    testImplementation 'com.tngtech.archunit:archunit-junit5:1.5.1'
+    testImplementation 'io.fabric8:kubernetes-server-mock:8.0.0'
+    // Mockito resolves every generic signature of KubernetesClient, which names all the groups'
+    // models, so the tests that mock it need them back. Without them the other 118 tests pass.
+    unusedFabric8.findAll { it.startsWith('kubernetes-model-') }.each {
+        testRuntimeOnly "io.fabric8:$it:8.0.0"
+    }
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}

@@ -8,14 +8,15 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Map;
 import java.util.EnumMap;
 import java.util.Locale;
-import it.unimib.datai.nanofaas.controlplane.sync.SyncQueueRejectReason;
+import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueAdmissionMetrics;
+import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRejectReason;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.IntSupplier;
 import java.util.function.ToIntFunction;
 
-public class SyncQueueMetrics {
+public class SyncQueueMetrics implements SyncQueueAdmissionMetrics {
     private static final String GLOBAL_FUNCTION_TAG = "";
     private static final String FUNCTION_TAG = "function";
 
@@ -69,6 +70,7 @@ public class SyncQueueMetrics {
 
     /** Lock-free. An increment racing a removal lands on an already-removed counter, which is
      * harmless; a call after the removal finds nothing and re-creates nothing. */
+    @Override
     public void admitted(String functionName) {
         FunctionMeters meters = functions.get(functionName);
         if (meters != null) {
@@ -76,6 +78,7 @@ public class SyncQueueMetrics {
         }
     }
 
+    @Override
     public void rejected(String functionName, SyncQueueRejectReason reason) {
         FunctionMeters meters = functions.get(functionName);
         if (meters != null) {

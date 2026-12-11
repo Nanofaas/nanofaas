@@ -231,3 +231,8 @@ tasks.register('deadCode') {
 }
 
 apply from: rootProject.file('gradle/dead-code-public.gradle')
+
+// Some function Dockerfiles use a standalone settings file without the control plane.
+if (findProject(':control-plane') != null) {
+    apply from: rootProject.file('gradle/module-contracts.gradle')
+}

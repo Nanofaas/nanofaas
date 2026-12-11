@@ -1,8 +1,8 @@
 package it.unimib.datai.nanofaas.controlplane.registry.catalog;
 
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
-import it.unimib.datai.nanofaas.controlplane.registry.DeploymentMetadata;
-import it.unimib.datai.nanofaas.controlplane.registry.RegisteredFunction;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.DeploymentMetadata;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
 import org.junit.jupiter.api.Test;
 import org.springframework.aot.hint.MemberHint;
 import org.springframework.aot.hint.RuntimeHints;

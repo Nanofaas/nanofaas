@@ -1,6 +1,7 @@
 package it.unimib.datai.nanofaas.controlplane.registry;
 
-import it.unimib.datai.nanofaas.controlplane.deployment.ManagedDeploymentTarget;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
+import it.unimib.datai.nanofaas.controlplaneapi.deployment.ManagedDeploymentTarget;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;

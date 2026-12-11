@@ -56,23 +56,43 @@ Select modules at build time with Gradle:
 ```
 
 The settings plugin `io.github.nanofaas.build` discovers
-the immediate Gradle projects under `platform/modules`, reads the required
-`module.properties` descriptor, and validates selection before any task runs.
+the Gradle projects under `platform/modules` that carry a `module.properties`
+descriptor, at any depth, and validates selection before any task runs. A module
+is selected by its descriptor ID, not by its directory: the Kubernetes backend in
+`platform/modules/deployment-provider/k8s` is `k8s-deployment-provider`. Projects
+without a descriptor (`execution-runtime`, `deployment-provider/container-runtime`
+and the `api/` contract projects) are structural: `settings.gradle` includes them
+and they are never selected.
 
 ### What a module compiles against
 
-Optional modules compile against `:control-plane-spi` — a mandatory contract library at
-`platform/libs/control-plane-spi`, not an optional module, and therefore never selected or
-deselected. It holds the dispatch, admission, capacity, lifecycle-event, observation,
-provider and replica contracts, and nothing else: no store, no record, no mutable capacity,
-no registry, no controller, no executor and no autoconfiguration, all of which stay in the
-core.
+Each selectable module has a Gradle API project in its own `api/` directory.
+The three deployment providers share one API in `deployment-provider/api/`.
+The core and the mandatory execution runtime also have their own API projects.
 
-No module depends on `:control-plane` at compile time. That is enforced by the build graph
-rather than by review: the contract library itself compiles only against `:common`,
-`reactor-core` and `slf4j-api`, so a contract cannot name a core implementation, and a module
-that reached into one would not compile either. A module's *test* sources may use the core,
-because module integration tests legitimately run against the consumer.
+| Owner | Gradle API | Main contracts |
+| --- | --- | --- |
+| Control plane | `:control-plane-api` | Catalog, registration hooks, replica control, capacity and workload observations |
+| Execution runtime | `:execution-runtime-api` | Scheduling strategies, tickets, shared work and completion ownership |
+| Kubernetes, container and containerd | `:deployment-provider-api` | Deployment, targets, reservations, image inventory and validation |
+| Async queue | `:async-queue-api` | Reserved. Its strategy implements the execution runtime contract. |
+| Sync queue | `:sync-queue-api` | Admission, configuration, depth and admission metrics callbacks |
+| Autoscaler | `:autoscaler-api` | Latest scaling decision per function |
+| Concurrency control | `:concurrency-control-api` | Per-replica in-flight target |
+| Forecasting | `:forecasting-api` | Forecast queries and arrival observations |
+| WASM forecasting | `:forecasting-wasm-api` | Reserved. Its algorithm implements the forecasting contract. |
+| Build metadata | `:build-metadata-api` | Build and runtime identity |
+| Offload | `:offload-api` | Routing, results and attempt accounting callbacks |
+| P2P discovery | `:p2p-api` | Peer identity and application transport |
+| Runtime config | `:runtime-config-api` | Namespaced snapshots, preparation and application of updates |
+
+A callback in an API is an in-process extension point whose owner defines what a
+consumer or implementation supplies. The Gradle classpath makes the contract
+available at compile time. The module descriptor and build selection determine
+which implementations Spring can activate. Core-only builds use the mandatory
+execution runtime and the core's fallback implementations. The production graph
+and API bytecode are checked by `verifyModuleContracts` and
+`ModuleContractPurityTest`.
 
 ### What a profile without a managed provider does not build
 

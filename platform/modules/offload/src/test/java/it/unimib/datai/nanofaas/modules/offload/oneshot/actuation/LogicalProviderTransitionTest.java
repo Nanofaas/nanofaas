@@ -1,9 +1,13 @@
 package it.unimib.datai.nanofaas.modules.offload.oneshot.actuation;
 
+import it.unimib.datai.nanofaas.controlplaneapi.deployment.ManagedDeploymentTarget;
+import it.unimib.datai.nanofaas.controlplaneapi.deployment.ReplicaObservation;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.ManagedReplicaControl;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.ReplicaControlLease;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.ReplicaQuiesceToken;
 import it.unimib.datai.nanofaas.containerdeployment.*;
-import it.unimib.datai.nanofaas.controlplane.capacity.FunctionGeneration;
-import it.unimib.datai.nanofaas.controlplane.deployment.*;
-import it.unimib.datai.nanofaas.controlplane.registry.*;
+import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
 import it.unimib.datai.nanofaas.modules.offload.oneshot.coordination.*;
 import org.junit.jupiter.api.Test;
 

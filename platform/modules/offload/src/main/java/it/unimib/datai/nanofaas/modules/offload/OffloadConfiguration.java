@@ -1,7 +1,7 @@
 package it.unimib.datai.nanofaas.modules.offload;
 
-import it.unimib.datai.nanofaas.controlplane.offload.OffloadGateway;
-import it.unimib.datai.nanofaas.controlplane.offload.OffloadMeters;
+import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
+import it.unimib.datai.nanofaas.offloadapi.OffloadMeters;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -59,12 +59,12 @@ public class OffloadConfiguration {
         @Bean it.unimib.datai.nanofaas.modules.offload.oneshot.api.EpochEventStore oneShotEvents() { return new it.unimib.datai.nanofaas.modules.offload.oneshot.api.EpochEventStore(10000); }
         @Bean it.unimib.datai.nanofaas.modules.offload.oneshot.api.ProfileEpochInputFactory oneShotInputs(
             it.unimib.datai.nanofaas.modules.offload.oneshot.api.OneShotConfigurationStore configs,it.unimib.datai.nanofaas.modules.offload.oneshot.api.ServiceProfileStore profiles,
-            it.unimib.datai.nanofaas.controlplane.registry.FunctionCatalogView catalog,it.unimib.datai.nanofaas.controlplane.registry.ManagedReplicaControl control,
+            it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView catalog,it.unimib.datai.nanofaas.controlplaneapi.registry.ManagedReplicaControl control,
             it.unimib.datai.nanofaas.p2papi.PeerTransport peers,it.unimib.datai.nanofaas.forecastingapi.ForecastSource forecasts) {
             return new it.unimib.datai.nanofaas.modules.offload.oneshot.api.ProfileEpochInputFactory(configs,profiles,catalog,control,peers,forecasts);
         }
         @Bean(destroyMethod="close") it.unimib.datai.nanofaas.modules.offload.oneshot.actuation.ReplicaPlanActuator oneShotActuator(
-            it.unimib.datai.nanofaas.controlplane.registry.ManagedReplicaControl control,it.unimib.datai.nanofaas.controlplane.registry.FunctionCatalogView catalog,
+            it.unimib.datai.nanofaas.controlplaneapi.registry.ManagedReplicaControl control,it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView catalog,
             it.unimib.datai.nanofaas.p2papi.PeerTransport peers,it.unimib.datai.nanofaas.modules.offload.oneshot.coordination.ClockHealth health,
             @org.springframework.beans.factory.annotation.Value("${nanofaas.offload.one-shot.preparation-budget}") java.time.Duration budget,
             @org.springframework.beans.factory.annotation.Value("${nanofaas.offload.one-shot.drain-grace:30s}") java.time.Duration grace,

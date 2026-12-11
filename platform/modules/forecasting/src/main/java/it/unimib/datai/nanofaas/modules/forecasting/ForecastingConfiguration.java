@@ -1,9 +1,9 @@
 package it.unimib.datai.nanofaas.modules.forecasting;
 
 import it.unimib.datai.nanofaas.forecastingapi.*;
-import it.unimib.datai.nanofaas.controlplane.config.RuntimeConfigExtension;
-import it.unimib.datai.nanofaas.controlplane.registry.FunctionCatalogView;
-import it.unimib.datai.nanofaas.controlplane.registry.ManagedReplicaControl;
+import it.unimib.datai.nanofaas.runtimeconfigapi.RuntimeConfigExtension;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.ManagedReplicaControl;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -47,7 +47,7 @@ public class ForecastingConfiguration {
     }
     // Every windowed source observes whatever is selected, so a switch finds it already warm.
     @Bean @Primary ExternalArrivalObserver forecastExternalArrivalObserver(ForecastingProperties props,EwmaForecastSource ewma,TrendForecastSource trend) {
-        return props.enabled() ? arrival -> { ewma.record(arrival); trend.record(arrival); } : ExternalArrivalObserver.noOp();
+        return props.enabled() ? arrival -> { ewma.record(arrival); trend.record(arrival); } : arrival -> {};
     }
     @Bean ForecastController forecastController(ForecastingProperties props,OracleForecastStore oracle) { return new ForecastController(oracle,props.enabled()); }
     @Bean ForecastObservationLifecycle forecastObservationLifecycle(ForecastingProperties props,EwmaForecastSource ewma,TrendForecastSource trend,

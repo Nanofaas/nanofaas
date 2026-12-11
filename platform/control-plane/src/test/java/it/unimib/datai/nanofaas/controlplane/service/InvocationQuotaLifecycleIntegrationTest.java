@@ -11,7 +11,7 @@ import it.unimib.datai.nanofaas.common.model.InvocationRequest;
 import it.unimib.datai.nanofaas.common.model.InvocationResult;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.capacity.InvocationCapacity;
-import it.unimib.datai.nanofaas.controlplane.capacity.InvocationQuotaExceededException;
+import it.unimib.datai.nanofaas.controlplaneapi.capacity.InvocationQuotaExceededException;
 import it.unimib.datai.nanofaas.controlplane.capacity.WaiterCapacity;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchResult;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatcherRouter;
@@ -20,9 +20,9 @@ import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
 import it.unimib.datai.nanofaas.controlplane.execution.IdempotencyStore;
 import it.unimib.datai.nanofaas.controlplane.input.RetainedInputEstimator;
-import it.unimib.datai.nanofaas.controlplane.offload.OffloadContext;
-import it.unimib.datai.nanofaas.controlplane.offload.OffloadGateway;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationKind;
+import it.unimib.datai.nanofaas.offloadapi.OffloadContext;
+import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -145,7 +145,7 @@ class InvocationQuotaLifecycleIntegrationTest {
         LocalDispatcher local = new LocalDispatcher() {
             @Override
             public CompletableFuture<DispatchResult> dispatch(
-                    it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask task) {
+                    it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask task) {
                 assertThat(task.request().input()).hasToString("[\"x\"]");
                 return rawWork;
             }

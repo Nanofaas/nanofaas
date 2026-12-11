@@ -1,15 +1,18 @@
 package it.unimib.datai.nanofaas.controlplane.registry;
 
+import it.unimib.datai.nanofaas.controlplaneapi.registry.DeploymentMetadata;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionRegistrationListener;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.common.model.ScalingConfig;
 import it.unimib.datai.nanofaas.common.model.ScalingStrategy;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentProperties;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentProviderResolver;
-import it.unimib.datai.nanofaas.controlplane.deployment.ManagedDeploymentProvider;
-import it.unimib.datai.nanofaas.controlplane.deployment.ManagedDeploymentTarget;
-import it.unimib.datai.nanofaas.controlplane.deployment.PartialDeprovisionException;
-import it.unimib.datai.nanofaas.controlplane.deployment.ProvisionResult;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider;
+import it.unimib.datai.nanofaas.controlplaneapi.deployment.ManagedDeploymentTarget;
+import it.unimib.datai.nanofaas.deploymentproviderapi.PartialDeprovisionException;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult;
 import jakarta.validation.Validation;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -372,7 +375,7 @@ class FunctionApplicationPendingRecoveryTest {
         ManagedDeploymentProvider provider = provider();
         FunctionOperationLocks locks = spy(new FunctionOperationLocks());
         FunctionService service = RegistryFixtures.functionService(
-                registry, DEFAULTS, ImageValidator.noOp(), List.of(), resolver(provider), locks,
+                registry, DEFAULTS, _ -> { }, List.of(), resolver(provider), locks,
                 coordinator(registry, provider, locks));
         service.register(spec("fn"));
         CountDownLatch insideDeprovision = new CountDownLatch(1);
@@ -473,7 +476,7 @@ class FunctionApplicationPendingRecoveryTest {
     private static FunctionService service(FunctionRegistry registry,
                                            ManagedDeploymentProvider provider,
                                            FunctionRegistrationListener... listeners) {
-        return RegistryFixtures.functionService(registry, DEFAULTS, ImageValidator.noOp(), List.of(listeners), resolver(provider));
+        return RegistryFixtures.functionService(registry, DEFAULTS, _ -> { }, List.of(listeners), resolver(provider));
     }
 
     private static ManagedDeploymentCoordinator coordinator(FunctionRegistry registry,

@@ -155,8 +155,8 @@ class NodeInformationExchangeTest {
                 try { release.await(); done = true; }
                 catch (InterruptedException ignored) { /* simulates an uninterruptible backend */ }
             }
-            return new it.unimib.datai.nanofaas.controlplane.deployment.ImageInventory("test", "test",
-                    Instant.now(), it.unimib.datai.nanofaas.controlplane.deployment.ImageInventory.Status.AVAILABLE,
+            return new it.unimib.datai.nanofaas.deploymentproviderapi.ImageInventory("test", "test",
+                    Instant.now(), it.unimib.datai.nanofaas.deploymentproviderapi.ImageInventory.Status.AVAILABLE,
                     null, java.util.List.of());
         }, new SimpleMeterRegistry(), Clock.systemUTC(),
                 () -> new NodeInformationCollector.EnvironmentMemory(-1, -1));

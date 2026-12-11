@@ -1,6 +1,8 @@
 package it.unimib.datai.nanofaas.controlplane.sync;
 
-import it.unimib.datai.nanofaas.controlplane.config.SyncQueueRuntimeDefaults;
+import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueConfigSource;
+import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueGateway;
+import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRuntimeDefaults;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
@@ -14,9 +16,9 @@ class SyncQueueDefaultsConfigurationTest {
             context.register(SyncQueueDefaultsConfiguration.class);
             context.refresh();
 
-            assertThat(context.getBean(SyncQueueGateway.class)).isSameAs(SyncQueueGateway.noOp());
+            assertThat(context.getBean(SyncQueueGateway.class)).isSameAs(NoOpSyncQueueGateway.INSTANCE);
             assertThat(context.getBean(SyncQueueRuntimeDefaults.class)).isEqualTo(SyncQueueRuntimeDefaults.defaults());
-            assertThat(context.getBean(SyncQueueConfigSource.class).getClass()).isEqualTo(SyncQueueConfigSource.fixed(SyncQueueRuntimeDefaults.defaults()).getClass());
+            assertThat(context.getBean(SyncQueueConfigSource.class)).isEqualTo(new FixedSyncQueueConfigSource(SyncQueueRuntimeDefaults.defaults()));
         }
     }
 
@@ -24,7 +26,7 @@ class SyncQueueDefaultsConfigurationTest {
     void doesNotOverrideExplicitGateway() {
         SyncQueueGateway customGateway = new SyncQueueGateway() {
             @Override
-            public void enqueueOrThrow(it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask task) {
+            public void enqueueOrThrow(it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask task) {
                 // no-op: the stub gateway never enqueues
             }
 
@@ -53,7 +55,7 @@ class SyncQueueDefaultsConfigurationTest {
         SyncQueueRuntimeDefaults runtimeDefaults = new SyncQueueRuntimeDefaults(
                 true, true, java.time.Duration.ofSeconds(3), java.time.Duration.ofSeconds(4), 5
         );
-        SyncQueueConfigSource configSource = SyncQueueConfigSource.fixed(runtimeDefaults);
+        SyncQueueConfigSource configSource = new FixedSyncQueueConfigSource(runtimeDefaults);
 
         try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
             context.registerBean(SyncQueueRuntimeDefaults.class, () -> runtimeDefaults);

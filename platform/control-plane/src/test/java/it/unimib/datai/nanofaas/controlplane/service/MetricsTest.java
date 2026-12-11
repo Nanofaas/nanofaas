@@ -22,8 +22,8 @@ class MetricsTest {
 
     @Test
     void completionSeparatesPathAndOutcomeAndRemovesAllSeries() {
-        var sync = it.unimib.datai.nanofaas.controlplane.scheduler.InvocationKind.SYNC;
-        var async = it.unimib.datai.nanofaas.controlplane.scheduler.InvocationKind.ASYNC;
+        var sync = it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind.SYNC;
+        var async = it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind.ASYNC;
         var success = it.unimib.datai.nanofaas.common.model.InvocationResult.success("ok");
         metrics.completion("echo", sync, success, 10_000_000L);
         metrics.completion("echo", async, success, 80_000_000L);

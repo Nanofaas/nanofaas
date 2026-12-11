@@ -2,7 +2,7 @@ package it.unimib.datai.nanofaas.controlplane.service;
 
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationKind;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
 
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
@@ -12,14 +12,14 @@ import it.unimib.datai.nanofaas.common.model.OffloadPolicy;
 import it.unimib.datai.nanofaas.common.model.RuntimeMode;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
 import it.unimib.datai.nanofaas.controlplane.execution.IdempotencyStore;
-import it.unimib.datai.nanofaas.controlplane.offload.OffloadContext;
-import it.unimib.datai.nanofaas.controlplane.offload.OffloadFailedException;
-import it.unimib.datai.nanofaas.controlplane.offload.OffloadGateway;
-import it.unimib.datai.nanofaas.controlplane.offload.OffloadTrigger;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
-import it.unimib.datai.nanofaas.controlplane.sync.SyncQueueGateway;
-import it.unimib.datai.nanofaas.controlplane.sync.SyncQueueRejectReason;
-import it.unimib.datai.nanofaas.controlplane.sync.SyncQueueRejectedException;
+import it.unimib.datai.nanofaas.offloadapi.OffloadContext;
+import it.unimib.datai.nanofaas.offloadapi.OffloadFailedException;
+import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
+import it.unimib.datai.nanofaas.offloadapi.OffloadTrigger;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
+import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueGateway;
+import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRejectReason;
+import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRejectedException;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Mono;
@@ -76,12 +76,12 @@ class ReactiveInvocationCoordinatorOffloadTest {
 
     @Test void coldForecastOverflowGoesToCloudOnlyAfterLocalAdmissionRefuses() {
         var spec=spec("fn-pressure",null);var lookup=lookup(spec);wireOffloadCompletion(lookup);
-        var remote=new it.unimib.datai.nanofaas.controlplane.offload.PlannedInvocationRoute(it.unimib.datai.nanofaas.controlplane.offload.PlannedInvocationRoute.Kind.REMOTE,TARGET,"cloud",1,"cloud",Map.of(),null);
-        var route=it.unimib.datai.nanofaas.controlplane.offload.PlannedInvocationRoute.localThenCloud("edge",remote);
+        var remote=new it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute(it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute.Kind.REMOTE,TARGET,"cloud",1,"cloud",Map.of(),null);
+        var route=it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute.localThenCloud("edge",remote);
         when(offloadGateway.planRoute(any(),any())).thenReturn(route);
         var queue=mock(SyncQueueGateway.class);when(queue.enabled()).thenReturn(true);
         org.mockito.Mockito.doThrow(new SyncQueueRejectedException(SyncQueueRejectReason.DEPTH,1)).when(queue).enqueueOrThrow(any());
-        when(offloadGateway.invokePlannedRemote(any(),eq(remote),any(),anyInt())).thenReturn(Mono.just(new it.unimib.datai.nanofaas.controlplane.offload.PlannedRemoteResult(InvocationResult.success("cloud-output"),"cloud")));
+        when(offloadGateway.invokePlannedRemote(any(),eq(remote),any(),anyInt())).thenReturn(Mono.just(new it.unimib.datai.nanofaas.offloadapi.PlannedRemoteResult(InvocationResult.success("cloud-output"),"cloud")));
         var response=coordinator(queue).invoke(lookup,spec,1000).block();
         assertThat(response.executionNode()).isEqualTo("cloud");
         assertThat(response.offloadedTarget()).isEqualTo(TARGET);
@@ -90,8 +90,8 @@ class ReactiveInvocationCoordinatorOffloadTest {
     }
     @Test void coldForecastAcceptedLocalWorkDoesNotAlsoRunInCloud() {
         var spec=spec("fn-pressure",null);var lookup=lookup(spec);
-        var remote=new it.unimib.datai.nanofaas.controlplane.offload.PlannedInvocationRoute(it.unimib.datai.nanofaas.controlplane.offload.PlannedInvocationRoute.Kind.REMOTE,TARGET,"cloud",1,"cloud",Map.of(),null);
-        when(offloadGateway.planRoute(any(),any())).thenReturn(it.unimib.datai.nanofaas.controlplane.offload.PlannedInvocationRoute.localThenCloud("edge",remote));
+        var remote=new it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute(it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute.Kind.REMOTE,TARGET,"cloud",1,"cloud",Map.of(),null);
+        when(offloadGateway.planRoute(any(),any())).thenReturn(it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute.localThenCloud("edge",remote));
         var queue=mock(SyncQueueGateway.class);when(queue.enabled()).thenReturn(true);
         doAnswer(call->{lookup.executionRecord().completion().complete(InvocationResult.success("local-output"));return null;}).when(queue).enqueueOrThrow(any());
         var response=coordinator(queue).invoke(lookup,spec,1000).block();
@@ -101,7 +101,7 @@ class ReactiveInvocationCoordinatorOffloadTest {
     }
     @Test void plannedRemoteFailurePinsDestinationAndNeverFallsBack() {
         var spec=spec("fn-fail",null);var lookup=lookup(spec);wireOffloadCompletion(lookup);
-        var route=new it.unimib.datai.nanofaas.controlplane.offload.PlannedInvocationRoute(it.unimib.datai.nanofaas.controlplane.offload.PlannedInvocationRoute.Kind.REMOTE,"http://b:8080","b",1,"grant",Map.of(),null);
+        var route=new it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute(it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute.Kind.REMOTE,"http://b:8080","b",1,"grant",Map.of(),null);
         when(offloadGateway.planRoute(any(),any())).thenReturn(route);
         when(offloadGateway.invokePlannedRemote(any(),eq(route),any(),anyInt())).thenReturn(Mono.error(new OffloadFailedException(route.targetUrl(),false,"sent then disconnected")));
         assertThatThrownBy(()->coordinator(null).invoke(lookup,spec,1000).block()).isInstanceOf(OffloadFailedException.class);
@@ -112,16 +112,16 @@ class ReactiveInvocationCoordinatorOffloadTest {
     }
     @Test void plannedRemoteTrustedNodeIsRetainedSeparatelyFromFunctionHeaders() {
         var spec=spec("fn-eager",null);var lookup=lookup(spec);wireOffloadCompletion(lookup);
-        var route=new it.unimib.datai.nanofaas.controlplane.offload.PlannedInvocationRoute(it.unimib.datai.nanofaas.controlplane.offload.PlannedInvocationRoute.Kind.REMOTE,TARGET,"b",1,"grant",Map.of(),null);
+        var route=new it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute(it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute.Kind.REMOTE,TARGET,"b",1,"grant",Map.of(),null);
         when(offloadGateway.planRoute(any(),any())).thenReturn(route);
         var result=InvocationResult.successWithEnvelope("out",200,Map.of("X-NanoFaaS-Execution-Node","fake"),null);
-        when(offloadGateway.invokePlannedRemote(any(),eq(route),any(),anyInt())).thenReturn(Mono.just(new it.unimib.datai.nanofaas.controlplane.offload.PlannedRemoteResult(result,"b")));
+        when(offloadGateway.invokePlannedRemote(any(),eq(route),any(),anyInt())).thenReturn(Mono.just(new it.unimib.datai.nanofaas.offloadapi.PlannedRemoteResult(result,"b")));
         var response=coordinator(null).invoke(lookup,spec,1000).block();assertThat(response.executionNode()).isEqualTo("b");
         assertThat(lookup.executionRecord().toOutcome().executionNode()).isEqualTo("b");
     }
     @Test void plannedInboundLocalNeverUsesPressureOffload() {
         var spec=spec("fn-hop",new OffloadPolicy(null,null,"always"));var lookup=lookup(spec);
-        when(offloadGateway.planRoute(any(),any())).thenReturn(it.unimib.datai.nanofaas.controlplane.offload.PlannedInvocationRoute.local("b"));
+        when(offloadGateway.planRoute(any(),any())).thenReturn(it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute.local("b"));
         var queue=mock(SyncQueueGateway.class);when(queue.enabled()).thenReturn(true);
         org.mockito.Mockito.doThrow(new SyncQueueRejectedException(SyncQueueRejectReason.DEPTH,1)).when(queue).enqueueOrThrow(any());
         when(offloadGateway.enabled()).thenReturn(true);when(offloadGateway.shouldOffloadOnPressure(spec)).thenReturn(true);

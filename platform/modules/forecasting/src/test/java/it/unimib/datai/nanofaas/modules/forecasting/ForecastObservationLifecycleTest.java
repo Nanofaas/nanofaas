@@ -1,6 +1,8 @@
 package it.unimib.datai.nanofaas.modules.forecasting;
-import it.unimib.datai.nanofaas.controlplane.registry.*;
-import it.unimib.datai.nanofaas.controlplane.capacity.FunctionGeneration;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.ManagedReplicaControl;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
+import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
 import it.unimib.datai.nanofaas.forecastingapi.*;
 import org.junit.jupiter.api.Test;
 import java.time.*;

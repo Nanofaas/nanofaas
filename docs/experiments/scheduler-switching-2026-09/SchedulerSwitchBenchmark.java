@@ -1,15 +1,15 @@
 package it.unimib.datai.nanofaas;
 
 import it.unimib.datai.nanofaas.common.model.InvocationRequest;
-import it.unimib.datai.nanofaas.controlplane.capacity.DispatchOwnership;
+import it.unimib.datai.nanofaas.executionruntimeapi.DispatchOwnership;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
-import it.unimib.datai.nanofaas.controlplane.capacity.FunctionGeneration;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationKind;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
-import it.unimib.datai.nanofaas.controlplane.scheduler.SchedulingIndex;
-import it.unimib.datai.nanofaas.controlplane.scheduler.SchedulingStrategy;
-import it.unimib.datai.nanofaas.controlplane.scheduler.SchedulingTicket;
-import it.unimib.datai.nanofaas.controlplane.scheduler.TicketId;
+import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
+import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingIndex;
+import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
+import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingTicket;
+import it.unimib.datai.nanofaas.executionruntimeapi.TicketId;
 import it.unimib.datai.nanofaas.execution.EngineDispatch;
 import it.unimib.datai.nanofaas.execution.EngineReadiness;
 import it.unimib.datai.nanofaas.execution.EngineQueueSnapshot;
@@ -218,7 +218,7 @@ public final class SchedulerSwitchBenchmark {
         Set<String> completed = new HashSet<>();
         EngineDispatch dispatch = new EngineDispatch() {
             public DispatchOwnership tryAcquire(SchedulingTicket ticket) {
-                return capacity.tryAcquireLease(ticket.generation(), ignored -> {});
+                return capacity.tryAcquireLease(ticket.generation(), () -> {});
             }
             public void submit(InvocationTask task) {
                 long sequence = Long.parseLong(task.executionId());
@@ -1084,7 +1084,7 @@ public final class SchedulerSwitchBenchmark {
         @Override
         public DispatchOwnership tryAcquire(SchedulingTicket ticket) {
             DispatchOwnership lease = run.capacity.tryAcquireLease(ticket.generation(),
-                    releasedNanos -> run.engine.signal());
+                    () -> run.engine.signal());
             lastLease = lease;
             return lease;
         }

@@ -1,11 +1,12 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
-import it.unimib.datai.nanofaas.controlplane.offload.OffloadMeters;
+import it.unimib.datai.nanofaas.controlplaneapi.service.InvocationObservations;
+import it.unimib.datai.nanofaas.offloadapi.OffloadMeters;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationKind;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -15,9 +16,9 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
-import it.unimib.datai.nanofaas.controlplane.capacity.FunctionGeneration;
+import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
 import it.unimib.datai.nanofaas.controlplane.capacity.GenerationLifecycle;
-import it.unimib.datai.nanofaas.controlplane.offload.OffloadTrigger;
+import it.unimib.datai.nanofaas.offloadapi.OffloadTrigger;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.concurrent.atomic.AtomicLong;

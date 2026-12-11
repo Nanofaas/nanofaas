@@ -1,15 +1,17 @@
 package it.unimib.datai.nanofaas.modules.autoscaler;
 
+import it.unimib.datai.nanofaas.autoscalerapi.ScalingDecision;
+import it.unimib.datai.nanofaas.autoscalerapi.ScalingDecisions;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.MeterRegistry;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.ToDoubleFunction;
 
 /**
  * Publishes what the internal autoscaler decided, so a run can be explained afterwards.
@@ -24,62 +26,74 @@ import java.util.concurrent.atomic.AtomicLong;
  * Kubernetes reports only the clamped value, so "it wanted 6" and "it wanted 40" look
  * identical there. Here they do not.
  */
-public class ScalingDecisionMetrics {
+public class ScalingDecisionMetrics implements ScalingDecisions {
 
     private final MeterRegistry registry;
-    private final Map<String, Values> byFunction = new ConcurrentHashMap<>();
+    private final Map<String, Registration> byFunction = new ConcurrentHashMap<>();
 
     public ScalingDecisionMetrics(MeterRegistry registry) {
         this.registry = registry;
     }
 
-    /** Record a decision, registering the function's gauges on first sight. */
-    public void recordDecision(String functionName, ScalingDecision decision) {
-        Values values = byFunction.computeIfAbsent(functionName, this::register);
-        // Ratios are continuous; the gauges are integers, so the ratio is scaled by 1000
-        // rather than rounded away — at target 100 and 365 req/s it is 3.65, which would
-        // otherwise be reported as 3 or 4.
-        // A tiny valid target can push the scaled ratio past the int range, hence the long.
-        values.ratioMilli.set(Math.round(decision.maxRatio() * 1000));
-        values.recommended.set(decision.recommendedReplicas());
-        values.desired.set(decision.desiredReplicas());
-        values.limited.set(decision.limited() ? 1 : 0);
+    void register(String functionName) {
+        byFunction.computeIfAbsent(functionName, Registration::new);
+    }
+
+    Registration registration(String functionName) {
+        return byFunction.get(functionName);
+    }
+
+    /** Publishes only to the same registration that owned the scaling observation. */
+    void recordDecision(Registration observed, ScalingDecision decision) {
+        byFunction.computeIfPresent(observed.functionName, (name, current) -> {
+            if (current == observed) {
+                current.decision.set(decision);
+                if (current.meterIds.isEmpty()) {
+                    current.meterIds = registerMeters(name, current.decision);
+                }
+            }
+            return current;
+        });
+    }
+
+    @Override
+    public Optional<ScalingDecision> latest(String functionName) {
+        Registration current = byFunction.get(functionName);
+        return current == null ? Optional.empty() : Optional.ofNullable(current.decision.get());
     }
 
     public void remove(String functionName) {
-        Values values = byFunction.remove(functionName);
-        if (values != null) {
-            values.meterIds.forEach(registry::remove);
-        }
+        byFunction.computeIfPresent(functionName, (name, current) -> {
+            current.meterIds.forEach(registry::remove);
+            return null;
+        });
     }
 
-    private Values register(String functionName) {
-        List<Meter.Id> ids = new ArrayList<>();
-        AtomicInteger recommended = new AtomicInteger();
-        AtomicInteger desired = new AtomicInteger();
-        AtomicInteger limited = new AtomicInteger();
-        AtomicLong ratioMilli = new AtomicLong();
-
-        ids.add(gauge("function_scaling_recommended_replicas", recommended, functionName));
-        ids.add(gauge("function_scaling_desired_replicas", desired, functionName));
-        ids.add(gauge("function_scaling_limited", limited, functionName));
-        ids.add(Gauge.builder("function_scaling_ratio_milli", ratioMilli, AtomicLong::get)
-                .tag("function", functionName).register(registry).getId());
-
-        return new Values(recommended, desired, limited, ratioMilli, ids);
+    private List<Meter.Id> registerMeters(String functionName, AtomicReference<ScalingDecision> decision) {
+        return List.of(
+                gauge("function_scaling_recommended_replicas", decision, functionName, ScalingDecision::recommendedReplicas),
+                gauge("function_scaling_desired_replicas", decision, functionName, ScalingDecision::desiredReplicas),
+                gauge("function_scaling_limited", decision, functionName, value -> value.limited() ? 1 : 0),
+                gauge("function_scaling_ratio_milli", decision, functionName,
+                        value -> Math.round(value.maxRatio() * 1000)));
     }
 
-    private Meter.Id gauge(String name, AtomicInteger value, String functionName) {
-        return Gauge.builder(name, value, AtomicInteger::get)
+    private Meter.Id gauge(String name, AtomicReference<ScalingDecision> decision, String functionName,
+                           ToDoubleFunction<ScalingDecision> read) {
+        return Gauge.builder(name, decision, ref -> read.applyAsDouble(ref.get()))
                 .tag("function", functionName)
                 .register(registry)
                 .getId();
     }
 
-    private record Values(AtomicInteger recommended,
-                          AtomicInteger desired,
-                          AtomicInteger limited,
-                          AtomicLong ratioMilli,
-                          List<Meter.Id> meterIds) {
+    static final class Registration {
+        private final String functionName;
+        private final AtomicReference<ScalingDecision> decision = new AtomicReference<>();
+        // Registration and removal serialize on the function's map entry.
+        private List<Meter.Id> meterIds = List.of();
+
+        private Registration(String functionName) {
+            this.functionName = functionName;
+        }
     }
 }

@@ -2,12 +2,12 @@ package it.unimib.datai.nanofaas.modules.autoscaler;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
-import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentWakeUpControl;
-import it.unimib.datai.nanofaas.controlplane.registry.FunctionRegistrationListener;
-import it.unimib.datai.nanofaas.controlplane.registry.FunctionCatalogView;
-import it.unimib.datai.nanofaas.controlplane.registry.ManagedReplicaControl;
-import it.unimib.datai.nanofaas.controlplane.service.InvocationObservations;
-import it.unimib.datai.nanofaas.workloadmetrics.WorkloadMetricsSource;
+import it.unimib.datai.nanofaas.controlplaneapi.deployment.DeploymentWakeUpControl;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionRegistrationListener;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.ManagedReplicaControl;
+import it.unimib.datai.nanofaas.controlplaneapi.service.InvocationObservations;
+import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadMetricsSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigureAfter;
@@ -79,6 +79,7 @@ public class AutoscalerConfiguration {
             @Override
             public void onRegister(FunctionSpec spec) {
                 targetLoadMetrics.update(spec);
+                scalingDecisionMetrics.register(spec.name());
             }
 
             @Override

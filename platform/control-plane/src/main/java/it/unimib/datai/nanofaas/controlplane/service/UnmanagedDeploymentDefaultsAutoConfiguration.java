@@ -3,8 +3,9 @@ package it.unimib.datai.nanofaas.controlplane.service;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentProviderResolver;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentReadiness;
-import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentWakeUpControl;
+import it.unimib.datai.nanofaas.controlplaneapi.deployment.DeploymentWakeUpControl;
 import it.unimib.datai.nanofaas.controlplane.deployment.ReplicaStatusSnapshot;
+import it.unimib.datai.nanofaas.controlplane.deployment.UnprotectedDeploymentWakeUpControl;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionOperationLocks;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionRegistry;
 import it.unimib.datai.nanofaas.controlplane.registry.ManagedDeploymentCoordinator;
@@ -54,7 +55,7 @@ public class UnmanagedDeploymentDefaultsAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(DeploymentWakeUpControl.class)
     public DeploymentWakeUpControl unprotectedDeploymentWakeUpControl() {
-        return DeploymentWakeUpControl.unprotected();
+        return UnprotectedDeploymentWakeUpControl.INSTANCE;
     }
 
     @Bean

@@ -3,7 +3,7 @@ package it.unimib.datai.nanofaas.modules.autoscaler;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import it.unimib.datai.nanofaas.common.model.ScalingMetric;
-import it.unimib.datai.nanofaas.workloadmetrics.WorkloadMetricsSource;
+import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadMetricsSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigureAfter;
@@ -33,7 +33,7 @@ class ScalingMetricsReaderTest {
     private WorkloadMetricsSource scalingMetricsSource;
 
     @Mock
-    private it.unimib.datai.nanofaas.controlplane.service.InvocationObservations observations;
+    private it.unimib.datai.nanofaas.controlplaneapi.service.InvocationObservations observations;
 
     private ScalingMetricsReader reader;
 

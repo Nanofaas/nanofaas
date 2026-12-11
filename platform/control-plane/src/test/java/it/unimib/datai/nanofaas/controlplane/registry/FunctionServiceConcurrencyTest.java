@@ -1,11 +1,13 @@
 package it.unimib.datai.nanofaas.controlplane.registry;
 
+import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionRegistrationListener;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentProperties;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentProviderResolver;
-import it.unimib.datai.nanofaas.controlplane.deployment.ManagedDeploymentProvider;
-import it.unimib.datai.nanofaas.controlplane.deployment.ProvisionResult;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult;
 import jakarta.validation.Validation;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -43,7 +45,7 @@ class FunctionServiceConcurrencyTest {
         functionService = RegistryFixtures.functionService(
                 registry,
                 defaults,
-                ImageValidator.noOp(),
+                _ -> { },
                 List.of(),
                 new DeploymentProviderResolver(List.of(), new DeploymentProperties(null))
         );
@@ -160,7 +162,7 @@ class FunctionServiceConcurrencyTest {
         FunctionService localService = RegistryFixtures.functionService(
                 localRegistry,
                 defaults,
-                ImageValidator.noOp(),
+                _ -> { },
                 List.of(),
                 resolver(localProvider)
         );
@@ -213,7 +215,7 @@ class FunctionServiceConcurrencyTest {
         FunctionService localService = RegistryFixtures.functionService(
                 localRegistry,
                 defaults,
-                ImageValidator.noOp(),
+                _ -> { },
                 List.of(),
                 resolver(localProvider)
         );
@@ -267,7 +269,7 @@ class FunctionServiceConcurrencyTest {
         FunctionService localService = RegistryFixtures.functionService(
                 localRegistry,
                 defaults,
-                ImageValidator.noOp(),
+                _ -> { },
                 List.of(listener),
                 resolver(localProvider)
         );
@@ -326,7 +328,7 @@ class FunctionServiceConcurrencyTest {
         FunctionService localService = RegistryFixtures.functionService(
                 localRegistry,
                 defaults,
-                ImageValidator.noOp(),
+                _ -> { },
                 List.of(listener),
                 resolver(localProvider)
         );
@@ -385,7 +387,7 @@ class FunctionServiceConcurrencyTest {
         FunctionService localService = RegistryFixtures.functionService(
                 localRegistry,
                 defaults,
-                ImageValidator.noOp(),
+                _ -> { },
                 List.of(listener),
                 resolver(localProvider)
         );
@@ -454,7 +456,7 @@ class FunctionServiceConcurrencyTest {
             }
         };
         FunctionService localService = RegistryFixtures.functionService(localRegistry,
-                new FunctionDefaults(30000, 4, 100, 3), ImageValidator.noOp(), List.of(listener),
+                new FunctionDefaults(30000, 4, 100, 3), _ -> { }, List.of(listener),
                 new DeploymentProviderResolver(List.of(), new DeploymentProperties(null)));
         assertThat(localService.register(a)).isPresent();
 

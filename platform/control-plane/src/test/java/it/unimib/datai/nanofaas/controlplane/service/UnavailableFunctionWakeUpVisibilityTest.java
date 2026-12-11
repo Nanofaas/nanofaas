@@ -11,18 +11,18 @@ import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentProperties;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentProviderResolver;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentWakeUpCoordinator;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentWakeUpProperties;
-import it.unimib.datai.nanofaas.controlplane.deployment.ManagedDeploymentProvider;
-import it.unimib.datai.nanofaas.controlplane.deployment.ProvisionResult;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionCatalog;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionCatalogProperties;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionDefaults;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionRegistry;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionService;
-import it.unimib.datai.nanofaas.controlplane.registry.ImageValidator;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ImageValidator;
 import it.unimib.datai.nanofaas.controlplane.registry.ManagedDeploymentCoordinator;
-import it.unimib.datai.nanofaas.controlplane.registry.RegisteredFunction;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationKind;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import jakarta.validation.Validation;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -59,7 +59,7 @@ class UnavailableFunctionWakeUpVisibilityTest {
         when(provider.supports(any())).thenReturn(true);
         when(provider.provision(any())).thenReturn(new ProvisionResult("http://fn/invoke", "k8s"));
         FunctionService service = RegistryFixtures.functionService(
-                registry, new FunctionDefaults(1_000, 1, 10, 0), ImageValidator.noOp(), List.of(),
+                registry, new FunctionDefaults(1_000, 1, 10, 0), _ -> { }, List.of(),
                 new DeploymentProviderResolver(List.of(provider), new DeploymentProperties(null)));
         FunctionSpec function = function();
         service.register(function);

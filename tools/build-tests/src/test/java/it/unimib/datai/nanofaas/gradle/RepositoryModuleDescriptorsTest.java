@@ -3,64 +3,122 @@ package it.unimib.datai.nanofaas.gradle;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class RepositoryModuleDescriptorsTest {
 
+    /** Selectable modules: descriptor ID to its directory under {@code platform/modules}. */
+    private static final Map<String, String> MODULES = Map.ofEntries(
+            Map.entry("async-queue", "async-queue"),
+            Map.entry("autoscaler", "autoscaler"),
+            Map.entry("build-metadata", "build-metadata"),
+            Map.entry("concurrency-control", "concurrency-control"),
+            Map.entry("container-deployment-provider", "deployment-provider/container"),
+            Map.entry("containerd-deployment-provider", "deployment-provider/containerd"),
+            Map.entry("forecasting", "forecasting"),
+            Map.entry("forecasting-wasm", "forecasting-wasm"),
+            Map.entry("k8s-deployment-provider", "deployment-provider/k8s"),
+            Map.entry("offload", "offload"),
+            Map.entry("p2p-discovery", "p2p-discovery"),
+            Map.entry("runtime-config", "runtime-config"),
+            Map.entry("sync-queue", "sync-queue"));
+
+    /** Structural projects and the APIs for the mandatory host and provider family. */
+    private static final Map<String, String> PLATFORM_PROJECTS = Map.of(
+            ":common", "shared/java/common",
+            ":logging-runtime", "shared/java/logging-runtime",
+            ":control-plane-api", "platform/control-plane/api",
+            ":execution-runtime", "platform/modules/execution-runtime",
+            ":execution-runtime-api", "platform/modules/execution-runtime/api",
+            ":container-deployment-runtime", "platform/modules/deployment-provider/container-runtime",
+            ":deployment-provider-api", "platform/modules/deployment-provider/api");
+
+    private static final Pattern PROJECT_DIR =
+            Pattern.compile("project\\('([^']+)'\\)\\.projectDir = file\\('([^']+)'\\)");
+
     @Test
-    void everyImmediateGradleModuleHasExactlyOneValidDescriptor() throws IOException {
+    void descriptorsFormTheExpectedModuleMap() throws IOException {
         Path modulesRoot = repositoryRoot().resolve("platform/modules");
-        List<Path> moduleDirectories;
-        try (var directories = Files.list(modulesRoot)) {
-            moduleDirectories = directories.filter(Files::isDirectory)
-                    .filter(this::isGradleProject)
-                    .sorted()
-                    .toList();
+        Set<Path> discovered = discoveredDescriptors(modulesRoot);
+        Map<String, String> found = new TreeMap<>();
+        Map<String, ModuleDescriptor> descriptors = new TreeMap<>();
+        for (Path file : discovered) {
+            ModuleDescriptor descriptor = new ModuleDescriptorReader().read(file);
+            assertThat(descriptor.schemaVersion()).as(file.toString()).isEqualTo(1);
+            String directory = modulesRoot.relativize(file.getParent()).toString().replace('\\', '/');
+            assertThat(found.put(descriptor.id(), directory)).as("duplicate id " + descriptor.id()).isNull();
+            descriptors.put(descriptor.id(), descriptor);
         }
-        List<ModuleDescriptor> descriptors = new ArrayList<>();
-        for (Path moduleDirectory : moduleDirectories) {
-            try (var files = Files.list(moduleDirectory)) {
-                assertThat(files.filter(file -> file.getFileName().toString().equals("module.properties")).count())
-                        .as(moduleDirectory.toString()).isEqualTo(1);
-            }
-            ModuleDescriptor descriptor = new ModuleDescriptorReader()
-                    .read(moduleDirectory.resolve("module.properties"));
-            assertThat(descriptor.schemaVersion()).isEqualTo(1);
-            assertThat(descriptor.id()).isEqualTo(moduleDirectory.getFileName().toString());
-            descriptors.add(descriptor);
+
+        assertThat(found).isEqualTo(new TreeMap<>(MODULES));
+        // A descriptor that discovery cannot reach (under api/, beside no build file) is a mistake;
+        // build output and source fixtures are not part of the layout.
+        try (Stream<Path> all = Files.walk(modulesRoot)) {
+            Set<Path> everyDescriptor = all
+                    .filter(path -> path.getFileName().toString().equals("module.properties"))
+                    .filter(path -> !modulesRoot.relativize(path).toString().matches("(.*/)?(build|src)/.*"))
+                    .collect(java.util.stream.Collectors.toCollection(TreeSet::new));
+            assertThat(everyDescriptor).isEqualTo(discovered);
         }
-        Set<String> moduleIds = descriptors.stream().map(ModuleDescriptor::id).collect(Collectors.toSet());
-
-        assertThat(moduleIds).containsExactlyInAnyOrder(
-                "async-queue", "autoscaler", "build-metadata", "concurrency-control", "forecasting", "forecasting-wasm",
-                "container-deployment-provider", "containerd-deployment-provider", "k8s-deployment-provider", "offload",
-                "p2p-discovery", "runtime-config", "sync-queue");
-
-        for (ModuleDescriptor descriptor : descriptors) {
-            java.util.stream.Stream.of(
-                            descriptor.strongRequirements(), descriptor.oneOfRequirements(),
+        for (ModuleDescriptor descriptor : descriptors.values()) {
+            Stream.of(descriptor.strongRequirements(), descriptor.oneOfRequirements(),
                             descriptor.weakRequirements(), descriptor.conflicts())
                     .flatMap(java.util.Collection::stream)
-                    .forEach(reference -> assertThat(moduleIds).contains(reference));
+                    .forEach(reference -> assertThat(MODULES).containsKey(reference));
         }
     }
 
     @Test
-    void deploymentProvidersHaveOneDefaultAndSymmetricConflicts() throws IOException {
+    void structuralProjectsAreRegisteredBySettingsAndCarryNoDescriptor() throws IOException {
+        Path root = repositoryRoot();
+        Map<String, String> registered = new TreeMap<>();
+        var matcher = PROJECT_DIR.matcher(Files.readString(root.resolve("settings.gradle")));
+        while (matcher.find()) {
+            registered.put(matcher.group(1), matcher.group(2));
+        }
+
+        Map<String, String> structural = new TreeMap<>(PLATFORM_PROJECTS);
+        MODULES.forEach((id, directory) -> {
+            if (!directory.startsWith("deployment-provider/")) {
+                String api = id.equals("p2p-discovery") ? ":p2p-api" : ":" + id + "-api";
+                structural.put(api, "platform/modules/" + directory + "/api");
+            }
+        });
+        assertThat(registered).containsAllEntriesOf(structural);
+        var actualApis = registered.keySet().stream().filter(path -> path.endsWith("-api")).toList();
+        var expectedApis = structural.keySet().stream().filter(path -> path.endsWith("-api")).toList();
+        assertThat(expectedApis).hasSize(13);
+        assertThat(actualApis).containsExactlyInAnyOrderElementsOf(expectedApis);
+        for (String directory : structural.values()) {
+            Path project = root.resolve(directory);
+            assertThat(isGradleProject(project)).as(directory).isTrue();
+            assertThat(project.resolve("module.properties")).as(directory).doesNotExist();
+        }
+        // The deployment family is a container: a README, no build file, no descriptor.
+        Path family = root.resolve("platform/modules/deployment-provider");
+        assertThat(family.resolve("README.md")).isRegularFile();
+        assertThat(isGradleProject(family)).isFalse();
+        assertThat(family.resolve("module.properties")).doesNotExist();
+    }
+
+    @Test
+    void deploymentProvidersHaveOneDefaultAndSymmetricConflicts() {
         Path modulesRoot = repositoryRoot().resolve("platform/modules");
-        ModuleDescriptor k8s = new ModuleDescriptorReader()
-                .read(modulesRoot.resolve("k8s-deployment-provider/module.properties"));
-        ModuleDescriptor container = new ModuleDescriptorReader()
-                .read(modulesRoot.resolve("container-deployment-provider/module.properties"));
-        ModuleDescriptor containerd = new ModuleDescriptorReader()
-                .read(modulesRoot.resolve("containerd-deployment-provider/module.properties"));
+        ModuleDescriptor k8s = read(modulesRoot, "k8s-deployment-provider");
+        ModuleDescriptor container = read(modulesRoot, "container-deployment-provider");
+        ModuleDescriptor containerd = read(modulesRoot, "containerd-deployment-provider");
 
         assertThat(k8s.defaultEnabled()).isTrue();
         assertThat(container.defaultEnabled()).isFalse();
@@ -70,12 +128,42 @@ class RepositoryModuleDescriptorsTest {
         assertThat(containerd.conflicts()).containsExactly("container-deployment-provider", "k8s-deployment-provider");
     }
 
-    private boolean isGradleProject(Path path) {
+    private static ModuleDescriptor read(Path modulesRoot, String id) {
+        return new ModuleDescriptorReader().read(modulesRoot.resolve(MODULES.get(id)).resolve("module.properties"));
+    }
+
+    /**
+     * The plugin's discovery rules: descend through containers (no build file), read a project's root
+     * descriptor and stop there; skip build output, sources, hidden directories and links.
+     */
+    private static Set<Path> discoveredDescriptors(Path modulesRoot) throws IOException {
+        Set<Path> files = new TreeSet<>();
+        Files.walkFileTree(modulesRoot, new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
+                String name = dir.getFileName().toString();
+                if (!dir.equals(modulesRoot)
+                        && (name.startsWith(".") || name.equals("build") || name.equals("src"))) {
+                    return FileVisitResult.SKIP_SUBTREE;
+                }
+                if (!isGradleProject(dir)) {
+                    return FileVisitResult.CONTINUE;
+                }
+                if (Files.isRegularFile(dir.resolve("module.properties"))) {
+                    files.add(dir.resolve("module.properties"));
+                }
+                return FileVisitResult.SKIP_SUBTREE;
+            }
+        });
+        return files;
+    }
+
+    private static boolean isGradleProject(Path path) {
         return Files.isRegularFile(path.resolve("build.gradle"))
                 || Files.isRegularFile(path.resolve("build.gradle.kts"));
     }
 
-    private Path repositoryRoot() {
+    private static Path repositoryRoot() {
         Path current = Path.of(System.getProperty("user.dir")).toAbsolutePath();
         for (int i = 0; i < 4; i++) {
             if (Files.isDirectory(current.resolve("platform/modules"))) {

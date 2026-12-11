@@ -2,7 +2,7 @@ package it.unimib.datai.nanofaas.controlplane.architecture;
 
 import it.unimib.datai.nanofaas.controlplane.api.FunctionController;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
-import it.unimib.datai.nanofaas.controlplane.registry.FunctionCatalogView;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -16,7 +16,8 @@ class CoreArchitectureSourceTest {
     @ParameterizedTest
     @CsvSource({
             "file:/repo/platform/control-plane/build/classes/java/main/a/B.class, file:/repo/platform/control-plane/build/classes/java/main/, true",
-            "file:/repo/platform/libs/control-plane-spi/build/classes/java/main/a/B.class, file:/repo/platform/libs/control-plane-spi/build/classes/java/main/, true",
+            "file:/repo/platform/control-plane/api/build/classes/java/main/a/B.class, file:/repo/platform/control-plane/api/build/classes/java/main/, true",
+            "file:/repo/platform/control-plane/api/build/classes/java/main/a/B.class, file:/repo/platform/control-plane/build/classes/java/main/, false",
             "file:/repo%20copy/core/a/B.class, file:/repo%20copy/core/, true",
             "jar:file:/repo%20copy/spi.jar!/a/B.class, file:/repo%20copy/spi.jar, true",
             "jar:file:/repo/runtime.jar!/a/B.class, file:/repo/runtime.jar, true",

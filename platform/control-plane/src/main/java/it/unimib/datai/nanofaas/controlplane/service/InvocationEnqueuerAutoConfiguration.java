@@ -1,7 +1,10 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplaneapi.service.InvocationEnqueuer;
+import it.unimib.datai.nanofaas.controlplaneapi.service.RetryScheduler;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
-import it.unimib.datai.nanofaas.controlplane.scheduler.SchedulerLifecycleSupport;
+import it.unimib.datai.nanofaas.controlplane.scheduler.BoundedSchedulerExecutors;
+import it.unimib.datai.nanofaas.controlplaneapi.scheduler.SchedulerExecutors;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigureOrder;
@@ -22,6 +25,10 @@ import org.springframework.core.Ordered;
  * context with {@code NoUniqueBeanDefinitionException}, and meanwhile every queue profile
  * carried a dead retry pool with a destroy method.
  *
+ * <p>It also publishes the default {@link SchedulerExecutors} ({@link BoundedSchedulerExecutors}),
+ * the core service that creates the bounded executors scheduler-owned components use, for the
+ * same reason: a module that publishes its own wins, and without one the core still has it.
+ *
  * <p>Ordering last, rather than naming the known modules in {@code afterName}, keeps this
  * general: a queue module added later needs no change here.
  */
@@ -36,7 +43,15 @@ public class InvocationEnqueuerAutoConfiguration {
     /** No initial queue or async capability when a provider only offers retries. */
     @Bean
     @ConditionalOnMissingBean(InvocationEnqueuer.class)
-    InvocationEnqueuer invocationAdmission() { return InvocationEnqueuer.noOp(); }
+    InvocationEnqueuer invocationAdmission() { return NoOpInvocationEnqueuer.INSTANCE; }
+
+    /**
+     * The default pool factory for scheduler-owned executors, also without any module selected.
+     * Ordered last like the rest of this class, so a module that publishes its own wins.
+     */
+    @Bean
+    @ConditionalOnMissingBean(SchedulerExecutors.class)
+    SchedulerExecutors schedulerExecutors() { return new BoundedSchedulerExecutors(); }
 
     /**
      * Resolve dispatch lazily: the completion handler itself consumes RetryScheduler.
@@ -46,7 +61,8 @@ public class InvocationEnqueuerAutoConfiguration {
     @ConditionalOnMissingBean(RetryScheduler.class)
     ExecutorBackedInvocationEnqueuer invocationEnqueuer(ObjectProvider<ExecutionCompletionHandler> completionHandler,
                                                        FunctionCapacityRegistry capacityRegistry,
-                                                       it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore executions) {
+                                                       it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore executions,
+                                                       SchedulerExecutors schedulerExecutors) {
         var timer = new java.util.concurrent.ScheduledThreadPoolExecutor(1,
                 Thread.ofPlatform().daemon(true).name("nanofaas-core-retry-timer").factory());
         timer.setRemoveOnCancelPolicy(true);
@@ -54,7 +70,7 @@ public class InvocationEnqueuerAutoConfiguration {
         return new ExecutorBackedInvocationEnqueuer(
                 task -> completionHandler.getObject().dispatch(task),
                 capacityRegistry,
-                SchedulerLifecycleSupport.newBoundedExecutor(
+                schedulerExecutors.newBoundedExecutor(
                         "nanofaas-core-retry", RETRY_POOL_CORE_SIZE, RETRY_POOL_MAX_SIZE, RETRY_POOL_QUEUE_CAPACITY),
                 timer, RETRY_POOL_MAX_SIZE + RETRY_POOL_QUEUE_CAPACITY, java.time.Clock.systemUTC(), executions);
     }

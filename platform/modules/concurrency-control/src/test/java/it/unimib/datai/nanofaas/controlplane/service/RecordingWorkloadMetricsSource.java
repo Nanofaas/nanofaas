@@ -1,7 +1,7 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
-import it.unimib.datai.nanofaas.workloadmetrics.WorkloadCapacityController;
-import it.unimib.datai.nanofaas.workloadmetrics.WorkloadMetricsSource;
+import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadCapacityController;
+import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadMetricsSource;
 
 public interface RecordingWorkloadMetricsSource extends WorkloadMetricsSource, WorkloadCapacityController {
     void setEffectiveConcurrency(String functionName, int value);

@@ -1,6 +1,6 @@
 package it.unimib.datai.nanofaas.modules.forecasting;
 
-import it.unimib.datai.nanofaas.controlplane.config.RuntimeConfigExtension;
+import it.unimib.datai.nanofaas.runtimeconfigapi.RuntimeConfigExtension;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;

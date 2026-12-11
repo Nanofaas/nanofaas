@@ -1,26 +1,32 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
-import it.unimib.datai.nanofaas.controlplane.capacity.CapacityView;
-import it.unimib.datai.nanofaas.controlplane.capacity.DispatchCapacity;
-import it.unimib.datai.nanofaas.controlplane.capacity.DispatchOwnership;
-import it.unimib.datai.nanofaas.controlplane.capacity.FunctionGeneration;
+import it.unimib.datai.nanofaas.controlplaneapi.capacity.CapacityView;
+import it.unimib.datai.nanofaas.controlplaneapi.capacity.DispatchCapacity;
+import it.unimib.datai.nanofaas.executionruntimeapi.DispatchOwnership;
+import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
 import it.unimib.datai.nanofaas.controlplane.config.SchedulerProperties;
-import it.unimib.datai.nanofaas.controlplane.registry.FunctionRegistrationListener;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationDispatch;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
-import it.unimib.datai.nanofaas.controlplane.scheduler.QueueLifecycle;
-import it.unimib.datai.nanofaas.controlplane.scheduler.SchedulerControl;
-import it.unimib.datai.nanofaas.controlplane.scheduler.SchedulingStrategy;
-import it.unimib.datai.nanofaas.controlplane.scheduler.SchedulingTicket;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionRegistrationListener;
+import it.unimib.datai.nanofaas.controlplaneapi.scheduler.InvocationDispatch;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
+import it.unimib.datai.nanofaas.controlplaneapi.scheduler.QueueLifecycle;
+import it.unimib.datai.nanofaas.executionruntimeapi.SchedulerControl;
+import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
+import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingTicket;
 import it.unimib.datai.nanofaas.controlplane.service.EngineInvocationEnqueuer.AdmissionProfile;
 import it.unimib.datai.nanofaas.execution.EngineDispatch;
 import it.unimib.datai.nanofaas.execution.EngineReadiness;
 import it.unimib.datai.nanofaas.execution.PendingWorkStore;
 import it.unimib.datai.nanofaas.execution.SchedulerEngine;
 import it.unimib.datai.nanofaas.execution.StrategyRegistry;
-import it.unimib.datai.nanofaas.workloadmetrics.WorkloadCapacityController;
-import it.unimib.datai.nanofaas.workloadmetrics.WorkloadMetricsBinder;
+import it.unimib.datai.nanofaas.execution.admission.SyncQueueAdmissionController;
+import it.unimib.datai.nanofaas.execution.admission.WaitEstimator;
+import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueAdmissionMetrics;
+import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueConfigSource;
+import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueDepth;
+import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueEngineSettings;
+import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadCapacityController;
+import it.unimib.datai.nanofaas.controlplane.metrics.WorkloadMetricsBinder;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -28,12 +34,12 @@ import io.micrometer.core.instrument.Timer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfigureAfter;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.core.env.Environment;
 
 import java.time.Clock;
@@ -41,7 +47,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -137,12 +146,66 @@ public class SchedulerConfiguration {
 
     @Bean
     public PendingWorkStore pendingWorkStore(AdmissionProfile profile,
-            @Qualifier("syncQueueMaxDepth") ObjectProvider<Integer> syncQueueMaxDepth) {
-        Integer configured = syncQueueMaxDepth.getIfAvailable();
+            ObjectProvider<SyncQueueEngineSettings> syncSettings) {
+        SyncQueueEngineSettings configured = syncSettings.getIfAvailable();
         int maxPending = profile == AdmissionProfile.SYNC_QUEUE && configured != null
-                ? configured
+                ? configured.maxDepth()
                 : DEFAULT_MAX_PENDING;
         return new PendingWorkStore(maxPending);
+    }
+
+    @Bean
+    @ConditionalOnBean(SyncQueueEngineSettings.class)
+    SyncQueueDepth syncQueueDepth(PendingWorkStore store, AdmissionProfile profile) {
+        return new SyncQueueDepth() {
+            @Override
+            public int total() {
+                return profile == AdmissionProfile.SYNC_QUEUE ? store.reservedCount() : 0;
+            }
+
+            @Override
+            public int forFunction(String functionName) {
+                return profile == AdmissionProfile.SYNC_QUEUE ? store.reservedCount(functionName) : 0;
+            }
+        };
+    }
+
+    @Bean
+    @ConditionalOnBean(SyncQueueEngineSettings.class)
+    WaitEstimator syncQueueWaitEstimator(SyncQueueEngineSettings settings) {
+        return new WaitEstimator(settings.throughputWindow(), settings.perFunctionMinSamples());
+    }
+
+    @Bean
+    @ConditionalOnBean(SyncQueueEngineSettings.class)
+    SyncQueueAdmissionController syncQueueAdmissionController(SyncQueueConfigSource configSource,
+            SyncQueueEngineSettings settings, WaitEstimator estimator) {
+        return new SyncQueueAdmissionController(configSource, settings.maxDepth(), estimator);
+    }
+
+    @Bean(destroyMethod = "shutdown")
+    @ConditionalOnBean(SyncQueueEngineSettings.class)
+    @SuppressWarnings("FutureReturnValueIgnored")
+    ScheduledExecutorService syncQueueEstimatorMaintenance(WaitEstimator estimator) {
+        var executor = Executors.newSingleThreadScheduledExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "nanofaas-sync-queue-estimator-maintenance");
+            thread.setDaemon(true);
+            return thread;
+        });
+        executor.scheduleWithFixedDelay(() -> estimator.maintain(Instant.now()),
+                500L, 500L, TimeUnit.MILLISECONDS);
+        return executor;
+    }
+
+    @Bean
+    @Primary
+    @ConditionalOnBean(SyncQueueEngineSettings.class)
+    EngineSyncQueueGateway engineSyncQueueGateway(SyncQueueConfigSource configSource,
+            SyncQueueAdmissionController controller, WaitEstimator estimator,
+            ObjectProvider<SchedulerEngine> engine, PendingWorkStore store, DispatchCapacity capacity,
+            LongSupplier sequence, AdmissionProfile profile, SyncQueueAdmissionMetrics metrics) {
+        return new EngineSyncQueueGateway(configSource, controller, estimator, engine, store, capacity,
+                sequence, profile, metrics::admitted, metrics::rejected);
     }
 
     /**

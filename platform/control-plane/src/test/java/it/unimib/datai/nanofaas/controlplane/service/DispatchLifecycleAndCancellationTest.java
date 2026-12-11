@@ -18,8 +18,8 @@ import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionState;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
 import it.unimib.datai.nanofaas.controlplane.execution.IdempotencyStore;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationKind;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
@@ -129,7 +129,7 @@ class DispatchLifecycleAndCancellationTest {
         ExecutionStore store = ExecutionFixtures.store();
         FunctionCapacityRegistry capacity = new FunctionCapacityRegistry();
         Metrics metrics = new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry());
-        ExecutorService retryExecutor = it.unimib.datai.nanofaas.controlplane.scheduler.SchedulerLifecycleSupport
+        ExecutorService retryExecutor = new it.unimib.datai.nanofaas.controlplane.scheduler.BoundedSchedulerExecutors()
                 .newBoundedExecutor("test-retry-held-slot", 2, 4, 32);
 
         AtomicInteger dispatches = new AtomicInteger();

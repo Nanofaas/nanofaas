@@ -55,9 +55,9 @@ class InvokeControllerTest {
             server.start();
             var spec=new it.unimib.datai.nanofaas.common.model.FunctionSpec("echo","image",List.of(),Map.of(),null,
                     5000,1,10,0,server.url("/invoke").toString(),it.unimib.datai.nanofaas.common.model.ExecutionMode.EXTERNAL,null,null,null);
-            var task=new it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask("env-exec-id","echo",spec,
+            var task=new it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask("env-exec-id","echo",spec,
                     new InvocationRequest("p",Map.of()),null,null,java.time.Instant.now(),1,
-                    it.unimib.datai.nanofaas.controlplane.scheduler.InvocationKind.SYNC);
+                    it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind.SYNC);
             var answer=new it.unimib.datai.nanofaas.controlplane.dispatch.ExternalDispatcher(
                     org.springframework.web.reactive.function.client.WebClient.create()).dispatch(task).get(5,TimeUnit.SECONDS).result();
             assertTrue(answer.success());assertEquals(callback.getValue().output().asText(),answer.output());

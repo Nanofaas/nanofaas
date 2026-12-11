@@ -66,8 +66,8 @@ conclusion (`function_e2e_latency_ms`) like any other terminal path.
 
 ## Notes
 
-- Publishes the same common workload metrics as `async-queue` through the
-  shared `workload-metrics` library; the two queue modules are alternatives.
+- The core publishes shared workload gauges for both queue strategies. This module
+  publishes sync-specific depth, capacity and admission meters through `:sync-queue-api`.
 - Test tip: `ControlPlaneApiTest`-style tests need `sync-queue.enabled=false` —
   with no throughput history the admission controller rejects with `est_wait`,
   causing false 429s.

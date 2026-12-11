@@ -1,5 +1,9 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplaneapi.service.RetryScheduler;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
+import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchFixtures;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
@@ -10,8 +14,7 @@ import it.unimib.datai.nanofaas.controlplane.config.ExecutionStoreProperties;
 import it.unimib.datai.nanofaas.controlplane.config.RetryProperties;
 import it.unimib.datai.nanofaas.controlplane.dispatch.*;
 import it.unimib.datai.nanofaas.controlplane.execution.*;
-import it.unimib.datai.nanofaas.controlplane.scheduler.*;
-import it.unimib.datai.nanofaas.controlplane.sync.SyncQueueConfigSource;
+import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueConfigSource;
 import it.unimib.datai.nanofaas.execution.*;
 import it.unimib.datai.nanofaas.execution.admission.*;
 import okhttp3.mockwebserver.*;
@@ -123,7 +126,7 @@ class RetryBackoffIntegrationTest {
             var metrics = new Metrics(f.meters, new FunctionCapacityRegistry());
             var keys = ExecutionFixtures.keysOf(f.store);
             var runtime = TestWaiterCapacity.runtime(f.store, keys, metrics, f.capacity, "fn");
-            var coordinator = new ReactiveInvocationCoordinator(InvocationEnqueuer.noOp(), metrics,
+            var coordinator = new ReactiveInvocationCoordinator(NoOpInvocationEnqueuer.INSTANCE, metrics,
                     null, null, f.handler, new InvocationResponseMapper(), runtime.waiters());
             var spec = f.task.functionSpec();
             var request = new InvocationRequest("keyed payload", null);

@@ -1,6 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
-import it.unimib.datai.nanofaas.controlplane.capacity.AdmissionLimitsControl;
+import it.unimib.datai.nanofaas.controlplaneapi.capacity.AdmissionLimitsControl;
 import it.unimib.datai.nanofaas.controlplane.capacity.InvocationCapacity;
 import it.unimib.datai.nanofaas.controlplane.capacity.ResourceQuota;
 import it.unimib.datai.nanofaas.controlplane.capacity.WaiterCapacity;

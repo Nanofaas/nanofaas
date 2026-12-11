@@ -2,20 +2,21 @@ package it.unimib.datai.nanofaas.modules.concurrencycontrol;
 
 import it.unimib.datai.nanofaas.common.model.ConcurrencyControlMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
-import it.unimib.datai.nanofaas.controlplane.capacity.FunctionGeneration;
-import it.unimib.datai.nanofaas.controlplane.deployment.ManagedDeploymentTarget;
-import it.unimib.datai.nanofaas.controlplane.deployment.ReplicaObservation;
-import it.unimib.datai.nanofaas.controlplane.registry.FunctionCatalogView;
-import it.unimib.datai.nanofaas.controlplane.registry.ManagedReplicaControl;
-import it.unimib.datai.nanofaas.controlplane.registry.RegisteredFunction;
-import it.unimib.datai.nanofaas.controlplane.scheduler.SchedulerLifecycleSupport;
-import it.unimib.datai.nanofaas.controlplane.service.InvocationObservations;
+import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
+import it.unimib.datai.nanofaas.controlplaneapi.deployment.ManagedDeploymentTarget;
+import it.unimib.datai.nanofaas.controlplaneapi.deployment.ReplicaObservation;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.ManagedReplicaControl;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
+import it.unimib.datai.nanofaas.controlplaneapi.scheduler.SchedulerExecutors;
+import it.unimib.datai.nanofaas.controlplaneapi.service.InvocationObservations;
+import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadCapacityController;
+import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadMetricsSource;
 import it.unimib.datai.nanofaas.forecastingapi.HoltUpdate;
-import it.unimib.datai.nanofaas.workloadmetrics.WorkloadCapacityController;
-import it.unimib.datai.nanofaas.workloadmetrics.WorkloadMetricsSource;
 import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.concurrent.Executors;
@@ -34,7 +35,7 @@ import org.springframework.context.SmartLifecycle;
  * external HPA) still gets a governed concurrency limit.</p>
  */
 @SuppressWarnings("FutureReturnValueIgnored") // Lifecycle shutdown owns the periodic task.
-public class ConcurrencyGovernor implements SmartLifecycle {
+public final class ConcurrencyGovernor implements SmartLifecycle {
     private static final Logger log = LoggerFactory.getLogger(ConcurrencyGovernor.class);
 
     private final FunctionCatalogView registry;
@@ -49,6 +50,7 @@ public class ConcurrencyGovernor implements SmartLifecycle {
     private final BudgetedConcurrencyController budgetedController;
     private final SojournConcurrencyController sojournController;
     private final InstantSource clock;
+    private final SchedulerExecutors schedulerExecutors;
     private final AtomicBoolean running = new AtomicBoolean(false);
     private ScheduledExecutorService executor;
 
@@ -64,11 +66,12 @@ public class ConcurrencyGovernor implements SmartLifecycle {
                                WorkloadMetricsSource metricsSource,
                                WorkloadCapacityController capacityController,
                                ConcurrencyControlMetrics concurrencyMetrics,
+                               SchedulerExecutors schedulerExecutors,
                                HoltUpdate holt) {
         this(registry, metrics,
                 new ConcurrencyControllers(coordinator, new BudgetedConcurrencyController(), holt),
                 properties, deploymentCoordinator, metricsSource, capacityController, concurrencyMetrics,
-                InstantSource.system());
+                InstantSource.system(), schedulerExecutors);
     }
 
     /**
@@ -96,7 +99,8 @@ public class ConcurrencyGovernor implements SmartLifecycle {
                                WorkloadMetricsSource metricsSource,
                                WorkloadCapacityController capacityController,
                                ConcurrencyControlMetrics concurrencyMetrics,
-                               InstantSource clock) {
+                               InstantSource clock,
+                               SchedulerExecutors schedulerExecutors) {
         this.registry = registry;
         this.metrics = metrics;
         this.coordinator = controllers.perFunction();
@@ -108,6 +112,7 @@ public class ConcurrencyGovernor implements SmartLifecycle {
         this.capacityController = capacityController;
         this.concurrencyMetrics = concurrencyMetrics;
         this.clock = clock;
+        this.schedulerExecutors = Objects.requireNonNull(schedulerExecutors, "schedulerExecutors");
     }
 
     @Override
@@ -127,7 +132,7 @@ public class ConcurrencyGovernor implements SmartLifecycle {
     @Override
     public void stop() {
         if (running.compareAndSet(true, false)) {
-            SchedulerLifecycleSupport.shutdownExecutor(executor, log, "ConcurrencyGovernor");
+            schedulerExecutors.shutdown(executor, log, "ConcurrencyGovernor");
         }
     }
 

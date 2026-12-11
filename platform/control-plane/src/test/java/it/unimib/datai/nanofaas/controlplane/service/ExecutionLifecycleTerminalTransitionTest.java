@@ -16,8 +16,8 @@ import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionState;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
 import it.unimib.datai.nanofaas.controlplane.execution.IdempotencyStore;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationKind;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
@@ -82,7 +82,7 @@ class ExecutionLifecycleTerminalTransitionTest {
         this.store = ExecutionFixtures.store(props, ticker, keys);
         // The factory attaches the ExecutionLifecycle to the store, as in production.
         this.factory = ServiceFixtures.factory(store, keys, metrics, "fn");
-        this.completionHandler = ServiceFixtures.completionHandler(store, RetryScheduler.unavailable(), dispatcher, metrics);
+        this.completionHandler = ServiceFixtures.completionHandler(store, (_, _, _) -> false, dispatcher, metrics);
     }
 
     private static FunctionSpec spec() {
@@ -316,7 +316,7 @@ class ExecutionLifecycleTerminalTransitionTest {
         this.keys = ExecutionFixtures.keys(props, Ticker.systemTicker());
         this.store = ExecutionFixtures.store(props, new SimpleMeterRegistry(), com.github.benmanes.caffeine.cache.Ticker.systemTicker(), keys);
         this.factory = ServiceFixtures.factory(store, keys, metrics, "fn");
-        this.completionHandler = ServiceFixtures.completionHandler(store, RetryScheduler.unavailable(), dispatcher, metrics);
+        this.completionHandler = ServiceFixtures.completionHandler(store, (_, _, _) -> false, dispatcher, metrics);
 
         InvocationExecutionFactory.ExecutionLookup first = admitAndDispatch("expire");
         String executionId = first.executionRecord().executionId();

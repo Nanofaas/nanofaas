@@ -1,13 +1,14 @@
 package it.unimib.datai.nanofaas.modules.concurrencycontrol;
 
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
-import it.unimib.datai.nanofaas.controlplane.registry.ManagedReplicaControl;
-import it.unimib.datai.nanofaas.controlplane.registry.FunctionRegistrationListener;
-import it.unimib.datai.nanofaas.controlplane.registry.FunctionCatalogView;
-import it.unimib.datai.nanofaas.controlplane.service.InvocationObservations;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.ManagedReplicaControl;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionRegistrationListener;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView;
+import it.unimib.datai.nanofaas.controlplaneapi.scheduler.SchedulerExecutors;
+import it.unimib.datai.nanofaas.controlplaneapi.service.InvocationObservations;
+import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadCapacityController;
+import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadMetricsSource;
 import it.unimib.datai.nanofaas.forecastingapi.HoltUpdate;
-import it.unimib.datai.nanofaas.workloadmetrics.WorkloadCapacityController;
-import it.unimib.datai.nanofaas.workloadmetrics.WorkloadMetricsSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfigureAfter;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -59,10 +60,11 @@ public class ConcurrencyControlConfiguration {
                                             WorkloadCapacityController capacityController,
                                             ConcurrencyControlMetrics concurrencyMetrics,
                                             ObjectProvider<ManagedReplicaControl> deploymentCoordinatorProvider,
+                                            SchedulerExecutors schedulerExecutors,
                                             HoltUpdate holt) {
         return new ConcurrencyGovernor(registry, metrics, coordinator, properties,
                 deploymentCoordinatorProvider.getIfAvailable(), metricsSource, capacityController,
-                concurrencyMetrics, holt);
+                concurrencyMetrics, schedulerExecutors, holt);
     }
 
     @Bean

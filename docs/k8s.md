@@ -1,6 +1,6 @@
 # Kubernetes deployment
 
-The `k8s` deployment backend (`platform/modules/k8s-deployment-provider`)
+The `k8s` deployment backend (`platform/modules/deployment-provider/k8s`)
 implements the managed `DEPLOYMENT` execution mode on Kubernetes. Registering
 a function in `DEPLOYMENT` mode provisions a Deployment + Service in the
 cluster; invocations are dispatched to the warm pods. Functions registered in

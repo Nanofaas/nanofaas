@@ -1,7 +1,7 @@
 package it.unimib.datai.nanofaas.controlplane.dispatch;
 
 import it.unimib.datai.nanofaas.common.model.InvocationResult;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import org.springframework.stereotype.Component;
 
 import java.util.concurrent.CompletableFuture;

@@ -22,12 +22,12 @@ policy therefore does not require releasing the Gradle plugin.
 
 `settings.gradle` applies the **settings plugin**
 `io.github.nanofaas.build`. Its version is pinned by
-`nanofaasGradlePluginVersion` in the root `gradle.properties`; the default is `0.1.4`.
+`nanofaasGradlePluginVersion` in the root `gradle.properties`; this checkout uses `0.1.5`.
 Gradle resolves it from the Gradle Plugin Portal, with Maven Central available for
 transitive dependencies. Java package names remain `it.unimib.datai.nanofaas.gradle`.
 
-NanoFaaS needs at least `0.1.2`: `0.1.1` rejects `build.native.maxHeap` and cannot
-build the one-shot Rust functions, whose `Dockerfile` is a symbolic link to a shared one.
+Version `0.1.2` introduced support for `build.native.maxHeap` and for the shared
+Dockerfile used by one-shot Rust functions.
 
 Version `0.1.3` records JVM recipes using `-Xint` as `interpreted` in build
 metadata and distribution reports, instead of incorrectly labeling them `c2`.
@@ -39,6 +39,11 @@ tasks for mixed distributions.
 The old repository-local ID `it.unimib.datai.nanofaas.control-plane-modules` was not
 published and is replaced by the organization-owned Portal namespace.
 Module selectors, recipe formats and task names are unchanged.
+
+The module-owned layout requires version `0.1.5` or later. This version discovers
+nested module projects and tracks each selected OpenAPI fragment by module ID.
+NanoFaaS sets `nanofaasExplicitModuleDependencies=true` so descriptors validate
+module selection and Gradle build files declare dependencies on APIs.
 
 ## Work on both repositories
 

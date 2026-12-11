@@ -3,7 +3,7 @@ package it.unimib.datai.nanofaas.controlplane.api;
 import it.unimib.datai.nanofaas.controlplane.input.InvocationInputRejectedException;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionApplicationPendingException;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionRemovalPendingException;
-import it.unimib.datai.nanofaas.controlplane.registry.ImageValidationException;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ImageValidationException;
 import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

@@ -10,14 +10,18 @@ dependencyManagement {
 }
 
 dependencies {
-    // P21: contract library only; the core implementation stays on the test classpath.
-    implementation project(':control-plane-spi')
+    // Contract libraries only; the core implementation stays on the test classpath.
+    implementation project(':control-plane-api')
+    implementation project(':execution-runtime-api')
+    // api: the module's public extension types implement and expose RuntimeConfigExtension.
+    api project(':runtime-config-api')
 
     implementation 'org.springframework.boot:spring-boot-starter'
     implementation 'org.springframework.boot:spring-boot-starter-webflux'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
 
     testImplementation project(':control-plane')
+    testImplementation project(':execution-runtime')
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'com.tngtech.archunit:archunit-junit5:1.5.1'
     testImplementation 'org.springframework.boot:spring-boot-webtestclient'

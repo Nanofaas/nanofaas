@@ -14,8 +14,8 @@ import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
 import it.unimib.datai.nanofaas.controlplane.execution.IdempotencyStore;
 import it.unimib.datai.nanofaas.controlplane.execution.Outcome;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationKind;
-import it.unimib.datai.nanofaas.controlplane.scheduler.InvocationTask;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import it.unimib.datai.nanofaas.execution.AttemptCoordinator;
 import it.unimib.datai.nanofaas.execution.AttemptObserver;
 import it.unimib.datai.nanofaas.execution.AttemptTransport;
@@ -43,7 +43,7 @@ class FailureWithoutErrorDetailsTest {
         var properties = ExecutionFixtures.properties(null, null, null);
         var store = ExecutionFixtures.store(properties, Ticker.systemTicker());
         var coordinator = AttemptFixtures.coordinator(store, new FunctionCapacityRegistry(),
-                RetryScheduler.unavailable(), mock(AttemptTransport.class), mock(AttemptObserver.class));
+                (_, _, _) -> false, mock(AttemptTransport.class), mock(AttemptObserver.class));
         var spec = new FunctionSpec("fn", "image", null, null, null,
                 30_000, 1, 10, 0, "http://function", ExecutionMode.EXTERNAL, null, null, null);
         var task = new InvocationTask("bare-failure", "fn", spec, new InvocationRequest("input", Map.of()),

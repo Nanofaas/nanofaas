@@ -15,9 +15,9 @@ class P2pInformationRuntimeHintsTest {
                     NodeInformation.Status.class, NodeInformation.FunctionInfo.class,
                     NodeInformation.ResourceInfo.class, NodeInformation.FunctionLoad.class,
                     NodeInformationExchange.RemoteInformation.class,
-                    it.unimib.datai.nanofaas.controlplane.deployment.ImageInventory.class,
-                    it.unimib.datai.nanofaas.controlplane.deployment.ImageInventory.Entry.class,
-                    it.unimib.datai.nanofaas.controlplane.deployment.ImageInventory.Status.class)) {
+                    it.unimib.datai.nanofaas.deploymentproviderapi.ImageInventory.class,
+                    it.unimib.datai.nanofaas.deploymentproviderapi.ImageInventory.Entry.class,
+                    it.unimib.datai.nanofaas.deploymentproviderapi.ImageInventory.Status.class)) {
                 assertThat(metadata).contains("\"type\": \"" + type.getName() + "\"");
             }
         }

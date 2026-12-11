@@ -8,8 +8,12 @@ plugins {
 }
 
 def selectedOptionalControlPlaneModuleNames = gradle.ext.nanofaasSelectedControlPlaneModules
-def selectedOptionalControlPlaneModuleProjects = rootProject.subprojects
-        .findAll { selectedOptionalControlPlaneModuleNames.contains(it.name) }
+// Logical paths of the discovered modules: a module directory need not carry its ID
+// (deployment-provider/k8s), and API or structural projects are never selectable.
+def selectedOptionalControlPlaneModuleProjects = selectedOptionalControlPlaneModuleNames
+        .collect { rootProject.project(":control-plane-modules:${it}") }
+
+def reservedContractApis = ['async-queue-api', 'forecasting-wasm-api']
 
 if (selectedOptionalControlPlaneModuleNames.contains('containerd-deployment-provider')) {
     dependencyManagement {
@@ -23,19 +27,16 @@ if (selectedOptionalControlPlaneModuleNames.contains('containerd-deployment-prov
 dependencies {
     implementation project(':common')
     implementation project(':logging-runtime')
-    implementation project(':control-plane-spi')
+    api project(':control-plane-api')
+    implementation project(':execution-runtime-api')
+    implementation project(':offload-api')
+    implementation project(':sync-queue-api')
+    implementation project(':deployment-provider-api')
     implementation project(':forecasting-api')
-    // api, not implementation (Task 10 step 4, issue #208): control-plane's own PUBLIC types
-    // (ExecutionCompletionHandler, InvocationExecutionFactory, ...) reference ExecutionRecord,
-    // ExecutionStore and friends directly, so execution-runtime is part of this module's ABI.
-    // A downstream test-only consumer (testImplementation project(':control-plane'), as
-    // :offload and :concurrency-control do) needs these on its own compile classpath; the same
-    // shape as the Caffeine/Micrometer fix already applied in execution-runtime's own build.gradle.
-    api project(':execution-runtime')
+    implementation project(':execution-runtime')
     testFixturesApi(testFixtures(project(':execution-runtime')))
     // RegistryFixtures builds the production FunctionCatalog, which takes an ObjectMapper.
     testFixturesImplementation 'tools.jackson.core:jackson-databind'
-    implementation project(':workload-metrics')
     implementation 'com.github.ben-manes.caffeine:caffeine'
     selectedOptionalControlPlaneModuleProjects.each { moduleProject ->
         runtimeOnly project(moduleProject.path)
@@ -53,6 +54,12 @@ dependencies {
     // Test the actual managed dispatch fence without adding a production provider dependency.
     testImplementation project(':container-deployment-runtime')
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    reservedContractApis.each { id -> testRuntimeOnly project(":${id}") }
+    testImplementation project(':autoscaler-api')
+    testImplementation project(':build-metadata-api')
+    testImplementation project(':concurrency-control-api')
+    testImplementation project(':p2p-api')
+    testImplementation project(':runtime-config-api')
     testImplementation 'com.tngtech.archunit:archunit-junit5:1.5.1'
     testImplementation 'org.springframework.boot:spring-boot-webflux-test'
     testImplementation 'org.springframework.boot:spring-boot-webtestclient'
@@ -83,11 +90,16 @@ tasks.named('test') {
     // task stays UP-TO-DATE when only the spec or a doc changes, and never notices the drift.
     inputs.files(
             rootProject.file('openapi/core.yaml'),
-            rootProject.fileTree('platform/modules') { include '*/openapi.yaml' },
+            rootProject.project(':control-plane-modules').subprojects.collect { it.file('openapi.yaml') },
             rootProject.file('docs/slo.md'),
             rootProject.file('docs/quickstart.md'),
             rootProject.file('docs/example-function.md')
     ).withPathSensitivity(PathSensitivity.RELATIVE)
+    reservedContractApis.each { id ->
+        def artifact = rootProject.project(":${id}").tasks.named('jar', Jar).flatMap { it.archiveFile }
+        inputs.file(artifact).withPathSensitivity(PathSensitivity.RELATIVE)
+        systemProperty "nanofaas.${id}.jar", artifact.get().asFile.absolutePath
+    }
     systemProperty 'project.version', project.version.toString()
     systemProperty 'nanofaas.selectedControlPlaneModules', selectedOptionalControlPlaneModuleProjects.collect { it.name }.sort().join(',')
     dependsOn 'bootJar'
@@ -123,7 +135,7 @@ graalvmNative {
             // Kubernetes-oriented optional modules may still rely on SnakeYAML charsets.
             buildArgs.add('-H:+AddAllCharsets')
             // An executable, explicitly. This module applies `java-library` (Task 10 step 4,
-            // d456915f, so `api project(':execution-runtime')` exists alongside the Boot plugin),
+            // d456915f, with a compile API alongside the Boot plugin),
             // and native-build-tools 1.1.6's NativeImagePlugin.configureJavaProject registers
             // plugins.withId("java-library") -> options.getSharedLibrary().convention(true) --
             // a shared library, where the otherwise-identical plain `java` project gets the false

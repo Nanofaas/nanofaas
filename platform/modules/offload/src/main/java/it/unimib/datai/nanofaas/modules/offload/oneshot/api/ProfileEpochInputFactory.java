@@ -1,5 +1,7 @@
 package it.unimib.datai.nanofaas.modules.offload.oneshot.api;
-import it.unimib.datai.nanofaas.controlplane.registry.*;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.ManagedReplicaControl;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
 import it.unimib.datai.nanofaas.forecastingapi.*;
 import it.unimib.datai.nanofaas.p2papi.*;
 import it.unimib.datai.nanofaas.modules.offload.oneshot.coordination.*;

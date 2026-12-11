@@ -1,9 +1,9 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
-import it.unimib.datai.nanofaas.controlplane.capacity.CapacityView;
-import it.unimib.datai.nanofaas.controlplane.capacity.DispatchCapacity;
+import it.unimib.datai.nanofaas.controlplaneapi.capacity.CapacityView;
+import it.unimib.datai.nanofaas.controlplaneapi.capacity.DispatchCapacity;
 import it.unimib.datai.nanofaas.execution.SchedulerEngine;
-import it.unimib.datai.nanofaas.workloadmetrics.WorkloadMetricsSource;
+import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadMetricsSource;
 
 import java.util.Objects;
 
