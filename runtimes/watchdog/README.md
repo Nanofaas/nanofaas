@@ -123,7 +123,7 @@ TIMEOUT_MS=30000
 ```
 
 **Notes:**
-- In warm DEPLOYMENT mode, the control plane reads the HTTP response body as the function output (no per-invocation callback).
+- In warm DEPLOYMENT mode, the control plane reads the HTTP response body as the function output (no per-invocation callback). `CALLBACK_URL` is ignored there, and the control plane no longer sets it on warm containers; one-shot mode refuses to start without it.
 - For `EXECUTION_MODE=HTTP`, configure `RUNTIME_URL`/`HEALTH_URL` to point to the internal runtime. By default the watchdog assumes the internal runtime listens on port `8081` in warm mode.
 - The watchdog owns the internal HTTP runtime. If it exits unexpectedly, the watchdog exits with failure so the container platform can restart the container; it does not run an internal restart loop.
 - `SIGTERM` and `SIGINT` trigger a graceful shutdown of the watchdog and its owned HTTP runtime.

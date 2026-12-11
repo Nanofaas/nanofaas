@@ -60,11 +60,10 @@ private static final Set<String> RESERVED_ENV = Set.of(
 
 Sono il contratto fra control plane e runtime della funzione
 (\cref{cap:17-runtime-funzione}). Il builder le inietta e impedisce alla
-specifica dell'utente di sovrascriverle: \code{CALLBACK\_URL} in particolare \`e
-l'indirizzo a cui il runtime invia il completamento asincrono, e un valore
-sbagliato produrrebbe esecuzioni che non terminano mai --- il caso che il terzo
-orizzonte di eviction dello \code{ExecutionStore} deve poi ripulire
-(\cref{cap:06-nucleo}).
+specifica dell'utente di sovrascriverle. \code{CALLBACK\_URL} resta riservata ma
+non viene pi\`u iniettata: un'invocazione warm si conclude con la risposta HTTP di
+\code{/invoke}, e solo il watchdog one-shot invia ancora un completamento
+asincrono.
 
 \subsection{Il deadlock dello scale-to-zero con HPA}
 

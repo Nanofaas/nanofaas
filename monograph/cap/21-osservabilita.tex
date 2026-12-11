@@ -361,6 +361,11 @@ Un identificatore inventato riempirebbe il campo e renderebbe la correlazione
 
 \subsection{La saturazione della callback \`e un rifiuto in ammissione}
 
+Questa sottosezione descrive il regime precedente al completamento solo HTTP: oggi
+i runtime warm non inviano callback, e \code{RUNTIME\_CALLBACK\_SATURATED} arriva
+soltanto da immagini precedenti durante un aggiornamento misto
+(\cref{sec:18-saturazione}).
+
 Il contratto di saturazione dei runtime (\code{sdks/runtime-contract/README.md})
 stabilisce che l'ammissione \`e \emph{fail-fast}: prima di avviare l'handler il
 runtime riserva capacit\`a di input, di handler e di callback, e una callback

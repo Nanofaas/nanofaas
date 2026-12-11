@@ -41,8 +41,6 @@ unlabelled, so each has cardinality `1` per process.
 | Control plane | `execution_expiry_queue_depth` | tasks | The execution-expiry executor queue | The expiry task executes or is cancelled and removed | `1` |
 | Control plane | `function_capacity_retired_generations` | generations | Retired and draining generations in `FunctionCapacityRegistry` | A retired generation finishes draining and is released | `1` |
 | Java SDK | `runtime_active_handlers` | handlers | Reserved permits in `HandlerExecutor` | The physical handler task releases its permit in its `finally` block | `1` |
-| Java SDK | `runtime_pending_callbacks` | callbacks | Pending callback reservations in `CallbackDispatcher` | The reservation closes after completion, rejection, serialization failure, cancellation, or bounded shutdown abandonment | `1` |
-| Java SDK | `runtime_pending_callback_bytes` | bytes | Bytes held by pending callback reservations in `CallbackDispatcher` | The same callback reservation close releases the bytes | `1` |
 
 The JavaScript SDK adds no SOAK-specific metrics. NanoLab uses its existing
 runtime ownership gauges when that role is present.
@@ -133,7 +131,7 @@ Several signals below are per-function `sync_queue_*` series and
 
 - The repository includes structural hot-path regression tests instead of absolute microbenchmarks. They assert progress and allocation-sensitive behavior such as replay reuse, sync queue forward progress behind a blocked head, and async fairness between hot and cold functions.
 - When tuning queueing behavior, prefer preserving those structural guarantees over chasing a fixed local timing number. Absolute timings are environment-sensitive; fairness and reuse guarantees are not.
-- The Go function SDK exposes its own Prometheus endpoint at `/metrics`, including runtime-side counters for invocations, handler duration, cold starts, and dropped async callbacks.
+- The Go function SDK exposes its own Prometheus endpoint at `/metrics`, including runtime-side counters for invocations, handler duration and cold starts.
 
 ## Example PromQL queries
 
@@ -198,11 +196,7 @@ estimated-wait rejection, not capacity exhaustion.
 ## Tracing
 
 - Propagate X-Trace-Id header from gateway to function pod.
-- The Java function runtime forwards `X-Trace-Id` from `/invoke` to the async completion callback. If the request header is absent, callback delivery falls back to configured `TRACE_ID`.
-- The Go function runtime mirrors the same behavior: `X-Trace-Id` is propagated from `/invoke` into the async completion callback, with environment fallback only when headers are absent.
-- Callback delivery from the Java function runtime is asynchronous and bounded. `/invoke` returns without waiting for callback completion; when the dispatcher is saturated, the callback is dropped and the runtime logs a warning.
-- Callback delivery from the Go function runtime is also asynchronous and bounded. When the callback queue is saturated the invocation still returns, and the runtime increments a callback-drop metric.
-- Callback retries in the Java function runtime are limited to retryable failures only: network/transport errors, HTTP `408`, HTTP `429`, and `5xx` responses. Other `4xx` callback responses are treated as permanent failures and are not retried.
+- Function runtimes resolve `X-Trace-Id` from `/invoke` for the handler and its logs, falling back to configured `TRACE_ID` when the header is absent. Warm runtimes send no completion callback: the result and its status travel in the `/invoke` response. The one-shot watchdog alone still sends `X-Trace-Id` on its completion callback.
 - Successful `/invoke` responses from the Java function runtime can carry `X-Cold-Start: true` and `X-Init-Duration-Ms` only for the first invocation attempt handled by that runtime process.
 - Successful `/invoke` responses from the Go function runtime also expose `X-Cold-Start: true` and `X-Init-Duration-Ms` only on the first handled invocation of that process.
 - Optional: OpenTelemetry export in later phase.

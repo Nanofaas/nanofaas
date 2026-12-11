@@ -50,7 +50,6 @@ nanofaas:
     maxPerSecond: 1000000
   k8s:
     namespace: ""
-    callbackUrl: "http://control-plane.default.svc.cluster.local:8080/v1/internal/executions"
   scaling:
     poll-interval-ms: 5000
     default-min-replicas: 1
@@ -187,7 +186,7 @@ core (\cref{cap:15-deployment-provider}) \\
 \code{nanofaas.containerd.runtime-binary} & \code{crun} & \\
 \code{nanofaas.containerd.snapshotter} & \code{native} & \\
 \code{nanofaas.containerd.network-name} & \code{nanofaas} & \\
-\code{nanofaas.containerd.cgroups-path}, \code{cpuset}, \code{callback-url}, \code{state-directory}, \code{cni-*}, \code{readiness-*}, \code{*-timeout} & vedi codice & \\
+\code{nanofaas.containerd.cgroups-path}, \code{cpuset}, \code{state-directory}, \code{cni-*}, \code{readiness-*}, \code{*-timeout} & vedi codice & \\
 \bottomrule
 \end{tabular}
 \end{adjustbox}

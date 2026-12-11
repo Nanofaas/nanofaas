@@ -187,6 +187,36 @@ test_warm_http_sigterm_stops_runtime() {
     cleanup_warm_test
 }
 
+test_warm_ignores_callback_url() {
+    start_test "warm_ignores_callback_url"
+
+    start_callback_server
+    CALLBACK_URL="http://127.0.0.1:$CALLBACK_PORT/v1/internal/executions" \
+    WARM=true \
+    WARM_PORT="$WATCHDOG_PORT" \
+    EXECUTION_MODE=STDIO \
+    TIMEOUT_MS=5000 \
+    WATCHDOG_CMD="python3 ${FIXTURES_DIR}/stdio_handler.py" \
+    $WATCHDOG_BIN >/dev/null 2>&1 &
+    WATCHDOG_PID=$!
+    wait_for_port "$WATCHDOG_PORT"
+
+    local body
+    body=$(curl -s -X POST "http://127.0.0.1:$WATCHDOG_PORT/invoke" \
+        -H "Content-Type: application/json" \
+        -H "X-Execution-Id: exec-warm-cb" \
+        -d '{"input":"hello"}' || true)
+    sleep 0.5
+    local count
+    count=$(get_callback_count)
+
+    cleanup_warm_test
+    stop_callback_server
+
+    assert_json_field "$body" ".output" "HELLO"
+    assert_equals "$count" "0" "warm_ignores_callback_url - no callback"
+}
+
 run_warm_tests() {
     echo ""
     echo "Running WARM Tests"
@@ -195,6 +225,7 @@ run_warm_tests() {
     test_warm_health_check
     test_warm_stdio_single_invocation
     test_warm_missing_execution_id_is_400
+    test_warm_ignores_callback_url
     test_warm_http_runtime_death_exits_watchdog
     test_warm_http_sigterm_stops_runtime
 

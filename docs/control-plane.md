@@ -715,7 +715,29 @@ Scaling publishes the actual remaining replica set even when a container operati
 
 The CLI backend propagates failed managed-container discovery instead of treating it as an empty inventory. Failed `rm -f` retains ownership unless a separate successful container-name inventory proves that exact container is absent; daemon errors, timeouts and error text alone do not confirm removal. Partial deprovision remains pending until discovery and cleanup succeed.
 
-External invocation failures use meaningful HTTP statuses: unmarked upstream429 and503 retain those statuses; an upstream timeout uses504; other upstream protocol or transport failures use502. Canonical SDK saturation/stopping errors retain RUNTIME_HANDLER_SATURATED, RUNTIME_CALLBACK_SATURATED or RUNTIME_STOPPING and their messages. Valid Retry-After hints survive terminal publication and idempotent replay, as well as peer forwarding. These error envelopes have status error and never carry X-NanoFaaS-Function-Status; handler-selected responses still carry that marker. Configured retries occur before the terminal response. A504 does not establish the physical outcome.
+### Warm completion over HTTP
+
+A warm attempt concludes from the HTTP response of the runtime's `POST /invoke`, for
+synchronous invocations and for queued ones read by polling alike. SDK runtimes no longer post
+a completion callback, and the providers no longer give function containers a `CALLBACK_URL`:
+`nanofaas.k8s.callback-url`, `nanofaas.container-local.callback-url`,
+`nanofaas.containerd.callback-url`, the chart's `controlPlane.callbackUrl` and
+`NANOFAAS_K8S_CALLBACKURL` were removed and are ignored if an old configuration still sets them.
+A `CALLBACK_URL` in a function's own `env` is still dropped. `POST
+/v1/internal/executions/{executionId}:complete` remains for the one-shot watchdog and for warm
+images from before this change during a mixed upgrade: an attempt concludes once, and a
+duplicate or stale completion, by callback or by response, changes nothing.
+
+An unmarked runtime error never reaches the caller with the runtime's own status. A runtime's
+`500 HANDLER_ERROR` becomes `502 EXTERNAL_ERROR` once the configured retries are spent; a
+runtime's `400 INVALID_JSON` is the answer to a malformed body sent to `/invoke` directly, which
+the control plane never sends: it validates the public request itself. A response lost after the
+request reached the runtime is retried under the same `X-Execution-Id` with the next
+`X-Dispatch-Attempt`, so the handler may run again for an execution whose first run finished.
+A result that only an SDK callback used to carry is now lost with its response; handlers must
+remain idempotent per execution ID.
+
+External invocation failures use meaningful HTTP statuses: unmarked upstream429 and503 retain those statuses; an upstream timeout uses504; other upstream protocol or transport failures use502. Canonical SDK saturation/stopping errors retain RUNTIME_HANDLER_SATURATED, RUNTIME_CALLBACK_SATURATED (sent only by images from before HTTP-only completion) or RUNTIME_STOPPING and their messages. Valid Retry-After hints survive terminal publication and idempotent replay, as well as peer forwarding. These error envelopes have status error and never carry X-NanoFaaS-Function-Status; handler-selected responses still carry that marker. Configured retries occur before the terminal response. A504 does not establish the physical outcome.
 
 A dispatch the control plane itself cannot send, because no managed replica is admissible or its
 own connection pool has no room left, is a `503 RUNTIME_HANDLER_SATURATED`, never a 502 that

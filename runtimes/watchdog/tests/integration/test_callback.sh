@@ -307,6 +307,31 @@ test_callback_exhaustion_fails_watchdog() {
     end_test "$test_name"
 }
 
+test_one_shot_without_callback_url_refuses_to_start() {
+    local test_name="one_shot_without_callback_url_refuses_to_start"
+    start_test "$test_name"
+
+    local marker
+    marker=$(mktemp -u)
+    local exit_code=0
+    env -u CALLBACK_URL \
+    EXECUTION_ID="exec-cb-no-url" \
+    EXECUTION_MODE=STDIO \
+    TIMEOUT_MS=5000 \
+    WATCHDOG_CMD="touch $marker" \
+    $WATCHDOG_BIN >/dev/null 2>&1 || exit_code=$?
+
+    if [ "$exit_code" -eq 0 ]; then
+        fail_test "$test_name - one-shot started without CALLBACK_URL"
+    elif [ -e "$marker" ]; then
+        rm -f "$marker"
+        fail_test "$test_name - the command ran before the destination was checked"
+    else
+        pass_test
+    fi
+    end_test "$test_name"
+}
+
 # ============================================================================
 # Run all Callback tests
 # ============================================================================
@@ -327,6 +352,7 @@ run_callback_tests() {
     test_callback_no_trace_id
     test_callback_output_included
     test_callback_exhaustion_fails_watchdog
+    test_one_shot_without_callback_url_refuses_to_start
 
     echo ""
     echo "Callback Tests: $TESTS_PASSED passed, $TESTS_FAILED failed"
