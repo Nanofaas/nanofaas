@@ -50,7 +50,9 @@ never posts a completion callback, and `CALLBACK_URL` and `X-Callback-Url` are i
 `runtime_active_callback_workers` and `runtime_callback_delivery_failures_total` metrics
 were removed, and `httpx` is no longer a runtime dependency. A malformed JSON body gets
 `400 INVALID_JSON` before the handler starts, with or without an execution ID; the ID is
-checked only once the body has been read. A stopping runtime answers `503 RUNTIME_STOPPING`
+checked only once the body has been read. A body that is JSON but not an object, or whose
+`metadata` or `headers` is not an object, is `400 INVALID_JSON` too; it used to reach the
+handler as raw input. A stopping runtime answers `503 RUNTIME_STOPPING`
 even when its handler slots are full.
 
 ### 3. Local Development
