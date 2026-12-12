@@ -15,7 +15,6 @@ public final class SyncQueueExtension {
         if (failure.getStatus() != 429) return failure;
         var reason = failure.header("X-Queue-Reject-Reason");
         if (reason.isEmpty()) return failure;
-        String retry = failure.header("Retry-After").map(value -> ", Retry-After: " + value).orElse("");
-        return new IllegalStateException(failure.getMessage() + " (queue: " + reason.get() + retry + ")", failure);
+        return new IllegalStateException(failure.getMessage() + " (queue: " + reason.get() + ")", failure);
     }
 }

@@ -127,6 +127,54 @@ class InvokeCommandTest {
     }
 
     @Test
+    void invokeWithMetadataAndInlineData() throws Exception {
+        server.enqueue(new MockResponse().setResponseCode(200)
+                .addHeader("Content-Type", "application/json")
+                .setBody("{\"executionId\":\"e-meta\",\"status\":\"success\"}"));
+
+        int exit = new CommandLine(new RootCommand()).execute(
+                "--endpoint", server.url("/").toString(), "invoke", "echo",
+                "-d", "{\"x\":1}",
+                "--metadata", "plain=value", "--metadata", "equals=left=right", "--metadata", "empty=");
+
+        assertThat(exit).isZero();
+        assertThat(server.takeRequest().getBody().readUtf8())
+                .contains("\"metadata\":{\"plain\":\"value\",\"equals\":\"left=right\",\"empty\":\"\"}");
+    }
+
+    @Test
+    void invokeWithMetadataAndFileData() throws Exception {
+        Path inputFile = tmp.resolve("metadata-input.json");
+        Files.writeString(inputFile, "{\"from\":\"file\"}");
+        server.enqueue(new MockResponse().setResponseCode(200)
+                .addHeader("Content-Type", "application/json")
+                .setBody("{\"executionId\":\"e-meta-file\",\"status\":\"success\"}"));
+        CommandLine cli = new CommandLine(new RootCommand());
+        cli.setExpandAtFiles(false);
+
+        int exit = cli.execute("--endpoint", server.url("/").toString(), "invoke", "echo",
+                "-d", "@" + inputFile, "--metadata", "source=file");
+
+        assertThat(exit).isZero();
+        assertThat(server.takeRequest().getBody().readUtf8())
+                .contains("\"input\":{\"from\":\"file\"}", "\"metadata\":{\"source\":\"file\"}");
+    }
+
+    @Test
+    void invokeRejectsMalformedOrDuplicateMetadataBeforeHttp() {
+        CommandLine cli = new CommandLine(new RootCommand());
+
+        int malformedExit = cli.execute("--endpoint", server.url("/").toString(), "invoke", "echo",
+                "-d", "{}", "--metadata", "missing-separator");
+        int duplicateExit = cli.execute("--endpoint", server.url("/").toString(), "invoke", "echo",
+                "-d", "{}", "--metadata", "same=one", "--metadata", "same=two");
+
+        assertThat(malformedExit).isNotZero();
+        assertThat(duplicateExit).isNotZero();
+        assertThat(server.getRequestCount()).isZero();
+    }
+
+    @Test
     void invokeWithStdinData() throws Exception {
         server.enqueue(new MockResponse()
                 .setResponseCode(200)

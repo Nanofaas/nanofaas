@@ -89,23 +89,73 @@ commands or behavior when the corresponding module is selected.
 | `build-metadata` | `cli-offload` | `build-metadata` prints the raw metadata. `control-plane info` adds metadata when the server advertises it. |
 | `forecasting` | `cli-offload` | `forecast trace get` and `forecast trace replace --revision N FILE` with the current revision in `If-Match` |
 | `p2p-discovery` | `cli-offload` | `p2p peers list`, `peers mode ID MODE`, `state get`, `state set STATE`, `information [peer ID]`, `config get`, `config patch JSON` and `overrides clear` under `p2p` |
-| `offload` | `cli-offload` | `offload status` |
+| `offload` | `cli-offload` | `offload status`, epoch events, configuration, profiles, clock health, preparation, sessions, drain and `invoke --show-routing` |
 
 Without a recipe the original command tree includes `enqueue`, `control-plane config`
 and metadata lookup through `control-plane info`. The standalone `build-metadata`
 command is available only in recipe builds that select the module.
 
-Local JVM ZIP sizes for version 0.24.0 were 3,252,550 bytes for core, 3,270,404
-bytes for admin and 3,277,901 bytes for offload. Run `python3 scripts/verify-recipe-cli.py`
+Local JVM ZIP sizes for version 0.24.0 were 3,254,909 bytes for core, 3,272,767
+bytes for admin and 3,285,932 bytes for offload. Run `python3 scripts/verify-recipe-cli.py`
 after assembling all three standalone ZIPs to verify the reports, class membership and
 offline help. Add each new public API module to a recipe in that check.
+
+Run `uv run --python 3.12 --with pyyaml python scripts/verify-cli-api.py` with
+the same ZIPs. A temporary loopback HTTP server records the requests from the
+packaged launchers. The check compares HTTP methods and paths with the union of
+core and module OpenAPI declarations and checks overlays separately. It covers
+36 distinct operations across the three recipes. The simulated responses do
+not exercise server-side scheduling or deployment.
+
+### Invocation options
+
+Both `invoke` and `enqueue` accept a non-null JSON input and optional repeated
+`--metadata KEY=VALUE` arguments. Keys must be nonblank and unique. Values are
+strings and may be empty or contain additional equals signs. For example,
+
+```sh
+nanofaas invoke echo -d '{"message":"hello"}' --metadata locale=it --metadata token=a=b
+nanofaas enqueue echo -d @request.json --metadata locale=it
+```
+
+On HTTP 429 the CLI displays `Retry-After` when supplied and does not retry.
+With offload selected, `invoke --show-routing` writes available execution node,
+offload flag and terminal execution ID headers to stderr, including on failures.
+The normal result stays on stdout.
+
+### One-shot offload administration
+
+Use `nanofaas offload status` and `nanofaas offload events EPOCH [--after N] [--limit N]`
+for inspection. The exclusive cursor defaults to 0 and the page size defaults
+to 100 (1–1000). Epochs, cursors and revisions must be non-negative.
+
+The following commands **change server state**. Supply a JSON object up to
+8 MiB matching the corresponding [offload request schema](../platform/modules/offload/openapi.yaml).
+
+| Arguments after `nanofaas offload` | Action |
+| --- | --- |
+| `config --revision N -f FILE` | Replace configuration for the next epoch |
+| `profile ID --revision N -f FILE` | Install a profile |
+| `clock-health -f FILE` | Submit a clock measurement |
+| `prepare EPOCH -f FILE` | Prepare a legacy v1 epoch |
+| `session start ID -f FILE` | Arm an automatic v2 session |
+| `session prepare ID EPOCH -f FILE` | Negotiate an allocation |
+| `session activate ID EPOCH` | Activate a negotiated allocation |
+| `drain-and-release` | Drain replicas and release ownership when permitted |
+
+Configuration and profiles have independent revisions. For each update,
+`--revision` sets `If-Match` for the target resource. The configuration
+requires registered functions with a managed backend. Resolve
+conflicts before submitting another request. The CLI sends the original file
+bytes and computes the profile's `X-Content-SHA256` over those bytes. A
+`FAILED` activation or a `false` release result prints the response and exits 1.
 
 ### Adding a CLI contribution
 
 Keep client code in the module's `cli/src/main/java` and tests in
 `cli/src/test/java`. A sibling `cli.properties` declares one fully qualified
 Picocli command class with a public no-argument constructor, for example
-`command=it.unimib.datai.nanofaas.cli.commands.offload.OffloadCommand`.
+`command=it.unimib.datai.nanofaas.cli.commands.forecasting.ForecastCommand`.
 For a command-owned extension point use `extension=<fully qualified class>`
 with a public static `register(CommandLine root)` method that invokes that hook.
 Registration must work offline. Picocli checks duplicate command names and aliases

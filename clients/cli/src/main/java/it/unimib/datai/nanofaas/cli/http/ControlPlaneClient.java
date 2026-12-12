@@ -11,12 +11,14 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
+import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 public final class ControlPlaneClient {
     private static final String FUNCTIONS_PATH = "v1/functions/";
@@ -148,6 +150,11 @@ public final class ControlPlaneClient {
 
     public InvocationCallResult invokeSync(String name, InvocationRequest request,
                                            String idempotencyKey, String traceId, Integer timeoutMs) {
+        return invokeSync(name, request, idempotencyKey, traceId, timeoutMs, headers -> {});
+    }
+
+    public InvocationCallResult invokeSync(String name, InvocationRequest request, String idempotencyKey,
+                                           String traceId, Integer timeoutMs, Consumer<HttpHeaders> onHeaders) {
         String body = json.toJson(request);
         HttpRequest.Builder b = HttpRequest.newBuilder(base.resolve(FUNCTIONS_PATH + encodePathSegment(name) + ":invoke"))
                 .header(CONTENT_TYPE, APPLICATION_JSON)
@@ -165,6 +172,7 @@ public final class ControlPlaneClient {
         }
 
         HttpResponse<String> resp = send(b.build());
+        onHeaders.accept(resp.headers());
         boolean functionDecided = resp.headers().firstValue("X-NanoFaaS-Function-Status")
                 .map(Boolean::parseBoolean)
                 .orElse(false);
@@ -255,6 +263,17 @@ public final class ControlPlaneClient {
     /** Module clients own the request path, payload, expected status and response type. */
     public <T> T exchange(String method, String path, Object body, Map<String, String> headers,
                           int expectedStatus, Class<T> type) {
+        return exchangeJson(method, path, body == null ? null : HttpRequest.BodyPublishers.ofString(json.toJson(body)),
+                headers, expectedStatus, type);
+    }
+
+    /** Preserve the original JSON representation for signed or precision-sensitive documents. */
+    public JsonNode sendJsonBytes(String method, String path, byte[] body, Map<String, String> headers) {
+        return exchangeJson(method, path, HttpRequest.BodyPublishers.ofByteArray(body), headers, 200, JsonNode.class);
+    }
+
+    private <T> T exchangeJson(String method, String path, HttpRequest.BodyPublisher body, Map<String, String> headers,
+                               int expectedStatus, Class<T> type) {
         HttpRequest.Builder request = HttpRequest.newBuilder(base.resolve(path)).timeout(Duration.ofSeconds(30));
         if (body != null) {
             request.header(CONTENT_TYPE, APPLICATION_JSON);
@@ -262,7 +281,7 @@ public final class ControlPlaneClient {
         headers.forEach(request::header);
         HttpResponse<String> response = send(request.method(method, body == null
                 ? HttpRequest.BodyPublishers.noBody()
-                : HttpRequest.BodyPublishers.ofString(json.toJson(body))).build());
+                : body).build());
         if (response.statusCode() != expectedStatus) {
             throw httpError(method + " " + path, response);
         }
@@ -308,6 +327,9 @@ public final class ControlPlaneClient {
         // Include status code and endpoint to make HTTP failures easier to debug.
         String msg = String.format("Control-plane HTTP %d during %s (%s)", resp.statusCode(), action, resp.request().uri());
 
+        if (resp.statusCode() == 429) {
+            msg += resp.headers().firstValue("Retry-After").map(delay -> " (Retry-After: " + delay + ")").orElse("");
+        }
         // Preserve server response body, which may contain additional error details.
         return new ControlPlaneHttpException(resp.statusCode(), msg, resp.body(), resp.headers());
     }
