@@ -75,6 +75,11 @@ jobs:
             ./gradlew :nanofaas-cli:spotbugsMain :nanofaas-cli:test assembleRecipeCli -Precipe="recipes/$recipe.yaml"
           done
           python3 scripts/verify-recipe-cli.py
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+      - name: Verify packaged CLI API routes
+        run: uv run --python 3.12 --with pyyaml python scripts/verify-cli-api.py
 
       # --continue: one failing module must not hide the others' results.
       - name: Run Tests

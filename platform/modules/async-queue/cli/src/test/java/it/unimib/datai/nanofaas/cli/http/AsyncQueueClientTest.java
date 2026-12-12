@@ -63,4 +63,15 @@ class AsyncQueueClientTest {
                     assertThat(he.getStatus()).isEqualTo(500);
                 });
     }
+
+    @Test
+    void preservesRetryAfterOnOverloadWithoutRetrying() {
+        server.enqueue(new MockResponse().setResponseCode(429).addHeader("Retry-After", "5").setBody("busy"));
+        var client = new ControlPlaneClient(server.url("/").toString());
+        var request = new InvocationRequest(Map.of(), null);
+        assertThatThrownBy(() -> AsyncQueueClient.enqueue(client, "echo", request, null, null))
+                .isInstanceOf(ControlPlaneHttpException.class)
+                .hasMessageContaining("429").hasMessageContaining("Retry-After: 5").hasMessageContaining("busy");
+        assertThat(server.getRequestCount()).isOne();
+    }
 }

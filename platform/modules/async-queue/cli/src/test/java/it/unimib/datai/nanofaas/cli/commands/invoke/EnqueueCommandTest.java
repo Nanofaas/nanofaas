@@ -122,6 +122,58 @@ class EnqueueCommandTest {
     }
 
     @Test
+    void enqueueWithMetadataAndInlineData() throws Exception {
+        server.enqueue(openApiResponse(OPENAPI_WITH_ASYNC));
+        server.enqueue(new MockResponse().setResponseCode(202)
+                .addHeader("Content-Type", "application/json")
+                .setBody("{\"executionId\":\"eq-meta\",\"status\":\"queued\"}"));
+
+        CommandLine cli = NanofaasCli.commandLine();
+        int exit = cli.execute("--endpoint", server.url("/").toString(), "enqueue", "echo",
+                "-d", "{\"x\":1}",
+                "--metadata", "plain=value", "--metadata", "equals=left=right", "--metadata", "empty=");
+
+        assertThat(exit).isZero();
+        assertThat(server.takeRequest().getPath()).isEqualTo("/openapi.yaml");
+        assertThat(server.takeRequest().getBody().readUtf8())
+                .contains("\"metadata\":{\"plain\":\"value\",\"equals\":\"left=right\",\"empty\":\"\"}");
+    }
+
+    @Test
+    void enqueueWithMetadataAndFileData() throws Exception {
+        Path inputFile = tmp.resolve("metadata-input.json");
+        java.nio.file.Files.writeString(inputFile, "{\"from\":\"file\"}");
+        server.enqueue(openApiResponse(OPENAPI_WITH_ASYNC));
+        server.enqueue(new MockResponse().setResponseCode(202)
+                .addHeader("Content-Type", "application/json")
+                .setBody("{\"executionId\":\"eq-meta-file\",\"status\":\"queued\"}"));
+        CommandLine cli = NanofaasCli.commandLine();
+        cli.setExpandAtFiles(false);
+
+        int exit = cli.execute("--endpoint", server.url("/").toString(), "enqueue", "echo",
+                "-d", "@" + inputFile, "--metadata", "source=file");
+
+        assertThat(exit).isZero();
+        assertThat(server.takeRequest().getPath()).isEqualTo("/openapi.yaml");
+        assertThat(server.takeRequest().getBody().readUtf8())
+                .contains("\"input\":{\"from\":\"file\"}", "\"metadata\":{\"source\":\"file\"}");
+    }
+
+    @Test
+    void enqueueRejectsMalformedOrDuplicateMetadataBeforeHttp() {
+        CommandLine cli = NanofaasCli.commandLine();
+
+        int malformedExit = cli.execute("--endpoint", server.url("/").toString(), "enqueue", "echo",
+                "-d", "{}", "--metadata", "missing-separator");
+        int duplicateExit = cli.execute("--endpoint", server.url("/").toString(), "enqueue", "echo",
+                "-d", "{}", "--metadata", "same=one", "--metadata", "same=two");
+
+        assertThat(malformedExit).isNotZero();
+        assertThat(duplicateExit).isNotZero();
+        assertThat(server.getRequestCount()).isZero();
+    }
+
+    @Test
     void enqueueWithFileData() throws Exception {
         Path inputFile = tmp.resolve("input.json");
         java.nio.file.Files.writeString(inputFile, "{\"msg\":\"from-file\"}");

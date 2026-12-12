@@ -236,15 +236,16 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/InvocationRequest'
-          application/octet-stream:
+          application/*+json:
             schema:
-              type: string
-              format: binary
+              $ref: '#/components/schemas/InvocationRequest'
       responses:
         '200':
           description: |
-            Function result. The body is always the `InvocationResponse` envelope,
-            never raw handler output. When the handler decides its own HTTP status,
+            Function result. The body is always the JSON `InvocationResponse` envelope,
+            never raw handler output. Binary handler output is carried as a base64 string
+            in `output` with `encoding: base64`; the handler's Content-Type is in `headers`.
+            When the handler decides its own HTTP status,
             that status replaces this 200 — signalled by the
             `X-NanoFaaS-Function-Status` response header — while the body remains
             `InvocationResponse` JSON.
@@ -273,10 +274,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/InvocationResponse'
-            application/octet-stream:
+        '400':
+          description: Invalid JSON, missing or null input, or invalid invocation metadata
+          content:
+            application/json:
               schema:
-                type: string
-                format: binary
+                $ref: '#/components/schemas/ApiError'
+        '415':
+          description: Content-Type must be application/json or application/*+json
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
         '404':
           description: Function not registered
         '408':
@@ -388,11 +397,22 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/InvocationRequest'
-          application/octet-stream:
+          application/*+json:
             schema:
-              type: string
-              format: binary
+              $ref: '#/components/schemas/InvocationRequest'
       responses:
+        '400':
+          description: Invalid JSON, missing or null input, or invalid invocation metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '415':
+          description: Content-Type must be application/json or application/*+json
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
         '404':
           description: Function not registered
         '409':
@@ -872,16 +892,18 @@ components:
             function at once. Only relative values matter, and equal weights mean an equal split.
     InvocationRequest:
       type: object
+      required: [input]
       properties:
         input:
-          description: JSON input for the function
+          description: >-
+            Required non-null JSON input for the function. For binary payloads, use a base64
+            string and include the appropriate metadata in the function input contract.
           oneOf:
             - type: object
             - type: array
             - type: string
             - type: number
             - type: boolean
-            - type: 'null'
         metadata:
           type: object
           additionalProperties:
@@ -896,7 +918,9 @@ components:
           type: string
           enum: [success, error, timeout]
         output:
-          description: JSON output from the function
+          description: >-
+            JSON output from the function. Binary output is represented as a base64 string when
+            `encoding` is `base64`; the original Content-Type is available in `headers`.
           oneOf:
             - type: object
             - type: array
@@ -919,6 +943,9 @@ components:
         encoding:
           type: string
           nullable: true
+          description: >-
+            Encoding marker for `output`. `base64` marks binary output carried as a base64 string
+            inside the JSON response envelope.
     ExecutionStatus:
       type: object
       required: [executionId, status]

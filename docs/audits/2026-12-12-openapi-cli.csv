@@ -1,0 +1,37 @@
+source,method,path,operationId,overlay_modules,coverage,verified_recipe,example_arguments,notes
+core,GET,/v1/functions,listFunctions,,Verified route,cli-core,fn list,
+core,POST,/v1/functions,registerFunction,,Verified route,cli-core,fn apply -f fn.yaml,fn apply also reconciles an existing registration on conflict.
+core,GET,/v1/functions/{name},getFunction,,Verified route,cli-core,fn get echo,
+core,PATCH,/v1/functions/{name},updateFunction,,Verified route,cli-core,fn update echo -f patch.yaml,
+core,DELETE,/v1/functions/{name},deleteFunction,,Verified route,cli-core,fn delete echo,
+core,GET,/v1/functions/{name}/replicas,getFunctionReplicaStatus,,Verified route,cli-core,fn replicas get echo,
+core,PUT,/v1/functions/{name}/replicas,setFunctionReplicas,,Verified route,cli-core,fn replicas set echo 2,
+core,POST,/v1/functions/{name}:invoke,invokeFunctionSync,"sync-queue, offload",Partial,cli-core,invoke echo -d {} --trace-id t --idempotency-key ik --timeout-ms 3000,JSON input only. No metadata option or offload attribution. Queue diagnostics require sync-queue.
+core,POST,/v1/functions/{name}:enqueue,invokeFunctionAsync,async-queue,Partial,cli-admin,enqueue echo -d {} --trace-id t --idempotency-key ik,Requires async-queue for 202. JSON input only. No metadata option. Retry-After absent from 429 diagnostic.
+core,GET,/v1/executions/{executionId},getExecution,,Verified route,cli-core,exec get e1,
+build-metadata,GET,/modules/build-metadata,getBuildMetadata,,Verified route,cli-offload,build-metadata,Also enriches control-plane info when advertised by the server.
+forecasting,GET,/v1/admin/forecasting/trace,getForecastTraceSummary,,Verified route,cli-offload,forecast trace get,
+forecasting,PUT,/v1/admin/forecasting/trace,replaceForecastTrace,,Verified route,cli-offload,forecast trace replace --revision 0 trace.json,
+offload,PUT,/v1/admin/offload/one-shot/config,replaceOneShotConfig,,No command,,,
+offload,PUT,/v1/admin/offload/one-shot/profiles/{id},replaceOneShotProfile,,No command,,,
+offload,GET,/v1/admin/offload/one-shot/status,getOneShotStatus,,Verified route,cli-offload,offload status,Pilot operation requested by issue 367.
+offload,GET,/v1/admin/offload/one-shot/epochs/{epoch}/events,getOneShotEpochEvents,,No command,,,"Read-only gap. Support epoch, after and limit."
+offload,POST,/v1/admin/offload/one-shot/epochs/{epoch}/prepare,prepareOneShotEpoch,,No command,,,
+offload,PUT,/v1/admin/offload/one-shot/clock-health,replaceOneShotClockHealth,,No command,,,
+offload,POST,/v1/admin/offload/one-shot/drain-and-release,drainOneShotOwnership,,No command,,,
+offload,POST,/v1/admin/offload/one-shot/sessions/{sessionId}/epochs/{epoch}/prepare,negotiateLogicalOneShotEpoch,,No command,,,
+offload,POST,/v1/admin/offload/one-shot/sessions/{sessionId}/epochs/{epoch}/activate,activateLogicalOneShotEpoch,,No command,,,
+offload,POST,/v1/admin/offload/one-shot/sessions/{sessionId}/start,startLogicalOneShotSession,,No command,,,
+p2p-discovery,GET,/v1/admin/p2p/information,,,Verified route,cli-offload,p2p information,
+p2p-discovery,GET,/v1/admin/p2p/peers/{id}/information,,,Verified route,cli-offload,p2p information peer peer1,
+p2p-discovery,GET,/v1/admin/p2p/state,,,Verified route,cli-offload,p2p state get,
+p2p-discovery,PUT,/v1/admin/p2p/state,,,Verified route,cli-offload,p2p state set ACTIVE,
+p2p-discovery,GET,/v1/admin/p2p/peers,listP2pPeers,,Verified route,cli-offload,p2p peers list,
+p2p-discovery,PUT,/v1/admin/p2p/peers/{id},setP2pPeerMode,,Verified route,cli-offload,p2p peers mode peer1 AUTO,
+p2p-discovery,GET,/v1/admin/p2p/config,getP2pConfig,,Verified route,cli-offload,p2p config get,
+p2p-discovery,PATCH,/v1/admin/p2p/config,patchP2pConfig,,Verified route,cli-offload,"p2p config patch '{""maxNeighbors"":3}'",
+p2p-discovery,DELETE,/v1/admin/p2p/overrides,clearP2pOverrides,,Verified route,cli-offload,p2p overrides clear,
+runtime-config,GET,/v1/admin/runtime-config,getRuntimeConfig,,Verified route,cli-admin,control-plane config get,
+runtime-config,GET,/v1/admin/runtime-config/{namespace},,,Verified route,cli-admin,control-plane config get scheduler,
+runtime-config,PATCH,/v1/admin/runtime-config/{namespace},,,Verified route,cli-admin,control-plane config patch scheduler -f cfg.yaml,
+runtime-config,POST,/v1/admin/runtime-config/{namespace}/validate,,,Verified route,cli-admin,control-plane config validate scheduler -f cfg.yaml,

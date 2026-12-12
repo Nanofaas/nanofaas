@@ -5,15 +5,19 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import it.unimib.datai.nanofaas.cli.commands.RootCommand;
 import it.unimib.datai.nanofaas.cli.http.InvocationCallResult;
 import it.unimib.datai.nanofaas.cli.http.ControlPlaneHttpException;
-import java.util.function.Function;
 import it.unimib.datai.nanofaas.cli.io.JsonInput;
+import it.unimib.datai.nanofaas.cli.io.MetadataOptions;
 import it.unimib.datai.nanofaas.common.model.InvocationRequest;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
 
 import java.io.IOException;
+import java.net.http.HttpHeaders;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.Map;
+import java.util.List;
 import java.util.concurrent.Callable;
 
 @SuppressWarnings("java:S106") // CLI product output must go to stdout for pipes/scripts; a logger is wrong here.
@@ -39,9 +43,18 @@ public class InvokeCommand implements Callable<Integer> {
     @Option(names = {"--trace-id"}, description = "X-Trace-Id header")
     String traceId;
 
+    @Option(names = "--metadata", paramLabel = "KEY=VALUE", description = "Request metadata (repeatable).")
+    List<String> metadata;
+
     private final ObjectMapper json = new ObjectMapper().findAndRegisterModules();
 
     private Function<ControlPlaneHttpException, RuntimeException> failureHandler = failure -> failure;
+
+    private Consumer<HttpHeaders> onHeaders = headers -> {};
+
+    public void onResponseHeaders(Consumer<HttpHeaders> handler) {
+        onHeaders = onHeaders.andThen(handler);
+    }
 
     public void onFailure(Function<ControlPlaneHttpException, RuntimeException> handler) {
         this.failureHandler = handler;
@@ -49,11 +62,12 @@ public class InvokeCommand implements Callable<Integer> {
 
     @Override
     public Integer call() {
+        Map<String, String> requestMetadata = MetadataOptions.parse(metadata);
         JsonNode input = JsonInput.read(data);
-        InvocationRequest req = new InvocationRequest(input, null);
+        InvocationRequest req = new InvocationRequest(input, requestMetadata);
         InvocationCallResult result;
         try {
-            result = root.controlPlaneClient().invokeSync(name, req, idempotencyKey, traceId, timeoutMs);
+            result = root.controlPlaneClient().invokeSync(name, req, idempotencyKey, traceId, timeoutMs, onHeaders);
         } catch (ControlPlaneHttpException failure) {
             throw failureHandler.apply(failure);
         }
