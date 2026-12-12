@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -124,12 +125,27 @@ def test_function_pods_get_no_callback_url_even_from_old_values():
         assert "CALLBACKURL" not in out, out
 
 
-def test_install_notes_warn_about_an_old_callback_url_value():
+def test_install_notes_warn_about_an_old_callback_url_value(tmp_path: Path):
     """The value has no effect any more, so the operator is told to remove it."""
+    import yaml
+
+    # Helm 3 install probes Kubernetes even in client dry runs. Expose the real
+    # NOTES.txt through a temporary manifest so helm template can render it offline.
+    chart = shutil.copytree(CHART, tmp_path / "nanofaas")
+    probe = "templates/test-notes.yaml"
+    (chart / probe).write_text(
+        'apiVersion: v1\nkind: ConfigMap\nmetadata: {name: test-notes}\ndata:\n'
+        '  notes: {{ include "nanofaas/templates/NOTES.txt" . | toJson }}\n'
+    )
+
     def notes(*extra):
-        result = subprocess.run(["helm", "install", "nanofaas", str(CHART), "--dry-run=client", *extra],
-                                check=True, capture_output=True, text=True)
-        return result.stdout.split("NOTES:", 1)[1]
+        result = subprocess.run(
+            ["helm", "template", "nanofaas", str(chart), "--show-only", probe, *extra],
+            capture_output=True, text=True,
+        )
+        assert result.returncode == 0, result.stderr
+        return yaml.safe_load(result.stdout)["data"]["notes"]
+
     assert "callbackUrl" not in notes()
     assert "controlPlane.callbackUrl is no longer used" in notes("--set", "controlPlane.callbackUrl=http://proxy:1/cb")
 
