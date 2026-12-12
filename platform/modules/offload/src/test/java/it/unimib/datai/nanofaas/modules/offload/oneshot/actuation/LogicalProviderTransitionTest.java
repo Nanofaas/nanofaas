@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 
 import java.time.*;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
@@ -42,7 +43,8 @@ class LogicalProviderTransitionTest {
             var proxy = new PhysicalProxy();proxies.put(a.getArgument(0), proxy);return proxy;
         });
         var adapter = mock(ContainerRuntimeAdapter.class);
-        var live = new HashSet<String>();
+        // The provider launches replicas on separate virtual threads.
+        var live = ConcurrentHashMap.<String>newKeySet();
         var sequence = new AtomicInteger();
         when(adapter.runContainer(any())).thenAnswer(a -> {
             var spec = (ContainerInstanceSpec) a.getArgument(0);
