@@ -13,6 +13,7 @@ public final class NanofaasCli {
 
     static CommandLine commandLine() {
         CommandLine cli = new CommandLine(new RootCommand());
+        CliRegistry.register(cli);
         cli.setExpandAtFiles(false);
         cli.setExecutionExceptionHandler((exception, commandLine, parseResult) -> {
             commandLine.getErr().println("Error: " + exception.getMessage());
