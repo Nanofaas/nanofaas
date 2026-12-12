@@ -4,22 +4,20 @@ def platformContracts = [
     ':execution-runtime-api': [':common'],
     ':deployment-provider-api': [':common']
 ]
-def moduleContracts = [
-    'async-queue': ':async-queue-api',
-    'autoscaler': ':autoscaler-api',
-    'build-metadata': ':build-metadata-api',
-    'concurrency-control': ':concurrency-control-api',
-    'forecasting': ':forecasting-api',
-    'forecasting-wasm': ':forecasting-wasm-api',
-    'offload': ':offload-api',
-    'p2p-discovery': ':p2p-api',
-    'runtime-config': ':runtime-config-api',
-    'sync-queue': ':sync-queue-api'
-]
+def moduleProjects = findProject(':control-plane-modules')?.subprojects ?: []
+def moduleContracts = moduleProjects.collectEntries { module ->
+    [(module.name): module.name == 'p2p-discovery' ? ':p2p-api' : ":${module.name}-api".toString()]
+}
 def backends = ['k8s-deployment-provider', 'container-deployment-provider', 'containerd-deployment-provider']
-def allowedContractDependencies = platformContracts + moduleContracts.values().collectEntries { [(it): []] }
-allowedContractDependencies[':offload-api'] = [':common', ':execution-runtime-api']
-allowedContractDependencies[':sync-queue-api'] = [':execution-runtime-api']
+def shared = [
+    ':offload-spi': [':common', ':execution-runtime-api'],
+    ':sync-queue-spi': [':execution-runtime-api'],
+    ':forecasting-spi': [], ':p2p-discovery-spi': [], ':runtime-config-spi': []
+]
+def allowedContractDependencies = platformContracts + shared + moduleContracts.collectEntries { id, api ->
+    def contract = ":${id}-spi".toString()
+    [(api): id in backends ? [':deployment-provider-api'] : (shared.containsKey(contract) ? [contract] : [])]
+}
 
 def verifyModuleContracts = tasks.register('verifyModuleContracts') {
     group = 'verification'
@@ -36,6 +34,10 @@ gradle.projectsEvaluated {
     }
     def failures = []
     allowedContractDependencies.each { owner, permitted ->
+        if (!edges.containsKey(owner)) {
+            failures << "Missing contract project ${owner}"
+            return
+        }
         def unexpected = edges[owner] - permitted
         if (!unexpected.empty) {
             failures << "${owner} declares unexpected project dependencies ${unexpected}"
@@ -54,12 +56,22 @@ gradle.projectsEvaluated {
         }
         visited
     }
-    (moduleContracts.keySet() + backends).each { id ->
+    shared.keySet().each { contract ->
+        ownerByContract[contract] = contract.substring(1, contract.size() - '-spi'.size())
+    }
+    moduleContracts.keySet().each { id ->
         def module = project(":control-plane-modules:${id}")
+        def api = findProject(moduleContracts[id])
+        if (api == null || api.projectDir.canonicalFile != module.file('api').canonicalFile) {
+            failures << "${id} must own its API project at ${module.file('api')}"
+        }
         def descriptor = new Properties()
         module.file('module.properties').withInputStream { descriptor.load(it) }
-        def requirements = ['requires.strong', 'requires.weak'].collectMany {
+        def requirements = ['requires.strong', 'requires.weak', 'requires.oneOf'].collectMany {
             descriptor.getProperty(it, '').split(',').collect { requirement -> requirement.trim() }
+        }
+        if (module.ext.has('nanofaasRequiredApis')) {
+            requirements.addAll(module.ext.nanofaasRequiredApis.values().collect { ownerByContract[it] })
         }
         edges[module.path].each { dependency ->
             def requiredOwner = ownerByContract[dependency]

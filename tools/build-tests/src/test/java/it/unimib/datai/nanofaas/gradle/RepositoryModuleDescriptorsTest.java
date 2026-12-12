@@ -83,25 +83,32 @@ class RepositoryModuleDescriptorsTest {
     @Test
     void structuralProjectsAreRegisteredBySettingsAndCarryNoDescriptor() throws IOException {
         Path root = repositoryRoot();
+        String settings = Files.readString(root.resolve("settings.gradle"));
         Map<String, String> registered = new TreeMap<>();
-        var matcher = PROJECT_DIR.matcher(Files.readString(root.resolve("settings.gradle")));
+        var matcher = PROJECT_DIR.matcher(settings);
         while (matcher.find()) {
             registered.put(matcher.group(1), matcher.group(2));
         }
 
-        Map<String, String> structural = new TreeMap<>(PLATFORM_PROJECTS);
-        MODULES.forEach((id, directory) -> {
-            if (!directory.startsWith("deployment-provider/")) {
-                String api = id.equals("p2p-discovery") ? ":p2p-api" : ":" + id + "-api";
-                structural.put(api, "platform/modules/" + directory + "/api");
-            }
-        });
-        assertThat(registered).containsAllEntriesOf(structural);
-        var actualApis = registered.keySet().stream().filter(path -> path.endsWith("-api")).toList();
-        var expectedApis = structural.keySet().stream().filter(path -> path.endsWith("-api")).toList();
-        assertThat(expectedApis).hasSize(13);
-        assertThat(actualApis).containsExactlyInAnyOrderElementsOf(expectedApis);
-        for (String directory : structural.values()) {
+        // verifyModuleContracts checks the resolved API project paths after Gradle evaluates settings.
+        assertThat(registered).containsAllEntriesOf(PLATFORM_PROJECTS);
+
+        var registeredPlatformApis = registered.keySet().stream()
+                .filter(path -> path.endsWith("-api"))
+                .toList();
+        var expectedPlatformApis = PLATFORM_PROJECTS.keySet().stream()
+                .filter(path -> path.endsWith("-api"))
+                .toList();
+        assertThat(registeredPlatformApis).containsExactlyInAnyOrderElementsOf(expectedPlatformApis);
+
+        for (String directory : MODULES.values()) {
+            Path module = root.resolve("platform/modules").resolve(directory);
+            assertThat(module.resolve("module.properties")).as(directory).isRegularFile();
+            assertThat(module.resolve("cli.properties")).as(directory).isRegularFile();
+            assertThat(isGradleProject(module.resolve("api"))).as(directory).isTrue();
+            assertThat(module.resolve("api/module.properties")).as(directory).doesNotExist();
+        }
+        for (String directory : PLATFORM_PROJECTS.values()) {
             Path project = root.resolve(directory);
             assertThat(isGradleProject(project)).as(directory).isTrue();
             assertThat(project.resolve("module.properties")).as(directory).doesNotExist();

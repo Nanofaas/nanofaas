@@ -77,13 +77,25 @@ cliModules.each { id ->
     if (descriptor.isFile()) {
         def metadata = new Properties()
         descriptor.withInputStream { metadata.load(it) }
-        def command = metadata.getProperty('command') ?: metadata.getProperty('extension')
-        if (metadata.size() != 1 || !command || !javax.lang.model.SourceVersion.isName(command)) {
-            throw new GradleException("Invalid CLI command class in ${descriptor}")
+        if (metadata.containsKey('noop')) {
+            def implementations = fileTree(new File(moduleDir, 'cli/src/main/java')) {
+                include '**/CliNoop.java'
+            }
+            def source = implementations.files.size() == 1 ? implementations.singleFile.getText('UTF-8') : ''
+            def emptyRegister = source =~ /(?s)public static void register\(CommandLine root\)\s*\{\s*\}/
+            if (metadata.size() != 1 || metadata.getProperty('noop') != 'true'
+                    || !emptyRegister.find()) {
+                throw new GradleException("Invalid or non-empty CLI no-op in ${descriptor}")
+            }
+        } else {
+            def command = metadata.getProperty('command') ?: metadata.getProperty('extension')
+            if (metadata.size() != 1 || !command || !javax.lang.model.SourceVersion.isName(command)) {
+                throw new GradleException("Invalid CLI command class in ${descriptor}")
+            }
+            commands.add(metadata.containsKey('command')
+                    ? "root.addSubcommand(new ${command}());".toString()
+                    : "${command}.register(root);".toString())
         }
-        commands.add(metadata.containsKey('command')
-                ? "root.addSubcommand(new ${command}());".toString()
-                : "${command}.register(root);".toString())
         sourceSets.main.java.srcDir(new File(moduleDir, 'cli/src/main/java'))
         sourceSets.main.resources.srcDir(new File(moduleDir, 'cli/src/main/resources'))
         sourceSets.test.java.srcDir(new File(moduleDir, 'cli/src/test/java'))

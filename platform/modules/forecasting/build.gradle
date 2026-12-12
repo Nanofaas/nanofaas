@@ -7,15 +7,21 @@ dependencies {
     api project(':forecasting-api')
     implementation project(':control-plane-api')
     implementation project(':execution-runtime-api')
-    implementation project(':runtime-config-api')
+    implementation project(':runtime-config-spi')
     implementation 'org.springframework.boot:spring-boot-starter-webflux'
     // The admin API that switches providers is the runtime-config module's, booted with the core.
     testImplementation project(':control-plane')
     testImplementation project(':execution-runtime')
-    testImplementation project(':control-plane-modules:runtime-config')
+    def runtimeConfigProject = findProject(':control-plane-modules:runtime-config')
+    if (runtimeConfigProject != null) testImplementation runtimeConfigProject
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.boot:spring-boot-webtestclient'
     testImplementation 'com.tngtech.archunit:archunit-junit5:1.5.1'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+if (findProject(':control-plane-modules:runtime-config') == null) {
+    sourceSets.test.java.exclude('**/ForecastingRuntimeConfigIntegrationTest.java')
+    logger.lifecycle('Skipping :forecasting ForecastingRuntimeConfigIntegrationTest: :control-plane-modules:runtime-config is not selected.')
 }
 tasks.named('test') { useJUnitPlatform() }

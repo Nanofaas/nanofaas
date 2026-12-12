@@ -1,15 +1,18 @@
 package it.unimib.datai.nanofaas.execution;
 
 import static com.tngtech.archunit.base.DescribedPredicate.not;
-import static com.tngtech.archunit.core.domain.JavaClass.Predicates.belongToAnyOf;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
 import org.junit.jupiter.api.Test;
+
+import java.util.Set;
 
 /**
  * The execution-runtime library is the mandatory home for execution ownership (issue #208, Task
@@ -23,6 +26,19 @@ import org.junit.jupiter.api.Test;
  * ArchUnit rule over zero classes is vacuously true and would stop meaning anything.
  */
 class RuntimeArchitectureTest {
+
+    private static final Set<String> QUEUE_STRATEGY_TEST_CLASSES = Set.of(
+            "it.unimib.datai.nanofaas.execution.SchedulerConformanceTest",
+            "it.unimib.datai.nanofaas.execution.SchedulerModelTest",
+            "it.unimib.datai.nanofaas.execution.SchedulerSwitchRaceTest");
+
+    private static final DescribedPredicate<JavaClass> QUEUE_STRATEGY_TESTS =
+            new DescribedPredicate<>("the queue strategy conformance, model and race tests") {
+                @Override
+                public boolean test(JavaClass javaClass) {
+                    return QUEUE_STRATEGY_TEST_CLASSES.contains(javaClass.getName());
+                }
+            };
 
     private static final String[] EXECUTION_PACKAGES = {
         "it.unimib.datai.nanofaas.execution",
@@ -53,8 +69,7 @@ class RuntimeArchitectureTest {
                 // class still fails here — see build.gradle's `transitive = false` comment for
                 // why the dependency itself does not also leak :control-plane's Spring beans onto
                 // this classpath.
-                .that(not(belongToAnyOf(SchedulerConformanceTest.class, SchedulerModelTest.class,
-                        SchedulerSwitchRaceTest.class)))
+                .that(not(QUEUE_STRATEGY_TESTS))
                 .should()
                 .dependOnClassesThat()
                 .resideInAnyPackage(

@@ -27,7 +27,8 @@ dependencies {
     // The queue provider supplies WorkloadMetricsSource, which is what
     // AutoscalerConfiguration is conditional on. Without it on the test
     // classpath nothing here can tell whether this module starts at all.
-    testImplementation project(':control-plane-modules:async-queue')
+    def queue = findProject(':control-plane-modules:async-queue') ?: project(':control-plane-modules:sync-queue')
+    testImplementation queue
     testImplementation 'com.tngtech.archunit:archunit-junit5:1.5.1'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }

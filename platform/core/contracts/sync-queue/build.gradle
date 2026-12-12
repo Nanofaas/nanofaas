@@ -1,0 +1,16 @@
+plugins {
+    id 'java-library'
+    id 'io.spring.dependency-management'
+}
+
+dependencyManagement {
+    imports {
+        mavenBom "org.springframework.boot:spring-boot-dependencies:${springBootVersion}"
+    }
+}
+
+// Synchronous-admission contracts owned by the sync-queue module: gateway, rejection causes and
+// configuration snapshot. Signatures name InvocationTask from ':execution-runtime-api' only.
+dependencies {
+    api project(':execution-runtime-api')
+}

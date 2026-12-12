@@ -11,6 +11,7 @@ import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -19,6 +20,7 @@ import java.time.Duration;
 import java.util.Map;
 
 import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest(
@@ -54,6 +56,9 @@ class PrometheusEndpointTest {
 
     @Autowired
     private PrometheusMeterRegistry prometheusRegistry;
+
+    @Autowired
+    private ApplicationContext applicationContext;
 
     @BeforeEach
     void setup() {
@@ -97,6 +102,15 @@ class PrometheusEndpointTest {
 
     @Test
     void theWiredExpositionCarriesTheSwitchDurationBucketsTheSoakReads() {
+        // SchedulerConfiguration is conditional on a queue strategy bean. Core-only
+        // selections use the direct enqueuer and do not register scheduler switch meters.
+        // Gate only on whether either implementation is on this test's runtime classpath:
+        // if a queue module is present but fails to publish its strategy bean, the checks
+        // below must fail instead of silently skipping.
+        assumeTrue(
+                hasQueueStrategyImplementation(),
+                "No queue module is selected, so scheduler switch metrics are inactive");
+
         // Read out of the wired registry, not one this test built: a MeterFilter
         // that arrived after the switch timer was created would leave the
         // histogram at whatever the meter was born with, and the hand-built
@@ -118,5 +132,13 @@ class PrometheusEndpointTest {
         assertTrue(
                 exposition.contains("scheduler_switch_duration_seconds_max"),
                 "Expected the maximum basic also keeps, which the pause is read against today");
+    }
+
+    private boolean hasQueueStrategyImplementation() {
+        ClassLoader classLoader = applicationContext.getClassLoader();
+        return classLoader.getResource(
+                        "it/unimib/datai/nanofaas/modules/asyncqueue/PerFunctionSchedulingStrategy.class") != null
+                || classLoader.getResource(
+                        "it/unimib/datai/nanofaas/modules/syncqueue/SharedQueueSchedulingStrategy.class") != null;
     }
 }

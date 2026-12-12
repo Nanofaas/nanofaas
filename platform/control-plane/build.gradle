@@ -13,7 +13,7 @@ def selectedOptionalControlPlaneModuleNames = gradle.ext.nanofaasSelectedControl
 def selectedOptionalControlPlaneModuleProjects = selectedOptionalControlPlaneModuleNames
         .collect { rootProject.project(":control-plane-modules:${it}") }
 
-def reservedContractApis = ['async-queue-api', 'forecasting-wasm-api']
+def reservedContractApis = ['async-queue-api', 'forecasting-wasm-api'].findAll { findProject(":$it") != null }
 
 if (selectedOptionalControlPlaneModuleNames.contains('containerd-deployment-provider')) {
     dependencyManagement {
@@ -29,10 +29,10 @@ dependencies {
     implementation project(':logging-runtime')
     api project(':control-plane-api')
     implementation project(':execution-runtime-api')
-    implementation project(':offload-api')
-    implementation project(':sync-queue-api')
+    implementation project(':offload-spi')
+    implementation project(':sync-queue-spi')
     implementation project(':deployment-provider-api')
-    implementation project(':forecasting-api')
+    implementation project(':forecasting-spi')
     implementation project(':execution-runtime')
     testFixturesApi(testFixtures(project(':execution-runtime')))
     // RegistryFixtures builds the production FunctionCatalog, which takes an ObjectMapper.
@@ -53,13 +53,18 @@ dependencies {
 
     // Test the actual managed dispatch fence without adding a production provider dependency.
     testImplementation project(':container-deployment-runtime')
+    if (selectedOptionalControlPlaneModuleNames.contains('containerd-deployment-provider')
+            && !System.getProperty('os.name').startsWith('Linux')) {
+        // Only Linux can open the epoll transport. Other hosts exercise the provider with a test client.
+        testRuntimeOnly(testFixtures(project(':control-plane-modules:containerd-deployment-provider')))
+    }
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     reservedContractApis.each { id -> testRuntimeOnly project(":${id}") }
-    testImplementation project(':autoscaler-api')
-    testImplementation project(':build-metadata-api')
-    testImplementation project(':concurrency-control-api')
-    testImplementation project(':p2p-api')
-    testImplementation project(':runtime-config-api')
+    testImplementation project(':runtime-config-spi')
+    testImplementation project(':p2p-discovery-spi')
+    ['autoscaler-api', 'build-metadata-api', 'concurrency-control-api', 'forecasting-api'].each { name ->
+        if (findProject(":${name}") != null) testImplementation project(":${name}")
+    }
     testImplementation 'com.tngtech.archunit:archunit-junit5:1.5.1'
     testImplementation 'org.springframework.boot:spring-boot-webflux-test'
     testImplementation 'org.springframework.boot:spring-boot-webtestclient'
@@ -85,12 +90,22 @@ tasks.register('printSelectedControlPlaneModules') {
 
 tasks.named('test') {
     useJUnitPlatform()
+    if (selectedOptionalControlPlaneModuleNames.contains('containerd-deployment-provider')) {
+        // The Spring context needs absolute CNI paths even for tests that only invoke LOCAL functions.
+        // Never connect a host daemon to the control-plane test suite.
+        def sandbox = layout.buildDirectory.dir('tmp/test/containerd').get().asFile
+        doFirst { sandbox.mkdirs() }
+        systemProperty 'nanofaas.containerd.socket-path', new File(sandbox, 'containerd.sock').absolutePath
+        ['cni-plugin-directory', 'cni-config-directory', 'cni-cache-directory', 'state-directory'].each {
+            systemProperty "nanofaas.containerd.${it}", sandbox.absolutePath
+        }
+    }
     // IssueCoverageTest reads these repo files directly; OpenApiRouteCoverageTest reads the
     // composed contract from the test classpath instead. Without declaring these inputs the
     // task stays UP-TO-DATE when only the spec or a doc changes, and never notices the drift.
     inputs.files(
             rootProject.file('openapi/core.yaml'),
-            rootProject.project(':control-plane-modules').subprojects.collect { it.file('openapi.yaml') },
+            selectedOptionalControlPlaneModuleProjects.collect { it.file('openapi.yaml') },
             rootProject.file('docs/slo.md'),
             rootProject.file('docs/quickstart.md'),
             rootProject.file('docs/example-function.md')
@@ -100,8 +115,12 @@ tasks.named('test') {
         inputs.file(artifact).withPathSensitivity(PathSensitivity.RELATIVE)
         systemProperty "nanofaas.${id}.jar", artifact.get().asFile.absolutePath
     }
+    systemProperty 'nanofaas.contractProjects', rootProject.subprojects*.name.toSet().sort().join(',')
     systemProperty 'project.version', project.version.toString()
-    systemProperty 'nanofaas.selectedControlPlaneModules', selectedOptionalControlPlaneModuleProjects.collect { it.name }.sort().join(',')
+    // The host's built-in class and configuration assertions name only official implementations.
+    // External identities are verified against actual compiled outputs by verifyRecipeModules.
+    systemProperty 'nanofaas.selectedControlPlaneModules', selectedOptionalControlPlaneModuleNames
+            .findAll { !it.contains('--') }.sort().join(',')
     dependsOn 'bootJar'
     dependsOn ':services:java:warm-echo:bootJar'
     dependsOn ':functions:java:word-stats:bootJar'
