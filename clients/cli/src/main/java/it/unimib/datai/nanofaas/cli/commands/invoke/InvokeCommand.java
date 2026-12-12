@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import it.unimib.datai.nanofaas.cli.commands.RootCommand;
 import it.unimib.datai.nanofaas.cli.http.InvocationCallResult;
+import it.unimib.datai.nanofaas.cli.http.ControlPlaneHttpException;
+import java.util.function.Function;
 import it.unimib.datai.nanofaas.cli.io.JsonInput;
 import it.unimib.datai.nanofaas.common.model.InvocationRequest;
 import picocli.CommandLine.Command;
@@ -39,11 +41,22 @@ public class InvokeCommand implements Callable<Integer> {
 
     private final ObjectMapper json = new ObjectMapper().findAndRegisterModules();
 
+    private Function<ControlPlaneHttpException, RuntimeException> failureHandler = failure -> failure;
+
+    public void onFailure(Function<ControlPlaneHttpException, RuntimeException> handler) {
+        this.failureHandler = handler;
+    }
+
     @Override
     public Integer call() {
         JsonNode input = JsonInput.read(data);
         InvocationRequest req = new InvocationRequest(input, null);
-        InvocationCallResult result = root.controlPlaneClient().invokeSync(name, req, idempotencyKey, traceId, timeoutMs);
+        InvocationCallResult result;
+        try {
+            result = root.controlPlaneClient().invokeSync(name, req, idempotencyKey, traceId, timeoutMs);
+        } catch (ControlPlaneHttpException failure) {
+            throw failureHandler.apply(failure);
+        }
         try {
             if (result.httpStatus() == 204) {
                 System.out.println(json.writeValueAsString(Map.of("statusCode", 204)));

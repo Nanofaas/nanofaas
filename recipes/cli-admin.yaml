@@ -1,0 +1,5 @@
+schemaVersion: 2
+name: cli-admin
+controlPlane:
+  modules: [async-queue, sync-queue, runtime-config]
+  build: {mode: jvm}

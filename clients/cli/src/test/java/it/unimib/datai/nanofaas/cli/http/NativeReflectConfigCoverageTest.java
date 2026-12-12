@@ -9,7 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
+import java.util.HashSet;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -24,14 +24,17 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class NativeReflectConfigCoverageTest {
 
-    private static final String CONFIG =
-            "/META-INF/native-image/nanofaas/nanofaas-cli/reflect-config.json";
-
     private static Set<String> registered() throws Exception {
-        try (InputStream in = NativeReflectConfigCoverageTest.class.getResourceAsStream(CONFIG)) {
-            assertThat(in).as(CONFIG).isNotNull();
-            return new ObjectMapper().readTree(in).findValuesAsText("name").stream().collect(Collectors.toSet());
+        Set<String> types = new HashSet<>();
+        for (String id : List.of("nanofaas-cli", "runtime-config", "build-metadata")) {
+            String resource = "/META-INF/native-image/nanofaas/" + id + "/reflect-config.json";
+            try (InputStream in = NativeReflectConfigCoverageTest.class.getResourceAsStream(resource)) {
+                boolean included = id.equals("nanofaas-cli") || Boolean.getBoolean("cli." + id);
+                assertThat(in != null).as(resource).isEqualTo(included);
+                if (in != null) types.addAll(new ObjectMapper().readTree(in).findValuesAsText("name"));
+            }
         }
+        return types;
     }
 
     @Test
@@ -51,7 +54,7 @@ class NativeReflectConfigCoverageTest {
                     .toList();
         }
 
-        assertThat(records).contains(ReplicaStatus.class.getName(), BuildMetadata.Build.class.getName(),
+        assertThat(records).contains(ReplicaStatus.class.getName(),
                 "it.unimib.datai.nanofaas.cli.commands.controlplane.ControlPlaneInfoCommand$Info");
         assertThat(registered()).containsAll(records);
     }

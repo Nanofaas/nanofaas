@@ -20,7 +20,6 @@ import java.util.Map;
 
 public final class ControlPlaneClient {
     private static final String FUNCTIONS_PATH = "v1/functions/";
-    private static final String RUNTIME_CONFIG_PATH = "v1/admin/runtime-config";
     private static final String APPLICATION_JSON = "application/json";
     private static final String CONTENT_TYPE = "Content-Type";
 
@@ -191,27 +190,6 @@ public final class ControlPlaneClient {
                 outcome, null, null, status, null, null);
     }
 
-    public InvocationResponse enqueue(String name, InvocationRequest request, String idempotencyKey, String traceId) {
-        String body = json.toJson(request);
-        HttpRequest.Builder b = HttpRequest.newBuilder(base.resolve(FUNCTIONS_PATH + encodePathSegment(name) + ":enqueue"))
-                .header(CONTENT_TYPE, APPLICATION_JSON)
-                .POST(HttpRequest.BodyPublishers.ofString(body))
-                .timeout(Duration.ofSeconds(30));
-
-        if (idempotencyKey != null && !idempotencyKey.isBlank()) {
-            b.header("Idempotency-Key", idempotencyKey);
-        }
-        if (traceId != null && !traceId.isBlank()) {
-            b.header("X-Trace-Id", traceId);
-        }
-
-        HttpResponse<String> resp = send(b.build());
-        if (resp.statusCode() != 202) {
-            throw httpError("enqueue function", resp);
-        }
-        return json.fromJson(resp.body(), InvocationResponse.class);
-    }
-
     public ExecutionStatus getExecution(String executionId) {
         return getExecution(executionId, Duration.ofSeconds(30));
     }
@@ -250,29 +228,6 @@ public final class ControlPlaneClient {
     }
 
     /**
-     * Fetches the control-plane's build metadata, if the route is served.
-     *
-     * @return the parsed build metadata, or {@code null} when the control-plane
-     *         responds with 404 (metadata module not loaded)
-     * @throws ControlPlaneHttpException for any non-200/404 status
-     */
-    public BuildMetadata buildMetadataOrNull() {
-        HttpRequest req = HttpRequest.newBuilder(base.resolve("modules/build-metadata"))
-                .GET()
-                .timeout(Duration.ofSeconds(30))
-                .build();
-
-        HttpResponse<String> resp = send(req);
-        if (resp.statusCode() == 404) {
-            return null;
-        }
-        if (resp.statusCode() != 200) {
-            throw httpError("get build metadata", resp);
-        }
-        return json.fromJson(resp.body(), BuildMetadata.class);
-    }
-
-    /**
      * Derives the control-plane's capabilities from its OpenAPI contract.
      *
      * <p>This performs a fresh fetch of {@code /openapi.yaml} on every call; there is
@@ -284,97 +239,34 @@ public final class ControlPlaneClient {
         return ControlPlaneCapabilities.fromOpenApi(openApi());
     }
 
-    /**
-     * Fetches the full runtime-configuration snapshot.
-     *
-     * @throws ControlPlaneHttpException for any non-200 status (404 = admin API disabled)
-     */
-    public RuntimeConfigSnapshot getRuntimeConfig() {
-        HttpRequest req = HttpRequest.newBuilder(base.resolve(RUNTIME_CONFIG_PATH))
-                .GET()
-                .timeout(Duration.ofSeconds(30))
-                .build();
-
-        HttpResponse<String> resp = send(req);
-        if (resp.statusCode() != 200) {
-            throw httpError("get runtime config", resp);
-        }
-        return json.fromJson(resp.body(), RuntimeConfigSnapshot.class);
-    }
-
-    /**
-     * Fetches a single runtime-configuration namespace as an untyped JSON tree.
-     *
-     * @throws ControlPlaneHttpException for any non-200 status (404 = admin API disabled
-     *                                   or namespace not found)
-     */
-    public JsonNode getRuntimeConfig(String namespace) {
-        return getJson(RUNTIME_CONFIG_PATH + "/" + encodePathSegment(namespace), "get runtime config");
-    }
-
     /** Fetch JSON from a module endpoint relative to the configured base URL. */
     public JsonNode getJson(String path) {
-        return getJson(path, "GET " + path);
+        return sendJson("GET", path, null);
     }
 
-    private JsonNode getJson(String path, String action) {
-        HttpRequest req = HttpRequest.newBuilder(base.resolve(path))
-                .GET()
-                .timeout(Duration.ofSeconds(30))
-                .build();
-
-        HttpResponse<String> resp = send(req);
-        if (resp.statusCode() != 200) {
-            throw httpError(action, resp);
-        }
-        return readTree(resp.body());
+    public JsonNode sendJson(String method, String path, JsonNode body) {
+        return sendJson(method, path, body, Map.of());
     }
 
-    /**
-     * Validates a runtime-configuration patch for a namespace.
-     *
-     * @throws ControlPlaneHttpException for any non-200 status (422 = validation failed,
-     *                                   404 = admin API disabled or namespace not found)
-     */
-    public JsonNode validateRuntimeConfig(String namespace, Map<String, Object> values) {
-        HttpRequest req = HttpRequest.newBuilder(base.resolve(RUNTIME_CONFIG_PATH + "/" + encodePathSegment(namespace) + "/validate"))
-                .header(CONTENT_TYPE, APPLICATION_JSON)
-                .POST(HttpRequest.BodyPublishers.ofString(json.toJson(values)))
-                .timeout(Duration.ofSeconds(30))
-                .build();
-
-        HttpResponse<String> resp = send(req);
-        if (resp.statusCode() != 200) {
-            throw httpError("validate runtime config", resp);
-        }
-        return readTree(resp.body());
+    public JsonNode sendJson(String method, String path, JsonNode body, Map<String, String> headers) {
+        return exchange(method, path, body, headers, 200, JsonNode.class);
     }
 
-    /**
-     * Patches a runtime-configuration namespace.
-     *
-     * @throws ControlPlaneHttpException for any non-200 status (404/409/422/503)
-     */
-    public RuntimeConfigPatchResponse patchRuntimeConfig(String namespace, RuntimeConfigPatchRequest request) {
-        HttpRequest req = HttpRequest.newBuilder(base.resolve(RUNTIME_CONFIG_PATH + "/" + encodePathSegment(namespace)))
-                .header(CONTENT_TYPE, APPLICATION_JSON)
-                .method("PATCH", HttpRequest.BodyPublishers.ofString(json.toJson(request)))
-                .timeout(Duration.ofSeconds(30))
-                .build();
-
-        HttpResponse<String> resp = send(req);
-        if (resp.statusCode() != 200) {
-            throw httpError("patch runtime config", resp);
+    /** Module clients own the request path, payload, expected status and response type. */
+    public <T> T exchange(String method, String path, Object body, Map<String, String> headers,
+                          int expectedStatus, Class<T> type) {
+        HttpRequest.Builder request = HttpRequest.newBuilder(base.resolve(path)).timeout(Duration.ofSeconds(30));
+        if (body != null) {
+            request.header(CONTENT_TYPE, APPLICATION_JSON);
         }
-        return json.fromJson(resp.body(), RuntimeConfigPatchResponse.class);
-    }
-
-    private JsonNode readTree(String body) {
-        try {
-            return json.mapper().readTree(body);
-        } catch (Exception e) {
-            throw new IllegalArgumentException("Failed to parse JSON", e);
+        headers.forEach(request::header);
+        HttpResponse<String> response = send(request.method(method, body == null
+                ? HttpRequest.BodyPublishers.noBody()
+                : HttpRequest.BodyPublishers.ofString(json.toJson(body))).build());
+        if (response.statusCode() != expectedStatus) {
+            throw httpError(method + " " + path, response);
         }
+        return json.fromJson(response.body(), type);
     }
 
     /**
@@ -417,7 +309,7 @@ public final class ControlPlaneClient {
         String msg = String.format("Control-plane HTTP %d during %s (%s)", resp.statusCode(), action, resp.request().uri());
 
         // Preserve server response body, which may contain additional error details.
-        return new ControlPlaneHttpException(resp.statusCode(), msg, resp.body());
+        return new ControlPlaneHttpException(resp.statusCode(), msg, resp.body(), resp.headers());
     }
 
     private static URI normalizeBase(String baseUrl) {
@@ -428,7 +320,7 @@ public final class ControlPlaneClient {
         return URI.create(u);
     }
 
-    private static String encodePathSegment(String segment) {
+    public static String encodePathSegment(String segment) {
         // URLEncoder leaves dots alone, and URI resolution would turn these into another path.
         if (segment.equals(".") || segment.equals("..")) {
             throw new IllegalArgumentException("Invalid path segment: '" + segment + "'");

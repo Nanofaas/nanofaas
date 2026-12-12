@@ -29,7 +29,7 @@ class RootCommandTest {
         CommandLine cli = new CommandLine(new RootCommand());
 
         assertThat(cli.getSubcommands().keySet())
-                .isEqualTo(Set.of("fn", "invoke", "enqueue", "exec", "deploy", "control-plane"));
+                .isEqualTo(Set.of("fn", "invoke", "exec", "deploy", "control-plane"));
     }
 
     @Test
@@ -63,7 +63,6 @@ class RootCommandTest {
         assertLeafUsage("Usage: nanofaas fn replicas", "fn", "replicas");
         assertLeafUsage("Usage: nanofaas fn update", "fn", "update");
         assertLeafUsage("Usage: nanofaas control-plane info", "control-plane", "info");
-        assertLeafUsage("Usage: nanofaas control-plane config patch", "control-plane", "config", "patch");
     }
 
     private static void assertLeafUsage(String expected, String... path) {
