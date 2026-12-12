@@ -36,10 +36,10 @@ class AsyncQueueClientTest {
                 .addHeader("Content-Type", "application/json")
                 .setBody("{\"executionId\":\"exec-2\",\"status\":\"queued\"}"));
 
-        AsyncQueueClient client = new AsyncQueueClient(new ControlPlaneClient(server.url("/").toString()));
+        var client = new ControlPlaneClient(server.url("/").toString());
 
         InvocationRequest reqBody = new InvocationRequest(Map.of("key", "val"), null);
-        InvocationResponse resp = client.enqueue("echo", reqBody, null, null);
+        InvocationResponse resp = AsyncQueueClient.enqueue(client, "echo", reqBody, null, null);
         RecordedRequest req = server.takeRequest();
 
         assertThat(req.getMethod()).isEqualTo("POST");
@@ -53,10 +53,10 @@ class AsyncQueueClientTest {
                 .setResponseCode(500)
                 .setBody("server error"));
 
-        AsyncQueueClient client = new AsyncQueueClient(new ControlPlaneClient(server.url("/").toString()));
+        var client = new ControlPlaneClient(server.url("/").toString());
         InvocationRequest reqBody = new InvocationRequest(Map.of("x", 1), null);
 
-        assertThatThrownBy(() -> client.enqueue("echo", reqBody, null, null))
+        assertThatThrownBy(() -> AsyncQueueClient.enqueue(client, "echo", reqBody, null, null))
                 .isInstanceOf(ControlPlaneHttpException.class)
                 .satisfies(ex -> {
                     ControlPlaneHttpException he = (ControlPlaneHttpException) ex;

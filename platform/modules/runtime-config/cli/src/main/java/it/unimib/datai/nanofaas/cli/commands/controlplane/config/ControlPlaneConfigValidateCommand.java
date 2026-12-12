@@ -33,9 +33,8 @@ public class ControlPlaneConfigValidateCommand implements Runnable {
                     "Runtime configuration is not supported by this control-plane build");
         }
         RuntimeConfigInput input = RuntimeConfigInput.load(file);
-        var client = new RuntimeConfigClient(transport);
         try {
-            JsonNode result = client.validateRuntimeConfig(namespace, input.values());
+            JsonNode result = RuntimeConfigClient.validateRuntimeConfig(transport, namespace, input.values());
             System.out.println(new HttpJson().toJson(result));
         } catch (ControlPlaneHttpException e) {
             throw RuntimeConfigErrorMapper.map(e);

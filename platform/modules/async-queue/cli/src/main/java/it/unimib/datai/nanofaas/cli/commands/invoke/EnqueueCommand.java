@@ -42,8 +42,7 @@ public class EnqueueCommand implements Runnable {
         }
         JsonNode input = JsonInput.read(data);
         InvocationRequest req = new InvocationRequest(input, null);
-        InvocationResponse resp = new AsyncQueueClient(root.controlPlaneClient())
-                .enqueue(name, req, idempotencyKey, traceId);
+        InvocationResponse resp = AsyncQueueClient.enqueue(root.controlPlaneClient(), name, req, idempotencyKey, traceId);
         try {
             System.out.println(json.writeValueAsString(resp));
         } catch (IOException e) {

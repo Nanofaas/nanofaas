@@ -6,13 +6,9 @@ import it.unimib.datai.nanofaas.common.model.InvocationResponse;
 import java.util.HashMap;
 
 public final class AsyncQueueClient {
-    private final ControlPlaneClient client;
+    private AsyncQueueClient() {}
 
-    public AsyncQueueClient(ControlPlaneClient client) {
-        this.client = client;
-    }
-
-    public InvocationResponse enqueue(String name, InvocationRequest request, String idempotencyKey, String traceId) {
+    public static InvocationResponse enqueue(ControlPlaneClient client, String name, InvocationRequest request, String idempotencyKey, String traceId) {
         var headers = new HashMap<String, String>();
         if (idempotencyKey != null && !idempotencyKey.isBlank()) headers.put("Idempotency-Key", idempotencyKey);
         if (traceId != null && !traceId.isBlank()) headers.put("X-Trace-Id", traceId);

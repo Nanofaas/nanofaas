@@ -35,9 +35,9 @@ class RuntimeConfigClientTest {
                 .addHeader("Content-Type", "application/json")
                 .setBody("{\"revision\":7,\"namespaces\":{\"requests\":{\"maxQueueWait\":\"PT2S\"}}}"));
 
-        RuntimeConfigClient client = new RuntimeConfigClient(new ControlPlaneClient(server.url("/").toString()));
+        var client = new ControlPlaneClient(server.url("/").toString());
 
-        RuntimeConfigSnapshot snapshot = client.getRuntimeConfig();
+        RuntimeConfigSnapshot snapshot = RuntimeConfigClient.getRuntimeConfig(client);
         RecordedRequest req = server.takeRequest();
 
         assertThat(req.getMethod()).isEqualTo("GET");
@@ -54,9 +54,9 @@ class RuntimeConfigClientTest {
                 .addHeader("Content-Type", "application/json")
                 .setBody("{\"maxQueueWait\":\"PT2S\"}"));
 
-        RuntimeConfigClient client = new RuntimeConfigClient(new ControlPlaneClient(server.url("/").toString()));
+        var client = new ControlPlaneClient(server.url("/").toString());
 
-        JsonNode node = client.getRuntimeConfig("requests");
+        JsonNode node = RuntimeConfigClient.getRuntimeConfig(client, "requests");
         RecordedRequest req = server.takeRequest();
 
         assertThat(req.getMethod()).isEqualTo("GET");
@@ -71,9 +71,9 @@ class RuntimeConfigClientTest {
                 .addHeader("Content-Type", "application/json")
                 .setBody("{\"valid\":true}"));
 
-        RuntimeConfigClient client = new RuntimeConfigClient(new ControlPlaneClient(server.url("/").toString()));
+        var client = new ControlPlaneClient(server.url("/").toString());
 
-        JsonNode node = client.validateRuntimeConfig("requests", Map.of("maxQueueWait", "PT2S"));
+        JsonNode node = RuntimeConfigClient.validateRuntimeConfig(client, "requests", Map.of("maxQueueWait", "PT2S"));
         RecordedRequest req = server.takeRequest();
 
         assertThat(req.getMethod()).isEqualTo("POST");
@@ -93,9 +93,9 @@ class RuntimeConfigClientTest {
                          "appliedAt":"2026-01-01T00:00:00Z","changeId":"abc","warnings":[]}
                         """));
 
-        RuntimeConfigClient client = new RuntimeConfigClient(new ControlPlaneClient(server.url("/").toString()));
+        var client = new ControlPlaneClient(server.url("/").toString());
 
-        RuntimeConfigPatchResponse response = client.patchRuntimeConfig("requests",
+        RuntimeConfigPatchResponse response = RuntimeConfigClient.patchRuntimeConfig(client, "requests",
                 new RuntimeConfigPatchRequest(7, Map.of("maxQueueWait", "PT3S")));
         RecordedRequest req = server.takeRequest();
 
@@ -111,9 +111,9 @@ class RuntimeConfigClientTest {
     @Test
     void getRuntimeConfigNon200ThrowsWithBodyPreserved() {
         server.enqueue(new MockResponse().setResponseCode(404).setBody("admin disabled"));
-        RuntimeConfigClient client = new RuntimeConfigClient(new ControlPlaneClient(server.url("/").toString()));
+        var client = new ControlPlaneClient(server.url("/").toString());
 
-        assertThatThrownBy(client::getRuntimeConfig)
+        assertThatThrownBy(() -> RuntimeConfigClient.getRuntimeConfig(client))
                 .isInstanceOf(ControlPlaneHttpException.class)
                 .satisfies(ex -> {
                     ControlPlaneHttpException he = (ControlPlaneHttpException) ex;
@@ -129,8 +129,8 @@ class RuntimeConfigClientTest {
                 .addHeader("Content-Type", "application/json")
                 .setBody("{}"));
 
-        RuntimeConfigClient client = new RuntimeConfigClient(new ControlPlaneClient(server.url("/").toString()));
-        client.getRuntimeConfig("con#trol");
+        var client = new ControlPlaneClient(server.url("/").toString());
+        RuntimeConfigClient.getRuntimeConfig(client, "con#trol");
         RecordedRequest req = server.takeRequest();
 
         assertThat(req.getPath()).isEqualTo("/v1/admin/runtime-config/con%23trol");
@@ -142,10 +142,10 @@ class RuntimeConfigClientTest {
                 .setResponseCode(422)
                 .addHeader("Content-Type", "application/json")
                 .setBody("{\"errors\":[\"maxQueueWait must be a duration\"]}"));
-        RuntimeConfigClient client = new RuntimeConfigClient(new ControlPlaneClient(server.url("/").toString()));
+        var client = new ControlPlaneClient(server.url("/").toString());
 
         Map<String, Object> values = Map.of("maxQueueWait", "bad");
-        assertThatThrownBy(() -> client.validateRuntimeConfig("requests", values))
+        assertThatThrownBy(() -> RuntimeConfigClient.validateRuntimeConfig(client, "requests", values))
                 .isInstanceOf(ControlPlaneHttpException.class)
                 .satisfies(ex -> {
                     ControlPlaneHttpException he = (ControlPlaneHttpException) ex;

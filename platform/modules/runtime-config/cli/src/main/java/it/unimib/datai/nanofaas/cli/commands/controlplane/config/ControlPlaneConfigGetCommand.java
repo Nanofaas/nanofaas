@@ -25,12 +25,11 @@ public class ControlPlaneConfigGetCommand implements Runnable {
             throw new IllegalStateException(
                     "Runtime configuration is not supported by this control-plane build");
         }
-        var client = new RuntimeConfigClient(transport);
         try {
             if (namespace == null) {
-                System.out.println(new HttpJson().toJson(client.getRuntimeConfig()));
+                System.out.println(new HttpJson().toJson(RuntimeConfigClient.getRuntimeConfig(transport)));
             } else {
-                System.out.println(new HttpJson().toJson(client.getRuntimeConfig(namespace)));
+                System.out.println(new HttpJson().toJson(RuntimeConfigClient.getRuntimeConfig(transport, namespace)));
             }
         } catch (ControlPlaneHttpException e) {
             throw RuntimeConfigErrorMapper.map(e);

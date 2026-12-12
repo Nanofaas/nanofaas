@@ -34,12 +34,11 @@ public class ControlPlaneConfigPatchCommand implements Runnable {
                     "Runtime configuration is not supported by this control-plane build");
         }
         RuntimeConfigInput input = RuntimeConfigInput.load(file);
-        var client = new RuntimeConfigClient(transport);
         try {
             long revision = input.expectedRevision() != null
                     ? input.expectedRevision()
-                    : client.getRuntimeConfig().revision();
-            RuntimeConfigPatchResponse response = client.patchRuntimeConfig(
+                    : RuntimeConfigClient.getRuntimeConfig(transport).revision();
+            RuntimeConfigPatchResponse response = RuntimeConfigClient.patchRuntimeConfig(transport,
                     namespace, new RuntimeConfigPatchRequest(revision, input.values()));
             System.out.println(new HttpJson().toJson(response));
         } catch (ControlPlaneHttpException e) {

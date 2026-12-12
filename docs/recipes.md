@@ -95,7 +95,7 @@ Without a recipe the original command tree includes `enqueue`, `control-plane co
 and metadata lookup through `control-plane info`. The standalone `build-metadata`
 command is available only in recipe builds that select the module.
 
-Local JVM ZIP sizes for version 0.24.0 were 3,252,550 bytes for core, 3,270,621
+Local JVM ZIP sizes for version 0.24.0 were 3,252,550 bytes for core, 3,270,404
 bytes for admin and 3,277,901 bytes for offload. Run `python3 scripts/verify-recipe-cli.py`
 after assembling all three standalone ZIPs to verify the reports, class membership and
 offline help. Add each new public API module to a recipe in that check.
