@@ -22,8 +22,10 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -70,7 +72,7 @@ class SharedFailureWireCorpusTest {
         if (source.equals("env") || source.equals("both")) child.environment().put("CALLBACK_URL", destination);
         String header = source.equals("header") || source.equals("both") ? destination : null;
         Process runtime = child.start();
-        List<String> starts = new CopyOnWriteArrayList<>();
+        BlockingQueue<String> starts = new LinkedBlockingQueue<>();
         CompletableFuture<Integer> port = new CompletableFuture<>();
         Thread.ofVirtual().start(() -> {
             try (var lines = new BufferedReader(new InputStreamReader(runtime.getInputStream(), StandardCharsets.UTF_8))) {
@@ -121,10 +123,9 @@ class SharedFailureWireCorpusTest {
     }
 
     private static void runCase(JsonNode corpus, JsonNode expected, String name, boolean withId, String malformed,
-                                String callbackHeader, int port, List<String> starts) throws Exception {
+                                String callbackHeader, int port, BlockingQueue<String> starts) throws Exception {
         JsonNode config = corpus.path("config");
         String executionId = config.path("executionId").asText() + "-" + name;
-        int before = starts.size();
         int status;
         JsonNode body;
         if (name.equals("ingress-io-timeout")) {
@@ -139,7 +140,6 @@ class SharedFailureWireCorpusTest {
             body = MAPPER.readTree(response.body().isEmpty() ? "null" : response.body());
         }
         assertEquals(expected.path("httpStatus").asInt(), status, "HTTP status of " + body);
-        assertEquals(expected.path("handlerStarted").asBoolean() ? 1 : 0, starts.size() - before, "handler starts");
         if (expected.path("errorCode").isNull()) {
             assertEquals(corpus.path("successOutput"), body, "success body");
         } else {
@@ -151,6 +151,15 @@ class SharedFailureWireCorpusTest {
         HttpResponse<String> followUp = invoke(port, corpus.path("invocationEnvelope").path("valid").toString(),
                 executionId + "-follow-up", callbackHeader, config);
         assertEquals(200, followUp.statusCode(), "follow-up after " + name + ": " + followUp.body());
+
+        // The child's stdout can lag behind HTTP. Its follow-up START delimits this case,
+        // including cases that must not have started a handler at all.
+        long deadlineMs = config.path("deadlineMs").asLong();
+        if (expected.path("handlerStarted").asBoolean()) {
+            assertEquals(executionId, starts.poll(deadlineMs, TimeUnit.MILLISECONDS), "handler start");
+        }
+        assertEquals(executionId + "-follow-up", starts.poll(deadlineMs, TimeUnit.MILLISECONDS),
+                "next handler start");
     }
 
     private static HttpResponse<String> invoke(int port, String payload, String executionId, String callbackHeader,

@@ -6,6 +6,7 @@ import okhttp3.mockwebserver.Dispatcher;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.WebApplicationType;
@@ -78,6 +79,51 @@ class SharedFailureWireCorpusTest {
                     default -> Map.of("result", "ok");
                 };
             };
+        }
+    }
+
+    @Test
+    void incompleteUploadsDoNotPoisonLaterRequests() throws Exception {
+        JsonNode corpus = MAPPER.readTree(Files.readAllBytes(
+                CorpusTestSupport.find("sdks/runtime-contract/failure-wire-corpus.json")));
+        JsonNode config = corpus.path("config");
+        String payload = corpus.path("invocationEnvelope").path("valid").toString();
+        CASE.set("success");
+        STARTS.set(0);
+        try (var app = new SpringApplicationBuilder(ContractApp.class)
+                .web(WebApplicationType.SERVLET)
+                .properties("server.port=0", "management.server.port=-1",
+                        "nanofaas.input.max-bytes=16384", "nanofaas.body.read.timeout-ms=150")
+                .initializers((GenericApplicationContext context) ->
+                        context.registerBean("contract", FunctionHandler.class, ContractApp::contract))
+                .run()) {
+            int port = ((WebServerApplicationContext) app).getWebServer().getPort();
+            for (int i = 0; i < 3; i++) {
+                long start = System.nanoTime();
+                String[] timeout = partialUpload(port, "stall-" + i, null, config.path("deadlineMs").asInt());
+                assertEquals("408", timeout[0]);
+                assertTrue(Duration.ofNanos(System.nanoTime() - start).toMillis() < 750,
+                        "the 150 ms deadline must not wait for Tomcat's one-second timeout scan");
+                assertEquals(200, invoke(port, payload, "next-" + i, null, config).statusCode());
+            }
+            assertEquals(200, chunked(port, payload).statusCode());
+            String split = payload.substring(0, 1) + " ".repeat(10000) + payload.substring(1);
+            assertEquals(200, invoke(port, split, "split", null, config).statusCode());
+            assertEquals(413, chunked(port, "x".repeat(16385)).statusCode());
+            assertEquals(5, STARTS.get());
+        }
+    }
+
+    private static HttpResponse<String> chunked(int port, String body) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/invoke"))
+                .timeout(Duration.ofSeconds(3))
+                .header("Content-Type", "application/json")
+                .header("X-Execution-Id", "chunked")
+                .POST(HttpRequest.BodyPublishers.ofInputStream(() ->
+                        new java.io.ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8))))
+                .build();
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            return client.send(request, HttpResponse.BodyHandlers.ofString());
         }
     }
 
