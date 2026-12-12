@@ -1,0 +1,22 @@
+[
+  {
+    "name": "it.unimib.datai.nanofaas.cli.http.BuildMetadata",
+    "allDeclaredConstructors": true,
+    "allPublicMethods": true
+  },
+  {
+    "name": "it.unimib.datai.nanofaas.cli.http.BuildMetadata$Build",
+    "allDeclaredConstructors": true,
+    "allPublicMethods": true
+  },
+  {
+    "name": "it.unimib.datai.nanofaas.cli.http.BuildMetadata$BaseImages",
+    "allDeclaredConstructors": true,
+    "allPublicMethods": true
+  },
+  {
+    "name": "it.unimib.datai.nanofaas.cli.http.BuildMetadata$Runtime",
+    "allDeclaredConstructors": true,
+    "allPublicMethods": true
+  }
+]

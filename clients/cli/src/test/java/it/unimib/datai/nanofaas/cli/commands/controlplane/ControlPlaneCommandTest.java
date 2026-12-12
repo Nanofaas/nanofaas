@@ -1,6 +1,6 @@
 package it.unimib.datai.nanofaas.cli.commands.controlplane;
 
-import it.unimib.datai.nanofaas.cli.commands.RootCommand;
+import it.unimib.datai.nanofaas.cli.NanofaasCli;
 import it.unimib.datai.nanofaas.cli.testsupport.CliTestSupport;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
@@ -68,7 +68,7 @@ class ControlPlaneCommandTest {
                 .addHeader("Content-Type", "application/yaml")
                 .setBody(yaml));
 
-        CommandLine cli = new CommandLine(new RootCommand());
+        CommandLine cli = NanofaasCli.commandLine();
         CliTestSupport.CommandResult result = CliTestSupport.executeAndCaptureStdout(
                 cli, "--endpoint", server.url("/").toString(), "control-plane", "contract");
 
@@ -87,13 +87,14 @@ class ControlPlaneCommandTest {
                 .addHeader("Content-Type", "application/json")
                 .setBody(METADATA_JSON));
 
-        CommandLine cli = new CommandLine(new RootCommand());
+        CommandLine cli = NanofaasCli.commandLine();
         CliTestSupport.CommandResult result = CliTestSupport.executeAndCaptureStdout(
                 cli, "--endpoint", server.url("/").toString(), "control-plane", "info");
 
         assertThat(result.exitCode()).isZero();
+        assertThat(server.getRequestCount()).isEqualTo(Boolean.getBoolean("cli.build-metadata") ? 2 : 1);
         assertThat(result.stdout())
-                .contains("\"revision\":\"abc123\"")
+                .contains(Boolean.getBoolean("cli.build-metadata") ? "\"revision\":\"abc123\"" : "\"metadata\":null")
                 .contains("\"asyncInvocation\":true");
     }
 
@@ -104,7 +105,7 @@ class ControlPlaneCommandTest {
                 .addHeader("Content-Type", "application/yaml")
                 .setBody(OPENAPI_WITHOUT_METADATA));
 
-        CommandLine cli = new CommandLine(new RootCommand());
+        CommandLine cli = NanofaasCli.commandLine();
         CliTestSupport.CommandResult result = CliTestSupport.executeAndCaptureStdout(
                 cli, "--endpoint", server.url("/").toString(), "control-plane", "info");
 
@@ -123,7 +124,7 @@ class ControlPlaneCommandTest {
                 .setBody(OPENAPI_WITH_METADATA));
         server.enqueue(new MockResponse().setResponseCode(404));
 
-        CommandLine cli = new CommandLine(new RootCommand());
+        CommandLine cli = NanofaasCli.commandLine();
         CliTestSupport.CommandResult result = CliTestSupport.executeAndCaptureStdout(
                 cli, "--endpoint", server.url("/").toString(), "control-plane", "info");
 

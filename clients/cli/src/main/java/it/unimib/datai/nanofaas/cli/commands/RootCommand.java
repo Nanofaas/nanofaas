@@ -7,7 +7,6 @@ import it.unimib.datai.nanofaas.cli.config.ResolvedContext;
 import it.unimib.datai.nanofaas.cli.http.ControlPlaneClient;
 import it.unimib.datai.nanofaas.cli.commands.exec.ExecCommand;
 import it.unimib.datai.nanofaas.cli.commands.deploy.DeployCommand;
-import it.unimib.datai.nanofaas.cli.commands.invoke.EnqueueCommand;
 import it.unimib.datai.nanofaas.cli.commands.invoke.InvokeCommand;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
@@ -23,7 +22,6 @@ import java.nio.file.Path;
         subcommands = {
                 FnCommand.class,
                 InvokeCommand.class,
-                EnqueueCommand.class,
                 ExecCommand.class,
                 DeployCommand.class,
                 ControlPlaneCommand.class

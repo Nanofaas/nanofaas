@@ -1,6 +1,7 @@
 package it.unimib.datai.nanofaas.cli.commands.controlplane;
 
-import it.unimib.datai.nanofaas.cli.http.BuildMetadata;
+import it.unimib.datai.nanofaas.cli.http.ControlPlaneClient;
+import java.util.function.Function;
 import it.unimib.datai.nanofaas.cli.http.ControlPlaneCapabilities;
 import it.unimib.datai.nanofaas.cli.http.HttpJson;
 import picocli.CommandLine.Command;
@@ -14,14 +15,20 @@ public class ControlPlaneInfoCommand implements Runnable {
     @ParentCommand
     ControlPlaneCommand parent;
 
+    private Function<ControlPlaneClient, ?> metadataProvider = client -> null;
+
+    public void metadataProvider(Function<ControlPlaneClient, ?> provider) {
+        this.metadataProvider = provider;
+    }
+
     @Override
     public void run() {
         ControlPlaneCapabilities capabilities = parent.root.controlPlaneClient().capabilities();
-        BuildMetadata metadata = capabilities.buildMetadata()
-                ? parent.root.controlPlaneClient().buildMetadataOrNull()
+        Object metadata = capabilities.buildMetadata()
+                ? metadataProvider.apply(parent.root.controlPlaneClient())
                 : null;
         System.out.println(new HttpJson().toJson(new Info(metadata, capabilities)));
     }
 
-    record Info(BuildMetadata metadata, ControlPlaneCapabilities capabilities) {}
+    record Info(Object metadata, ControlPlaneCapabilities capabilities) {}
 }

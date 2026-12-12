@@ -40,6 +40,7 @@ Run these commands from the NanoFaaS root with Java 25. The pinned
 
 ```bash
 ./gradlew assembleRecipeCli -Precipe=recipes/cli-core.yaml
+./gradlew assembleRecipeCli -Precipe=recipes/cli-admin.yaml
 ./gradlew assembleRecipeCli -Precipe=recipes/cli-offload.yaml
 ./gradlew assembleRecipe -Precipe=recipes/cli-offload.yaml
 ```
@@ -74,8 +75,30 @@ transport errors also exit 1. A CLI built without offload rejects the command
 locally with exit 2. Selecting offload at build time does not enable one-shot
 on the target server.
 
-Local JVM ZIP sizes for version 0.24.0 were 3,269,279 bytes for core and
-3,271,070 bytes for the pilot. Compare the sizes in the reports for other versions.
+### Commands by module
+
+The core recipe retains synchronous invocation, function management, execution lookup,
+deployment, contract inspection and control-plane info. Recipe builds add the following
+commands or behavior when the corresponding module is selected.
+
+| Module | Example recipe | CLI contribution |
+| --- | --- | --- |
+| `async-queue` | `cli-admin` | `enqueue NAME -d JSON` checks the server contract before submitting a request. |
+| `sync-queue` | `cli-admin` | `invoke` reports the queue rejection reason and retry delay on HTTP 429 when supplied. It never retries automatically. |
+| `runtime-config` | `cli-admin` | `control-plane config get [NAMESPACE]`, `validate NAMESPACE -f FILE` and `patch NAMESPACE -f FILE` |
+| `build-metadata` | `cli-offload` | `build-metadata` prints the raw metadata. `control-plane info` adds metadata when the server advertises it. |
+| `forecasting` | `cli-offload` | `forecast trace get` and `forecast trace replace --revision N FILE` with the current revision in `If-Match` |
+| `p2p-discovery` | `cli-offload` | `p2p peers list`, `peers mode ID MODE`, `state get`, `state set STATE`, `information [peer ID]`, `config get`, `config patch JSON` and `overrides clear` under `p2p` |
+| `offload` | `cli-offload` | `offload status` |
+
+Without a recipe the original command tree includes `enqueue`, `control-plane config`
+and metadata lookup through `control-plane info`. The standalone `build-metadata`
+command is available only in recipe builds that select the module.
+
+Local JVM ZIP sizes for version 0.24.0 were 3,252,550 bytes for core, 3,270,621
+bytes for admin and 3,277,901 bytes for offload. Run `python3 scripts/verify-recipe-cli.py`
+after assembling all three standalone ZIPs to verify the reports, class membership and
+offline help. Add each new public API module to a recipe in that check.
 
 ### Adding a CLI contribution
 
@@ -89,9 +112,10 @@ Registration must work offline. Picocli checks duplicate command names and alias
 during packaging. OpenAPI describes the HTTP contract. Contributions implement
 the command syntax and behavior directly.
 
-New API modules must supply a descriptor. The six pre-existing API modules listed
-in `clients/cli/build.gradle` keep their current behavior during migration.
-Without a recipe the CLI retains the original core command tree.
+Every selected module with an `openapi.yaml` must supply a descriptor, including
+modules that overlay existing operations. Missing descriptors fail Gradle configuration.
+Place module-specific resources such as GraalVM reflection metadata under
+`cli/src/main/resources`. These resources are packaged with the contribution.
 
 ## Recipe format
 

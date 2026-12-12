@@ -63,15 +63,15 @@ tasks.register('nativeSmoke', Exec) {
 
 // A plain CLI build retains the original command tree. The settings plugin
 // validates recipe modules before any project build script runs.
-def cliModules = providers.gradleProperty('recipe').isPresent()
-        ? gradle.ext.nanofaasSelectedControlPlaneModules : []
-// These pre-existing APIs retain their current CLI behavior during migration.
-def legacyApis = ['async-queue', 'build-metadata', 'forecasting', 'p2p-discovery', 'runtime-config', 'sync-queue']
+def recipeBuild = providers.gradleProperty('recipe').isPresent()
+def cliModules = recipeBuild ? gradle.ext.nanofaasSelectedControlPlaneModules
+                             : ['async-queue', 'runtime-config', 'build-metadata']
 def commands = []
 cliModules.each { id ->
-    def moduleDir = project(":control-plane-modules:${id}").projectDir
+    def moduleDir = recipeBuild ? project(":control-plane-modules:${id}").projectDir
+                                : rootProject.file("platform/modules/${id}")
     def descriptor = new File(moduleDir, 'cli.properties')
-    if (!descriptor.isFile() && new File(moduleDir, 'openapi.yaml').isFile() && !legacyApis.contains(id)) {
+    if (!descriptor.isFile() && new File(moduleDir, 'openapi.yaml').isFile()) {
         throw new GradleException("API module ${id} must provide cli.properties")
     }
     if (descriptor.isFile()) {
@@ -85,6 +85,7 @@ cliModules.each { id ->
                 ? "root.addSubcommand(new ${command}());".toString()
                 : "${command}.register(root);".toString())
         sourceSets.main.java.srcDir(new File(moduleDir, 'cli/src/main/java'))
+        sourceSets.main.resources.srcDir(new File(moduleDir, 'cli/src/main/resources'))
         sourceSets.test.java.srcDir(new File(moduleDir, 'cli/src/test/java'))
     }
 }
@@ -92,6 +93,7 @@ cliModules.each { id ->
 def registryDir = layout.buildDirectory.dir('generated/sources/cli')
 def generateCliRegistry = tasks.register('generateCliRegistry') {
     inputs.property('commands', commands)
+    inputs.property('recipeBuild', recipeBuild)
     outputs.dir(registryDir)
     doLast {
         def output = registryDir.get().file('it/unimib/datai/nanofaas/cli/CliRegistry.java').asFile
@@ -100,7 +102,9 @@ def generateCliRegistry = tasks.register('generateCliRegistry') {
 
 import picocli.CommandLine;
 
-final class CliRegistry {
+public final class CliRegistry {
+    public static final boolean RECIPE = ${recipeBuild};
+
     static void register(CommandLine root) {
 ${commands.collect { "        ${it}" }.join('\n')}
     }
@@ -127,5 +131,6 @@ distributions.main.contents.filesMatching('bin/nanofaas') {
 }
 
 tasks.named('test') {
-    systemProperty 'cli.offload', cliModules.contains('offload')
+    systemProperty 'cli.recipe', recipeBuild
+    cliModules.each { id -> systemProperty "cli.${id}", true }
 }

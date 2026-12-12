@@ -11,7 +11,7 @@ public final class NanofaasCli {
         System.exit(exitCode);
     }
 
-    static CommandLine commandLine() {
+    public static CommandLine commandLine() {
         CommandLine cli = new CommandLine(new RootCommand());
         CliRegistry.register(cli);
         cli.setExpandAtFiles(false);
