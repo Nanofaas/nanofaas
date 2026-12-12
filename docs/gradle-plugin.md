@@ -22,7 +22,7 @@ policy therefore does not require releasing the Gradle plugin.
 
 `settings.gradle` applies the **settings plugin**
 `io.github.nanofaas.build`. Its version is pinned by
-`nanofaasGradlePluginVersion` in the root `gradle.properties`; this checkout uses `0.1.5`.
+`nanofaasGradlePluginVersion` in the root `gradle.properties`; this checkout uses `0.1.6`.
 Gradle resolves it from the Gradle Plugin Portal, with Maven Central available for
 transitive dependencies. Java package names remain `it.unimib.datai.nanofaas.gradle`.
 
@@ -44,6 +44,10 @@ The module-owned layout requires version `0.1.5` or later. This version discover
 nested module projects and tracks each selected OpenAPI fragment by module ID.
 NanoFaaS sets `nanofaasExplicitModuleDependencies=true` so descriptors validate
 module selection and Gradle build files declare dependencies on APIs.
+
+Version `0.1.6` adds [recipe-selected Java CLI builds](recipes.md#recipe-selected-java-cli).
+Use `assembleRecipeCli` for a standalone ZIP or the optional v2 `cli` field
+to include the ZIP in full assembly.
 
 ## Work on both repositories
 

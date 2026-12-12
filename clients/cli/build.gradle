@@ -60,3 +60,72 @@ tasks.register('nativeSmoke', Exec) {
     commandLine 'python3', rootProject.file('scripts/native-cli-smoke.py').absolutePath,
             layout.buildDirectory.file('native/nativeCompile/nanofaas-cli').get().asFile.absolutePath
 }
+
+// A plain CLI build retains the original command tree. The settings plugin
+// validates recipe modules before any project build script runs.
+def cliModules = providers.gradleProperty('recipe').isPresent()
+        ? gradle.ext.nanofaasSelectedControlPlaneModules : []
+// These pre-existing APIs retain their current CLI behavior during migration.
+def legacyApis = ['async-queue', 'build-metadata', 'forecasting', 'p2p-discovery', 'runtime-config', 'sync-queue']
+def commands = []
+cliModules.each { id ->
+    def moduleDir = project(":control-plane-modules:${id}").projectDir
+    def descriptor = new File(moduleDir, 'cli.properties')
+    if (!descriptor.isFile() && new File(moduleDir, 'openapi.yaml').isFile() && !legacyApis.contains(id)) {
+        throw new GradleException("API module ${id} must provide cli.properties")
+    }
+    if (descriptor.isFile()) {
+        def metadata = new Properties()
+        descriptor.withInputStream { metadata.load(it) }
+        def command = metadata.getProperty('command') ?: metadata.getProperty('extension')
+        if (metadata.size() != 1 || !command || !javax.lang.model.SourceVersion.isName(command)) {
+            throw new GradleException("Invalid CLI command class in ${descriptor}")
+        }
+        commands.add(metadata.containsKey('command')
+                ? "root.addSubcommand(new ${command}());".toString()
+                : "${command}.register(root);".toString())
+        sourceSets.main.java.srcDir(new File(moduleDir, 'cli/src/main/java'))
+        sourceSets.test.java.srcDir(new File(moduleDir, 'cli/src/test/java'))
+    }
+}
+
+def registryDir = layout.buildDirectory.dir('generated/sources/cli')
+def generateCliRegistry = tasks.register('generateCliRegistry') {
+    inputs.property('commands', commands)
+    outputs.dir(registryDir)
+    doLast {
+        def output = registryDir.get().file('it/unimib/datai/nanofaas/cli/CliRegistry.java').asFile
+        output.parentFile.mkdirs()
+        output.text = """package it.unimib.datai.nanofaas.cli;
+
+import picocli.CommandLine;
+
+final class CliRegistry {
+    static void register(CommandLine root) {
+${commands.collect { "        ${it}" }.join('\n')}
+    }
+
+    public static void main(String[] args) {
+        NanofaasCli.commandLine();
+    }
+}
+"""
+    }
+}
+sourceSets.main.java.srcDir(generateCliRegistry)
+
+// Picocli checks duplicate names and aliases against the actual core tree.
+def verifyCliCommands = tasks.register('verifyCliCommands', JavaExec) {
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'it.unimib.datai.nanofaas.cli.CliRegistry'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+}
+tasks.named('jar') { dependsOn verifyCliCommands }
+
+distributions.main.contents.filesMatching('bin/nanofaas') {
+    permissions { unix('0755') }
+}
+
+tasks.named('test') {
+    systemProperty 'cli.offload', cliModules.contains('offload')
+}

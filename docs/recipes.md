@@ -10,7 +10,7 @@ A recipe never starts the control plane, registers functions, or deploys anythin
 
 [`recipes/local-demo.yaml`](../recipes/local-demo.yaml) is a runnable example.
 
-## The four commands
+## Distribution commands
 
 ```bash
 ./gradlew listRecipeFunctions                                     # catalog, no recipe needed
@@ -33,19 +33,79 @@ A recipe never starts the control plane, registers functions, or deploys anythin
 Catalog, preview and build use the same resolver, so the preview shows exactly what the
 build uses.
 
+## Recipe-selected Java CLI
+
+Run these commands from the NanoFaaS root with Java 25. The pinned
+[Gradle plugin](gradle-plugin.md) provides both build modes.
+
+```bash
+./gradlew assembleRecipeCli -Precipe=recipes/cli-core.yaml
+./gradlew assembleRecipeCli -Precipe=recipes/cli-offload.yaml
+./gradlew assembleRecipe -Precipe=recipes/cli-offload.yaml
+```
+
+`assembleRecipeCli` accepts existing Java control-plane recipes too, including
+`recipes/one-shot-local-jvm.yaml`. It writes a JVM ZIP and `distribution.json` to
+`build/recipe-cli/<name>/`. Only the CLI and its client dependencies are built.
+No Docker daemon, function build or control-plane compilation is needed.
+
+For full assembly, opt in with this top-level v2 field.
+
+```yaml
+cli:
+  build: {mode: jvm}
+```
+
+The same ZIP appears under `build/recipes/<name>/cli/`. Omitting the field leaves
+full assembly unchanged. Both reports record the effective module selection.
+Standalone and full assembly use separate output directories.
+
+```bash
+unzip -q build/recipe-cli/cli-offload/*.zip -d /tmp/cli-offload
+/tmp/cli-offload/nanofaas-cli-*/bin/nanofaas --help
+/tmp/cli-offload/nanofaas-cli-*/bin/nanofaas --endpoint http://localhost:8080 offload status
+```
+
+The shared Java and Rust command contract for `offload status` takes no positional
+arguments. Send one bodyless `GET /v1/admin/offload/one-shot/status` relative to the
+configured endpoint. On HTTP 200 write the JSON response to stdout and exit 0.
+On 404 report one-shot status unavailable on stderr and exit 1. Other HTTP and
+transport errors also exit 1. A CLI built without offload rejects the command
+locally with exit 2. Selecting offload at build time does not enable one-shot
+on the target server.
+
+Local JVM ZIP sizes for version 0.24.0 were 3,269,279 bytes for core and
+3,271,070 bytes for the pilot. Compare the sizes in the reports for other versions.
+
+### Adding a CLI contribution
+
+Keep client code in the module's `cli/src/main/java` and tests in
+`cli/src/test/java`. A sibling `cli.properties` declares one fully qualified
+Picocli command class with a public no-argument constructor, for example
+`command=it.unimib.datai.nanofaas.cli.commands.offload.OffloadCommand`.
+For a command-owned extension point use `extension=<fully qualified class>`
+with a public static `register(CommandLine root)` method that invokes that hook.
+Registration must work offline. Picocli checks duplicate command names and aliases
+during packaging. OpenAPI describes the HTTP contract. Contributions implement
+the command syntax and behavior directly.
+
+New API modules must supply a descriptor. The six pre-existing API modules listed
+in `clients/cli/build.gradle` keep their current behavior during migration.
+Without a recipe the CLI retains the original core command tree.
+
 ## Recipe format
 
 The current schema is
-[`recipe-v2.schema.json`](https://raw.githubusercontent.com/Nanofaas/nanofaas-gradle-plugin/v0.1.2/src/main/resources/recipes/recipe-v2.schema.json).
+[`recipe-v2.schema.json`](https://raw.githubusercontent.com/Nanofaas/nanofaas-gradle-plugin/v0.1.6/src/main/resources/recipes/recipe-v2.schema.json).
 The plugin picks the schema that the file's `schemaVersion` names, validates against the
 copy packaged with it, and never downloads a schema. A `schemaVersion: 1` file is validated
 against the frozen
-[`recipe-v1.schema.json`](https://raw.githubusercontent.com/Nanofaas/nanofaas-gradle-plugin/v0.1.2/src/main/resources/recipes/recipe-v1.schema.json)
+[`recipe-v1.schema.json`](https://raw.githubusercontent.com/Nanofaas/nanofaas-gradle-plugin/v0.1.6/src/main/resources/recipes/recipe-v1.schema.json)
 and keeps working unchanged; it cannot use the fields v2 adds. Add this line at the top of a
 recipe to get completion and checks in editors that use the YAML language server:
 
 ```yaml
-# yaml-language-server: $schema=https://raw.githubusercontent.com/Nanofaas/nanofaas-gradle-plugin/v0.1.2/src/main/resources/recipes/recipe-v2.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Nanofaas/nanofaas-gradle-plugin/v0.1.6/src/main/resources/recipes/recipe-v2.schema.json
 ```
 
 ```yaml
@@ -332,8 +392,9 @@ The images set the same variable to `/app/config/recipe.yaml`.
 - the effective tag
 - the Git revision and dirty state (`"source": null` when Git or the repository is unavailable)
 - the resolved modules
-- each component's kind (`control-plane`, `function` or `service`), SDK, mode, staging
-  directory and image
+- each component's kind (`control-plane`, `function`, `service` or `cli`), SDK, mode, artifact and image
+- for the CLI, `components[].artifact` points to the ZIP relative to the report directory,
+  `sizeBytes` records its length and `image` is null in both build modes
 - on the control plane, `variant` and `optimization` whenever the build metadata records them
 - on each native component, `native` with the effective `optimization`, `gc` and `monitoring`,
   plus `builder` and, for the container builder, `distribution`

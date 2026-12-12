@@ -309,14 +309,23 @@ public final class ControlPlaneClient {
      *                                   or namespace not found)
      */
     public JsonNode getRuntimeConfig(String namespace) {
-        HttpRequest req = HttpRequest.newBuilder(base.resolve(RUNTIME_CONFIG_PATH + "/" + encodePathSegment(namespace)))
+        return getJson(RUNTIME_CONFIG_PATH + "/" + encodePathSegment(namespace), "get runtime config");
+    }
+
+    /** Fetch JSON from a module endpoint relative to the configured base URL. */
+    public JsonNode getJson(String path) {
+        return getJson(path, "GET " + path);
+    }
+
+    private JsonNode getJson(String path, String action) {
+        HttpRequest req = HttpRequest.newBuilder(base.resolve(path))
                 .GET()
                 .timeout(Duration.ofSeconds(30))
                 .build();
 
         HttpResponse<String> resp = send(req);
         if (resp.statusCode() != 200) {
-            throw httpError("get runtime config", resp);
+            throw httpError(action, resp);
         }
         return readTree(resp.body());
     }

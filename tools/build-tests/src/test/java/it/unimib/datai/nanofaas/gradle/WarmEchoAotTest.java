@@ -73,7 +73,8 @@ class WarmEchoAotTest {
                 services: [{name: warm-echo, sdk: java, build: {mode: %s}, container: {image: echo}}]
                 """.formatted(controlPlane, service));
 
-        String output = runner(task, "--dry-run", "-Precipe=recipe.yaml").build().getOutput();
+        // Plan the Linux image build without depending on the machine running TestKit.
+        String output = runner(task, "--dry-run", "-Precipe=recipe.yaml", "-Dos.name=Linux").build().getOutput();
 
         assertThat(output).contains("aot jar=" + aot + " processAot=" + aot + " compileAotJava=" + aot
                 + " processAotResources=" + aot + " aotClasses=" + aot + " processTestAot=false");
