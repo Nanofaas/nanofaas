@@ -12,7 +12,7 @@ import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
 import it.unimib.datai.nanofaas.offloadapi.OffloadFailedException;
 import it.unimib.datai.nanofaas.controlplaneapi.capacity.QueueFullException;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
-import it.unimib.datai.nanofaas.controlplaneapi.service.RetryScheduler;
+import it.unimib.datai.nanofaas.executionruntimeapi.RetryScheduler;
 import io.netty.util.Timeout;
 import io.netty.util.Timer;
 import java.util.Objects;

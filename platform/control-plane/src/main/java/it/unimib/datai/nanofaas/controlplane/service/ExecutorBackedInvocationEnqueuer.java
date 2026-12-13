@@ -1,6 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
-import it.unimib.datai.nanofaas.controlplaneapi.service.RetryScheduler;
+import it.unimib.datai.nanofaas.executionruntimeapi.RetryScheduler;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.executionruntimeapi.DispatchOwnership;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;

@@ -21,13 +21,21 @@ import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -48,6 +56,62 @@ class InvocationServiceCoreRetryTest {
     /** The one capacity of the test: records are admitted on it and the handler dispatches on it. */
     private final it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry capacity =
             new it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry();
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void immediateRetryRefusalLeavesCleanupWithTheCaller(boolean throwsException) {
+        store = ExecutionFixtures.store();
+        AtomicReference<InvocationTask> queued = new AtomicReference<>();
+        ExecutionRecord record = seedWithObservedQueueInput("exec-refused-retry", queued);
+        ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(store,
+                (task, due, onRejected) -> {
+                    if (throwsException) throw new RejectedExecutionException("retry scheduler closed");
+                    return false;
+                }, mock(DispatcherRouter.class), new Metrics(new SimpleMeterRegistry(), capacity));
+
+        var originalError = InvocationResult.error("ORIGINAL", "attempt failed");
+        handler.completeExecution(record.executionId(), originalError, 1);
+
+        verify(queued.get()).releaseQueuedInput();
+        assertThat(record.completion().join()).isEqualTo(originalError);
+    }
+
+    @Test
+    void refusalAfterAcceptanceLeavesCleanupWithTheCallback() {
+        store = ExecutionFixtures.store();
+        AtomicReference<InvocationTask> queued = new AtomicReference<>();
+        ExecutionRecord record = seedWithObservedQueueInput("exec-late-refusal", queued);
+        AtomicReference<Runnable> lateRefusal = new AtomicReference<>();
+        ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(store,
+                (task, due, onRejected) -> {
+                    lateRefusal.set(onRejected);
+                    return true;
+                }, mock(DispatcherRouter.class), new Metrics(new SimpleMeterRegistry(), capacity));
+
+        var originalError = InvocationResult.error("ORIGINAL", "attempt failed");
+        handler.completeExecution(record.executionId(), originalError, 1);
+
+        verify(queued.get(), never()).releaseQueuedInput();
+        assertThat(record.completion()).isNotDone();
+
+        lateRefusal.get().run();
+
+        verify(queued.get()).releaseQueuedInput();
+        assertThat(record.completion().join()).isEqualTo(originalError);
+    }
+
+    private ExecutionRecord seedWithObservedQueueInput(String executionId, AtomicReference<InvocationTask> queued) {
+        capacity.register("fn", 4);
+        InvocationTask first = task(executionId, spec(1));
+        ExecutionRecord record = spy(ExecutionFixtures.record(executionId, first, capacity));
+        doAnswer(call -> {
+            InvocationTask prepared = spy((InvocationTask) call.callRealMethod());
+            queued.set(prepared);
+            return prepared;
+        }).when(record).prepareForQueue();
+        store.put(record);
+        return record;
+    }
 
     @AfterEach
     void tearDown() {

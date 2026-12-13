@@ -1,6 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
-import it.unimib.datai.nanofaas.controlplaneapi.service.RetryScheduler;
+import it.unimib.datai.nanofaas.executionruntimeapi.RetryScheduler;
 import it.unimib.datai.nanofaas.common.model.InvocationResult;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.config.RetryProperties;
@@ -10,7 +10,6 @@ import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchResult;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatcherRouter;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
 import it.unimib.datai.nanofaas.offloadapi.OffloadFailedException;
-import it.unimib.datai.nanofaas.controlplaneapi.capacity.QueueFullException;
 import it.unimib.datai.nanofaas.controlplaneapi.scheduler.InvocationDispatch;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import it.unimib.datai.nanofaas.execution.AttemptCoordinator;
@@ -194,17 +193,7 @@ public class ExecutionCompletionHandler implements InvocationDispatch, AttemptOb
         catch (RuntimeException failure) { log.warn("Completion observer failed", failure); }
     }
 
-    /**
-     * Wraps the injected {@link RetryScheduler} so republishing a retry keeps recording the same
-     * queue-level counters the pre-move {@code publishRetry} recorded via {@code
-     * InvocationEnqueueSupport.publishOrThrow(..., countAdmission=false)}: {@code
-     * enqueue}/{@code queueRejected}, but never {@code admitted}/{@code refused} — republishing an
-     * attempt is not a second user-facing admission (the execution was admitted once, at invoke).
-     * It routes through that same helper rather than re-implementing its two counter calls, so the
-     * retry path and the admission path cannot drift apart. {@link AttemptCoordinator} only needs
-     * a plain {@link RetryScheduler}, so this wrapping is entirely transparent to it and confined
-     * to the facade.
-     */
+    /** Observes retry publication while the runtime and scheduler own cleanup. */
     private final class MeteredRetryScheduler implements RetryScheduler {
         private final RetryScheduler delegate;
 
@@ -214,15 +203,13 @@ public class ExecutionCompletionHandler implements InvocationDispatch, AttemptOb
 
         @Override
         public boolean enqueue(InvocationTask task, java.time.Instant notBefore, Runnable onRejected) {
-            try {
-                InvocationEnqueueSupport.publishOrThrow(queued -> delegate.enqueue(queued, notBefore, onRejected), metrics, task, false);
-                return true;
-            } catch (QueueFullException _) {
-                // publishOrThrow's own signal that the enqueue refused the task, translated back
-                // into this method's boolean contract: AttemptCoordinator distinguishes a refusal
-                // from a failure and logs it separately, and that distinction is preserved here.
-                return false;
+            boolean accepted = delegate.enqueue(task, notBefore, onRejected);
+            if (accepted) {
+                bestEffort(() -> metrics.enqueue(task.functionName()));
+            } else {
+                bestEffort(() -> metrics.queueRejected(task.functionName()));
             }
+            return accepted;
         }
     }
 }

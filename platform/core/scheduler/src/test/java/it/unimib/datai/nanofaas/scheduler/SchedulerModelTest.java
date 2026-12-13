@@ -20,7 +20,7 @@ import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingTicket;
 import it.unimib.datai.nanofaas.executionruntimeapi.TicketId;
-import it.unimib.datai.nanofaas.controlplaneapi.service.RetryScheduler;
+import it.unimib.datai.nanofaas.executionruntimeapi.RetryScheduler;
 import it.unimib.datai.nanofaas.modules.asyncqueue.PerFunctionSchedulingStrategy;
 import it.unimib.datai.nanofaas.modules.syncqueue.SharedQueueSchedulingStrategy;
 import org.junit.jupiter.api.Test;

@@ -1,7 +1,7 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
 import it.unimib.datai.nanofaas.controlplaneapi.service.InvocationEnqueuer;
-import it.unimib.datai.nanofaas.controlplaneapi.service.RetryScheduler;
+import it.unimib.datai.nanofaas.executionruntimeapi.RetryScheduler;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.scheduler.BoundedSchedulerExecutors;
 import it.unimib.datai.nanofaas.controlplaneapi.scheduler.SchedulerExecutors;

@@ -22,7 +22,7 @@ import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingIndex;
 import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
-import it.unimib.datai.nanofaas.controlplaneapi.service.RetryScheduler;
+import it.unimib.datai.nanofaas.executionruntimeapi.RetryScheduler;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;

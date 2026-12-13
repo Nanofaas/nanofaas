@@ -1,23 +1,36 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
-import it.unimib.datai.nanofaas.controlplaneapi.service.RetryScheduler;
+import it.unimib.datai.nanofaas.executionruntimeapi.RetryScheduler;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.common.model.InvocationRequest;
 import it.unimib.datai.nanofaas.common.model.InvocationResult;
+import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
+import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchResult;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatcherRouter;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionState;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
+import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingIndex;
+import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
+import it.unimib.datai.nanofaas.scheduler.EngineDispatch;
+import it.unimib.datai.nanofaas.scheduler.PendingWorkStore;
+import it.unimib.datai.nanofaas.scheduler.SchedulerEngine;
+import it.unimib.datai.nanofaas.scheduler.StrategyRegistry;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 
+import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -25,10 +38,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * Where the next attempt is published. It is prepared under the execution record's monitor and
@@ -100,6 +115,66 @@ class ExecutionCompletionRetryPublicationTest {
         assertThat(completion.isAlive()).isFalse();
         assertThat(monitorHeldDuringPublish).isFalse();
         assertThat(executionRecord.completion().isDone()).isFalse();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void callbackWinsDuringPublication() throws Exception {
+        var capacity = new FunctionCapacityRegistry();
+        capacity.register("fn", 1);
+        var task = new InvocationTask("race", "fn", SPEC, new InvocationRequest("payload", null),
+                null, null, Instant.now(), 1, InvocationKind.ASYNC);
+        var record = ExecutionFixtures.record(task.executionId(), task, capacity);
+        store.put(record);
+        var strategy = mock(SchedulingStrategy.class);
+        when(strategy.id()).thenReturn("test");
+        when(strategy.newIndex()).thenReturn(mock(SchedulingIndex.class));
+        var dispatch = mock(EngineDispatch.class);
+        doAnswer(call -> {
+            store.removed(call.getArgument(0));
+            return null;
+        }).when(dispatch).removed(any());
+        var prepared = new CountDownLatch(1);
+        var publish = new CountDownLatch(1);
+        try (var engine = new SchedulerEngine(new PendingWorkStore(10), new StrategyRegistry(List.of(strategy)),
+                "test", dispatch, generation -> true, capacity.activeGeneration("fn")::equals,
+                Clock.systemUTC(), System::nanoTime)) {
+            store.onTerminal(settled -> engine.removeExecution(settled.executionId()));
+            ObjectProvider<SchedulerEngine> engineProvider = mock(ObjectProvider.class);
+            when(engineProvider.getObject()).thenAnswer(call -> {
+                prepared.countDown();
+                assertThat(publish.await(5, TimeUnit.SECONDS)).isTrue();
+                return engine;
+            });
+            var enqueuer = new EngineInvocationEnqueuer(engineProvider, capacity, () -> 1L,
+                    EngineInvocationEnqueuer.AdmissionProfile.FUNCTION_QUEUE, true,
+                    mock(ObjectProvider.class), Clock.systemUTC(), store);
+            var router = mock(DispatcherRouter.class);
+            var handler = ServiceFixtures.completionHandler(store, enqueuer, router, metrics,
+                    null, capacity);
+            var ownership = new TestDispatchOwnership();
+            var transport = ownership.dispatch(handler, router, task);
+            var failure = DispatchResult.warm(InvocationResult.error("ERROR", "attempt 1 failed"));
+            CompletableFuture<Void> complete = CompletableFuture.runAsync(() -> transport.complete(failure));
+            var callback = InvocationResult.successWithEnvelope("callback", 202, Map.of("X-Test", "callback"), null);
+            try {
+                assertThat(prepared.await(5, TimeUnit.SECONDS)).isTrue();
+                assertThat(record.task().attempt()).isEqualTo(2);
+                handler.completeExecution(task.executionId(), callback, 2);
+                assertThat(record.completion().get(5, TimeUnit.SECONDS)).isEqualTo(callback);
+            } finally {
+                publish.countDown();
+            }
+            complete.get(5, TimeUnit.SECONDS);
+            engine.tick();
+
+            assertThat(engine.snapshotQueues().pending()).isZero();
+            verify(dispatch).removed(any());
+            verify(dispatch, never()).submit(any());
+            verify(router).dispatchLocal(any());
+            assertThat(ownership.releases()).isEqualTo(1);
+            assertThat(record.completion().join()).isEqualTo(callback);
+        }
     }
 
     @Test

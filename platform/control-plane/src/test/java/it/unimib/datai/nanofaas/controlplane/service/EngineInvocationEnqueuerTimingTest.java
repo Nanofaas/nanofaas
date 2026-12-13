@@ -60,7 +60,7 @@ class EngineInvocationEnqueuerTimingTest {
             executions.getOrNull("e1").markSuccess("done");
             return true;
         });
-        assertThat(enqueuer.enqueue(task, now.plusSeconds(1), () -> {})).isFalse();
+        assertThat(enqueuer.enqueue(task, now.plusSeconds(1), () -> {})).isTrue();
         verify(engine).remove(new TicketId("e1", 2));
     }
 

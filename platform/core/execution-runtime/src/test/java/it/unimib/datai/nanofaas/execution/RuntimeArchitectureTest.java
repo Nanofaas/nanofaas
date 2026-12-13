@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
+import it.unimib.datai.nanofaas.executionruntimeapi.RetryScheduler;
 import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
 import org.junit.jupiter.api.Test;
 
@@ -28,6 +29,12 @@ class RuntimeArchitectureTest {
         "it.unimib.datai.nanofaas.controlplane.capacity",
         "it.unimib.datai.nanofaas.controlplane.input"
     };
+
+    @Test
+    void retrySchedulerBelongsToTheExecutionRuntimeApi() {
+        assertThat(RetryScheduler.class.getProtectionDomain().getCodeSource().getLocation())
+                .isEqualTo(SchedulingStrategy.class.getProtectionDomain().getCodeSource().getLocation());
+    }
 
     @Test
     void executionRuntimeDoesNotDependOnSpringFabric8OrQueueModules() {
