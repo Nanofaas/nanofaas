@@ -33,11 +33,11 @@ at execution admission.
 
 Events contain processId, executionId, originalId (trace ID), attempt, function
 and monotonicNanos. QUEUED captures successful queue insertion before releasing
-the scheduler gate; logging occurs outside it. DISPATCH marks handing work to the
-dispatch adapter, not the remote handler's start. RETURNED marks input-backpressure
-return; REMOVED/EXPIRED mark the outside-gate terminal notification. These latter
-timestamps include the small delay between removal and notification. They must
-not be presented as nanosecond-precise internal removal timestamps.
+the scheduler gate. Logging occurs outside the gate, so DISPATCH can appear
+before QUEUED in the log stream. DISPATCH marks the handoff to the dispatch adapter.
+REMOVED and EXPIRED mark terminal notifications outside the gate. Their timestamps
+include the delay between removal and notification. NanoLab still recognizes
+RETURNED as an input-backpressure return when reading historical logs.
 
 NanoLab exports the matching log stream with overlapping timestamp pagination to
 `logging/NODE/queue-events.jsonl` and derives `queue-timings.jsonl`. Missing pairs
