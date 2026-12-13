@@ -12,14 +12,8 @@ dependencyManagement {
     }
 }
 
-// The scheduling engine module. It owns ':execution-runtime-api' (strategies, index, tickets,
-// shared work types) and compiles against the contract libraries of the components it calls:
-// the core's ':control-plane-api' (capacity, queue lifecycle, retry), ':offload-api' (planned
-// routes, offload errors) and ':sync-queue-api' (sync admission configuration and rejection
-// causes), plus Caffeine/Micrometer for the execution/capacity components extracted from the
-// control plane (issue #208, Task 9): no Spring, no fabric8, no queue modules. The
-// RuntimeArchitectureTest ArchUnit check enforces this at build time.
-// All four are api: the engine's public constructors and records name their types.
+// Execution state, capacity and attempt lifecycle. The scheduler is used only
+// to exercise real completion and lease handling in AttemptCoordinatorTest.
 dependencies {
     api project(':execution-runtime-api')
     api project(':control-plane-api')
@@ -44,50 +38,13 @@ dependencies {
     testImplementation 'org.awaitility:awaitility:4.4.0'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 
-    // Test-only, issue #208 Task 12: the conformance/race/model suite exercises the real
-    // strategy implementations (PerFunctionSchedulingStrategy, SharedQueueSchedulingStrategy)
-    // rather than test doubles. No production dependency is added — these land on
-    // testImplementation only — and verifyNoForbiddenDependencies (Task 9) still guards main's
-    // compile/runtime classpath.
-    //
-    // transitive = false: both strategy classes compile against the contract libraries only (already
-    // on this module's classpath via the api dependencies above) and touch
-    // neither Spring nor :control-plane. Left transitive, these project dependencies would also
-    // drag in both modules' Spring starters, and any runtime edge from them to :control-plane
-    // (sync-queue's is compileOnly today) would put :control-plane's own Spring-annotated classes
-    // onto this module's TEST classpath — and RuntimeArchitectureTest's ClassFileImporter scans by package
-    // name, not by origin module, so it would see them too: :control-plane happens to reuse the
-    // "it.unimib.datai.nanofaas.controlplane.capacity"/".controlplane.execution" package names
-    // for its own Spring configuration classes. That is a real classpath leak, not a false
-    // positive, so it is excluded here rather than the check being narrowed.
-    def asyncQueueProject = findProject(':control-plane-modules:async-queue')
-    def syncQueueProject = findProject(':control-plane-modules:sync-queue')
-    if (asyncQueueProject != null && syncQueueProject != null) {
-        testImplementation(asyncQueueProject) { transitive = false }
-        testImplementation(syncQueueProject) { transitive = false }
-    }
-}
-
-if (findProject(':control-plane-modules:async-queue') == null
-        || findProject(':control-plane-modules:sync-queue') == null) {
-    sourceSets.test.java.exclude(
-            '**/SchedulerConformanceTest.java',
-            '**/SchedulerModelTest.java',
-            '**/SchedulerSwitchRaceTest.java')
-    def missing = [':control-plane-modules:async-queue', ':control-plane-modules:sync-queue']
-            .findAll { findProject(it) == null }
-    logger.lifecycle("Skipping :execution-runtime scheduler strategy tests: missing ${missing}; they require both real queue strategies.")
+    testImplementation project(':scheduler')
 }
 
 tasks.named('test') {
     useJUnitPlatform()
 }
 
-// Il classpath di test, per i banchi di misura fuori da Gradle
-// (docs/experiments/*/run.sh). Vedi i gemelli in platform/control-plane/build.gradle,
-// platform/modules/async-queue/build.gradle e platform/modules/sync-queue/build.gradle:
-// non e' un task di build, serve solo a evitare che un banco debba indovinare dove
-// stanno i jar. Include i due moduli strategia, dichiarati qui sopra come test-only.
 tasks.register('printTestClasspath') {
     doLast {
         println sourceSets.test.runtimeClasspath.asPath

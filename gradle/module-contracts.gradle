@@ -56,6 +56,12 @@ gradle.projectsEvaluated {
         }
         visited
     }
+    if (edges[':scheduler'] != ([':execution-runtime-api'] as Set)) {
+        failures << ":scheduler must depend only on :execution-runtime-api, found ${edges[':scheduler']}"
+    }
+    if (reached(':execution-runtime').contains(':scheduler')) {
+        failures << ':execution-runtime must not depend on :scheduler'
+    }
     shared.keySet().each { contract ->
         ownerByContract[contract] = contract.substring(1, contract.size() - '-spi'.size())
     }
@@ -80,7 +86,7 @@ gradle.projectsEvaluated {
             }
         }
         def forbidden = reached(module.path).findAll { dependency ->
-            dependency in [':control-plane', ':execution-runtime'] ||
+            dependency in [':control-plane', ':execution-runtime', ':scheduler'] ||
                     (dependency.startsWith(':control-plane-modules:') && dependency != module.path) ||
                     (id in backends && dependency == ':control-plane-api')
         }

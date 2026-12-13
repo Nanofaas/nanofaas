@@ -2,7 +2,7 @@ package it.unimib.datai.nanofaas.controlplane;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
-import it.unimib.datai.nanofaas.execution.SchedulerEngine;
+import it.unimib.datai.nanofaas.scheduler.SchedulerEngine;
 import it.unimib.datai.nanofaas.controlplane.metrics.WorkloadMetricsBinder;
 import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadMetricsSource;
 import org.junit.jupiter.api.Test;

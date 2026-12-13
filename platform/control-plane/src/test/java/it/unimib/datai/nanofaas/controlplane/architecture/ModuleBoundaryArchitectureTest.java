@@ -16,6 +16,7 @@ import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionService;
 import it.unimib.datai.nanofaas.controlplane.service.EngineSyncQueueGateway;
 import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
+import it.unimib.datai.nanofaas.scheduler.StrategyRegistry;
 import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
 import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueGateway;
 import org.junit.jupiter.api.Test;
@@ -53,7 +54,8 @@ class ModuleBoundaryArchitectureTest {
                 .importPackages(ROOT);
         for (String marker : Set.of(ROOT + "controlplane.api.FunctionController",
                 ROOT + "controlplaneapi.registry.FunctionCatalogView",
-                ROOT + "controlplane.execution.ExecutionRecord")) {
+                ROOT + "controlplane.execution.ExecutionRecord",
+                ROOT + "scheduler.SchedulerEngine")) {
             assertThat(production.contain(marker)).as("mandatory artifact marker %s", marker).isTrue();
         }
         String selection = System.getProperty("nanofaas.selectedControlPlaneModules");
@@ -84,9 +86,11 @@ class ModuleBoundaryArchitectureTest {
                     boolean sibling = targetModule != null && !targetModule.equals(moduleOf(origin));
                     var source = target.getSource().map(Source::getUri).orElse(null);
                     boolean implementation = CoreArchitectureTest.isCoreSource(source)
-                            || CoreArchitectureTest.isRuntimeSource(source);
+                            || CoreArchitectureTest.isRuntimeSource(source)
+                            || CoreArchitectureTest.isSchedulerSource(source);
                     boolean unresolved = source == null && (target.getName().startsWith(ROOT + "controlplane.")
-                            || target.getName().startsWith(ROOT + "execution."));
+                            || target.getName().startsWith(ROOT + "execution.")
+                            || target.getName().startsWith(ROOT + "scheduler."));
                     if (sibling || unresolved || implementation) {
                         events.add(SimpleConditionEvent.violated(dependency,
                                 dependency.getDescription() + (unresolved ? " (internal target source unresolved)" : "")));
@@ -118,6 +122,7 @@ class ModuleBoundaryArchitectureTest {
 
     static final class IllegalCoreFixture { FunctionService service; }
     static final class IllegalRuntimeFixture { ExecutionStore store; }
+    static final class IllegalSchedulerFixture { StrategyRegistry registry; }
     static final class AllowedContractFixture {
         FunctionCatalogView catalog;
         ManagedDeploymentProvider provider;
@@ -135,6 +140,11 @@ class ModuleBoundaryArchitectureTest {
     @Test
     void rejectsRuntimeImplementationDependencies() {
         assertRejected(IllegalRuntimeFixture.class, "ExecutionStore");
+    }
+
+    @Test
+    void rejectsSchedulerImplementationDependencies() {
+        assertRejected(IllegalSchedulerFixture.class, "StrategyRegistry");
     }
 
     @Test

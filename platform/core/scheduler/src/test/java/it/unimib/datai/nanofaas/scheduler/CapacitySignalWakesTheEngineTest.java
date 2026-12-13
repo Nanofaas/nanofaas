@@ -1,4 +1,4 @@
-package it.unimib.datai.nanofaas.execution;
+package it.unimib.datai.nanofaas.scheduler;
 
 import it.unimib.datai.nanofaas.controlplane.capacity.DispatchLease;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;

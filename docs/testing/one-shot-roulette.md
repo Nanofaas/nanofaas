@@ -20,10 +20,12 @@ workers. It preserves Prometheus labels, process start time, UTC/monotonic sampl
 times, lateness, missed slots and HTTP failures. A failed scrape has no samples.
 The existing physical-proof collection and historical HTTP latency are unchanged.
 
-Queue lifecycle records use logger `it.unimib.datai.nanofaas.execution.QueueObservation`.
+Queue lifecycle records use logger `it.unimib.datai.nanofaas.scheduler.QueueObservation`.
 Enable NanoLab `observability.logs` (JSON console output and the existing collector)
-for per-attempt queue times. NanoLab explicitly enables this dedicated INFO logger
-while keeping the root at WARN; the runtime defaults it to OFF. The changed logging
+for per-attempt queue times. The runtime defaults this logger to OFF.
+Configure NanoLab to enable the new category at INFO while keeping the root at WARN.
+Collectors configured only for the former execution package will miss queue events.
+Treat missing per-attempt residence times as unavailable until NanoLab is updated and recalibrated. The changed logging
 fingerprint requires matching calibration/qualification evidence. Without it, sampled metrics and HTTP/physical latency
 remain available, but per-attempt queue residence is not exported. Never interpret
 the historical `function_queue_wait_ms` timer as strict queue residence: it starts

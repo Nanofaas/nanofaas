@@ -2080,11 +2080,11 @@
       </SourceLine>
       <Message>In class it.unimib.datai.nanofaas.controlplane.service.SchedulerLifecycleAdapter</Message>
     </Class>
-    <Method classname="it.unimib.datai.nanofaas.controlplane.service.SchedulerLifecycleAdapter" name="&lt;init&gt;" signature="(Lit/unimib/datai/nanofaas/execution/SchedulerEngine;)V" isStatic="false" primary="true">
+    <Method classname="it.unimib.datai.nanofaas.controlplane.service.SchedulerLifecycleAdapter" name="&lt;init&gt;" signature="(Lit/unimib/datai/nanofaas/scheduler/SchedulerEngine;)V" isStatic="false" primary="true">
       <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.SchedulerLifecycleAdapter" start="17" end="19" startBytecode="0" endBytecode="69" sourcefile="SchedulerLifecycleAdapter.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/SchedulerLifecycleAdapter.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/SchedulerLifecycleAdapter.java" />
       <Message>In method new it.unimib.datai.nanofaas.controlplane.service.SchedulerLifecycleAdapter(SchedulerEngine)</Message>
     </Method>
-    <Field classname="it.unimib.datai.nanofaas.controlplane.service.SchedulerLifecycleAdapter" name="engine" signature="Lit/unimib/datai/nanofaas/execution/SchedulerEngine;" isStatic="false" primary="true">
+    <Field classname="it.unimib.datai.nanofaas.controlplane.service.SchedulerLifecycleAdapter" name="engine" signature="Lit/unimib/datai/nanofaas/scheduler/SchedulerEngine;" isStatic="false" primary="true">
       <SourceLine classname="it.unimib.datai.nanofaas.controlplane.service.SchedulerLifecycleAdapter" sourcefile="SchedulerLifecycleAdapter.java" sourcepath="it/unimib/datai/nanofaas/controlplane/service/SchedulerLifecycleAdapter.java" relSourcepath="java/it/unimib/datai/nanofaas/controlplane/service/SchedulerLifecycleAdapter.java">
         <Message>In SchedulerLifecycleAdapter.java</Message>
       </SourceLine>
@@ -3100,132 +3100,132 @@
   <BugInstance type="AT_NONATOMIC_OPERATIONS_ON_SHARED_VARIABLE" priority="2" rank="14" abbrev="AT" category="MT_CORRECTNESS" instanceHash="bdf68acf7fd62b13d95d3ea7ad6dabcd" instanceOccurrenceNum="0" instanceOccurrenceMax="0" cweid="413">
     <ShortMessage>Operation on shared variable is not atomic</ShortMessage>
     <LongMessage>Operation on the "reserved" shared variable in "PendingWorkStore" class is not atomic</LongMessage>
-    <Class classname="it.unimib.datai.nanofaas.execution.PendingWorkStore" primary="true">
-      <SourceLine classname="it.unimib.datai.nanofaas.execution.PendingWorkStore" start="31" end="182" sourcefile="PendingWorkStore.java" sourcepath="it/unimib/datai/nanofaas/execution/PendingWorkStore.java" relSourcepath="java/it/unimib/datai/nanofaas/execution/PendingWorkStore.java">
+    <Class classname="it.unimib.datai.nanofaas.scheduler.PendingWorkStore" primary="true">
+      <SourceLine classname="it.unimib.datai.nanofaas.scheduler.PendingWorkStore" start="31" end="182" sourcefile="PendingWorkStore.java" sourcepath="it/unimib/datai/nanofaas/scheduler/PendingWorkStore.java" relSourcepath="java/it/unimib/datai/nanofaas/scheduler/PendingWorkStore.java">
         <Message>At PendingWorkStore.java:[lines 31-182]</Message>
       </SourceLine>
-      <Message>In class it.unimib.datai.nanofaas.execution.PendingWorkStore</Message>
+      <Message>In class it.unimib.datai.nanofaas.scheduler.PendingWorkStore</Message>
     </Class>
-    <Method classname="it.unimib.datai.nanofaas.execution.PendingWorkStore" name="offer" signature="(Lit/unimib/datai/nanofaas/execution/PendingEntry;)Z" isStatic="false" primary="true">
-      <SourceLine classname="it.unimib.datai.nanofaas.execution.PendingWorkStore" start="52" end="62" startBytecode="0" endBytecode="200" sourcefile="PendingWorkStore.java" sourcepath="it/unimib/datai/nanofaas/execution/PendingWorkStore.java" relSourcepath="java/it/unimib/datai/nanofaas/execution/PendingWorkStore.java" />
-      <Message>In method it.unimib.datai.nanofaas.execution.PendingWorkStore.offer(PendingEntry)</Message>
+    <Method classname="it.unimib.datai.nanofaas.scheduler.PendingWorkStore" name="offer" signature="(Lit/unimib/datai/nanofaas/scheduler/PendingEntry;)Z" isStatic="false" primary="true">
+      <SourceLine classname="it.unimib.datai.nanofaas.scheduler.PendingWorkStore" start="52" end="62" startBytecode="0" endBytecode="200" sourcefile="PendingWorkStore.java" sourcepath="it/unimib/datai/nanofaas/scheduler/PendingWorkStore.java" relSourcepath="java/it/unimib/datai/nanofaas/scheduler/PendingWorkStore.java" />
+      <Message>In method it.unimib.datai.nanofaas.scheduler.PendingWorkStore.offer(PendingEntry)</Message>
     </Method>
-    <Field classname="it.unimib.datai.nanofaas.execution.PendingWorkStore" name="reserved" signature="I" isStatic="false" primary="true">
-      <SourceLine classname="it.unimib.datai.nanofaas.execution.PendingWorkStore" sourcefile="PendingWorkStore.java" sourcepath="it/unimib/datai/nanofaas/execution/PendingWorkStore.java" relSourcepath="java/it/unimib/datai/nanofaas/execution/PendingWorkStore.java">
+    <Field classname="it.unimib.datai.nanofaas.scheduler.PendingWorkStore" name="reserved" signature="I" isStatic="false" primary="true">
+      <SourceLine classname="it.unimib.datai.nanofaas.scheduler.PendingWorkStore" sourcefile="PendingWorkStore.java" sourcepath="it/unimib/datai/nanofaas/scheduler/PendingWorkStore.java" relSourcepath="java/it/unimib/datai/nanofaas/scheduler/PendingWorkStore.java">
         <Message>In PendingWorkStore.java</Message>
       </SourceLine>
-      <Message>Field it.unimib.datai.nanofaas.execution.PendingWorkStore.reserved</Message>
+      <Message>Field it.unimib.datai.nanofaas.scheduler.PendingWorkStore.reserved</Message>
     </Field>
-    <SourceLine classname="it.unimib.datai.nanofaas.execution.PendingWorkStore" primary="true" start="61" end="61" startBytecode="87" endBytecode="87" sourcefile="PendingWorkStore.java" sourcepath="it/unimib/datai/nanofaas/execution/PendingWorkStore.java" relSourcepath="java/it/unimib/datai/nanofaas/execution/PendingWorkStore.java">
+    <SourceLine classname="it.unimib.datai.nanofaas.scheduler.PendingWorkStore" primary="true" start="61" end="61" startBytecode="87" endBytecode="87" sourcefile="PendingWorkStore.java" sourcepath="it/unimib/datai/nanofaas/scheduler/PendingWorkStore.java" relSourcepath="java/it/unimib/datai/nanofaas/scheduler/PendingWorkStore.java">
       <Message>At PendingWorkStore.java:[line 61]</Message>
     </SourceLine>
   </BugInstance>
   <BugInstance type="AT_NONATOMIC_OPERATIONS_ON_SHARED_VARIABLE" priority="2" rank="14" abbrev="AT" category="MT_CORRECTNESS" instanceHash="9e56e605902681193df08f2cb3b84244" instanceOccurrenceNum="0" instanceOccurrenceMax="0" cweid="413">
     <ShortMessage>Operation on shared variable is not atomic</ShortMessage>
     <LongMessage>Operation on the "reserved" shared variable in "PendingWorkStore" class is not atomic</LongMessage>
-    <Class classname="it.unimib.datai.nanofaas.execution.PendingWorkStore" primary="true">
-      <SourceLine classname="it.unimib.datai.nanofaas.execution.PendingWorkStore" start="31" end="182" sourcefile="PendingWorkStore.java" sourcepath="it/unimib/datai/nanofaas/execution/PendingWorkStore.java" relSourcepath="java/it/unimib/datai/nanofaas/execution/PendingWorkStore.java">
+    <Class classname="it.unimib.datai.nanofaas.scheduler.PendingWorkStore" primary="true">
+      <SourceLine classname="it.unimib.datai.nanofaas.scheduler.PendingWorkStore" start="31" end="182" sourcefile="PendingWorkStore.java" sourcepath="it/unimib/datai/nanofaas/scheduler/PendingWorkStore.java" relSourcepath="java/it/unimib/datai/nanofaas/scheduler/PendingWorkStore.java">
         <Message>At PendingWorkStore.java:[lines 31-182]</Message>
       </SourceLine>
-      <Message>In class it.unimib.datai.nanofaas.execution.PendingWorkStore</Message>
+      <Message>In class it.unimib.datai.nanofaas.scheduler.PendingWorkStore</Message>
     </Class>
-    <Method classname="it.unimib.datai.nanofaas.execution.PendingWorkStore" name="releaseReservation" signature="(Lit/unimib/datai/nanofaas/execution/PendingEntry;)V" isStatic="false" primary="true">
-      <SourceLine classname="it.unimib.datai.nanofaas.execution.PendingWorkStore" start="137" end="143" startBytecode="0" endBytecode="115" sourcefile="PendingWorkStore.java" sourcepath="it/unimib/datai/nanofaas/execution/PendingWorkStore.java" relSourcepath="java/it/unimib/datai/nanofaas/execution/PendingWorkStore.java" />
-      <Message>In method it.unimib.datai.nanofaas.execution.PendingWorkStore.releaseReservation(PendingEntry)</Message>
+    <Method classname="it.unimib.datai.nanofaas.scheduler.PendingWorkStore" name="releaseReservation" signature="(Lit/unimib/datai/nanofaas/scheduler/PendingEntry;)V" isStatic="false" primary="true">
+      <SourceLine classname="it.unimib.datai.nanofaas.scheduler.PendingWorkStore" start="137" end="143" startBytecode="0" endBytecode="115" sourcefile="PendingWorkStore.java" sourcepath="it/unimib/datai/nanofaas/scheduler/PendingWorkStore.java" relSourcepath="java/it/unimib/datai/nanofaas/scheduler/PendingWorkStore.java" />
+      <Message>In method it.unimib.datai.nanofaas.scheduler.PendingWorkStore.releaseReservation(PendingEntry)</Message>
     </Method>
-    <Field classname="it.unimib.datai.nanofaas.execution.PendingWorkStore" name="reserved" signature="I" isStatic="false" primary="true">
-      <SourceLine classname="it.unimib.datai.nanofaas.execution.PendingWorkStore" sourcefile="PendingWorkStore.java" sourcepath="it/unimib/datai/nanofaas/execution/PendingWorkStore.java" relSourcepath="java/it/unimib/datai/nanofaas/execution/PendingWorkStore.java">
+    <Field classname="it.unimib.datai.nanofaas.scheduler.PendingWorkStore" name="reserved" signature="I" isStatic="false" primary="true">
+      <SourceLine classname="it.unimib.datai.nanofaas.scheduler.PendingWorkStore" sourcefile="PendingWorkStore.java" sourcepath="it/unimib/datai/nanofaas/scheduler/PendingWorkStore.java" relSourcepath="java/it/unimib/datai/nanofaas/scheduler/PendingWorkStore.java">
         <Message>In PendingWorkStore.java</Message>
       </SourceLine>
-      <Message>Field it.unimib.datai.nanofaas.execution.PendingWorkStore.reserved</Message>
+      <Message>Field it.unimib.datai.nanofaas.scheduler.PendingWorkStore.reserved</Message>
     </Field>
-    <SourceLine classname="it.unimib.datai.nanofaas.execution.PendingWorkStore" primary="true" start="142" end="142" startBytecode="35" endBytecode="35" sourcefile="PendingWorkStore.java" sourcepath="it/unimib/datai/nanofaas/execution/PendingWorkStore.java" relSourcepath="java/it/unimib/datai/nanofaas/execution/PendingWorkStore.java">
+    <SourceLine classname="it.unimib.datai.nanofaas.scheduler.PendingWorkStore" primary="true" start="142" end="142" startBytecode="35" endBytecode="35" sourcefile="PendingWorkStore.java" sourcepath="it/unimib/datai/nanofaas/scheduler/PendingWorkStore.java" relSourcepath="java/it/unimib/datai/nanofaas/scheduler/PendingWorkStore.java">
       <Message>At PendingWorkStore.java:[line 142]</Message>
     </SourceLine>
   </BugInstance>
   <BugInstance type="VO_VOLATILE_INCREMENT" priority="2" rank="14" abbrev="VO" category="MT_CORRECTNESS" instanceHash="6267610c7428a18ff2a9610f2eaf59fa" instanceOccurrenceNum="0" instanceOccurrenceMax="0" cweid="567">
     <ShortMessage>An increment to a volatile field isn't atomic</ShortMessage>
-    <LongMessage>Increment of volatile field it.unimib.datai.nanofaas.execution.PendingWorkStore.reserved in it.unimib.datai.nanofaas.execution.PendingWorkStore.offer(PendingEntry)</LongMessage>
-    <Class classname="it.unimib.datai.nanofaas.execution.PendingWorkStore" primary="true">
-      <SourceLine classname="it.unimib.datai.nanofaas.execution.PendingWorkStore" start="31" end="182" sourcefile="PendingWorkStore.java" sourcepath="it/unimib/datai/nanofaas/execution/PendingWorkStore.java" relSourcepath="java/it/unimib/datai/nanofaas/execution/PendingWorkStore.java">
+    <LongMessage>Increment of volatile field it.unimib.datai.nanofaas.scheduler.PendingWorkStore.reserved in it.unimib.datai.nanofaas.scheduler.PendingWorkStore.offer(PendingEntry)</LongMessage>
+    <Class classname="it.unimib.datai.nanofaas.scheduler.PendingWorkStore" primary="true">
+      <SourceLine classname="it.unimib.datai.nanofaas.scheduler.PendingWorkStore" start="31" end="182" sourcefile="PendingWorkStore.java" sourcepath="it/unimib/datai/nanofaas/scheduler/PendingWorkStore.java" relSourcepath="java/it/unimib/datai/nanofaas/scheduler/PendingWorkStore.java">
         <Message>At PendingWorkStore.java:[lines 31-182]</Message>
       </SourceLine>
-      <Message>In class it.unimib.datai.nanofaas.execution.PendingWorkStore</Message>
+      <Message>In class it.unimib.datai.nanofaas.scheduler.PendingWorkStore</Message>
     </Class>
-    <Method classname="it.unimib.datai.nanofaas.execution.PendingWorkStore" name="offer" signature="(Lit/unimib/datai/nanofaas/execution/PendingEntry;)Z" isStatic="false" primary="true">
-      <SourceLine classname="it.unimib.datai.nanofaas.execution.PendingWorkStore" start="52" end="62" startBytecode="0" endBytecode="200" sourcefile="PendingWorkStore.java" sourcepath="it/unimib/datai/nanofaas/execution/PendingWorkStore.java" relSourcepath="java/it/unimib/datai/nanofaas/execution/PendingWorkStore.java" />
-      <Message>In method it.unimib.datai.nanofaas.execution.PendingWorkStore.offer(PendingEntry)</Message>
+    <Method classname="it.unimib.datai.nanofaas.scheduler.PendingWorkStore" name="offer" signature="(Lit/unimib/datai/nanofaas/scheduler/PendingEntry;)Z" isStatic="false" primary="true">
+      <SourceLine classname="it.unimib.datai.nanofaas.scheduler.PendingWorkStore" start="52" end="62" startBytecode="0" endBytecode="200" sourcefile="PendingWorkStore.java" sourcepath="it/unimib/datai/nanofaas/scheduler/PendingWorkStore.java" relSourcepath="java/it/unimib/datai/nanofaas/scheduler/PendingWorkStore.java" />
+      <Message>In method it.unimib.datai.nanofaas.scheduler.PendingWorkStore.offer(PendingEntry)</Message>
     </Method>
-    <Field classname="it.unimib.datai.nanofaas.execution.PendingWorkStore" name="reserved" signature="I" isStatic="false" primary="true">
-      <SourceLine classname="it.unimib.datai.nanofaas.execution.PendingWorkStore" sourcefile="PendingWorkStore.java" sourcepath="it/unimib/datai/nanofaas/execution/PendingWorkStore.java" relSourcepath="java/it/unimib/datai/nanofaas/execution/PendingWorkStore.java">
+    <Field classname="it.unimib.datai.nanofaas.scheduler.PendingWorkStore" name="reserved" signature="I" isStatic="false" primary="true">
+      <SourceLine classname="it.unimib.datai.nanofaas.scheduler.PendingWorkStore" sourcefile="PendingWorkStore.java" sourcepath="it/unimib/datai/nanofaas/scheduler/PendingWorkStore.java" relSourcepath="java/it/unimib/datai/nanofaas/scheduler/PendingWorkStore.java">
         <Message>In PendingWorkStore.java</Message>
       </SourceLine>
-      <Message>Field it.unimib.datai.nanofaas.execution.PendingWorkStore.reserved</Message>
+      <Message>Field it.unimib.datai.nanofaas.scheduler.PendingWorkStore.reserved</Message>
     </Field>
-    <SourceLine classname="it.unimib.datai.nanofaas.execution.PendingWorkStore" primary="true" start="61" end="61" startBytecode="87" endBytecode="87" sourcefile="PendingWorkStore.java" sourcepath="it/unimib/datai/nanofaas/execution/PendingWorkStore.java" relSourcepath="java/it/unimib/datai/nanofaas/execution/PendingWorkStore.java">
+    <SourceLine classname="it.unimib.datai.nanofaas.scheduler.PendingWorkStore" primary="true" start="61" end="61" startBytecode="87" endBytecode="87" sourcefile="PendingWorkStore.java" sourcepath="it/unimib/datai/nanofaas/scheduler/PendingWorkStore.java" relSourcepath="java/it/unimib/datai/nanofaas/scheduler/PendingWorkStore.java">
       <Message>At PendingWorkStore.java:[line 61]</Message>
     </SourceLine>
   </BugInstance>
   <BugInstance type="VO_VOLATILE_INCREMENT" priority="2" rank="14" abbrev="VO" category="MT_CORRECTNESS" instanceHash="88b52d9c913df5ae5f49767acfb47616" instanceOccurrenceNum="0" instanceOccurrenceMax="0" cweid="567">
     <ShortMessage>An increment to a volatile field isn't atomic</ShortMessage>
-    <LongMessage>Increment of volatile field it.unimib.datai.nanofaas.execution.PendingWorkStore.reserved in it.unimib.datai.nanofaas.execution.PendingWorkStore.releaseReservation(PendingEntry)</LongMessage>
-    <Class classname="it.unimib.datai.nanofaas.execution.PendingWorkStore" primary="true">
-      <SourceLine classname="it.unimib.datai.nanofaas.execution.PendingWorkStore" start="31" end="182" sourcefile="PendingWorkStore.java" sourcepath="it/unimib/datai/nanofaas/execution/PendingWorkStore.java" relSourcepath="java/it/unimib/datai/nanofaas/execution/PendingWorkStore.java">
+    <LongMessage>Increment of volatile field it.unimib.datai.nanofaas.scheduler.PendingWorkStore.reserved in it.unimib.datai.nanofaas.scheduler.PendingWorkStore.releaseReservation(PendingEntry)</LongMessage>
+    <Class classname="it.unimib.datai.nanofaas.scheduler.PendingWorkStore" primary="true">
+      <SourceLine classname="it.unimib.datai.nanofaas.scheduler.PendingWorkStore" start="31" end="182" sourcefile="PendingWorkStore.java" sourcepath="it/unimib/datai/nanofaas/scheduler/PendingWorkStore.java" relSourcepath="java/it/unimib/datai/nanofaas/scheduler/PendingWorkStore.java">
         <Message>At PendingWorkStore.java:[lines 31-182]</Message>
       </SourceLine>
-      <Message>In class it.unimib.datai.nanofaas.execution.PendingWorkStore</Message>
+      <Message>In class it.unimib.datai.nanofaas.scheduler.PendingWorkStore</Message>
     </Class>
-    <Method classname="it.unimib.datai.nanofaas.execution.PendingWorkStore" name="releaseReservation" signature="(Lit/unimib/datai/nanofaas/execution/PendingEntry;)V" isStatic="false" primary="true">
-      <SourceLine classname="it.unimib.datai.nanofaas.execution.PendingWorkStore" start="137" end="143" startBytecode="0" endBytecode="115" sourcefile="PendingWorkStore.java" sourcepath="it/unimib/datai/nanofaas/execution/PendingWorkStore.java" relSourcepath="java/it/unimib/datai/nanofaas/execution/PendingWorkStore.java" />
-      <Message>In method it.unimib.datai.nanofaas.execution.PendingWorkStore.releaseReservation(PendingEntry)</Message>
+    <Method classname="it.unimib.datai.nanofaas.scheduler.PendingWorkStore" name="releaseReservation" signature="(Lit/unimib/datai/nanofaas/scheduler/PendingEntry;)V" isStatic="false" primary="true">
+      <SourceLine classname="it.unimib.datai.nanofaas.scheduler.PendingWorkStore" start="137" end="143" startBytecode="0" endBytecode="115" sourcefile="PendingWorkStore.java" sourcepath="it/unimib/datai/nanofaas/scheduler/PendingWorkStore.java" relSourcepath="java/it/unimib/datai/nanofaas/scheduler/PendingWorkStore.java" />
+      <Message>In method it.unimib.datai.nanofaas.scheduler.PendingWorkStore.releaseReservation(PendingEntry)</Message>
     </Method>
-    <Field classname="it.unimib.datai.nanofaas.execution.PendingWorkStore" name="reserved" signature="I" isStatic="false" primary="true">
-      <SourceLine classname="it.unimib.datai.nanofaas.execution.PendingWorkStore" sourcefile="PendingWorkStore.java" sourcepath="it/unimib/datai/nanofaas/execution/PendingWorkStore.java" relSourcepath="java/it/unimib/datai/nanofaas/execution/PendingWorkStore.java">
+    <Field classname="it.unimib.datai.nanofaas.scheduler.PendingWorkStore" name="reserved" signature="I" isStatic="false" primary="true">
+      <SourceLine classname="it.unimib.datai.nanofaas.scheduler.PendingWorkStore" sourcefile="PendingWorkStore.java" sourcepath="it/unimib/datai/nanofaas/scheduler/PendingWorkStore.java" relSourcepath="java/it/unimib/datai/nanofaas/scheduler/PendingWorkStore.java">
         <Message>In PendingWorkStore.java</Message>
       </SourceLine>
-      <Message>Field it.unimib.datai.nanofaas.execution.PendingWorkStore.reserved</Message>
+      <Message>Field it.unimib.datai.nanofaas.scheduler.PendingWorkStore.reserved</Message>
     </Field>
-    <SourceLine classname="it.unimib.datai.nanofaas.execution.PendingWorkStore" primary="true" start="142" end="142" startBytecode="35" endBytecode="35" sourcefile="PendingWorkStore.java" sourcepath="it/unimib/datai/nanofaas/execution/PendingWorkStore.java" relSourcepath="java/it/unimib/datai/nanofaas/execution/PendingWorkStore.java">
+    <SourceLine classname="it.unimib.datai.nanofaas.scheduler.PendingWorkStore" primary="true" start="142" end="142" startBytecode="35" endBytecode="35" sourcefile="PendingWorkStore.java" sourcepath="it/unimib/datai/nanofaas/scheduler/PendingWorkStore.java" relSourcepath="java/it/unimib/datai/nanofaas/scheduler/PendingWorkStore.java">
       <Message>At PendingWorkStore.java:[line 142]</Message>
     </SourceLine>
   </BugInstance>
   <BugInstance type="CT_CONSTRUCTOR_THROW" priority="2" rank="16" abbrev="CT" category="BAD_PRACTICE" instanceHash="e2a0cb4064cd823b1b073e415869d3e6" instanceOccurrenceNum="0" instanceOccurrenceMax="0">
     <ShortMessage>Be wary of letting constructors throw exceptions.</ShortMessage>
-    <LongMessage>Exception thrown in class it.unimib.datai.nanofaas.execution.SchedulerSwitchException at new it.unimib.datai.nanofaas.execution.SchedulerSwitchException(SchedulerSwitchException$Reason, String) will leave the constructor. The object under construction remains partially initialized and may be vulnerable to Finalizer attacks.</LongMessage>
-    <Class classname="it.unimib.datai.nanofaas.execution.SchedulerSwitchException" primary="true">
-      <SourceLine classname="it.unimib.datai.nanofaas.execution.SchedulerSwitchException" start="30" end="39" sourcefile="SchedulerSwitchException.java" sourcepath="it/unimib/datai/nanofaas/execution/SchedulerSwitchException.java" relSourcepath="java/it/unimib/datai/nanofaas/execution/SchedulerSwitchException.java">
+    <LongMessage>Exception thrown in class it.unimib.datai.nanofaas.scheduler.SchedulerSwitchException at new it.unimib.datai.nanofaas.scheduler.SchedulerSwitchException(SchedulerSwitchException$Reason, String) will leave the constructor. The object under construction remains partially initialized and may be vulnerable to Finalizer attacks.</LongMessage>
+    <Class classname="it.unimib.datai.nanofaas.scheduler.SchedulerSwitchException" primary="true">
+      <SourceLine classname="it.unimib.datai.nanofaas.scheduler.SchedulerSwitchException" start="30" end="39" sourcefile="SchedulerSwitchException.java" sourcepath="it/unimib/datai/nanofaas/scheduler/SchedulerSwitchException.java" relSourcepath="java/it/unimib/datai/nanofaas/scheduler/SchedulerSwitchException.java">
         <Message>At SchedulerSwitchException.java:[lines 30-39]</Message>
       </SourceLine>
-      <Message>In class it.unimib.datai.nanofaas.execution.SchedulerSwitchException</Message>
+      <Message>In class it.unimib.datai.nanofaas.scheduler.SchedulerSwitchException</Message>
     </Class>
-    <Method classname="it.unimib.datai.nanofaas.execution.SchedulerSwitchException" name="&lt;init&gt;" signature="(Lit/unimib/datai/nanofaas/execution/SchedulerSwitchException$Reason;Ljava/lang/String;)V" isStatic="false" primary="true">
-      <SourceLine classname="it.unimib.datai.nanofaas.execution.SchedulerSwitchException" start="30" end="31" startBytecode="0" endBytecode="73" sourcefile="SchedulerSwitchException.java" sourcepath="it/unimib/datai/nanofaas/execution/SchedulerSwitchException.java" relSourcepath="java/it/unimib/datai/nanofaas/execution/SchedulerSwitchException.java" />
-      <Message>In method new it.unimib.datai.nanofaas.execution.SchedulerSwitchException(SchedulerSwitchException$Reason, String)</Message>
+    <Method classname="it.unimib.datai.nanofaas.scheduler.SchedulerSwitchException" name="&lt;init&gt;" signature="(Lit/unimib/datai/nanofaas/scheduler/SchedulerSwitchException$Reason;Ljava/lang/String;)V" isStatic="false" primary="true">
+      <SourceLine classname="it.unimib.datai.nanofaas.scheduler.SchedulerSwitchException" start="30" end="31" startBytecode="0" endBytecode="73" sourcefile="SchedulerSwitchException.java" sourcepath="it/unimib/datai/nanofaas/scheduler/SchedulerSwitchException.java" relSourcepath="java/it/unimib/datai/nanofaas/scheduler/SchedulerSwitchException.java" />
+      <Message>In method new it.unimib.datai.nanofaas.scheduler.SchedulerSwitchException(SchedulerSwitchException$Reason, String)</Message>
     </Method>
-    <SourceLine classname="it.unimib.datai.nanofaas.execution.SchedulerSwitchException" primary="true" start="30" end="30" startBytecode="4" endBytecode="4" sourcefile="SchedulerSwitchException.java" sourcepath="it/unimib/datai/nanofaas/execution/SchedulerSwitchException.java" relSourcepath="java/it/unimib/datai/nanofaas/execution/SchedulerSwitchException.java">
+    <SourceLine classname="it.unimib.datai.nanofaas.scheduler.SchedulerSwitchException" primary="true" start="30" end="30" startBytecode="4" endBytecode="4" sourcefile="SchedulerSwitchException.java" sourcepath="it/unimib/datai/nanofaas/scheduler/SchedulerSwitchException.java" relSourcepath="java/it/unimib/datai/nanofaas/scheduler/SchedulerSwitchException.java">
       <Message>At SchedulerSwitchException.java:[line 30]</Message>
     </SourceLine>
-    <SourceLine classname="it.unimib.datai.nanofaas.execution.SchedulerSwitchException" start="30" end="30" startBytecode="4" endBytecode="4" sourcefile="SchedulerSwitchException.java" sourcepath="it/unimib/datai/nanofaas/execution/SchedulerSwitchException.java" relSourcepath="java/it/unimib/datai/nanofaas/execution/SchedulerSwitchException.java">
+    <SourceLine classname="it.unimib.datai.nanofaas.scheduler.SchedulerSwitchException" start="30" end="30" startBytecode="4" endBytecode="4" sourcefile="SchedulerSwitchException.java" sourcepath="it/unimib/datai/nanofaas/scheduler/SchedulerSwitchException.java" relSourcepath="java/it/unimib/datai/nanofaas/scheduler/SchedulerSwitchException.java">
       <Message>At SchedulerSwitchException.java:[line 30]</Message>
     </SourceLine>
   </BugInstance>
   <BugInstance type="CT_CONSTRUCTOR_THROW" priority="2" rank="16" abbrev="CT" category="BAD_PRACTICE" instanceHash="60ed9fb0ed681d39377a8211818f572a" instanceOccurrenceNum="0" instanceOccurrenceMax="0">
     <ShortMessage>Be wary of letting constructors throw exceptions.</ShortMessage>
-    <LongMessage>Exception thrown in class it.unimib.datai.nanofaas.execution.SchedulerSwitchException at new it.unimib.datai.nanofaas.execution.SchedulerSwitchException(SchedulerSwitchException$Reason, String, Throwable) will leave the constructor. The object under construction remains partially initialized and may be vulnerable to Finalizer attacks.</LongMessage>
-    <Class classname="it.unimib.datai.nanofaas.execution.SchedulerSwitchException" primary="true">
-      <SourceLine classname="it.unimib.datai.nanofaas.execution.SchedulerSwitchException" start="30" end="39" sourcefile="SchedulerSwitchException.java" sourcepath="it/unimib/datai/nanofaas/execution/SchedulerSwitchException.java" relSourcepath="java/it/unimib/datai/nanofaas/execution/SchedulerSwitchException.java">
+    <LongMessage>Exception thrown in class it.unimib.datai.nanofaas.scheduler.SchedulerSwitchException at new it.unimib.datai.nanofaas.scheduler.SchedulerSwitchException(SchedulerSwitchException$Reason, String, Throwable) will leave the constructor. The object under construction remains partially initialized and may be vulnerable to Finalizer attacks.</LongMessage>
+    <Class classname="it.unimib.datai.nanofaas.scheduler.SchedulerSwitchException" primary="true">
+      <SourceLine classname="it.unimib.datai.nanofaas.scheduler.SchedulerSwitchException" start="30" end="39" sourcefile="SchedulerSwitchException.java" sourcepath="it/unimib/datai/nanofaas/scheduler/SchedulerSwitchException.java" relSourcepath="java/it/unimib/datai/nanofaas/scheduler/SchedulerSwitchException.java">
         <Message>At SchedulerSwitchException.java:[lines 30-39]</Message>
       </SourceLine>
-      <Message>In class it.unimib.datai.nanofaas.execution.SchedulerSwitchException</Message>
+      <Message>In class it.unimib.datai.nanofaas.scheduler.SchedulerSwitchException</Message>
     </Class>
-    <Method classname="it.unimib.datai.nanofaas.execution.SchedulerSwitchException" name="&lt;init&gt;" signature="(Lit/unimib/datai/nanofaas/execution/SchedulerSwitchException$Reason;Ljava/lang/String;Ljava/lang/Throwable;)V" isStatic="false" primary="true">
-      <SourceLine classname="it.unimib.datai.nanofaas.execution.SchedulerSwitchException" start="34" end="36" startBytecode="0" endBytecode="99" sourcefile="SchedulerSwitchException.java" sourcepath="it/unimib/datai/nanofaas/execution/SchedulerSwitchException.java" relSourcepath="java/it/unimib/datai/nanofaas/execution/SchedulerSwitchException.java" />
-      <Message>In method new it.unimib.datai.nanofaas.execution.SchedulerSwitchException(SchedulerSwitchException$Reason, String, Throwable)</Message>
+    <Method classname="it.unimib.datai.nanofaas.scheduler.SchedulerSwitchException" name="&lt;init&gt;" signature="(Lit/unimib/datai/nanofaas/scheduler/SchedulerSwitchException$Reason;Ljava/lang/String;Ljava/lang/Throwable;)V" isStatic="false" primary="true">
+      <SourceLine classname="it.unimib.datai.nanofaas.scheduler.SchedulerSwitchException" start="34" end="36" startBytecode="0" endBytecode="99" sourcefile="SchedulerSwitchException.java" sourcepath="it/unimib/datai/nanofaas/scheduler/SchedulerSwitchException.java" relSourcepath="java/it/unimib/datai/nanofaas/scheduler/SchedulerSwitchException.java" />
+      <Message>In method new it.unimib.datai.nanofaas.scheduler.SchedulerSwitchException(SchedulerSwitchException$Reason, String, Throwable)</Message>
     </Method>
-    <SourceLine classname="it.unimib.datai.nanofaas.execution.SchedulerSwitchException" primary="true" start="35" end="35" startBytecode="10" endBytecode="10" sourcefile="SchedulerSwitchException.java" sourcepath="it/unimib/datai/nanofaas/execution/SchedulerSwitchException.java" relSourcepath="java/it/unimib/datai/nanofaas/execution/SchedulerSwitchException.java">
+    <SourceLine classname="it.unimib.datai.nanofaas.scheduler.SchedulerSwitchException" primary="true" start="35" end="35" startBytecode="10" endBytecode="10" sourcefile="SchedulerSwitchException.java" sourcepath="it/unimib/datai/nanofaas/scheduler/SchedulerSwitchException.java" relSourcepath="java/it/unimib/datai/nanofaas/scheduler/SchedulerSwitchException.java">
       <Message>At SchedulerSwitchException.java:[line 35]</Message>
     </SourceLine>
-    <SourceLine classname="it.unimib.datai.nanofaas.execution.SchedulerSwitchException" start="35" end="35" startBytecode="10" endBytecode="10" sourcefile="SchedulerSwitchException.java" sourcepath="it/unimib/datai/nanofaas/execution/SchedulerSwitchException.java" relSourcepath="java/it/unimib/datai/nanofaas/execution/SchedulerSwitchException.java">
+    <SourceLine classname="it.unimib.datai.nanofaas.scheduler.SchedulerSwitchException" start="35" end="35" startBytecode="10" endBytecode="10" sourcefile="SchedulerSwitchException.java" sourcepath="it/unimib/datai/nanofaas/scheduler/SchedulerSwitchException.java" relSourcepath="java/it/unimib/datai/nanofaas/scheduler/SchedulerSwitchException.java">
       <Message>At SchedulerSwitchException.java:[line 35]</Message>
     </SourceLine>
   </BugInstance>

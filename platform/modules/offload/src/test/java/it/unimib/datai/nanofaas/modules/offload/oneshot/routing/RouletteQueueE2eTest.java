@@ -3,12 +3,12 @@ package it.unimib.datai.nanofaas.modules.offload.oneshot.routing;
 import it.unimib.datai.nanofaas.controlplane.ControlPlaneApplication;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
-import it.unimib.datai.nanofaas.execution.PendingWorkStore;
+import it.unimib.datai.nanofaas.scheduler.PendingWorkStore;
 import it.unimib.datai.nanofaas.modules.offload.DefaultOffloadGateway;
 import it.unimib.datai.nanofaas.modules.offload.oneshot.actuation.*;
 import okhttp3.mockwebserver.*;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import it.unimib.datai.nanofaas.modules.offload.oneshot.auction.Assignment;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import java.net.URI;
@@ -21,11 +21,11 @@ import static org.awaitility.Awaitility.await;
 
 class RouletteQueueE2eTest {
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void localAndNeighborRequestsQueueWithFunctionIsolation(boolean neighbor) throws Exception {
+    @CsvSource({"false, true", "true, true", "false, false"})
+    void localAndNeighborRequestsQueueWithFunctionIsolation(boolean neighbor, boolean observe) throws Exception {
         var observations = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
         observations.start();
-        var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger("it.unimib.datai.nanofaas.execution.QueueObservation");
+        var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger("it.unimib.datai.nanofaas.scheduler.QueueObservation");
         try (var backend = new MockWebServer(); var cloud = new MockWebServer()) {
             backend.setDispatcher(new Dispatcher() {
                 @Override public MockResponse dispatch(RecordedRequest request) {
@@ -36,7 +36,8 @@ class RouletteQueueE2eTest {
             var registry = java.nio.file.Files.createTempDirectory("one-shot-delayed-queue-").resolve("functions.json");
             try (var app = new SpringApplicationBuilder(ControlPlaneApplication.class).run(
                     "--server.port=0", "--management.server.port=0", "--logging.level.root=WARN",
-                    "--logging.level.it.unimib.datai.nanofaas.execution.QueueObservation=INFO",
+                    observe ? "--logging.level." + logger.getName() + "=INFO"
+                            : "--logging.level.it.unimib.datai.nanofaas.scheduler=INFO",
                     "--spring.autoconfigure.exclude=it.unimib.datai.nanofaas.modules.asyncqueue.AsyncQueueConfiguration",
                     "--sync-queue.enabled=true", "--sync-queue.max-depth=2",
                     "--sync-queue.admission-enabled=false", "--sync-queue.max-queue-wait=30s",
@@ -89,15 +90,21 @@ class RouletteQueueE2eTest {
                 var afterTransition = OneShotHopGuardE2eTest.send(url + "/v1/functions/f:invoke", "POST", payload, headers);
                 assertThat(afterTransition.statusCode()).as(afterTransition.body()).isEqualTo(200);
                 assertThat(backend.getRequestCount()).isEqualTo(3);
-                var events = observations.list.stream().map(event -> event.getKeyValuePairs().stream()
-                        .filter(pair -> pair.value != null).collect(java.util.stream.Collectors.toMap(pair -> pair.key, pair -> pair.value))).toList();
-                assertThat(events.stream().filter(event -> "QUEUED".equals(event.get("event"))).count()).isEqualTo(3);
-                assertThat(events.stream().filter(event -> "DISPATCH".equals(event.get("event"))).count()).isEqualTo(3);
-                for (var entered : events.stream().filter(event -> "QUEUED".equals(event.get("event"))).toList()) {
-                    var dispatched = events.stream().filter(event -> "DISPATCH".equals(event.get("event"))
-                            && event.get("executionId").equals(entered.get("executionId"))).findFirst().orElseThrow();
-                    assertThat((long) dispatched.get("monotonicNanos")).isGreaterThanOrEqualTo((long) entered.get("monotonicNanos"));
-                    assertThat(dispatched.get("processId")).isEqualTo(entered.get("processId"));
+                if (observe) {
+                    var attempts = observations.list.stream()
+                            .map(event -> event.getKeyValuePairs().stream().filter(pair -> pair.value != null)
+                                    .collect(java.util.stream.Collectors.toMap(pair -> pair.key, pair -> pair.value)))
+                            .collect(java.util.stream.Collectors.groupingBy(event ->
+                                    List.of(event.get("processId"), event.get("executionId"), event.get("attempt"))));
+                    assertThat(attempts).hasSize(3);
+                    for (var pair : attempts.values()) {
+                        assertThat(pair).extracting(event -> event.get("event")).containsExactly("QUEUED", "DISPATCH");
+                        assertThat((long) pair.getLast().get("monotonicNanos"))
+                                .isGreaterThanOrEqualTo((long) pair.getFirst().get("monotonicNanos"));
+                    }
+                } else {
+                    assertThat(logger.getEffectiveLevel()).isEqualTo(ch.qos.logback.classic.Level.OFF);
+                    assertThat(observations.list).isEmpty();
                 }
                 assertThat(cloud.getRequestCount()).isZero();
             }

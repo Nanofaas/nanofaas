@@ -13,11 +13,11 @@ import java.util.concurrent.atomic.AtomicReference;
 import it.unimib.datai.nanofaas.executionruntimeapi.DispatchOwnership;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
-import it.unimib.datai.nanofaas.execution.EngineDispatch;
-import it.unimib.datai.nanofaas.execution.PendingEntry;
-import it.unimib.datai.nanofaas.execution.PendingWorkStore;
-import it.unimib.datai.nanofaas.execution.SchedulerEngine;
-import it.unimib.datai.nanofaas.execution.StrategyRegistry;
+import it.unimib.datai.nanofaas.scheduler.EngineDispatch;
+import it.unimib.datai.nanofaas.scheduler.PendingEntry;
+import it.unimib.datai.nanofaas.scheduler.PendingWorkStore;
+import it.unimib.datai.nanofaas.scheduler.SchedulerEngine;
+import it.unimib.datai.nanofaas.scheduler.StrategyRegistry;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import static org.mockito.ArgumentMatchers.any;
@@ -122,7 +122,7 @@ class SharedQueueSchedulingStrategyTest {
     void engineKeepsFifoOrderAcrossEmptySelectionsOnADeepQueue() {
         Instant now = Instant.parse("2026-09-24T10:00:00Z");
         var dispatch = mock(EngineDispatch.class);
-        var readiness = mock(it.unimib.datai.nanofaas.execution.EngineReadiness.class);
+        var readiness = mock(it.unimib.datai.nanofaas.scheduler.EngineReadiness.class);
         var lease = mock(DispatchOwnership.class);
         when(dispatch.tryAcquire(any())).thenReturn(lease);
         List<String> submitted = new java.util.ArrayList<>();
@@ -157,7 +157,7 @@ class SharedQueueSchedulingStrategyTest {
     void engineDispatchesRunnableWorkBehindADeepBlockedBacklogInOnePass() {
         Instant now = Instant.parse("2026-09-24T10:00:00Z");
         var dispatch = mock(EngineDispatch.class);
-        var readiness = mock(it.unimib.datai.nanofaas.execution.EngineReadiness.class);
+        var readiness = mock(it.unimib.datai.nanofaas.scheduler.EngineReadiness.class);
         when(dispatch.tryAcquire(any())).thenReturn(mock(DispatchOwnership.class));
         FunctionGeneration blocked = new FunctionGeneration("blocked", 1);
         when(readiness.runnable(any())).thenAnswer(call -> !blocked.equals(call.getArgument(0)));

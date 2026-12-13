@@ -1,4 +1,4 @@
-package it.unimib.datai.nanofaas.execution;
+package it.unimib.datai.nanofaas.scheduler;
 
 import it.unimib.datai.nanofaas.executionruntimeapi.DispatchOwnership;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;

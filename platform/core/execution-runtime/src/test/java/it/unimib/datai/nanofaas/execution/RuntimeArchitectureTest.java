@@ -1,18 +1,13 @@
 package it.unimib.datai.nanofaas.execution;
 
-import static com.tngtech.archunit.base.DescribedPredicate.not;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.tngtech.archunit.base.DescribedPredicate;
-import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
 import org.junit.jupiter.api.Test;
-
-import java.util.Set;
 
 /**
  * The execution-runtime library is the mandatory home for execution ownership (issue #208, Task
@@ -26,19 +21,6 @@ import java.util.Set;
  * ArchUnit rule over zero classes is vacuously true and would stop meaning anything.
  */
 class RuntimeArchitectureTest {
-
-    private static final Set<String> QUEUE_STRATEGY_TEST_CLASSES = Set.of(
-            "it.unimib.datai.nanofaas.execution.SchedulerConformanceTest",
-            "it.unimib.datai.nanofaas.execution.SchedulerModelTest",
-            "it.unimib.datai.nanofaas.execution.SchedulerSwitchRaceTest");
-
-    private static final DescribedPredicate<JavaClass> QUEUE_STRATEGY_TESTS =
-            new DescribedPredicate<>("the queue strategy conformance, model and race tests") {
-                @Override
-                public boolean test(JavaClass javaClass) {
-                    return QUEUE_STRATEGY_TEST_CLASSES.contains(javaClass.getName());
-                }
-            };
 
     private static final String[] EXECUTION_PACKAGES = {
         "it.unimib.datai.nanofaas.execution",
@@ -60,16 +42,6 @@ class RuntimeArchitectureTest {
                 .isTrue();
 
         noClasses()
-                // Named exemption (issue #208, Task 12), in the shape of Task 9's R6 change:
-                // test-only classes that exist specifically to run the shared conformance/model/
-                // race suite against both real strategy implementations, per the plan's own
-                // requirement (spec section 10: "portare... i test R1-R8... aggiungere sequenze
-                // randomizzate/model-based"; section 6's barrier-forced switch interleavings).
-                // Nothing else gains this exemption, so a future test that imports a modules..
-                // class still fails here — see build.gradle's `transitive = false` comment for
-                // why the dependency itself does not also leak :control-plane's Spring beans onto
-                // this classpath.
-                .that(not(QUEUE_STRATEGY_TESTS))
                 .should()
                 .dependOnClassesThat()
                 .resideInAnyPackage(

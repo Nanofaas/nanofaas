@@ -40,6 +40,7 @@ class RepositoryModuleDescriptorsTest {
             ":common", "shared/java/common",
             ":logging-runtime", "shared/java/logging-runtime",
             ":control-plane-api", "platform/control-plane/api",
+            ":scheduler", "platform/core/scheduler",
             ":execution-runtime", "platform/core/execution-runtime",
             ":execution-runtime-api", "platform/core/execution-runtime/api",
             ":container-deployment-runtime", "platform/modules/deployment-provider/container-runtime",

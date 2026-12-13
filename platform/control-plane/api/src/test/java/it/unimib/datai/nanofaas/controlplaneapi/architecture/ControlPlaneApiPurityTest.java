@@ -89,6 +89,7 @@ class ControlPlaneApiPurityTest {
                         "it.unimib.datai.nanofaas.modules..",
                         "it.unimib.datai.nanofaas.controlplane..",
                         "it.unimib.datai.nanofaas.execution..",
+                        "it.unimib.datai.nanofaas.scheduler..",
                         "it.unimib.datai.nanofaas.offloadapi..",
                         "it.unimib.datai.nanofaas.syncqueueapi..")
                 .as("a core contract never points at an implementation or at a module-owned contract")

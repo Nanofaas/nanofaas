@@ -1,5 +1,10 @@
 package it.unimib.datai.nanofaas.execution;
 
+import it.unimib.datai.nanofaas.scheduler.EngineDispatch;
+import it.unimib.datai.nanofaas.scheduler.EngineReadiness;
+import it.unimib.datai.nanofaas.scheduler.PendingWorkStore;
+import it.unimib.datai.nanofaas.scheduler.SchedulerEngine;
+import it.unimib.datai.nanofaas.scheduler.StrategyRegistry;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -38,7 +43,7 @@ import org.junit.jupiter.api.Test;
  *
  * <p>This class, {@code AttemptCoordinator}, {@code AttemptTransport}, {@code AttemptHandle} and
  * {@code AttemptObserver} do not exist yet, and neither does a {@code DispatchResult} in this
- * module ({@code platform/execution-runtime}) — it is still owned by {@code :control-plane}
+ * module ({@code platform/core/execution-runtime}) — it is still owned by {@code :control-plane}
  * until a later step moves it here, package and fields preserved. This test is therefore RED by
  * failing to compile, which the task brief explicitly allows as a valid RED for this step.
  */

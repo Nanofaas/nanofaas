@@ -41,7 +41,7 @@ import static org.mockito.Mockito.mock;
  * created unconditionally by {@code SyncQueueConfiguration} regardless of {@code sync-queue.enabled}
  * (A4: the runtime flag only decides the path of NEW invocations; already-admitted work and its
  * retries must keep draining). That worker is retired; the SAME property is now provided by the
- * single composed {@link it.unimib.datai.nanofaas.execution.SchedulerEngine}, started by
+ * single composed {@link it.unimib.datai.nanofaas.scheduler.SchedulerEngine}, started by
  * {@link SchedulerLifecycleAdapter} from {@code SchedulerConfiguration} the moment a
  * {@code SchedulingStrategy} exists — not gated on {@code sync-queue.enabled} either. Flipping the
  * runtime flag to {@code enabled=true} must still be enough for a newly sync-admitted invocation

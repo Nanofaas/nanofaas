@@ -1,6 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
-import it.unimib.datai.nanofaas.execution.SchedulerEngine;
+import it.unimib.datai.nanofaas.scheduler.SchedulerEngine;
 import org.springframework.context.SmartLifecycle;
 
 /**
