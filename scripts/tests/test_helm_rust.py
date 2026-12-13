@@ -48,6 +48,13 @@ def render_deployment(tmp_path, values, *args):
     return yaml.safe_load(result.stdout)
 
 
+def test_default_java_image_tracks_chart_app_version(tmp_path):
+    chart = yaml.safe_load((CHART / "Chart.yaml").read_text(encoding="utf-8"))
+    deployment = render_deployment(tmp_path, {})
+    image = deployment["spec"]["template"]["spec"]["containers"][0]["image"]
+    assert image == f"ghcr.io/miciav/nanofaas/control-plane:v{chart['appVersion']}"
+
+
 def rust_values(modules):
     return {"runtime": "rust", "image": {"repository": "test/control-plane-rust", "tag": "test"},
             "modules": modules}
