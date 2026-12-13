@@ -11,11 +11,11 @@ def moduleContracts = moduleProjects.collectEntries { module ->
 }
 def backends = ['k8s-deployment-provider', 'container-deployment-provider', 'containerd-deployment-provider']
 def shared = [
-    ':offload-spi': [':common', ':execution-runtime-api'],
-    ':sync-queue-spi': [':execution-runtime-api']
+    ':offload-spi': [':common', ':execution-runtime-api']
 ]
 def allowedContractDependencies = platformContracts + shared + moduleContracts.collectEntries { id, api ->
     def contract = ":${id}-spi".toString()
+    if (id == 'sync-queue') return [(api): [':control-plane-api']]
     [(api): id in backends ? [':deployment-provider-api'] : (shared.containsKey(contract) ? [contract] : [])]
 }
 

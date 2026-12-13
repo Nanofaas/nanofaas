@@ -17,9 +17,8 @@ import it.unimib.datai.nanofaas.offloadapi.OffloadFailedException;
 import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
 import it.unimib.datai.nanofaas.offloadapi.OffloadTrigger;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
-import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueGateway;
-import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRejectReason;
-import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRejectedException;
+import it.unimib.datai.nanofaas.controlplaneapi.service.AdmissionGateway;
+import it.unimib.datai.nanofaas.controlplaneapi.service.AdmissionRejectedException;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Mono;
@@ -53,9 +52,9 @@ class ReactiveInvocationCoordinatorOffloadTest {
     private final InvocationExecutionFactory factory = runtime.factory();
     private final ExecutionCompletionHandler completionHandler = mock(ExecutionCompletionHandler.class);
     private final OffloadGateway offloadGateway = mock(OffloadGateway.class);
-    private final SyncQueueGateway syncQueueGateway = mock(SyncQueueGateway.class);
+    private final AdmissionGateway syncQueueGateway = mock(AdmissionGateway.class);
 
-    private ReactiveInvocationCoordinator coordinator(SyncQueueGateway syncGateway) {
+    private ReactiveInvocationCoordinator coordinator(AdmissionGateway syncGateway) {
         return new ReactiveInvocationCoordinator(null, metrics, syncGateway, offloadGateway,
                 completionHandler, new InvocationResponseMapper(), runtime.waiters());
     }
@@ -79,8 +78,9 @@ class ReactiveInvocationCoordinatorOffloadTest {
         var remote=new it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute(it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute.Kind.REMOTE,TARGET,"cloud",1,"cloud",Map.of(),null);
         var route=it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute.localThenCloud("edge",remote);
         when(offloadGateway.planRoute(any(),any())).thenReturn(route);
-        var queue=mock(SyncQueueGateway.class);when(queue.enabled()).thenReturn(true);
-        org.mockito.Mockito.doThrow(new SyncQueueRejectedException(SyncQueueRejectReason.DEPTH,1)).when(queue).enqueueOrThrow(any());
+        var queue=mock(AdmissionGateway.class);when(queue.enabled()).thenReturn(true);
+        org.mockito.Mockito.doThrow(new AdmissionRejectedException(AdmissionRejectedException.Pressure.CAPACITY,
+                        Map.of("Retry-After", "1", "X-Queue-Reject-Reason", "depth"))).when(queue).enqueueOrThrow(any());
         when(offloadGateway.invokePlannedRemote(any(),eq(remote),any(),anyInt())).thenReturn(Mono.just(new it.unimib.datai.nanofaas.offloadapi.PlannedRemoteResult(InvocationResult.success("cloud-output"),"cloud")));
         var response=coordinator(queue).invoke(lookup,spec,1000).block();
         assertThat(response.executionNode()).isEqualTo("cloud");
@@ -92,7 +92,7 @@ class ReactiveInvocationCoordinatorOffloadTest {
         var spec=spec("fn-pressure",null);var lookup=lookup(spec);
         var remote=new it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute(it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute.Kind.REMOTE,TARGET,"cloud",1,"cloud",Map.of(),null);
         when(offloadGateway.planRoute(any(),any())).thenReturn(it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute.localThenCloud("edge",remote));
-        var queue=mock(SyncQueueGateway.class);when(queue.enabled()).thenReturn(true);
+        var queue=mock(AdmissionGateway.class);when(queue.enabled()).thenReturn(true);
         doAnswer(call->{lookup.executionRecord().completion().complete(InvocationResult.success("local-output"));return null;}).when(queue).enqueueOrThrow(any());
         var response=coordinator(queue).invoke(lookup,spec,1000).block();
         assertThat(response.offloadedTarget()).isNull();
@@ -122,10 +122,11 @@ class ReactiveInvocationCoordinatorOffloadTest {
     @Test void plannedInboundLocalNeverUsesPressureOffload() {
         var spec=spec("fn-hop",new OffloadPolicy(null,null,"always"));var lookup=lookup(spec);
         when(offloadGateway.planRoute(any(),any())).thenReturn(it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute.local("b"));
-        var queue=mock(SyncQueueGateway.class);when(queue.enabled()).thenReturn(true);
-        org.mockito.Mockito.doThrow(new SyncQueueRejectedException(SyncQueueRejectReason.DEPTH,1)).when(queue).enqueueOrThrow(any());
+        var queue=mock(AdmissionGateway.class);when(queue.enabled()).thenReturn(true);
+        org.mockito.Mockito.doThrow(new AdmissionRejectedException(AdmissionRejectedException.Pressure.CAPACITY,
+                        Map.of("Retry-After", "1", "X-Queue-Reject-Reason", "depth"))).when(queue).enqueueOrThrow(any());
         when(offloadGateway.enabled()).thenReturn(true);when(offloadGateway.shouldOffloadOnPressure(spec)).thenReturn(true);
-        assertThatThrownBy(()->coordinator(queue).invoke(lookup,spec,1000,new OffloadContext(true,null,null)).block()).isInstanceOf(SyncQueueRejectedException.class);
+        assertThatThrownBy(()->coordinator(queue).invoke(lookup,spec,1000,new OffloadContext(true,null,null)).block()).isInstanceOf(AdmissionRejectedException.class);
         verify(offloadGateway,never()).invokeRemote(any(),any(),any(),anyInt());verify(offloadGateway,never()).invokePlannedRemote(any(),any(),any(),anyInt());
     }
     @Test
@@ -172,7 +173,8 @@ class ReactiveInvocationCoordinatorOffloadTest {
         wireOffloadCompletion(lookup);
         when(syncQueueGateway.enabled()).thenReturn(true);
         doAnswer(inv -> {
-            throw new SyncQueueRejectedException(SyncQueueRejectReason.DEPTH, 3);
+            throw new AdmissionRejectedException(AdmissionRejectedException.Pressure.CAPACITY,
+                        Map.of("Retry-After", "3", "X-Queue-Reject-Reason", "depth"));
         }).when(syncQueueGateway).enqueueOrThrow(any());
         when(offloadGateway.enabled()).thenReturn(true);
         when(offloadGateway.shouldOffloadEagerly(spec)).thenReturn(false);
@@ -196,7 +198,8 @@ class ReactiveInvocationCoordinatorOffloadTest {
         wireOffloadCompletion(lookup);
         when(syncQueueGateway.enabled()).thenReturn(true);
         doAnswer(inv -> {
-            throw new SyncQueueRejectedException(SyncQueueRejectReason.EST_WAIT, 3);
+            throw new AdmissionRejectedException(AdmissionRejectedException.Pressure.WAIT,
+                        Map.of("Retry-After", "3", "X-Queue-Reject-Reason", "est_wait"));
         }).when(syncQueueGateway).enqueueOrThrow(any());
         when(offloadGateway.enabled()).thenReturn(true);
         when(offloadGateway.shouldOffloadEagerly(spec)).thenReturn(false);
@@ -216,13 +219,14 @@ class ReactiveInvocationCoordinatorOffloadTest {
         InvocationExecutionFactory.ExecutionLookup lookup = lookup(spec);
         when(syncQueueGateway.enabled()).thenReturn(true);
         doAnswer(inv -> {
-            throw new SyncQueueRejectedException(SyncQueueRejectReason.TIMEOUT, 3);
+            throw new AdmissionRejectedException(AdmissionRejectedException.Pressure.NONE,
+                        Map.of("Retry-After", "3", "X-Queue-Reject-Reason", "timeout"));
         }).when(syncQueueGateway).enqueueOrThrow(any());
         when(offloadGateway.enabled()).thenReturn(true);
 
         ReactiveInvocationCoordinator coordinator = coordinator(syncQueueGateway);
         assertThatThrownBy(() -> invokeBlocking(coordinator, lookup, spec, 1000))
-                .isInstanceOf(SyncQueueRejectedException.class);
+                .isInstanceOf(AdmissionRejectedException.class);
 
         verify(offloadGateway, never()).shouldOffloadOnPressure(any());
         verify(offloadGateway, never()).invokeRemote(any(), any(), any(), anyInt());
@@ -234,14 +238,15 @@ class ReactiveInvocationCoordinatorOffloadTest {
         InvocationExecutionFactory.ExecutionLookup lookup = lookup(spec);
         when(syncQueueGateway.enabled()).thenReturn(true);
         doAnswer(inv -> {
-            throw new SyncQueueRejectedException(SyncQueueRejectReason.DEPTH, 3);
+            throw new AdmissionRejectedException(AdmissionRejectedException.Pressure.CAPACITY,
+                        Map.of("Retry-After", "3", "X-Queue-Reject-Reason", "depth"));
         }).when(syncQueueGateway).enqueueOrThrow(any());
         when(offloadGateway.enabled()).thenReturn(true);
         when(offloadGateway.shouldOffloadOnPressure(any())).thenReturn(false);
 
         ReactiveInvocationCoordinator coordinator = coordinator(syncQueueGateway);
         assertThatThrownBy(() -> invokeBlocking(coordinator, lookup, spec, 1000))
-                .isInstanceOf(SyncQueueRejectedException.class);
+                .isInstanceOf(AdmissionRejectedException.class);
     }
 
     @Test

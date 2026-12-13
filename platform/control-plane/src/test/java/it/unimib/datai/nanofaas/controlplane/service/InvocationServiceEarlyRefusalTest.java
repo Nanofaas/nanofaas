@@ -14,7 +14,7 @@ import it.unimib.datai.nanofaas.controlplaneapi.capacity.QueueFullException;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionService;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
-import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueGateway;
+import it.unimib.datai.nanofaas.controlplaneapi.service.AdmissionGateway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -52,7 +52,7 @@ class InvocationServiceEarlyRefusalTest {
     @Mock private InvocationEnqueuer enqueuer;
     @Mock private Metrics metrics;
     @Mock private DispatcherRouter dispatcherRouter;
-    @Mock private SyncQueueGateway syncQueueGateway;
+    @Mock private AdmissionGateway syncQueueGateway;
 
     private ExecutionStore executionStore;
     private IdempotencyStore idempotencyStore;

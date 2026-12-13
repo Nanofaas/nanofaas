@@ -52,7 +52,8 @@ class RuntimeArchitectureTest {
                 .should()
                 .dependOnClassesThat()
                 .resideInAnyPackage(
-                        "org.springframework..", "io.fabric8..", "it.unimib.datai.nanofaas.modules..")
+                        "org.springframework..", "io.fabric8..", "it.unimib.datai.nanofaas.modules..",
+                        "it.unimib.datai.nanofaas.syncqueueapi..")
                 .check(importedClasses);
     }
 

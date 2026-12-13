@@ -14,11 +14,11 @@ import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionService;
-import it.unimib.datai.nanofaas.controlplane.service.EngineSyncQueueGateway;
+import it.unimib.datai.nanofaas.controlplane.service.EngineAdmissionGateway;
 import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
 import it.unimib.datai.nanofaas.scheduler.StrategyRegistry;
 import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
-import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueGateway;
+import it.unimib.datai.nanofaas.controlplaneapi.service.AdmissionGateway;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
@@ -67,6 +67,10 @@ class ModuleBoundaryArchitectureTest {
                         .filter(id -> id != null).collect(Collectors.toSet())
                 : Arrays.stream(selection.split(",")).filter(id -> !id.isBlank()).collect(Collectors.toSet());
         assertSelectedModulesPresent(production, selected);
+        assertThat(production.contain(ROOT + "controlplane.service.EngineSyncQueueGateway"))
+                .isEqualTo(selected.contains("sync-queue"));
+        assertThat(production.contain(ROOT + "syncqueueapi.SyncAdmissionPolicy"))
+                .isEqualTo(selected.contains("sync-queue"));
         optionalModulesUseContractsOnly().check(production);
     }
 
@@ -134,9 +138,9 @@ class ModuleBoundaryArchitectureTest {
         ManagedDeploymentProvider provider;
         SchedulingStrategy strategy;
         OffloadGateway offload;
-        SyncQueueGateway syncQueue;
+        AdmissionGateway admission;
     }
-    static final class SyncQueueConfiguration { EngineSyncQueueGateway gateway; }
+    static final class SyncQueueConfiguration { EngineAdmissionGateway gateway; }
 
     @Test
     void rejectsCoreImplementationDependencies() {
@@ -161,7 +165,7 @@ class ModuleBoundaryArchitectureTest {
 
     @Test
     void syncQueueConfigurationHasNoExemption() {
-        assertRejected(SyncQueueConfiguration.class, "EngineSyncQueueGateway");
+        assertRejected(SyncQueueConfiguration.class, "EngineAdmissionGateway");
     }
 
     @Test

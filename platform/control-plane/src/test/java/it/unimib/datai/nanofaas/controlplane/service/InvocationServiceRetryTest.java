@@ -13,7 +13,7 @@ import it.unimib.datai.nanofaas.controlplane.execution.ExecutionState;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
 import it.unimib.datai.nanofaas.controlplane.execution.IdempotencyStore;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionService;
-import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueGateway;
+import it.unimib.datai.nanofaas.controlplaneapi.service.AdmissionGateway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -47,7 +47,7 @@ class InvocationServiceRetryTest {
     private DispatcherRouter dispatcherRouter;
 
     @Mock
-    private SyncQueueGateway syncQueueGateway;
+    private AdmissionGateway syncQueueGateway;
 
     private ExecutionStore executionStore;
     private IdempotencyStore idempotencyStore;

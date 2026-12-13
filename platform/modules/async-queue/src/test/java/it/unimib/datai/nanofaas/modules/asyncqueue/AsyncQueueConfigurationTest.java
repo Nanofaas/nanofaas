@@ -19,7 +19,7 @@ import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingTicket;
 import it.unimib.datai.nanofaas.executionruntimeapi.TicketId;
 import it.unimib.datai.nanofaas.controlplane.service.EngineInvocationEnqueuer;
 import it.unimib.datai.nanofaas.controlplane.service.EngineInvocationEnqueuer.AdmissionProfile;
-import it.unimib.datai.nanofaas.controlplane.service.EngineSyncQueueGateway;
+import it.unimib.datai.nanofaas.controlplane.service.EngineAdmissionGateway;
 import it.unimib.datai.nanofaas.controlplane.service.EngineWorkloadMetricsSource;
 import it.unimib.datai.nanofaas.controlplane.service.SchedulerConfiguration;
 import it.unimib.datai.nanofaas.scheduler.EngineDispatch;
@@ -99,7 +99,7 @@ class AsyncQueueConfigurationTest {
                 generation -> generation.equals(capacityRegistry.activeGeneration(generation.functionName())),
                 Clock.systemUTC(), System::nanoTime);
 
-        ObjectProvider<EngineSyncQueueGateway> noSyncGateway = noSyncGateway();
+        ObjectProvider<EngineAdmissionGateway> noSyncGateway = noSyncGateway();
         FunctionRegistrationListener listener = new SchedulerConfiguration()
                 .schedulerCapacityGenerationListener(capacityRegistry, engine,
                         noSyncGateway, testMetricsBinder());
@@ -514,11 +514,11 @@ class AsyncQueueConfigurationTest {
         }
     }
 
-    private static ObjectProvider<EngineSyncQueueGateway> noSyncGateway() {
+    private static ObjectProvider<EngineAdmissionGateway> noSyncGateway() {
         return new ObjectProvider<>() {
             @Override
-            public EngineSyncQueueGateway getObject() {
-                throw new NoSuchBeanDefinitionException(EngineSyncQueueGateway.class);
+            public EngineAdmissionGateway getObject() {
+                throw new NoSuchBeanDefinitionException(EngineAdmissionGateway.class);
             }
         };
     }

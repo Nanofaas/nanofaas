@@ -19,12 +19,6 @@ import it.unimib.datai.nanofaas.scheduler.EngineReadiness;
 import it.unimib.datai.nanofaas.scheduler.PendingWorkStore;
 import it.unimib.datai.nanofaas.scheduler.SchedulerEngine;
 import it.unimib.datai.nanofaas.scheduler.StrategyRegistry;
-import it.unimib.datai.nanofaas.execution.admission.SyncQueueAdmissionController;
-import it.unimib.datai.nanofaas.execution.admission.WaitEstimator;
-import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueAdmissionMetrics;
-import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueConfigSource;
-import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueDepth;
-import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueEngineSettings;
 import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadCapacityController;
 import it.unimib.datai.nanofaas.controlplane.metrics.WorkloadMetricsBinder;
 import io.micrometer.core.instrument.Counter;
@@ -34,12 +28,12 @@ import io.micrometer.core.instrument.Timer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfigureAfter;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
 import org.springframework.core.env.Environment;
 
 import java.time.Clock;
@@ -47,9 +41,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.IntSupplier;
 import java.util.function.LongSupplier;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -96,7 +89,7 @@ public class SchedulerConfiguration {
      * the deployment's own function count reaching that order. Neither is a reason to change it;
      * both are why it is this high and why it is named here.</p>
      */
-    private static final int DEFAULT_MAX_PENDING = 10_000;
+    static final int DEFAULT_MAX_PENDING = 10_000;
 
     @Bean
     public StrategyRegistry strategyRegistry(List<SchedulingStrategy> strategies) {
@@ -145,67 +138,10 @@ public class SchedulerConfiguration {
     }
 
     @Bean
-    public PendingWorkStore pendingWorkStore(AdmissionProfile profile,
-            ObjectProvider<SyncQueueEngineSettings> syncSettings) {
-        SyncQueueEngineSettings configured = syncSettings.getIfAvailable();
-        int maxPending = profile == AdmissionProfile.SYNC_QUEUE && configured != null
-                ? configured.maxDepth()
-                : DEFAULT_MAX_PENDING;
-        return new PendingWorkStore(maxPending);
-    }
-
-    @Bean
-    @ConditionalOnBean(SyncQueueEngineSettings.class)
-    SyncQueueDepth syncQueueDepth(PendingWorkStore store, AdmissionProfile profile) {
-        return new SyncQueueDepth() {
-            @Override
-            public int total() {
-                return profile == AdmissionProfile.SYNC_QUEUE ? store.reservedCount() : 0;
-            }
-
-            @Override
-            public int forFunction(String functionName) {
-                return profile == AdmissionProfile.SYNC_QUEUE ? store.reservedCount(functionName) : 0;
-            }
-        };
-    }
-
-    @Bean
-    @ConditionalOnBean(SyncQueueEngineSettings.class)
-    WaitEstimator syncQueueWaitEstimator(SyncQueueEngineSettings settings) {
-        return new WaitEstimator(settings.throughputWindow(), settings.perFunctionMinSamples());
-    }
-
-    @Bean
-    @ConditionalOnBean(SyncQueueEngineSettings.class)
-    SyncQueueAdmissionController syncQueueAdmissionController(SyncQueueConfigSource configSource,
-            SyncQueueEngineSettings settings, WaitEstimator estimator) {
-        return new SyncQueueAdmissionController(configSource, settings.maxDepth(), estimator);
-    }
-
-    @Bean(destroyMethod = "shutdown")
-    @ConditionalOnBean(SyncQueueEngineSettings.class)
-    @SuppressWarnings("FutureReturnValueIgnored")
-    ScheduledExecutorService syncQueueEstimatorMaintenance(WaitEstimator estimator) {
-        var executor = Executors.newSingleThreadScheduledExecutor(runnable -> {
-            Thread thread = new Thread(runnable, "nanofaas-sync-queue-estimator-maintenance");
-            thread.setDaemon(true);
-            return thread;
-        });
-        executor.scheduleWithFixedDelay(() -> estimator.maintain(Instant.now()),
-                500L, 500L, TimeUnit.MILLISECONDS);
-        return executor;
-    }
-
-    @Bean
-    @Primary
-    @ConditionalOnBean(SyncQueueEngineSettings.class)
-    EngineSyncQueueGateway engineSyncQueueGateway(SyncQueueConfigSource configSource,
-            SyncQueueAdmissionController controller, WaitEstimator estimator,
-            ObjectProvider<SchedulerEngine> engine, PendingWorkStore store, DispatchCapacity capacity,
-            LongSupplier sequence, AdmissionProfile profile, SyncQueueAdmissionMetrics metrics) {
-        return new EngineSyncQueueGateway(configSource, controller, estimator, engine, store, capacity,
-                sequence, profile, metrics::admitted, metrics::rejected);
+    public PendingWorkStore pendingWorkStore(
+            @Qualifier("schedulerPendingCapacity") ObjectProvider<IntSupplier> pendingCapacity) {
+        IntSupplier configured = pendingCapacity.getIfAvailable();
+        return new PendingWorkStore(configured == null ? DEFAULT_MAX_PENDING : configured.getAsInt());
     }
 
     /**
@@ -262,13 +198,14 @@ public class SchedulerConfiguration {
     public EngineDispatch engineDispatch(DispatchCapacity capacityRegistry,
             InvocationDispatch invocationService,
             QueueLifecycle queueLifecycle,
-            ObjectProvider<EngineSyncQueueGateway> syncGateway,
+            ObjectProvider<EngineAdmissionGateway> admissionGateway,
             AdmissionProfile profile,
             WakeHandle wakeHandle) {
         // Resolved once, not per dispatch: ObjectProvider.getIfAvailable() re-runs the bean lookup
         // on every call. Outside SYNC_QUEUE the gateway never admits, so it can have no sync-origin
         // ticket to settle.
-        EngineSyncQueueGateway gateway = profile == AdmissionProfile.SYNC_QUEUE ? syncGateway.getIfAvailable() : null;
+        EngineAdmissionGateway gateway = profile == AdmissionProfile.SYNC_QUEUE
+                ? admissionGateway.getIfAvailable() : null;
         return new EngineTransport(capacityRegistry, invocationService, queueLifecycle, wakeHandle,
                 gateway);
     }
@@ -340,7 +277,7 @@ public class SchedulerConfiguration {
 
     /**
      * The generation-registration listener: capacity is registered/removed for every
-     * function so {@link EngineInvocationEnqueuer}/{@link EngineSyncQueueGateway} can
+     * function so {@link EngineInvocationEnqueuer}/{@link EngineAdmissionGateway} can
      * resolve an active {@link FunctionGeneration} at admission time.
      *
      * <p>{@code onRemove} also drains this function's pending, undispatched
@@ -382,7 +319,7 @@ public class SchedulerConfiguration {
     @Bean
     public FunctionRegistrationListener schedulerCapacityGenerationListener(DispatchCapacity capacityRegistry,
             SchedulerEngine engine,
-            ObjectProvider<EngineSyncQueueGateway> syncGateway,
+            ObjectProvider<EngineAdmissionGateway> admissionGateway,
             WorkloadMetricsBinder metricsBinder) {
         engine.addDrainListener(functionName -> {
             metricsBinder.removeFunction(functionName);
@@ -405,7 +342,7 @@ public class SchedulerConfiguration {
                 // Meters come down once every reservation this function holds has settled, not
                 // here — see this method's own javadoc.
                 engine.markDraining(functionName);
-                EngineSyncQueueGateway gateway = syncGateway.getIfAvailable();
+                EngineAdmissionGateway gateway = admissionGateway.getIfAvailable();
                 if (gateway != null) {
                     gateway.functionRemoved(functionName);
                 }
@@ -419,9 +356,9 @@ public class SchedulerConfiguration {
             java.util.function.LongSupplier sequence,
             AdmissionProfile profile,
             boolean asyncInvocationEnabled,
-            ObjectProvider<EngineSyncQueueGateway> syncGateway, it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore executions) {
+            ObjectProvider<EngineAdmissionGateway> admissionGateway, it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore executions) {
         return new EngineInvocationEnqueuer(engine, capacityRegistry, sequence, profile,
-                asyncInvocationEnabled, syncGateway, java.time.Clock.systemUTC(), executions);
+                asyncInvocationEnabled, admissionGateway, java.time.Clock.systemUTC(), executions);
     }
 
     /** Mutable indirection so {@link EngineDispatch} can be built before the engine exists. */
@@ -447,7 +384,7 @@ public class SchedulerConfiguration {
                                    InvocationDispatch invocationService,
                                    QueueLifecycle queueLifecycle,
                                    WakeHandle wake,
-                                   EngineSyncQueueGateway syncGateway)
+                                   EngineAdmissionGateway admissionGateway)
             implements EngineDispatch {
 
         @Override
@@ -467,12 +404,12 @@ public class SchedulerConfiguration {
             settle(task);
         }
 
-        /** Feeds the sync wait estimator. {@code syncGateway} is non-null only in the immutable
+        /** Feeds the sync wait estimator. {@code admissionGateway} is non-null only in the immutable
          * SYNC_QUEUE profile, where every engine ticket is sync-origin; runtime deactivation does
          * not change that, so queued work and retries keep feeding it while they drain. */
         private void settle(InvocationTask task) {
-            if (syncGateway != null) {
-                syncGateway.recordDispatched(task.functionName(), Instant.now());
+            if (admissionGateway != null) {
+                admissionGateway.recordDispatched(task.functionName(), Instant.now());
             }
         }
 

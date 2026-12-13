@@ -12,7 +12,7 @@ import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
 import it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
-import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueGateway;
+import it.unimib.datai.nanofaas.controlplaneapi.service.AdmissionGateway;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -72,7 +72,7 @@ class QueuedAllocationTransitionTest {
                             "{\"value\":1}".getBytes(java.nio.charset.StandardCharsets.UTF_8)), Map.of()), null, null, InvocationKind.SYNC);
             var gateway = mock(OffloadGateway.class);
             when(gateway.planRoute(any(), any())).thenReturn(PlannedInvocationRoute.local("edge"));
-            var queue = mock(SyncQueueGateway.class);
+            var queue = mock(AdmissionGateway.class);
             when(queue.enabled()).thenReturn(true);
             var queued = new AtomicReference<InvocationTask>();
             doAnswer(call -> { queued.set(call.getArgument(0)); return null; }).when(queue).enqueueOrThrow(any());

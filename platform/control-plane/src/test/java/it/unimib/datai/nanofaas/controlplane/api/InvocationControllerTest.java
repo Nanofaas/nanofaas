@@ -16,8 +16,7 @@ import it.unimib.datai.nanofaas.controlplane.service.InvocationService;
 import it.unimib.datai.nanofaas.controlplane.service.OutcomeGoneException;
 import it.unimib.datai.nanofaas.controlplane.service.SyncInvocation;
 import it.unimib.datai.nanofaas.controlplane.service.RateLimiter;
-import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRejectReason;
-import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRejectedException;
+import it.unimib.datai.nanofaas.controlplaneapi.service.AdmissionRejectedException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -210,7 +209,8 @@ class InvocationControllerTest {
     void invokeSync_syncQueueRejectedFromMono_mapsTo429WithHeaders() {
         InvocationRequest request = new InvocationRequest("payload", Map.of());
         when(invocationService.invokeSyncReactive(eq("echo"), any(), eq(null), eq(null), eq(null), any()))
-                .thenReturn(Mono.error(new SyncQueueRejectedException(SyncQueueRejectReason.EST_WAIT, 7)));
+                .thenReturn(Mono.error(new AdmissionRejectedException(AdmissionRejectedException.Pressure.WAIT,
+                        Map.of("Retry-After", "7", "X-Queue-Reject-Reason", "est_wait"))));
 
         webClient.post()
                 .uri("/v1/functions/echo:invoke")
@@ -226,7 +226,8 @@ class InvocationControllerTest {
     void invokeSync_syncQueueRejectedThrownSynchronously_mapsTo429WithHeaders() {
         InvocationRequest request = new InvocationRequest("payload", Map.of());
         when(invocationService.invokeSyncReactive(eq("echo"), any(), eq(null), eq(null), eq(null), any()))
-                .thenThrow(new SyncQueueRejectedException(SyncQueueRejectReason.DEPTH, 3));
+                .thenThrow(new AdmissionRejectedException(AdmissionRejectedException.Pressure.CAPACITY,
+                        Map.of("Retry-After", "3", "X-Queue-Reject-Reason", "depth")));
 
         webClient.post()
                 .uri("/v1/functions/echo:invoke")

@@ -13,6 +13,7 @@ import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionRegistrationLis
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import it.unimib.datai.nanofaas.controlplaneapi.scheduler.InvocationDispatch;
+import it.unimib.datai.nanofaas.controlplane.service.EngineSyncQueueConfiguration;
 import it.unimib.datai.nanofaas.controlplane.service.EngineSyncQueueGateway;
 import it.unimib.datai.nanofaas.controlplane.service.SchedulerConfiguration;
 import it.unimib.datai.nanofaas.controlplane.service.SchedulerLifecycleAdapter;
@@ -74,7 +75,8 @@ class SyncQueueRuntimeActivationRegressionTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withUserConfiguration(TestSupport.class)
-            .withConfiguration(AutoConfigurations.of(SyncQueueConfiguration.class, SchedulerConfiguration.class))
+            .withConfiguration(AutoConfigurations.of(SyncQueueConfiguration.class, SchedulerConfiguration.class,
+                    EngineSyncQueueConfiguration.class))
             .withPropertyValues(
                     "sync-queue.enabled=false",
                     "sync-queue.admission-enabled=false",

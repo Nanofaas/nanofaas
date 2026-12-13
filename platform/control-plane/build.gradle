@@ -16,13 +16,19 @@ def selectedOptionalControlPlaneModuleProjects = selectedOptionalControlPlaneMod
 // The engine adapters remain available to unit tests in direct-only builds.
 def withQueueScheduler = rootProject.ext.includeQueueScheduler
 sourceSets[withQueueScheduler ? 'main' : 'test'].java.srcDir('src/scheduler/java')
+def withSyncQueue = selectedOptionalControlPlaneModuleNames.contains('sync-queue')
+if (withSyncQueue) {
+    sourceSets.main.java.srcDir('src/syncQueue/java')
+    sourceSets.test.java.srcDir('src/syncQueueTest/java')
+}
 tasks.named('processResources') {
     inputs.property('withQueueScheduler', withQueueScheduler)
-    if (!withQueueScheduler) {
-        filesMatching('META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports') {
-            filter { String line ->
-                line == 'it.unimib.datai.nanofaas.controlplane.service.SchedulerConfiguration' ? null : line
-            }
+    inputs.property('withSyncQueue', withSyncQueue)
+    filesMatching('META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports') {
+        filter { String line ->
+            if (!withQueueScheduler && line == 'it.unimib.datai.nanofaas.controlplane.service.SchedulerConfiguration') return null
+            if (!withSyncQueue && line == 'it.unimib.datai.nanofaas.controlplane.service.EngineSyncQueueConfiguration') return null
+            line
         }
     }
 }
@@ -44,7 +50,7 @@ dependencies {
     api project(':control-plane-api')
     implementation project(':execution-runtime-api')
     implementation project(':offload-spi')
-    implementation project(':sync-queue-spi')
+    if (withSyncQueue) implementation project(':sync-queue-api')
     implementation project(':deployment-provider-api')
     implementation project(':execution-runtime')
     if (withQueueScheduler) {

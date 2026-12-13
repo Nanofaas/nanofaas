@@ -259,7 +259,7 @@ def verify(case, root, flags):
     gradle = ["./gradlew", *flags, "-Precipe=selection.yaml"]
     subprocess.run([*gradle, "assembleRecipe"], cwd=root, check=True)
     with_engine = case == "fork" or bool({"async-queue", "sync-queue"} & set(selected))
-    check_scheduler_artifact(root, with_engine)
+    check_scheduler_artifact(root, with_engine, with_sync="sync-queue" in selected)
     if with_engine:
         check_scheduler_suites(root, selected)
     else:

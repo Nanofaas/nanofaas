@@ -23,7 +23,6 @@ import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
 import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingTicket;
 import it.unimib.datai.nanofaas.scheduler.SchedulerEngine;
 import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
-import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueGateway;
 
 import java.net.URI;
 import java.util.ArrayList;
@@ -165,8 +164,7 @@ class CoreArchitectureTest {
      */
     private static final Map<String, Class<?>> CONTRACT_NAMESPACES = Map.of(
             "it.unimib.datai.nanofaas.controlplaneapi..", FunctionCatalogView.class,
-            "it.unimib.datai.nanofaas.offloadapi..", OffloadGateway.class,
-            "it.unimib.datai.nanofaas.syncqueueapi..", SyncQueueGateway.class);
+            "it.unimib.datai.nanofaas.offloadapi..", OffloadGateway.class);
     private static final Set<String> SCHEDULER_CONTRACTS = Set.of(SchedulerControl.class.getName(),
             SchedulerSelection.class.getName(), SchedulingIndex.class.getName(),
             SchedulingStrategy.class.getName(), SchedulingTicket.class.getName());
@@ -181,6 +179,13 @@ class CoreArchitectureTest {
                             uri -> isFromCodeSource(uri, owner)))
                     .check(classes);
         });
+        var syncApi = "it.unimib.datai.nanofaas.syncqueueapi.SyncAdmissionPolicy";
+        if (classes.contain(syncApi)) {
+            URI owner = codeSourceOf(classes.get(syncApi).reflect());
+            classes().that().resideInAPackage("it.unimib.datai.nanofaas.syncqueueapi..")
+                    .should(haveSourceIn(":sync-queue-api", uri -> isFromCodeSource(uri, owner)))
+                    .check(classes);
+        }
         var schedulerContract = new DescribedPredicate<JavaClass>("a scheduler contract") {
             @Override
             public boolean test(JavaClass type) {

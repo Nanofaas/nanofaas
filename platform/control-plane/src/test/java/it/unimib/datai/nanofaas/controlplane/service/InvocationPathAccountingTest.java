@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplaneapi.service.AdmissionRejectedException;
 import it.unimib.datai.nanofaas.controlplaneapi.service.InvocationEnqueuer;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
@@ -14,7 +15,7 @@ import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
 import it.unimib.datai.nanofaas.controlplane.execution.IdempotencyStore;
 import it.unimib.datai.nanofaas.controlplaneapi.capacity.QueueFullException;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionService;
-import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueGateway;
+import it.unimib.datai.nanofaas.controlplaneapi.service.AdmissionGateway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -49,7 +50,7 @@ class InvocationPathAccountingTest {
     @Mock private FunctionService functionService;
     @Mock private InvocationEnqueuer enqueuer;
     @Mock private DispatcherRouter dispatcherRouter;
-    @Mock private SyncQueueGateway syncQueueGateway;
+    @Mock private AdmissionGateway syncQueueGateway;
 
     private MeterRegistry registry;
     private Metrics metrics;
@@ -145,12 +146,12 @@ class InvocationPathAccountingTest {
         invocationService.invokeSyncReactive("mixed-fn", request, null, null, 50)
                 .onErrorResume(e -> reactor.core.publisher.Mono.empty())
                 .subscribe();
-        org.mockito.Mockito.doThrow(new it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRejectedException(
-                        it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRejectReason.DEPTH, 2))
+        org.mockito.Mockito.doThrow(new AdmissionRejectedException(AdmissionRejectedException.Pressure.CAPACITY,
+                        Map.of("Retry-After", "2", "X-Queue-Reject-Reason", "depth")))
                 .when(syncQueueGateway).enqueueOrThrow(any());
         var rejected = invocationService.invokeSyncReactive("mixed-fn", request, null, null, 50);
         assertThatThrownBy(rejected::block)
-                .isInstanceOf(it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRejectedException.class);
+                .isInstanceOf(AdmissionRejectedException.class);
 
         assertThat(admitted("mixed-fn", "sync")).isEqualTo(1.0);
         assertThat(refused("mixed-fn", "sync")).isEqualTo(1.0);

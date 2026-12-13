@@ -14,12 +14,10 @@ import it.unimib.datai.nanofaas.controlplane.config.ExecutionStoreProperties;
 import it.unimib.datai.nanofaas.controlplane.config.RetryProperties;
 import it.unimib.datai.nanofaas.controlplane.dispatch.*;
 import it.unimib.datai.nanofaas.controlplane.execution.*;
-import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueConfigSource;
 import it.unimib.datai.nanofaas.scheduler.EngineDispatch;
 import it.unimib.datai.nanofaas.scheduler.PendingWorkStore;
 import it.unimib.datai.nanofaas.scheduler.SchedulerEngine;
 import it.unimib.datai.nanofaas.scheduler.StrategyRegistry;
-import it.unimib.datai.nanofaas.execution.admission.*;
 import okhttp3.mockwebserver.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -357,18 +355,17 @@ class RetryBackoffIntegrationTest {
                 store.onTerminal(r -> engine.removeExecution(r.executionId()));
                 ObjectProvider<SchedulerEngine> provider = mock(ObjectProvider.class);
                 when(provider.getObject()).thenReturn(engine);
-                ObjectProvider<EngineSyncQueueGateway> syncProvider = mock(ObjectProvider.class);
+                ObjectProvider<EngineAdmissionGateway> syncProvider = mock(ObjectProvider.class);
                 var admission = profile.contains("syncqueue.Shared")
                         ? EngineInvocationEnqueuer.AdmissionProfile.SYNC_QUEUE
                         : EngineInvocationEnqueuer.AdmissionProfile.FUNCTION_QUEUE;
                 var sequence = new AtomicLong();
                 if (admission == EngineInvocationEnqueuer.AdmissionProfile.SYNC_QUEUE) {
-                    var config = mock(SyncQueueConfigSource.class);
-                    when(config.syncQueueMaxQueueWait()).thenReturn(queueWait);
-                    var controller = mock(SyncQueueAdmissionController.class);
-                    when(controller.evaluate(any(), anyInt(), any())).thenReturn(SyncQueueAdmissionResult.accepted(0));
-                    var gateway = new EngineSyncQueueGateway(config, controller, mock(WaitEstimator.class),
-                            provider, pending, capacity, sequence::incrementAndGet, admission, name -> {}, (name, reason) -> {}, clock);
+                    var factory = Class.forName(getClass().getPackageName() + ".SyncQueueRetryFixture");
+                    var gateway = (EngineAdmissionGateway) factory.getMethod("gateway", ObjectProvider.class,
+                            PendingWorkStore.class, FunctionCapacityRegistry.class, java.util.function.LongSupplier.class,
+                            Clock.class, Duration.class).invoke(null, provider, pending, capacity,
+                                    (java.util.function.LongSupplier) sequence::incrementAndGet, clock, queueWait);
                     when(syncProvider.getIfAvailable()).thenReturn(gateway);
                 }
                 retry = new EngineInvocationEnqueuer(provider, capacity, sequence::incrementAndGet,

@@ -24,7 +24,7 @@ import it.unimib.datai.nanofaas.controlplane.service.InvocationService;
 import it.unimib.datai.nanofaas.controlplane.service.OutcomeGoneException;
 import it.unimib.datai.nanofaas.controlplane.service.SyncInvocation;
 import it.unimib.datai.nanofaas.controlplaneapi.capacity.QueueFullException;
-import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRejectedException;
+import it.unimib.datai.nanofaas.controlplaneapi.service.AdmissionRejectedException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.slf4j.Logger;
@@ -221,7 +221,7 @@ public class InvocationController {
                 .onErrorResume(it.unimib.datai.nanofaas.offloadapi.PlannedRouteRejectedException.class, ex -> Mono.just(ResponseEntity.status(429).body(Map.of("error","ONE_SHOT_ADMISSION_REJECTED","message",ex.getMessage()))))
                 .onErrorResume(FunctionNotFoundException.class, ex ->
                         Mono.just(ResponseEntity.notFound().<Object>build()))
-                .onErrorResume(SyncQueueRejectedException.class, ex ->
+                .onErrorResume(AdmissionRejectedException.class, ex ->
                         Mono.just(tooManyRequests(ex)))
                 .onErrorResume(InvocationQuotaExceededException.class, ex ->
                         Mono.just(invocationQuotaExceeded(ex)))
@@ -370,13 +370,10 @@ public class InvocationController {
                         "Invocation " + resource + " quota exhausted", resource));
     }
 
-    private static ResponseEntity<Object> tooManyRequests(SyncQueueRejectedException ex) {
-        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
-                .header("Retry-After", String.valueOf(ex.retryAfterSeconds()))
-                // Locale.ROOT, not the default locale: TIMEOUT contains 'I', which folds to
-                // dotless 'ı' under a Turkish/Azerbaijani default — this is a wire header value.
-                .header("X-Queue-Reject-Reason", ex.reason().name().toLowerCase(Locale.ROOT))
-                .build();
+    private static ResponseEntity<Object> tooManyRequests(AdmissionRejectedException ex) {
+        var response = ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS);
+        ex.responseHeaders().forEach(response::header);
+        return response.build();
     }
 
     private static ResponseEntity<Object> keyInUse(IdempotencyKeyBusyException ex) {

@@ -19,9 +19,8 @@ import it.unimib.datai.nanofaas.controlplaneapi.capacity.QueueFullException;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionService;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
-import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRejectReason;
-import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRejectedException;
-import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueGateway;
+import it.unimib.datai.nanofaas.controlplaneapi.service.AdmissionRejectedException;
+import it.unimib.datai.nanofaas.controlplaneapi.service.AdmissionGateway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -77,7 +76,7 @@ class InvocationServiceDispatchTest {
     private DispatcherRouter dispatcherRouter;
 
     @Mock
-    private SyncQueueGateway syncQueueGateway;
+    private AdmissionGateway syncQueueGateway;
 
     private ExecutionStore executionStore;
     private IdempotencyStore idempotencyStore;
@@ -444,7 +443,8 @@ class InvocationServiceDispatchTest {
         FunctionSpec spec = functionSpec("sync-reject-fn", ExecutionMode.LOCAL);
         when(functionService.get("sync-reject-fn")).thenReturn(Optional.of(spec));
         when(syncQueueGateway.enabled()).thenReturn(true);
-        doThrow(new SyncQueueRejectedException(SyncQueueRejectReason.DEPTH, 3))
+        doThrow(new AdmissionRejectedException(AdmissionRejectedException.Pressure.CAPACITY,
+                        Map.of("Retry-After", "3", "X-Queue-Reject-Reason", "depth")))
                 .when(syncQueueGateway).enqueueOrThrow(any());
 
         AtomicReference<reactor.core.publisher.Mono<SyncInvocation>> monoRef = new AtomicReference<>();
@@ -458,7 +458,7 @@ class InvocationServiceDispatchTest {
 
         reactor.core.publisher.Mono<SyncInvocation> rejectedMono = monoRef.get();
         assertThatThrownBy(rejectedMono::block)
-                .isInstanceOf(SyncQueueRejectedException.class);
+                .isInstanceOf(AdmissionRejectedException.class);
     }
 
     @Test
@@ -466,7 +466,9 @@ class InvocationServiceDispatchTest {
         FunctionSpec spec = functionSpec("queue-timeout-fn", ExecutionMode.LOCAL);
         when(functionService.get("queue-timeout-fn")).thenReturn(Optional.of(spec));
         when(syncQueueGateway.enabled()).thenReturn(true);
-        when(syncQueueGateway.retryAfterSeconds()).thenReturn(9);
+        when(syncQueueGateway.queueTimeout()).thenReturn(new AdmissionRejectedException(
+                AdmissionRejectedException.Pressure.NONE,
+                Map.of("Retry-After", "9", "X-Queue-Reject-Reason", "timeout")));
         doAnswer(invocation -> {
             InvocationTask task = invocation.getArgument(0);
             completionHandler.completeExecution(
@@ -482,9 +484,9 @@ class InvocationServiceDispatchTest {
                 "idem-sync-timeout",
                 null,
                 1_000
-        ).block()).isInstanceOfSatisfying(SyncQueueRejectedException.class, ex -> {
-            assertThat(ex.reason()).isEqualTo(SyncQueueRejectReason.TIMEOUT);
-            assertThat(ex.retryAfterSeconds()).isEqualTo(9);
+        ).block()).isInstanceOfSatisfying(AdmissionRejectedException.class, ex -> {
+            assertThat(ex.responseHeaders()).containsEntry("X-Queue-Reject-Reason", "timeout");
+            assertThat(ex.responseHeaders()).containsEntry("Retry-After", "9");
         });
 
         assertThatThrownBy(() -> invocationService.invokeSyncReactive(
@@ -493,9 +495,9 @@ class InvocationServiceDispatchTest {
                 "idem-reactive-timeout",
                 null,
                 1_000
-        ).block()).isInstanceOfSatisfying(SyncQueueRejectedException.class, ex -> {
-            assertThat(ex.reason()).isEqualTo(SyncQueueRejectReason.TIMEOUT);
-            assertThat(ex.retryAfterSeconds()).isEqualTo(9);
+        ).block()).isInstanceOfSatisfying(AdmissionRejectedException.class, ex -> {
+            assertThat(ex.responseHeaders()).containsEntry("X-Queue-Reject-Reason", "timeout");
+            assertThat(ex.responseHeaders()).containsEntry("Retry-After", "9");
         });
     }
 
@@ -744,12 +746,13 @@ class InvocationServiceDispatchTest {
         doAnswer(invocation -> {
             InvocationTask task = invocation.getArgument(0);
             rejectedExecutionId.set(task.executionId());
-            throw new SyncQueueRejectedException(SyncQueueRejectReason.DEPTH, 1);
+            throw new AdmissionRejectedException(AdmissionRejectedException.Pressure.CAPACITY,
+                        Map.of("Retry-After", "1", "X-Queue-Reject-Reason", "depth"));
         }).when(syncQueueGateway).enqueueOrThrow(any());
 
         InvocationRequest request = new InvocationRequest("payload", Map.of());
         assertThatThrownBy(() -> invokeSyncReactiveBlocking(invocationService, "reactive-sync-reject-fn", request, 1_000))
-                .isInstanceOf(SyncQueueRejectedException.class);
+                .isInstanceOf(AdmissionRejectedException.class);
 
         assertThat(rejectedExecutionId).hasValueSatisfying(executionId ->
                 assertThat(java.util.Optional.ofNullable(executionStore.getOrNull(executionId))).isEmpty());

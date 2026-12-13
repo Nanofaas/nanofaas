@@ -21,13 +21,14 @@ import it.unimib.datai.nanofaas.controlplane.execution.IdempotencyStore;
 import it.unimib.datai.nanofaas.controlplane.input.RetainedInputEstimator;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
-import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueGateway;
+import it.unimib.datai.nanofaas.controlplaneapi.service.AdmissionGateway;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.List;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -310,7 +311,12 @@ class P07dWaiterAdmissionTest {
 
     private static Harness queuedHarness(boolean sync) {
         FunctionCapacityRegistry generations = generations("fn", "other", "third");
-        SyncQueueGateway gateway = sync ? new SyncQueueGateway() {
+        AdmissionGateway gateway = sync ? new AdmissionGateway() {
+            @Override
+            public boolean enqueue(InvocationTask task, Instant notBefore) {
+                throw new UnsupportedOperationException();
+            }
+
             @Override public void enqueueOrThrow(InvocationTask task) { /* no-op: this test double ignores the call */ }
             @Override public boolean enabled() { return true; }
             @Override public int retryAfterSeconds() { return 1; }
@@ -330,7 +336,7 @@ class P07dWaiterAdmissionTest {
                                    long globalWaiters,
                                    long perFunctionWaiters,
                                    InvocationEnqueuer enqueuer,
-                                   SyncQueueGateway syncGateway,
+                                   AdmissionGateway syncGateway,
                                    LocalDispatcher dispatcher) {
         ExecutionStore store = ExecutionFixtures.store();
         Metrics metrics = new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry());

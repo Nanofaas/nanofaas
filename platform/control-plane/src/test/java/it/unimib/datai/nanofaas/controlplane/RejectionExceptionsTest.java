@@ -1,9 +1,10 @@
 package it.unimib.datai.nanofaas.controlplane;
 
 import it.unimib.datai.nanofaas.controlplaneapi.capacity.QueueFullException;
-import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRejectReason;
-import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRejectedException;
+import it.unimib.datai.nanofaas.controlplaneapi.service.AdmissionRejectedException;
 import org.junit.jupiter.api.Test;
+
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -18,14 +19,16 @@ class RejectionExceptionsTest {
     @Test
     void rejectionsCarryNoStackTrace() {
         assertThat(new QueueFullException().getStackTrace()).isEmpty();
-        assertThat(new SyncQueueRejectedException(SyncQueueRejectReason.DEPTH, 1).getStackTrace()).isEmpty();
+        assertThat(new AdmissionRejectedException(AdmissionRejectedException.Pressure.CAPACITY,
+                        Map.of("Retry-After", "1", "X-Queue-Reject-Reason", "depth")).getStackTrace()).isEmpty();
     }
 
     @Test
     void theSyncRejectionStillCarriesWhatTheResponseNeeds() {
-        SyncQueueRejectedException rejected = new SyncQueueRejectedException(SyncQueueRejectReason.EST_WAIT, 7);
+        AdmissionRejectedException rejected = new AdmissionRejectedException(AdmissionRejectedException.Pressure.WAIT,
+                        Map.of("Retry-After", "7", "X-Queue-Reject-Reason", "est_wait"));
 
-        assertThat(rejected.reason()).isEqualTo(SyncQueueRejectReason.EST_WAIT);
-        assertThat(rejected.retryAfterSeconds()).isEqualTo(7);
+        assertThat(rejected.pressure()).isEqualTo(AdmissionRejectedException.Pressure.WAIT);
+        assertThat(rejected.responseHeaders()).containsEntry("Retry-After", "7");
     }
 }

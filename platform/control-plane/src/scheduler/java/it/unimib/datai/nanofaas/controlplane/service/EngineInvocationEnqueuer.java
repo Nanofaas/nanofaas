@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
+import it.unimib.datai.nanofaas.controlplaneapi.service.AdmissionGateway;
 import it.unimib.datai.nanofaas.controlplaneapi.service.InvocationEnqueuer;
 import it.unimib.datai.nanofaas.executionruntimeapi.RetryScheduler;
 import it.unimib.datai.nanofaas.controlplaneapi.capacity.DispatchCapacity;
@@ -29,7 +30,7 @@ import java.util.function.LongSupplier;
  *       depth/wait-time gate beyond the per-function cap the engine checks atomically with
  *       admission ({@link SchedulerEngine#enqueue(PendingEntry, int)}).</li>
  *   <li>{@link AdmissionProfile#SYNC_QUEUE} — a fresh sync admission goes through
- *       {@link EngineSyncQueueGateway#enqueueOrThrow} directly, never through this class. Retries
+ *       {@link AdmissionGateway#enqueueOrThrow} directly, never through this class. Retries
  *       ({@link #enqueue(InvocationTask, Instant, Runnable)}) and, when async invocation is
  *       explicitly enabled, async admissions ({@link #enqueue(InvocationTask)}) delegate to the
  *       same gateway, and so to the same gate.</li>
@@ -43,7 +44,7 @@ public final class EngineInvocationEnqueuer implements InvocationEnqueuer, Retry
      * startup by {@code SchedulerConfiguration}. Lives here (in {@code controlplane.service})
      * rather than in {@code controlplane.config} so that package depends on this one and not the
      * other way around — {@code SchedulerConfiguration} already has to reference
-     * {@code EngineInvocationEnqueuer}/{@code EngineSyncQueueGateway} directly.
+     * {@code EngineInvocationEnqueuer}/{@code EngineAdmissionGateway} directly.
      */
     public enum AdmissionProfile { FUNCTION_QUEUE, SYNC_QUEUE, DIRECT }
 
@@ -57,20 +58,20 @@ public final class EngineInvocationEnqueuer implements InvocationEnqueuer, Retry
     private final LongSupplier sequence;
     private final AdmissionProfile profile;
     private final boolean asyncEnabled;
-    private final ObjectProvider<EngineSyncQueueGateway> syncGateway;
+    private final ObjectProvider<EngineAdmissionGateway> admissionGateway;
     private final Clock clock;
     private final ExecutionStore executions;
 
     public EngineInvocationEnqueuer(ObjectProvider<SchedulerEngine> engine, DispatchCapacity capacityRegistry,
             LongSupplier sequence, AdmissionProfile profile, boolean asyncEnabled,
-            ObjectProvider<EngineSyncQueueGateway> syncGateway, Clock clock, ExecutionStore executions) {
+            ObjectProvider<EngineAdmissionGateway> admissionGateway, Clock clock, ExecutionStore executions) {
         this.executions = Objects.requireNonNull(executions, "executions must not be null");
         this.engine = Objects.requireNonNull(engine, "engine must not be null");
         this.capacityRegistry = Objects.requireNonNull(capacityRegistry, "capacityRegistry must not be null");
         this.sequence = Objects.requireNonNull(sequence, "sequence must not be null");
         this.profile = Objects.requireNonNull(profile, "profile must not be null");
         this.asyncEnabled = asyncEnabled;
-        this.syncGateway = Objects.requireNonNull(syncGateway, "syncGateway must not be null");
+        this.admissionGateway = Objects.requireNonNull(admissionGateway, "admissionGateway must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
     }
 
@@ -87,8 +88,8 @@ public final class EngineInvocationEnqueuer implements InvocationEnqueuer, Retry
     @Override
     public boolean enqueue(InvocationTask task) {
         if (profile == AdmissionProfile.SYNC_QUEUE) {
-            EngineSyncQueueGateway gateway = syncGateway.getIfAvailable();
-            return gateway != null && gateway.enqueue(task);
+            EngineAdmissionGateway gateway = admissionGateway.getIfAvailable();
+            return gateway != null && gateway.enqueue(task, clock.instant());
         }
         if (profile != AdmissionProfile.FUNCTION_QUEUE) {
             return false;
@@ -103,7 +104,7 @@ public final class EngineInvocationEnqueuer implements InvocationEnqueuer, Retry
         if (!retryIsLive(record, task, generation)) return false;
         boolean accepted;
         if (profile == AdmissionProfile.SYNC_QUEUE) {
-            EngineSyncQueueGateway gateway = syncGateway.getIfAvailable();
+            EngineAdmissionGateway gateway = admissionGateway.getIfAvailable();
             accepted = gateway != null && gateway.enqueue(task, notBefore, generation);
         } else {
             accepted = profile == AdmissionProfile.FUNCTION_QUEUE && admitDirect(task, notBefore, generation);

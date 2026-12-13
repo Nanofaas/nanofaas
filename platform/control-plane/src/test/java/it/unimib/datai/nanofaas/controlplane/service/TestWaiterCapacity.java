@@ -8,7 +8,7 @@ import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
 import it.unimib.datai.nanofaas.controlplane.execution.IdempotencyStore;
 import it.unimib.datai.nanofaas.controlplane.input.RetainedInputEstimator;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionService;
-import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueGateway;
+import it.unimib.datai.nanofaas.controlplaneapi.service.AdmissionGateway;
 
 final class TestWaiterCapacity {
     private TestWaiterCapacity() {
@@ -40,7 +40,7 @@ final class TestWaiterCapacity {
             ExecutionStore store,
             IdempotencyStore keys,
             Metrics metrics,
-            SyncQueueGateway syncQueue,
+            AdmissionGateway syncQueue,
             ExecutionCompletionHandler completion,
             String... functionNames) {
         return service(functions, enqueuer, store, keys, metrics, syncQueue, completion,
@@ -53,7 +53,7 @@ final class TestWaiterCapacity {
             ExecutionStore store,
             IdempotencyStore keys,
             Metrics metrics,
-            SyncQueueGateway syncQueue,
+            AdmissionGateway syncQueue,
             ExecutionCompletionHandler completion,
             FunctionCapacityRegistry generations,
             String... functionNames) {

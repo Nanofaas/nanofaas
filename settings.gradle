@@ -61,7 +61,7 @@ include('logging-runtime'); project(':logging-runtime').projectDir = file('share
 include('deployment-provider-api'); project(':deployment-provider-api').projectDir = file('platform/control-plane/core/deployment-api')
 
 // Cross-module contracts have no dependency on optional implementations.
-['sync-queue', 'offload'].each { id ->
+['offload'].each { id ->
     include("${id}-spi")
     project(":${id}-spi").projectDir = file("platform/core/contracts/${id}")
 }

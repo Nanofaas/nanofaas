@@ -10,7 +10,7 @@ import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
 import it.unimib.datai.nanofaas.controlplane.execution.IdempotencyStore;
 import it.unimib.datai.nanofaas.controlplane.execution.IdempotencyStore.AcquireResult;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionService;
-import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueGateway;
+import it.unimib.datai.nanofaas.controlplaneapi.service.AdmissionGateway;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
@@ -34,7 +34,7 @@ class InvocationServiceCancellationTest {
         FunctionService functionService = mock(FunctionService.class);
         InvocationEnqueuer enqueuer = mock(InvocationEnqueuer.class);
         Metrics metrics = mock(Metrics.class);
-        SyncQueueGateway syncQueueGateway = mock(SyncQueueGateway.class);
+        AdmissionGateway syncQueueGateway = mock(AdmissionGateway.class);
         when(enqueuer.queueStrategy()).thenReturn(InvocationEnqueuer.QueueStrategy.FUNCTION_QUEUE);
         IdempotencyStore idempotencyStore = ExecutionFixtures.keys();
         ExecutionStore executionStore = ExecutionFixtures.store(idempotencyStore);

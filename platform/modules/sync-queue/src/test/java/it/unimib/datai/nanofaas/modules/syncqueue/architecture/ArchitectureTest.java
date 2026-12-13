@@ -9,7 +9,6 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import java.util.Set;
 import java.util.regex.Pattern;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 
@@ -42,21 +41,11 @@ class ArchitectureTest {
                                     .and(DescribedPredicate.not(resideInAPackage("..modules.syncqueue.."))))
                     .as("module must not depend on other modules (SPI isolation)");
 
-    /**
-     * The module consumes contracts; SyncQueueConfiguration is the composition point that binds
-     * admission collaborators to SchedulerEngine.
-     */
-    private static final String ROOT = "it.unimib.datai.nanofaas.";
-    private static final String ENQUEUER = ROOT + "controlplane.service.EngineInvocationEnqueuer";
-    private static final Set<String> COMPOSITION_TARGETS = Set.of(
-            ROOT + "controlplane.service.EngineSyncQueueGateway", ENQUEUER, ENQUEUER + "$AdmissionProfile",
-            ROOT + "scheduler.SchedulerEngine", ROOT + "scheduler.PendingWorkStore",
-            ROOT + "execution.admission.SyncQueueAdmissionController", ROOT + "execution.admission.WaitEstimator");
     private static final Pattern CORE_IMPLEMENTATION = Pattern.compile(
             "it\\.unimib\\.datai\\.nanofaas\\."
                     + "(execution\\..*|scheduler\\..*|controlplane\\.execution\\..*"
                     + "|controlplane\\.service\\.(Metrics|InvocationService|ReactiveInvocationCoordinator"
-                    + "|ExecutionCompletionHandler|RateLimiter|EngineInvocationEnqueuer(?:\\$.*)?|EngineSyncQueueGateway"
+                    + "|ExecutionCompletionHandler|RateLimiter|EngineInvocationEnqueuer(?:\\$.*)?|EngineAdmissionGateway|EngineSyncQueueGateway|EngineSyncQueueConfiguration"
                     + "|SchedulerConfiguration|SchedulerLifecycleAdapter)"
                     + "|controlplane\\.capacity\\.(FunctionCapacityRegistry|FunctionCapacityState|DispatchLease"
                     + "|InvocationCapacity|WaiterCapacity|ResourceQuota)"
@@ -65,20 +54,12 @@ class ArchitectureTest {
 
     @ArchTest
     static final ArchRule does_not_depend_on_core_implementations = classes()
-            .should(new ArchCondition<JavaClass>("consume contracts except the exact sync composition pairs") {
+            .should(new ArchCondition<JavaClass>("consume contracts without application or runtime dependencies") {
                 @Override
                 public void check(JavaClass origin, ConditionEvents events) {
                     for (var dependency : origin.getDirectDependenciesFromSelf()) {
                         String target = dependency.getTargetClass().getName();
-                        boolean approved = origin.getName().equals(ROOT + "modules.syncqueue.SyncQueueConfiguration")
-                                && COMPOSITION_TARGETS.contains(target);
-                        if (approved && target.equals(ENQUEUER)) {
-                            approved = dependency.getDescription().startsWith("Class <" + origin.getName()
-                                + "> depends on <" + ENQUEUER + ">")
-                                && origin.getAccessesFromSelf().stream()
-                                    .noneMatch(access -> access.getTargetOwner().getName().equals(ENQUEUER));
-                        }
-                        if (CORE_IMPLEMENTATION.matcher(target).matches() && !approved) {
+                        if (CORE_IMPLEMENTATION.matcher(target).matches()) {
                             events.add(SimpleConditionEvent.violated(dependency, dependency.getDescription()));
                         }
                     }

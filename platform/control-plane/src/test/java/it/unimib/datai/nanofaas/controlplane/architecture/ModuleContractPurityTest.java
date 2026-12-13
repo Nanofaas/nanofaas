@@ -9,7 +9,6 @@ import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
 import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
-import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueGateway;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -36,7 +35,9 @@ class ModuleContractPurityTest {
         check(SchedulingStrategy.class, "executionruntimeapi", ROOT + "executionruntimeapi");
         check(ManagedDeploymentProvider.class, "deploymentproviderapi", ROOT + "common");
         check(OffloadGateway.class, "offloadapi", ROOT + "common", ROOT + "executionruntimeapi", "reactor.core");
-        check(SyncQueueGateway.class, "syncqueueapi", ROOT + "executionruntimeapi");
+        if (projects.contains("sync-queue-api")) {
+            check(Class.forName(ROOT + "syncqueueapi.SyncAdmissionPolicy"), "syncqueueapi", ROOT + "controlplaneapi");
+        }
         if (projects.contains("runtime-config-api")) {
             check(Class.forName(ROOT + "runtimeconfigapi.RuntimeConfigExtension"), "runtimeconfigapi");
         }

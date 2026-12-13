@@ -1,6 +1,7 @@
 package it.unimib.datai.nanofaas.modules.syncqueue.sync;
 
 import com.sun.management.ThreadMXBean;
+import it.unimib.datai.nanofaas.modules.syncqueue.admission.WaitEstimator;
 
 import java.lang.management.ManagementFactory;
 import java.time.Duration;

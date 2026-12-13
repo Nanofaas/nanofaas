@@ -14,10 +14,8 @@ import it.unimib.datai.nanofaas.controlplane.offload.NoOpOffloadGateway;
 import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
 import it.unimib.datai.nanofaas.offloadapi.OffloadTrigger;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
-import it.unimib.datai.nanofaas.controlplane.sync.NoOpSyncQueueGateway;
-import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueGateway;
-import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRejectReason;
-import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRejectedException;
+import it.unimib.datai.nanofaas.controlplaneapi.service.AdmissionGateway;
+import it.unimib.datai.nanofaas.controlplaneapi.service.AdmissionRejectedException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.lang.Nullable;
@@ -34,7 +32,7 @@ public final class ReactiveInvocationCoordinator {
 
     private final InvocationEnqueuer enqueuer;
     private final Metrics metrics;
-    private final SyncQueueGateway syncQueueGateway;
+    private final AdmissionGateway admissionGateway;
     private final OffloadGateway offloadGateway;
     private final ExecutionCompletionHandler completionHandler;
     private final InvocationResponseMapper responseMapper;
@@ -43,14 +41,14 @@ public final class ReactiveInvocationCoordinator {
     @org.springframework.beans.factory.annotation.Autowired
     public ReactiveInvocationCoordinator(@Nullable InvocationEnqueuer enqueuer,
                                          Metrics metrics,
-                                         @Nullable SyncQueueGateway syncQueueGateway,
+                                         @Nullable AdmissionGateway admissionGateway,
                                          @Nullable OffloadGateway offloadGateway,
                                          ExecutionCompletionHandler completionHandler,
                                          InvocationResponseMapper responseMapper,
                                          WaiterCapacity waiterCapacity) {
         this.enqueuer = enqueuer == null ? NoOpInvocationEnqueuer.INSTANCE : enqueuer;
         this.metrics = metrics;
-        this.syncQueueGateway = syncQueueGateway == null ? NoOpSyncQueueGateway.INSTANCE : syncQueueGateway;
+        this.admissionGateway = admissionGateway == null ? DisabledAdmissionGateway.INSTANCE : admissionGateway;
         this.offloadGateway = offloadGateway == null ? NoOpOffloadGateway.INSTANCE : offloadGateway;
         this.completionHandler = completionHandler;
         this.responseMapper = responseMapper;
@@ -143,7 +141,7 @@ public final class ReactiveInvocationCoordinator {
                         ex -> ex.getCause() != null ? ex.getCause() : ex)
                 .map(result -> {
                     if (result.error() != null && "QUEUE_TIMEOUT".equals(result.error().code())) {
-                        throw new SyncQueueRejectedException(SyncQueueRejectReason.TIMEOUT, syncQueueGateway.retryAfterSeconds());
+                        throw admissionGateway.queueTimeout();
                     }
                     return new SyncInvocation(responseMapper.toResponse(executionRecord, result), offloadedTarget.get(),executionRecord.executionNode());
                 })
@@ -157,7 +155,7 @@ public final class ReactiveInvocationCoordinator {
                     metrics.timeout(executionRecord.task().functionName());
                     return Mono.just(SyncInvocation.waiterTimeout(responseMapper.timeoutResponse(executionRecord), offloadedTarget.get(),executionRecord.executionNode()));
                 }))
-                .onErrorResume(ex -> !(ex instanceof SyncQueueRejectedException) && !(ex instanceof OffloadFailedException), ex -> {
+                .onErrorResume(ex -> !(ex instanceof AdmissionRejectedException) && !(ex instanceof OffloadFailedException), ex -> {
                     log.warn("Execution {} completed exceptionally", executionRecord.executionId(), ex);
                     String message = ex.getMessage() != null ? ex.getMessage() : ex.toString();
                     InvocationResult failure = InvocationResult.error("EXECUTION_FAILED", message);
@@ -191,9 +189,9 @@ public final class ReactiveInvocationCoordinator {
                     if(context.offloadedHop()) throw new it.unimib.datai.nanofaas.offloadapi.PlannedRouteRejectedException("second hop forbidden");
                     try {
                         admitLocally(executionRecord);
-                    } catch(SyncQueueRejectedException ex) {
-                        if(pressureTrigger(ex.reason())==null) throw ex;
-                        startOffload(executionRecord,spec,pressureTrigger(ex.reason()),context,offloadedTarget);
+                    } catch(AdmissionRejectedException ex) {
+                        if(pressureTrigger(ex.pressure())==null) throw ex;
+                        startOffload(executionRecord,spec,pressureTrigger(ex.pressure()),context,offloadedTarget);
                     } catch(it.unimib.datai.nanofaas.controlplaneapi.capacity.QueueFullException ex) {
                         startOffload(executionRecord,spec,OffloadTrigger.DEPTH,context,offloadedTarget);
                     }
@@ -213,8 +211,8 @@ public final class ReactiveInvocationCoordinator {
         }
         try {
             admitLocally(executionRecord);
-        } catch (SyncQueueRejectedException ex) {
-            OffloadTrigger trigger = pressureTrigger(ex.reason());
+        } catch (AdmissionRejectedException ex) {
+            OffloadTrigger trigger = pressureTrigger(ex.pressure());
             if (offloadable && trigger != null && offloadGateway.shouldOffloadOnPressure(spec)) {
                 startOffload(executionRecord, spec, trigger, context, offloadedTarget);
                 return;
@@ -228,23 +226,23 @@ public final class ReactiveInvocationCoordinator {
      * skip building an execution it is about to abandon. False wherever admission can
      * end somewhere other than that queue: the sync queue owns admission when loaded,
      * and an eagerly offloaded function never reaches a local queue at all. Pressure
-     * offload is not a case here - it triggers on SyncQueueRejectedException, which the
+     * offload is not a case here - it triggers on AdmissionRejectedException, which the
      * async queue never throws.
      */
     public boolean queueFullMeansRefusal(FunctionSpec spec) {
-        if (offloadGateway.hasPlannedRouting(spec) || syncQueueGateway.enabled() || enqueuer.queueStrategy() != InvocationEnqueuer.QueueStrategy.FUNCTION_QUEUE) {
+        if (offloadGateway.hasPlannedRouting(spec) || admissionGateway.enabled() || enqueuer.queueStrategy() != InvocationEnqueuer.QueueStrategy.FUNCTION_QUEUE) {
             return false;
         }
         return !offloadGateway.enabled() || !offloadGateway.shouldOffloadEagerly(spec);
     }
 
     private void admitLocally(ExecutionRecord executionRecord) {
-        if (syncQueueGateway.enabled()) {
+        if (admissionGateway.enabled()) {
             InvocationTask queuedTask = executionRecord.prepareForQueue();
             String functionName = queuedTask.functionName();
             try {
-                syncQueueGateway.enqueueOrThrow(queuedTask);
-            } catch (SyncQueueRejectedException refused) {
+                admissionGateway.enqueueOrThrow(queuedTask);
+            } catch (AdmissionRejectedException refused) {
                 // A refusal of the sync door, booked where the function queue's would be.
                 queuedTask.releaseQueuedInput();
                 metrics.queueRejected(functionName);
@@ -321,11 +319,11 @@ public final class ReactiveInvocationCoordinator {
         });
     }
 
-    private static OffloadTrigger pressureTrigger(SyncQueueRejectReason reason) {
-        return switch (reason) {
-            case DEPTH -> OffloadTrigger.DEPTH;
-            case EST_WAIT -> OffloadTrigger.EST_WAIT;
-            case TIMEOUT -> null;
+    private static OffloadTrigger pressureTrigger(AdmissionRejectedException.Pressure pressure) {
+        return switch (pressure) {
+            case CAPACITY -> OffloadTrigger.DEPTH;
+            case WAIT -> OffloadTrigger.EST_WAIT;
+            case NONE -> null;
         };
     }
 }

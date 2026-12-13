@@ -12,7 +12,7 @@ from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
 
-def check_scheduler_artifact(root, enabled):
+def check_scheduler_artifact(root, enabled, with_sync=False):
     jar = root / "platform/control-plane/build/libs/app.jar"
     service = "it.unimib.datai.nanofaas.controlplane.service."
     with ZipFile(jar) as archive:
@@ -39,11 +39,17 @@ def check_scheduler_artifact(root, enabled):
             "META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports"
         ).decode().splitlines()
         assert imports.count(service + "SchedulerConfiguration") == int(enabled), imports
+        assert imports.count(service + "EngineSyncQueueConfiguration") == int(with_sync), imports
         package = "BOOT-INF/classes/" + service.replace(".", "/")
         for adapter in ("SchedulerConfiguration", "EngineInvocationEnqueuer",
-                        "EngineSyncQueueGateway", "EngineWorkloadMetricsSource",
+                        "EngineAdmissionGateway", "EngineWorkloadMetricsSource",
                         "SchedulerLifecycleAdapter"):
             assert (package + adapter + ".class" in entries) == enabled, (jar, adapter)
+        for adapter in ("EngineSyncQueueGateway", "EngineSyncQueueConfiguration"):
+            assert (package + adapter + ".class" in entries) == with_sync, (jar, adapter)
+        sync_libraries = [name for name in entries if name.startswith("BOOT-INF/lib/sync-queue-")]
+        assert len(sync_libraries) == (2 if with_sync else 0), (jar, sync_libraries)
+        assert not any(name.startswith("BOOT-INF/lib/sync-queue-spi-") for name in entries), jar
         assert package + "ExecutorBackedInvocationEnqueuer.class" in entries, jar
     print(f"{jar} bytes={jar.stat().st_size} scheduler={enabled}", flush=True)
 
