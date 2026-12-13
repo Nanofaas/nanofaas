@@ -32,76 +32,14 @@ spec:
         fsGroup: 65532
       containers:
         - name: control-plane
-          image: "{{ .Values.controlPlane.image.repository }}:{{ .Values.controlPlane.image.tag }}"
+          image: {{ include "nanofaas.controlPlane.image" . | quote }}
           imagePullPolicy: {{ .Values.controlPlane.image.pullPolicy }}
-          {{- $ioWorkerCount := .Values.controlPlane.jvm.ioWorkerCount | default (include "nanofaas.controlPlane.ioWorkerCount" .) }}
-          # A native image never reads JAVA_TOOL_OPTIONS (only the HotSpot launcher does), so the
-          # event-loop count set there below is also passed as an argument. The native binary
-          # parses -D from its command line; a JVM image, whose ENTRYPOINT ends in -jar, receives
-          # it as a non-option program argument that Spring Boot ignores.
-          args:
-            - "-Dreactor.netty.ioWorkerCount={{ $ioWorkerCount }}"
+          {{- include "nanofaas.controlPlane.runtimeArgs" . | nindent 10 }}
           ports:
             - containerPort: {{ .Values.controlPlane.service.ports.http }}
             - containerPort: {{ .Values.controlPlane.service.ports.actuator }}
           env:
-            {{- if .Values.observability.logs.enabled }}
-            - name: NANOFAAS_LOG_FORMAT
-              value: json
-            {{- end }}
-            - name: NANOFAAS_P2P_SHAREFUNCTIONS
-              value: {{ .Values.controlPlane.p2p.shareFunctions | quote }}
-            - name: NANOFAAS_P2P_SHAREIMAGES
-              value: {{ .Values.controlPlane.p2p.shareImages | quote }}
-            - name: NANOFAAS_P2P_SHARERESOURCES
-              value: {{ .Values.controlPlane.p2p.shareResources | quote }}
-            - name: SERVER_PORT
-              value: {{ .Values.controlPlane.service.ports.http | quote }}
-            - name: MANAGEMENT_SERVER_PORT
-              value: {{ .Values.controlPlane.service.ports.actuator | quote }}
-            - name: POD_NAMESPACE
-              valueFrom:
-                fieldRef:
-                  fieldPath: metadata.namespace
-            - name: NANOFAAS_REGISTRY_PATH
-              value: /var/lib/nanofaas/functions.json
-            # Rendered even when empty: the empty string is the documented "no
-            # explicit selection" case, not an unset one, and application.yml
-            # resolves ${NANOFAAS_SCHEDULER_STRATEGY:} to whatever lands here.
-            - name: NANOFAAS_SCHEDULER_STRATEGY
-              value: {{ .Values.controlPlane.scheduler.strategy | quote }}
-            - name: NANOFAAS_INVOCATION_CAPACITY_INGRESS_BODY_BYTES
-              value: {{ .Values.controlPlane.invocationCapacity.ingressBodyBytes | int64 | quote }}
-            - name: NANOFAAS_INVOCATION_CAPACITY_EXECUTIONS_GLOBAL
-              value: {{ .Values.controlPlane.invocationCapacity.executionsGlobal | int64 | quote }}
-            - name: NANOFAAS_INVOCATION_CAPACITY_EXECUTIONS_PER_FUNCTION
-              value: {{ .Values.controlPlane.invocationCapacity.executionsPerFunction | int64 | quote }}
-            - name: NANOFAAS_INVOCATION_CAPACITY_CANONICAL_INPUT_BYTES_GLOBAL
-              value: {{ .Values.controlPlane.invocationCapacity.canonicalInputBytesGlobal | int64 | quote }}
-            - name: NANOFAAS_INVOCATION_CAPACITY_CANONICAL_INPUT_BYTES_PER_FUNCTION
-              value: {{ .Values.controlPlane.invocationCapacity.canonicalInputBytesPerFunction | int64 | quote }}
-            - name: NANOFAAS_INVOCATION_CAPACITY_WAITERS_GLOBAL
-              value: {{ .Values.controlPlane.invocationCapacity.waitersGlobal | int64 | quote }}
-            - name: NANOFAAS_INVOCATION_CAPACITY_WAITERS_PER_FUNCTION
-              value: {{ .Values.controlPlane.invocationCapacity.waitersPerFunction | int64 | quote }}
-            - name: NANOFAAS_INVOCATION_CAPACITY_MAX_INPUT_REFERENCES
-              value: {{ .Values.controlPlane.invocationCapacity.maxInputReferences | int64 | quote }}
-            - name: NANOFAAS_INVOCATION_CAPACITY_RETAINED_INPUT_MAX_DEPTH
-              value: {{ .Values.controlPlane.invocationCapacity.retainedInputMaxDepth | int64 | quote }}
-            - name: NANOFAAS_INVOCATION_CAPACITY_RETAINED_INPUT_MAX_CONTAINER_ENTRIES
-              value: {{ .Values.controlPlane.invocationCapacity.retainedInputMaxContainerEntries | int64 | quote }}
-            - name: NANOFAAS_INVOCATION_CAPACITY_RETAINED_INPUT_MAX_VISITED_NODES
-              value: {{ .Values.controlPlane.invocationCapacity.retainedInputMaxVisitedNodes | int64 | quote }}
-            - name: NANOFAAS_INVOCATION_CAPACITY_RETAINED_INPUT_MAX_BYTES_PER_EXECUTION
-              value: {{ .Values.controlPlane.invocationCapacity.retainedInputMaxBytesPerExecution | int64 | quote }}
-            # JAVA_TOOL_OPTIONS, not the Dockerfile's @jvm.options argfile: the event
-            # loop count depends on this chart's own CPU limit above, not on the
-            # image, and the JVM reads this env var itself at launch - no shell
-            # expansion needed even with the distroless exec-form ENTRYPOINT.
-            # controlPlane.jvm.ioWorkerCount overrides the auto-derived value when
-            # set; empty (the default) derives it from resources.limits.cpu.
-            - name: JAVA_TOOL_OPTIONS
-              value: "-Dreactor.netty.ioWorkerCount={{ $ioWorkerCount }}"
+            {{- include "nanofaas.controlPlane.runtimeEnv" . | trim | nindent 12 }}
             {{- with .Values.controlPlane.extraEnv }}
             {{- range $env := . }}
             - name: {{ $env.name | quote }}

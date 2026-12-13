@@ -190,8 +190,16 @@ tasks.register('verifyHelmVersionSync') {
         if (!(chart =~ /(?m)^appVersion:\s*\"${java.util.regex.Pattern.quote(expectedVersion)}\"\s*$/)) {
             errors << "deploy/helm/nanofaas/Chart.yaml appVersion is not ${expectedVersion}"
         }
-        if (!(values =~ /(?m)^\s*tag:\s*${java.util.regex.Pattern.quote(expectedTag)}\s*$/)) {
-            errors << "deploy/helm/nanofaas/values.yaml controlPlane.image.tag is not ${expectedTag}"
+        // A shared tag default would silently give Rust the Java version.
+        // Java follows the appVersion verified above when no override is set.
+        def imageTemplate = file('deploy/helm/nanofaas/templates/_control-plane-runtime.tpl')
+        def controlPlane = (values =~ /(?ms)^controlPlane:[ \t]*\n(.*?)(?=^\S|\z)/)
+        if (!controlPlane.find() || !(controlPlane.group(1) =~ /(?m)^    tag: ""\s*$/)) {
+            errors << "controlPlane.image.tag must be empty by default"
+        }
+        if (!imageTemplate.isFile() ||
+                !imageTemplate.text.contains('$image.tag | default (printf "v%s" .Chart.AppVersion)')) {
+            errors << "The default Java image tag must follow Chart.appVersion (${expectedTag})"
         }
 
         def imageTagMatcher = (values =~ /ghcr\.io\/miciav\/nanofaas\/[a-z0-9-]+:(v[0-9]+\.[0-9]+\.[0-9]+)/)
@@ -234,5 +242,25 @@ apply from: rootProject.file('gradle/dead-code-public.gradle')
 
 // Some function Dockerfiles use a standalone settings file without the control plane.
 if (findProject(':control-plane') != null) {
+    // The settings plugin has already resolved the selected sources. External
+    // project names have an origin suffix, even for forks of official modules.
+    def strategies = gradle.ext.nanofaasSelectedControlPlaneModules.collect { name ->
+        def module = project(":control-plane-modules:${name}")
+        def capability = module.file('scheduler.properties')
+        if (!capability.isFile()) {
+            if (module.name in ['async-queue', 'sync-queue']) {
+                throw new GradleException("Missing ${capability}")
+            }
+            return module.name.contains('--') // preserve legacy external strategies
+        }
+        def declaration = new Properties()
+        capability.withInputStream { declaration.load(it) }
+        if (declaration.keySet() != (['providesStrategy'] as Set) ||
+                !(declaration.providesStrategy in ['true', 'false'])) {
+            throw new GradleException("${capability} must declare providesStrategy=true or false")
+        }
+        return declaration.providesStrategy == 'true'
+    }
+    ext.includeQueueScheduler = strategies.contains(true)
     apply from: rootProject.file('gradle/module-contracts.gradle')
 }

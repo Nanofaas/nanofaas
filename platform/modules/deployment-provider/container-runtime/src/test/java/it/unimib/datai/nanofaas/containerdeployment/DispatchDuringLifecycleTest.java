@@ -29,13 +29,14 @@ class DispatchDuringLifecycleTest {
             if ("http://replica2".equals(call.getArgument(0))) { started.countDown(); coldStart.await(); }
             return null;
         }).when(probe).awaitReady(anyString(), any(), any());
-        try (var factory = new ManagedReplicaPoolFactory(); var provider = provider(factory)) {
+        try (var tasks = Executors.newVirtualThreadPerTaskExecutor();
+             var factory = new ManagedReplicaPoolFactory(); var provider = provider(factory)) {
             var deployment = provider.provision(spec());
-            var scaling = CompletableFuture.runAsync(() -> provider.setReplicas("f", 2));
+            var scaling = CompletableFuture.runAsync(() -> provider.setReplicas("f", 2), tasks);
             try {
                 assertThat(started.await(2, TimeUnit.SECONDS)).isTrue();
                 var target = CompletableFuture.supplyAsync(() ->
-                        provider.acquireInvocationTarget("f", deployment.deploymentObjects(), "during", "1").target())
+                        provider.acquireInvocationTarget("f", deployment.deploymentObjects(), "during", "1").target(), tasks)
                         .get(1, TimeUnit.SECONDS);
                 assertThat(target.replicaId()).isEqualTo("http://replica1");
                 assertThat(target.markDispatched()).isTrue();
@@ -50,14 +51,15 @@ class DispatchDuringLifecycleTest {
     @Test void statusProbeDoesNotStallDispatch() throws Exception {
         var slowHealth = new CountDownLatch(1);
         var probing = new CountDownLatch(1);
-        try (var factory = new ManagedReplicaPoolFactory(); var provider = provider(factory)) {
+        try (var tasks = Executors.newVirtualThreadPerTaskExecutor();
+             var factory = new ManagedReplicaPoolFactory(); var provider = provider(factory)) {
             var deployment = provider.provision(spec());
             when(probe.isReady(anyString())).thenAnswer(call -> { probing.countDown(); slowHealth.await(); return true; });
-            var polling = CompletableFuture.supplyAsync(() -> provider.getReplicaStatus("f"));
+            var polling = CompletableFuture.supplyAsync(() -> provider.getReplicaStatus("f"), tasks);
             try {
                 assertThat(probing.await(2, TimeUnit.SECONDS)).isTrue();
                 var target = CompletableFuture.supplyAsync(() ->
-                        provider.acquireInvocationTarget("f", deployment.deploymentObjects(), "during", "1").target())
+                        provider.acquireInvocationTarget("f", deployment.deploymentObjects(), "during", "1").target(), tasks)
                         .get(1, TimeUnit.SECONDS);
                 assertThat(target).isNotNull();
                 target.close();
@@ -75,12 +77,13 @@ class DispatchDuringLifecycleTest {
             if ("http://replica2".equals(call.getArgument(0))) { started.countDown(); coldStart.await(); }
             return null;
         }).when(probe).awaitReady(anyString(), any(), any());
-        try (var factory = new ManagedReplicaPoolFactory(); var provider = provider(factory)) {
+        try (var tasks = Executors.newVirtualThreadPerTaskExecutor();
+             var factory = new ManagedReplicaPoolFactory(); var provider = provider(factory)) {
             provider.provision(spec());
-            var scaling = CompletableFuture.runAsync(() -> provider.setReplicas("f", 2));
+            var scaling = CompletableFuture.runAsync(() -> provider.setReplicas("f", 2), tasks);
             try {
                 assertThat(started.await(2, TimeUnit.SECONDS)).isTrue();
-                var status = CompletableFuture.supplyAsync(() -> provider.getReplicaStatus("f")).get(1, TimeUnit.SECONDS);
+                var status = CompletableFuture.supplyAsync(() -> provider.getReplicaStatus("f"), tasks).get(1, TimeUnit.SECONDS);
                 // The replica still starting is not counted until it is tracked.
                 assertThat(status.desiredReplicas()).isEqualTo(1);
                 assertThat(status.readyReplicas()).isEqualTo(1);
@@ -94,14 +97,18 @@ class DispatchDuringLifecycleTest {
     @Test void aStatusPollOlderThanAScaleUpDoesNotHideTheNewReplica() throws Exception {
         var slowHealth = new CountDownLatch(1);
         var probing = new CountDownLatch(1);
-        try (var factory = new ManagedReplicaPoolFactory(); var provider = provider(factory)) {
+        try (var tasks = Executors.newVirtualThreadPerTaskExecutor();
+             var factory = new ManagedReplicaPoolFactory(); var provider = provider(factory)) {
             var deployment = provider.provision(spec());
             when(probe.isReady(anyString())).thenAnswer(call -> { probing.countDown(); slowHealth.await(); return true; });
-            var stalePoll = CompletableFuture.supplyAsync(() -> provider.getReplicaStatus("f"));
-            assertThat(probing.await(2, TimeUnit.SECONDS)).isTrue();
-            // The scale-up completes while the poll, which saw one replica, is still probing it.
-            CompletableFuture.runAsync(() -> provider.setReplicas("f", 2)).get(1, TimeUnit.SECONDS);
-            slowHealth.countDown();
+            var stalePoll = CompletableFuture.supplyAsync(() -> provider.getReplicaStatus("f"), tasks);
+            try {
+                assertThat(probing.await(2, TimeUnit.SECONDS)).isTrue();
+                // The scale-up completes while the poll is still probing the first replica.
+                CompletableFuture.runAsync(() -> provider.setReplicas("f", 2), tasks).get(1, TimeUnit.SECONDS);
+            } finally {
+                slowHealth.countDown();
+            }
             stalePoll.get(2, TimeUnit.SECONDS);
 
             var a = provider.acquireInvocationTarget("f", deployment.deploymentObjects(), "a", "1").target();
@@ -115,12 +122,13 @@ class DispatchDuringLifecycleTest {
     }
 
     @Test void removingAFunctionLetsInFlightInvocationsFinishFirst() throws Exception {
-        try (var factory = new ManagedReplicaPoolFactory(); var provider = provider(factory)) {
+        try (var tasks = Executors.newVirtualThreadPerTaskExecutor();
+             var factory = new ManagedReplicaPoolFactory(); var provider = provider(factory)) {
             var deployment = provider.provision(spec());
             var inFlight = provider.acquireInvocationTarget("f", deployment.deploymentObjects(), "in-flight", "1").target();
             assertThat(inFlight.markDispatched()).isTrue();
 
-            var removal = CompletableFuture.runAsync(() -> provider.deprovision("f"));
+            var removal = CompletableFuture.runAsync(() -> provider.deprovision("f"), tasks);
             assertThatThrownBy(() -> removal.get(300, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
             verify(adapter, never()).removeContainer(anyString());
             assertThat(provider.acquireInvocationTarget("f", deployment.deploymentObjects(), "late", "1").target())
@@ -133,12 +141,13 @@ class DispatchDuringLifecycleTest {
     }
 
     @Test void removalDoesNotWaitLongerThanTheFunctionTimeoutForAStuckInvocation() throws Exception {
-        try (var factory = new ManagedReplicaPoolFactory(); var provider = provider(factory)) {
+        try (var tasks = Executors.newVirtualThreadPerTaskExecutor();
+             var factory = new ManagedReplicaPoolFactory(); var provider = provider(factory)) {
             var deployment = provider.provision(spec());   // timeoutMs = 1000
             var stuck = provider.acquireInvocationTarget("f", deployment.deploymentObjects(), "stuck", "1").target();
             assertThat(stuck.markDispatched()).isTrue();
 
-            CompletableFuture.runAsync(() -> provider.deprovision("f")).get(3, TimeUnit.SECONDS);
+            CompletableFuture.runAsync(() -> provider.deprovision("f"), tasks).get(3, TimeUnit.SECONDS);
 
             verify(adapter).removeContainer(anyString());
             stuck.close();

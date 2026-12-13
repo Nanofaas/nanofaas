@@ -1,5 +1,7 @@
 package it.unimib.datai.nanofaas.modules.offload.oneshot.routing;
 
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import it.unimib.datai.nanofaas.controlplane.ControlPlaneApplication;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
@@ -7,6 +9,7 @@ import it.unimib.datai.nanofaas.scheduler.PendingWorkStore;
 import it.unimib.datai.nanofaas.modules.offload.DefaultOffloadGateway;
 import it.unimib.datai.nanofaas.modules.offload.oneshot.actuation.*;
 import okhttp3.mockwebserver.*;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import it.unimib.datai.nanofaas.modules.offload.oneshot.auction.Assignment;
@@ -16,14 +19,16 @@ import java.net.http.*;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class RouletteQueueE2eTest {
     @ParameterizedTest
     @CsvSource({"false, true", "true, true", "false, false"})
     void localAndNeighborRequestsQueueWithFunctionIsolation(boolean neighbor, boolean observe) throws Exception {
-        var observations = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+        var observations = new ListAppender<ILoggingEvent>();
         observations.start();
         var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger("it.unimib.datai.nanofaas.scheduler.QueueObservation");
         try (var backend = new MockWebServer(); var cloud = new MockWebServer()) {
@@ -90,21 +95,21 @@ class RouletteQueueE2eTest {
                 var afterTransition = OneShotHopGuardE2eTest.send(url + "/v1/functions/f:invoke", "POST", payload, headers);
                 assertThat(afterTransition.statusCode()).as(afterTransition.body()).isEqualTo(200);
                 assertThat(backend.getRequestCount()).isEqualTo(3);
+                List<ILoggingEvent> snapshot;
+                synchronized (observations) {
+                    snapshot = List.copyOf(observations.list);
+                }
                 if (observe) {
-                    var attempts = observations.list.stream()
+                    var attempts = snapshot.stream()
                             .map(event -> event.getKeyValuePairs().stream().filter(pair -> pair.value != null)
-                                    .collect(java.util.stream.Collectors.toMap(pair -> pair.key, pair -> pair.value)))
-                            .collect(java.util.stream.Collectors.groupingBy(event ->
+                                    .collect(Collectors.toMap(pair -> pair.key, pair -> pair.value)))
+                            .collect(Collectors.groupingBy(event ->
                                     List.of(event.get("processId"), event.get("executionId"), event.get("attempt"))));
                     assertThat(attempts).hasSize(3);
-                    for (var pair : attempts.values()) {
-                        assertThat(pair).extracting(event -> event.get("event")).containsExactly("QUEUED", "DISPATCH");
-                        assertThat((long) pair.getLast().get("monotonicNanos"))
-                                .isGreaterThanOrEqualTo((long) pair.getFirst().get("monotonicNanos"));
-                    }
+                    attempts.values().forEach(RouletteQueueE2eTest::assertAttempt);
                 } else {
                     assertThat(logger.getEffectiveLevel()).isEqualTo(ch.qos.logback.classic.Level.OFF);
-                    assertThat(observations.list).isEmpty();
+                    assertThat(snapshot).isEmpty();
                 }
                 assertThat(cloud.getRequestCount()).isZero();
             }
@@ -112,5 +117,23 @@ class RouletteQueueE2eTest {
             logger.detachAppender(observations);
             observations.stop();
         }
+    }
+
+    @Test
+    void unorderedDeliveryKeepsMonotonicOrder() {
+        var queued10 = Map.<String, Object>of("event", "QUEUED", "monotonicNanos", 10L);
+        var queued30 = Map.<String, Object>of("event", "QUEUED", "monotonicNanos", 30L);
+        var dispatch20 = Map.<String, Object>of("event", "DISPATCH", "monotonicNanos", 20L);
+
+        assertAttempt(List.of(dispatch20, queued10));
+        assertThrows(AssertionError.class, () -> assertAttempt(List.of(dispatch20, queued30)));
+        assertThrows(AssertionError.class, () -> assertAttempt(List.of(queued10, queued10, dispatch20)));
+    }
+
+    static void assertAttempt(List<Map<String, Object>> events) {
+        assertThat(events).extracting(event -> event.get("event")).containsExactlyInAnyOrder("QUEUED", "DISPATCH");
+        var timesByEvent = events.stream().collect(Collectors.toMap(
+                event -> event.get("event"), event -> (long) event.get("monotonicNanos")));
+        assertThat(timesByEvent.get("DISPATCH")).isGreaterThanOrEqualTo(timesByEvent.get("QUEUED"));
     }
 }

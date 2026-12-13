@@ -1,0 +1,145 @@
+name: Mixed Linux distribution
+
+on:
+  workflow_dispatch:
+    inputs:
+      rust_sha:
+        description: Full commit SHA in Nanofaas/nanofaas-rust
+        required: true
+        type: string
+      plugin_sha:
+        description: Full candidate commit SHA in Nanofaas/nanofaas-gradle-plugin
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  mixed-distribution:
+    name: Mixed distribution / ${{ matrix.plugin }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        plugin: [published, candidate]
+    env:
+      TEST_DOCKER_SOCKET: /var/run/docker.sock
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      NANOFAAS_REQUIRE_RUST_HELM_ARTIFACTS: '1'
+    steps:
+      - name: Validate checkout revisions
+        env:
+          JAVA_SHA: ${{ github.sha }}
+          RUST_SHA: ${{ inputs.rust_sha }}
+          PLUGIN_SHA: ${{ inputs.plugin_sha }}
+        run: |
+          for revision in "$JAVA_SHA" "$RUST_SHA" "$PLUGIN_SHA"; do
+            if [[ ! "$revision" =~ ^[0-9a-f]{40}$ ]]; then
+              echo 'Each checkout revision must be a full lowercase commit SHA.' >&2
+              exit 1
+            fi
+          done
+          {
+            printf 'JAVA_SHA=%s\nRUST_SHA=%s\nPLUGIN_SHA=%s\n' "$JAVA_SHA" "$RUST_SHA" "$PLUGIN_SHA"
+            printf 'R=%s/rust\nP=%s/plugin\n' "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE"
+          } >> "$GITHUB_ENV"
+      - name: Check out Java and Helm
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: java
+          persist-credentials: false
+      - name: Check out Rust
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Nanofaas/nanofaas-rust
+          ref: ${{ env.RUST_SHA }}
+          path: rust
+          persist-credentials: false
+      - name: Check out candidate Gradle plugin
+        if: matrix.plugin == 'candidate'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Nanofaas/nanofaas-gradle-plugin
+          ref: ${{ env.PLUGIN_SHA }}
+          path: plugin
+          persist-credentials: false
+      - name: Verify the fetched commits
+        env:
+          PLUGIN: ${{ matrix.plugin }}
+        run: |
+          test "$(git -C java rev-parse HEAD)" = "$JAVA_SHA"
+          test "$(git -C "$R" rev-parse HEAD)" = "$RUST_SHA"
+          if [[ "$PLUGIN" == candidate ]]; then
+            test "$(git -C "$P" rev-parse HEAD)" = "$PLUGIN_SHA"
+          fi
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.18.4
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - name: Prepare the evidence directory and client image
+        run: |
+          mkdir "$RUNNER_TEMP/mixed-evidence"
+          env -u DOCKER_CONTEXT docker --host "unix://$TEST_DOCKER_SOCKET" pull python:3.12-alpine
+      - name: Build verified core and two-queue artifacts
+        if: matrix.plugin == 'published'
+        working-directory: rust
+        run: |
+          artifacts=$(mktemp -d "$RUNNER_TEMP/nanofaas-helm.XXXXXX")
+          cargo run --locked -p xtask -- build --verify --profile dev --preset core --output "$artifacts/core"
+          cargo run --locked -p xtask -- build --verify --profile dev --modules async-queue,sync-queue --output "$artifacts/queues"
+          printf 'RUST_CORE_DIR=%s/core\nRUST_QUEUES_DIR=%s/queues\n' "$artifacts" "$artifacts" >> "$GITHUB_ENV"
+          cp "$artifacts/core/artifact-manifest.json" "$RUNNER_TEMP/mixed-evidence/core-manifest.json"
+          cp "$artifacts/queues/artifact-manifest.json" "$RUNNER_TEMP/mixed-evidence/queues-manifest.json"
+      - name: Verify Helm with both compiled artifacts
+        if: matrix.plugin == 'published'
+        working-directory: java
+        run: |
+          helm lint deploy/helm/nanofaas
+          uv run --no-project --python 3.12 --with pytest --with pyyaml python -m pytest -ra \
+            scripts/tests/test_helm_rust.py scripts/tests/test_helm_chart.py \
+            scripts/tests/test_helm_control_plane_contract.py scripts/tests/test_mixed_distribution.py
+      - name: Verify the standalone core image archive
+        if: matrix.plugin == 'published'
+        working-directory: rust
+        run: |
+          sh scripts/test-core-image-local.sh "$TEST_DOCKER_SOCKET" "$RUST_CORE_DIR" \
+            | tee "$RUNNER_TEMP/mixed-evidence/core-image.log"
+      - name: Assemble and verify the Gradle mixed distribution
+        working-directory: java
+        env:
+          PLUGIN: ${{ matrix.plugin }}
+        run: |
+          assembly=(-Precipe="$R/recipes/gradle/local-demo-rust.yaml" -PnanofaasRustDir="$R")
+          verify=(--rust-root "$R" --distribution build/recipes/local-demo-rust/distribution.json)
+          if [[ "$PLUGIN" == candidate ]]; then
+            assembly+=(-PnanofaasGradlePluginDir="$P")
+            verify+=(--plugin-root "$P")
+          fi
+          unset DOCKER_CONTEXT
+          export DOCKER_HOST="unix://$TEST_DOCKER_SOCKET"
+          ./gradlew --no-daemon assembleRecipe "${assembly[@]}"
+          cp build/recipes/local-demo-rust/distribution.json "$RUNNER_TEMP/mixed-evidence/distribution.json"
+          cp build/recipes/local-demo-rust/control-plane/artifact-manifest.json "$RUNNER_TEMP/mixed-evidence/mixed-manifest.json"
+          uv run --no-project --python 3.12 --with pyyaml python scripts/test-mixed-distribution.py \
+            "${verify[@]}" > "$RUNNER_TEMP/docker-result.json"
+          mv "$RUNNER_TEMP/docker-result.json" "$RUNNER_TEMP/mixed-evidence/docker-result.json"
+          cat "$RUNNER_TEMP/mixed-evidence/docker-result.json"
+      - name: Upload evidence for NanoLab
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mixed-distribution-${{ matrix.plugin }}
+          path: ${{ runner.temp }}/mixed-evidence/
+          if-no-files-found: warn

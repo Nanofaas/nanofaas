@@ -10,11 +10,55 @@ helm install nanofaas helm/nanofaas --namespace nanofaas
 
 By default the chart creates the `nanofaas` Namespace object (`namespace.create=true`).
 
+## Rust control plane
+
+The chart defaults to `controlPlane.runtime: java` for JVM and GraalVM native
+images. For a Rust image, generate values from the directory containing the
+`nanofaas-control-plane` binary and its schema v1 `artifact-manifest.json`.
+Use the repository and tag of the image that packages that binary.
+
+```bash
+python3 scripts/rust-helm-values.py "$ARTIFACT_DIR" \
+  --repository registry.example/nanofaas/control-plane-rust --tag verified \
+  > rust-values.json
+helm upgrade --install nanofaas deploy/helm/nanofaas -f rust-values.json \
+  --namespace nanofaas --set demos.enabled=false
+```
+
+The generator verifies the binary SHA-256, the requested and effective module
+selections, and the source entry for each identity before emitting values. The
+Rust profile requires an explicit image repository, tag and module list. Use
+`[]` for the core artifact. Enable the demo hook when the Rust image includes
+the Kubernetes deployment provider and the demo images are available.
+
+The chart renders Rust startup environment from `controlPlane.modules`.
+The P2P sharing values apply when the artifact supports P2P. The built-in
+`async-queue` and `sync-queue` modules support `per-function` and
+`shared-queue` respectively. An empty `controlPlane.scheduler.strategy` lets
+the binary select its default. Set an explicit strategy only when the image
+provides it.
+
+For external modules, pass `--module-capabilities FILE` with a JSON object keyed
+by their full `id@origin` identities. Each entry can declare
+`p2pDiscovery: true` and a list of supported `schedulerStrategies`. Use an empty
+object for an external module that provides neither input. For example, an
+external queue that exposes `external-fifo` can declare
+`{"example-queue@/path/to/module":{"schedulerStrategies":["external-fifo"]}}`.
+
+To check the actual startup inputs without starting a service, point the test
+at executable Rust artifacts for the current host. Supply a core artifact and
+one built with `async-queue,sync-queue`.
+
+```bash
+NANOFAAS_REQUIRE_RUST_HELM_ARTIFACTS=1 RUST_CORE_DIR="$CORE_ARTIFACT_DIR" \
+  RUST_QUEUES_DIR="$QUEUES_ARTIFACT_DIR" \
+  python3 -m pytest scripts/tests/test_helm_rust.py -k test_rust_rendered_config
+```
+
 ## Prometheus Metrics
 
-The control-plane exposes Prometheus metrics via Spring Boot Actuator at:
-
-- `GET /actuator/prometheus` on port `8081` (service port name `actuator`)
+The control plane exposes `GET /actuator/prometheus` on the Service's
+`actuator` port, which defaults to `8081`.
 
 ### Bundled Prometheus (recommended for dev/POC)
 
@@ -150,9 +194,10 @@ typical documents. The same `canonical-input-bytes-*` quotas therefore admit mor
 ## Listening ports
 
 `controlPlane.service.ports.http` and `.actuator` configure both the Service ports
-and the application's listening ports (`SERVER_PORT` and
-`MANAGEMENT_SERVER_PORT`). Container ports, health probes, demo bootstrap and the
-derived callback URL follow those values. For example:
+and the application's listeners. Java uses `SERVER_PORT` and
+`MANAGEMENT_SERVER_PORT`. Rust uses `--listen` and `--management-listen` on
+`0.0.0.0`. Container ports, health probes and demo bootstrap follow those
+values. To use non-default ports, run:
 
 ```bash
 helm upgrade --install nanofaas deploy/helm/nanofaas \

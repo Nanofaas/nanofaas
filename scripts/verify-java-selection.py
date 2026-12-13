@@ -7,6 +7,8 @@ import subprocess
 import tempfile
 from xml.etree import ElementTree
 
+from scheduler_artifact import check_direct_runtime, check_scheduler_artifact
+
 ROOT = Path(__file__).resolve().parents[1]
 CASES = {
     "core": [],
@@ -70,46 +72,78 @@ tasks.named('test') { useJUnitPlatform() }
 
 
 def verify_scheduler_failures(root, gradle):
-    def rejected(*args):
-        result = subprocess.run([*gradle, "assembleRecipe", *args], cwd=root,
+    def rejected(reason, *args):
+        result = subprocess.run([*gradle, *args, "assembleRecipe"], cwd=root,
                                 text=True, capture_output=True)
         output = result.stdout + result.stderr
-        assert result.returncode and ":scheduler:test — no successful" in output, output
+        assert result.returncode != 0 and ":scheduler:test" in output and reason in output, output
 
-    # Successful reports from the previous assembly cannot authorize a skipped test task.
-    rejected("-x", ":scheduler:test")
-    subprocess.run([*gradle, "assembleRecipeCli", "-x", ":scheduler:test"], cwd=root, check=True)
+    # Start with a successful assembly so its reports are still present.
+    rejected("missing successful suites", "-x", ":scheduler:test")
+    rejected("test filters", ":scheduler:test", "--tests", "*PendingWorkStoreTest")
+    rejected("test filters", ":scheduler:test", "--tests",
+             "*PendingWorkStoreTest.reservationsFollowEntriesAcrossSubmitAndRepeatedSettlement")
+    cli_only = subprocess.run([*gradle, "assembleRecipeCli", "-x", ":scheduler:test"], cwd=root)
+    assert cli_only.returncode == 0
 
     scheduler = root / "platform/core/scheduler"
     tests = scheduler / "src/test"
     disabled = tests.rename(scheduler / "disabled-tests")
     try:
-        rejected()
+        rejected("missing required test sources")
     finally:
         disabled.rename(tests)
 
     fixture = scheduler / "build.gradle"
     original = fixture.read_text()
     try:
-        write(fixture, original + "\ntasks.named('test') { exclude '**/*' }\n")
-        rejected()
+        write(fixture, original + "\ntasks.named('test') { exclude '**/SchedulerArchitectureTest.class' }\n")
+        rejected("test filters")
     finally:
         write(fixture, original)
 
+    sources = {source: source.read_text() for source in tests.rglob("*Test.java")}
+    try:
+        for source, original in sources.items():
+            declaration = f"class {source.stem} {{"
+            assert declaration in original, source
+            write(source, original.replace(declaration, f"@org.junit.jupiter.api.Disabled\n{declaration}", 1))
+        rejected("missing successful suites")
+    finally:
+        for source, original in sources.items():
+            write(source, original)
+
+    required = next(tests.rglob("SchedulerArchitectureTest.java"))
+    omitted = required.rename(required.with_suffix(".disabled"))
+    try:
+        rejected("missing required test sources")
+    finally:
+        omitted.rename(required)
+
+    subprocess.run([*gradle, ":scheduler:test", "--tests", "*PendingWorkStoreTest"], cwd=root, check=True)
+
 
 def check_scheduler_suites(root, selected):
-    results = root / "platform/core/scheduler/build/test-results/test"
-    passed = {
+    scheduler = root / "platform/core/scheduler"
+    results = scheduler / "build/test-results/test"
+    passed = [
         node.attrib["classname"].split("$", 1)[0]
         for xml in results.glob("TEST-*.xml")
         for node in ElementTree.parse(xml).iter("testcase")
         if not any(node.find(tag) is not None for tag in ("skipped", "failure", "error"))
-    }
-    package = "it.unimib.datai.nanofaas.scheduler."
-    assert package + "PendingWorkStoreTest" in passed, passed
-    both = {"async-queue", "sync-queue"}.issubset(selected)
-    for suite in ("SchedulerConformanceTest", "SchedulerModelTest", "SchedulerSwitchRaceTest"):
-        assert (package + suite in passed) == both, (selected, suite, passed)
+    ]
+    java = scheduler / "src/test/java"
+    required_suites = {".".join(source.relative_to(java).with_suffix("").parts)
+                       for source in java.rglob("*Test.java")}
+    passed_suites = set(passed)
+    if not {"async-queue", "sync-queue"}.issubset(selected):
+        excluded = {f"it.unimib.datai.nanofaas.scheduler.{suite}" for suite in (
+            "SchedulerConformanceTest", "SchedulerModelTest", "SchedulerSwitchRaceTest"
+        )}
+        assert excluded.isdisjoint(passed_suites), (selected, excluded & passed_suites)
+        required_suites -= excluded
+    assert not (required_suites - passed_suites), (selected, required_suites - passed_suites)
+    print(f"Scheduler ran {len(passed)} successful cases across {len(passed_suites)} suites", flush=True)
 
 
 def verify(case, root, flags):
@@ -134,7 +168,14 @@ def verify(case, root, flags):
     write(root / "selection.yaml", json.dumps(recipe))
     gradle = ["./gradlew", *flags, "-Precipe=selection.yaml"]
     subprocess.run([*gradle, "assembleRecipe"], cwd=root, check=True)
-    check_scheduler_suites(root, selected)
+    with_engine = case == "fork" or bool({"async-queue", "sync-queue"} & set(selected))
+    check_scheduler_artifact(root, with_engine)
+    if with_engine:
+        check_scheduler_suites(root, selected)
+    else:
+        assert not (root / "platform/core/scheduler/build/test-results/test").exists()
+    if case == "core":
+        check_direct_runtime(root)
     report = json.loads((root / "build/recipes" / recipe["name"] / "distribution.json").read_text())
     assert report["requestedModules"] == report["effectiveModules"] == report["modules"]
     assert len(report["modules"]) == len(modules)
@@ -143,7 +184,7 @@ def verify(case, root, flags):
     assert {m["id"]: m["version"] for m in report["moduleSources"]} == {
         m: report["coreVersion"] for m in selected
     } | {m["id"]: m["version"] for m in modules if isinstance(m, dict)}
-    if case == "core":
+    if case == "queues":
         verify_scheduler_failures(root, gradle)
     if case == "fork":
         assert all("@" in identity for identity in report["modules"])
@@ -151,6 +192,19 @@ def verify(case, root, flags):
         skipped = subprocess.run([*gradle, "assembleRecipeCli", "-x", ":nanofaas-cli:test"],
                                  cwd=root, text=True, capture_output=True)
         assert skipped.returncode and "no successful module-owned tests executed" in skipped.stderr, skipped.stdout + skipped.stderr
+        # Legacy external modules keep the engine. A declaration on each
+        # selected origin permits omission. Switch twice without cleaning.
+        for module in modules:
+            write(root / module["path"] / "scheduler.properties", "providesStrategy=false\n")
+        subprocess.run([*gradle, ":control-plane:bootJar"], cwd=root, check=True)
+        check_scheduler_artifact(root, False)
+        capability = root / modules[0]["path"] / "scheduler.properties"
+        write(capability, "providesStrategy=invalid\n")
+        invalid = subprocess.run([*gradle, "help"], cwd=root, text=True, capture_output=True)
+        assert invalid.returncode and "providesStrategy" in invalid.stderr, invalid.stderr
+        write(capability, "providesStrategy=true\n")
+        subprocess.run([*gradle, ":control-plane:bootJar"], cwd=root, check=True)
+        check_scheduler_artifact(root, True)
         # A previous successful run cannot authorize another assembly after tests disappear.
         tests = root / "external/redis-queue/api/src/test"
         tests.rename(tests.with_name("disabled"))

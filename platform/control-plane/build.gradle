@@ -13,6 +13,20 @@ def selectedOptionalControlPlaneModuleNames = gradle.ext.nanofaasSelectedControl
 def selectedOptionalControlPlaneModuleProjects = selectedOptionalControlPlaneModuleNames
         .collect { rootProject.project(":control-plane-modules:${it}") }
 
+// The engine adapters remain available to unit tests in direct-only builds.
+def withQueueScheduler = rootProject.ext.includeQueueScheduler
+sourceSets[withQueueScheduler ? 'main' : 'test'].java.srcDir('src/scheduler/java')
+tasks.named('processResources') {
+    inputs.property('withQueueScheduler', withQueueScheduler)
+    if (!withQueueScheduler) {
+        filesMatching('META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports') {
+            filter { String line ->
+                line == 'it.unimib.datai.nanofaas.controlplane.service.SchedulerConfiguration' ? null : line
+            }
+        }
+    }
+}
+
 def reservedContractApis = ['async-queue-api', 'forecasting-wasm-api'].findAll { findProject(":$it") != null }
 
 if (selectedOptionalControlPlaneModuleNames.contains('containerd-deployment-provider')) {
@@ -34,7 +48,11 @@ dependencies {
     implementation project(':deployment-provider-api')
     implementation project(':forecasting-spi')
     implementation project(':execution-runtime')
-    implementation project(':scheduler')
+    if (withQueueScheduler) {
+        implementation project(':scheduler')
+    } else {
+        testImplementation project(':scheduler')
+    }
     testFixturesApi(testFixtures(project(':execution-runtime')))
     // RegistryFixtures builds the production FunctionCatalog, which takes an ObjectMapper.
     testFixturesImplementation 'tools.jackson.core:jackson-databind'
@@ -91,6 +109,7 @@ tasks.register('printSelectedControlPlaneModules') {
 
 tasks.named('test') {
     useJUnitPlatform()
+    systemProperty 'nanofaas.includeQueueScheduler', withQueueScheduler
     if (selectedOptionalControlPlaneModuleNames.contains('containerd-deployment-provider')) {
         // The Spring context needs absolute CNI paths even for tests that only invoke LOCAL functions.
         // Never connect a host daemon to the control-plane test suite.

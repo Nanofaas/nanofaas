@@ -79,7 +79,9 @@ class ManagedTargetResolutionTest {
 
     @Test
     void dispatchDoesNotWaitForAProviderScaleInProgress() throws Exception {
-        try (var f = new Fixture("container-local")) {
+        // A blocked scale operation must not occupy the only common-pool worker on a two-CPU runner.
+        try (var operations = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
+             var f = new Fixture("container-local")) {
             var generation = f.capacity.register("fn", 2).generation();
             var ownership = f.capacity.tryAcquireLease(generation, () -> {});
             var target = mock(ManagedInvocationTarget.class);
@@ -91,13 +93,13 @@ class ManagedTargetResolutionTest {
             doAnswer(call -> { started.countDown(); coldStart.await(); return null; })
                     .when(f.provider).setReplicas("fn", 3);
             var deployment = f.registry.getRegistered("fn").orElseThrow().managedDeploymentTarget().orElseThrow();
-            var scaling = java.util.concurrent.CompletableFuture.supplyAsync(() -> f.coordinator.setReplicas(deployment, 3));
+            var scaling = operations.submit(() -> f.coordinator.setReplicas(deployment, 3));
             try {
                 assertThat(started.await(2, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
-                var reserved = java.util.concurrent.CompletableFuture.supplyAsync(() ->
+                var reserved = operations.submit(() ->
                         f.coordinator.acquireInvocationTarget(f.task(ExecutionMode.DEPLOYMENT, ownership)).target())
                         .get(1, java.util.concurrent.TimeUnit.SECONDS);
-                assertThat(java.util.concurrent.CompletableFuture.supplyAsync(reserved::markDispatched)
+                assertThat(operations.submit(reserved::markDispatched)
                         .get(1, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
                 reserved.close();
             } finally {
