@@ -161,15 +161,15 @@ class ManagedReplicaPoolTest {
         try (var executor = Executors.newVirtualThreadPerTaskExecutor(); var pool = pool(executor, probe)) {
             pool.enablePhysicalSlots(); pool.updateBackends(List.of("http://a"));
             var inFlight = pool.acquire("in-flight", "1");
-            var update = CompletableFuture.runAsync(() -> pool.updateBackends(List.of("http://a", "http://b")));
+            var update = CompletableFuture.runAsync(() -> pool.updateBackends(List.of("http://a", "http://b")), executor);
             try {
                 assertThat(probing.await(2, TimeUnit.SECONDS)).isTrue();
                 // markDispatched runs on a Netty event loop and close on request completion.
-                assertThat(CompletableFuture.supplyAsync(inFlight::markDispatched).get(1, TimeUnit.SECONDS)).isTrue();
-                CompletableFuture.runAsync(inFlight::close).get(1, TimeUnit.SECONDS);
+                assertThat(CompletableFuture.supplyAsync(inFlight::markDispatched, executor).get(1, TimeUnit.SECONDS)).isTrue();
+                CompletableFuture.runAsync(inFlight::close, executor).get(1, TimeUnit.SECONDS);
                 // The replica still being verified is not admissible before its proof is applied:
                 // an early invocation may wait for a slot, but is handed none yet.
-                var early = CompletableFuture.supplyAsync(() -> pool.acquire("early", "1")).get(1, TimeUnit.SECONDS);
+                var early = CompletableFuture.supplyAsync(() -> pool.acquire("early", "1"), executor).get(1, TimeUnit.SECONDS);
                 assertThat(early == null || !early.ready().toCompletableFuture().isDone()).isTrue();
                 if (early != null) early.close();
             } finally {
