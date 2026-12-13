@@ -60,6 +60,62 @@ The `core` case inspects the bootJar and starts it against a local HTTP stub
 to verify direct retries and rejection of enqueue requests. The `fork` case
 switches strategy declarations without cleaning between builds.
 
+## Mixed Linux distribution
+
+Run **Mixed Linux distribution** from GitHub Actions with the full lowercase
+commit SHAs of the Rust and candidate plugin checkouts. The workflow uses the
+Java commit selected for dispatch and assembles the same schema-v2 recipe with
+the published Gradle plugin and with the candidate checkout. It runs each lane
+on a separate Ubuntu runner with a local Docker daemon.
+
+For a local run, start in the Java checkout on Linux with Java 25, Helm,
+Python 3.12 or newer, PyYAML, and a dedicated local Docker daemon. Set `R` to the
+pinned Rust checkout, `P` to the pinned candidate plugin checkout, and
+`TEST_DOCKER_SOCKET` to the daemon's absolute Unix socket path. The Rust
+checkout selects its own toolchain. Prepare the locally available probe image,
+then run the published plugin lane.
+
+```bash
+unset DOCKER_CONTEXT
+export DOCKER_HOST="unix://$TEST_DOCKER_SOCKET"
+docker pull python:3.12-alpine
+./gradlew assembleRecipe -Precipe="$R/recipes/gradle/local-demo-rust.yaml" -PnanofaasRustDir="$R"
+python3 scripts/test-mixed-distribution.py --rust-root "$R" \
+  --distribution build/recipes/local-demo-rust/distribution.json > build/mixed-published.json
+```
+
+Save the published lane's `distribution.json` and `control-plane/artifact-manifest.json`
+before the next assembly regenerates the directory. For the candidate lane,
+add `-PnanofaasGradlePluginDir="$P"` to `assembleRecipe` and `--plugin-root "$P"`
+to the Python command, and write its result to `build/mixed-candidate.json`.
+
+The harness checks all three local image IDs, verifies the staged Rust manifest
+and the executable copied from the running container, and starts the control
+plane with the rendered chart arguments, environment, UID, GID and registry
+mount. A second container probes the API and both management endpoints over
+an isolated Docker network. The default configuration accepts a 153-byte
+invocation and rejects a body above its configured limit. The override uses
+ports 18080 and 18081 and rejects the same 153-byte invocation with HTTP 413
+under the 64-byte limit. The harness registers and invokes a LOCAL function,
+recreates the container with its original catalog volume, and checks that the
+function still responds. The existing catalog remains readable on a read-only
+mount, where a new registration returns HTTP 503 and leaves the catalog bytes
+unchanged.
+
+The published lane also builds verified core and two-queue artifacts for the
+Helm `--dump-config` tests. It checks the standalone core archive through
+`sh scripts/test-core-image-local.sh "$TEST_DOCKER_SOCKET" "$RUST_CORE_DIR"` from
+the Rust checkout. The archive smoke test and the Gradle mixed distribution
+produce separate evidence.
+
+Use the uploaded `distribution.json`, `mixed-manifest.json`, and
+`docker-result.json` as evidence for a NanoLab run. The Docker result includes
+checkout revisions, the recipe and artifact digests, the probe and ingress
+outcomes, and catalog persistence checks. Kubernetes validation remains open
+until the same distribution is verified in a prepared NanoLab environment.
+Record that result separately with the deployed image identity, health probes,
+and persistence outcome.
+
 ## Unused Java code before pushing
 
 Run the focused PMD checks on authored production Java sources:
