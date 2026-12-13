@@ -20,17 +20,12 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
 
-    testImplementation project(':control-plane')
+    testImplementation project(':control-plane') // Supplies the selected queue and its workload metrics at runtime.
     // DeploymentWakeUpGate uses the registry in the concurrent scale-down test.
     testImplementation project(':core-services')
     testImplementation project(':execution-runtime')
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-webflux'
-    // The queue provider supplies WorkloadMetricsSource, which is what
-    // AutoscalerConfiguration is conditional on. Without it on the test
-    // classpath nothing here can tell whether this module starts at all.
-    def queue = findProject(':control-plane-modules:async-queue') ?: project(':control-plane-modules:sync-queue')
-    testImplementation queue
     testImplementation 'com.tngtech.archunit:archunit-junit5:1.5.1'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }

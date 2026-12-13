@@ -200,15 +200,19 @@ def verify_scheduler_failures(root, gradle):
     subprocess.run([*gradle, ":scheduler:test", "--tests", "*PendingWorkStoreTest"], cwd=root, check=True)
 
 
-def check_scheduler_suites(root, selected):
-    scheduler = root / SCHEDULER
-    results = scheduler / "build/test-results/test"
-    passed = [
+def successful_test_cases(project):
+    results = project / "build/test-results/test"
+    return [
         node.attrib["classname"].split("$", 1)[0]
         for xml in results.glob("TEST-*.xml")
         for node in ElementTree.parse(xml).iter("testcase")
         if not any(node.find(tag) is not None for tag in ("skipped", "failure", "error"))
     ]
+
+
+def check_scheduler_suites(root, selected):
+    scheduler = root / SCHEDULER
+    passed = successful_test_cases(scheduler)
     java = scheduler / "src/test/java"
     required_suites = {".".join(source.relative_to(java).with_suffix("").parts)
                        for source in java.rglob("*Test.java")}
@@ -369,9 +373,21 @@ def verify(case, root, flags):
 
 
 def verify_direct_selection(flags):
-    """Keep installed but unselected APIs out of a direct Gradle build."""
+    """Check artifacts and test suites while unselected projects are installed."""
+    gradle = ["./gradlew", *flags]
+    subprocess.run([*gradle, "-PcontrolPlaneModules=async-queue", ":scheduler:test"], cwd=ROOT, check=True)
+    check_scheduler_suites(ROOT, ["async-queue"])
+
+    subprocess.run([*gradle, "-PcontrolPlaneModules=offload", ":control-plane-modules:offload:test"],
+                   cwd=ROOT, check=True)
+    offload = ROOT / "platform/modules/offload"
+    passed = successful_test_cases(offload)
+    package = "it.unimib.datai.nanofaas.modules.offload."
+    assert package + "OffloadHeaderLossE2eTest" in passed, passed
+    assert not list((offload / "build/test-results/test").glob("TEST-*.OffloadPressureE2eTest.xml"))
+
     selected = ["sync-queue", "forecasting", "offload"]
-    subprocess.run(["./gradlew", *flags, "-PcontrolPlaneModules=" + ",".join(selected),
+    subprocess.run([*gradle, "-PcontrolPlaneModules=" + ",".join(selected),
                     ":control-plane:bootJar"], cwd=ROOT, check=True)
     check_scheduler_artifact(ROOT, True, with_sync=True)
     check_optional_artifacts(ROOT, selected)

@@ -9,9 +9,7 @@ dependencyManagement {
     }
 }
 
-def asyncQueue = findProject(':control-plane-modules:async-queue')
-def syncQueue = findProject(':control-plane-modules:sync-queue')
-def bothInternalQueues = asyncQueue != null && syncQueue != null
+def bothInternalQueues = gradle.ext.nanofaasSelectedControlPlaneModules.containsAll(['async-queue', 'sync-queue'])
 def dualQueueSuites = ['SchedulerConformanceTest', 'SchedulerModelTest', 'SchedulerSwitchRaceTest']
 
 dependencies {
@@ -32,8 +30,8 @@ dependencies {
     // The conformance, model and race suites exercise both real indexes.
     // Avoid pulling in either module's Spring configuration.
     if (bothInternalQueues) {
-        testImplementation(asyncQueue) { transitive = false }
-        testImplementation(syncQueue) { transitive = false }
+        testImplementation(project(':control-plane-modules:async-queue')) { transitive = false }
+        testImplementation(project(':control-plane-modules:sync-queue')) { transitive = false }
     }
 }
 
