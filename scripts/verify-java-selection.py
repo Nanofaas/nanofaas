@@ -5,10 +5,14 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = {
     "core": [],
+    "async-only": ["async-queue"],
+    "sync-only": ["sync-queue"],
+    "queues": ["async-queue", "sync-queue", "runtime-config"],
     "k8s": "async-queue sync-queue runtime-config forecasting forecasting-wasm autoscaler concurrency-control offload p2p-discovery build-metadata k8s-deployment-provider".split(),
     "containerd": ["containerd-deployment-provider"],
     "container": ["offload", "forecasting", "p2p-discovery", "build-metadata", "container-deployment-provider"],
@@ -93,6 +97,21 @@ def verify_scheduler_failures(root, gradle):
         write(fixture, original)
 
 
+def check_scheduler_suites(root, selected):
+    results = root / "platform/core/scheduler/build/test-results/test"
+    passed = {
+        node.attrib["classname"].split("$", 1)[0]
+        for xml in results.glob("TEST-*.xml")
+        for node in ElementTree.parse(xml).iter("testcase")
+        if not any(node.find(tag) is not None for tag in ("skipped", "failure", "error"))
+    }
+    package = "it.unimib.datai.nanofaas.scheduler."
+    assert package + "PendingWorkStoreTest" in passed, passed
+    both = {"async-queue", "sync-queue"}.issubset(selected)
+    for suite in ("SchedulerConformanceTest", "SchedulerModelTest", "SchedulerSwitchRaceTest"):
+        assert (package + suite in passed) == both, (selected, suite, passed)
+
+
 def verify(case, root, flags):
     selected = CASES[case]
     def ignore(directory, names):
@@ -115,9 +134,12 @@ def verify(case, root, flags):
     write(root / "selection.yaml", json.dumps(recipe))
     gradle = ["./gradlew", *flags, "-Precipe=selection.yaml"]
     subprocess.run([*gradle, "assembleRecipe"], cwd=root, check=True)
+    check_scheduler_suites(root, selected)
     report = json.loads((root / "build/recipes" / recipe["name"] / "distribution.json").read_text())
     assert report["requestedModules"] == report["effectiveModules"] == report["modules"]
     assert len(report["modules"]) == len(modules)
+    if case != "fork":
+        assert sorted(report["modules"]) == sorted(selected), report["modules"]
     assert {m["id"]: m["version"] for m in report["moduleSources"]} == {
         m: report["coreVersion"] for m in selected
     } | {m["id"]: m["version"] for m in modules if isinstance(m, dict)}
