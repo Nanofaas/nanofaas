@@ -20,6 +20,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.time.Duration;
@@ -285,11 +286,16 @@ public final class ReactiveInvocationCoordinator {
         java.util.concurrent.CompletableFuture<InvocationResult> remote;
         try {
             remote = route!=null && route.kind()==it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute.Kind.REMOTE
-                ?Mono.from(offloadGateway.invokePlannedRemote(physicalInput.task(),route,context,spec.timeoutMs())).map(answer->{
-                    if(route.executionNode().equals(answer.executionNode())) executionRecord.attributeExecutionNode(answer.executionNode());
-                    return answer.result();
-                }).toFuture()
-                :Mono.from(offloadGateway.invokeRemote(physicalInput.task(),trigger,context,spec.timeoutMs())).toFuture();
+                    ? Flux.from(offloadGateway.invokePlannedRemote(physicalInput.task(), route, context, spec.timeoutMs()))
+                            .single()
+                            .map(answer -> {
+                                if (route.executionNode().equals(answer.executionNode())) {
+                                    executionRecord.attributeExecutionNode(answer.executionNode());
+                                }
+                                return answer.result();
+                            }).toFuture()
+                    : Flux.from(offloadGateway.invokeRemote(physicalInput.task(), trigger, context, spec.timeoutMs()))
+                            .single().toFuture();
         } catch (RuntimeException | Error failure) { // NOSONAR (java:S1181): owned resources must be released or failed on an Error too
             physicalInput.close();
             throw failure;

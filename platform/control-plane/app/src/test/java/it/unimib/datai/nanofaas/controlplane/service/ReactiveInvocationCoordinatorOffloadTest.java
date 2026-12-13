@@ -22,6 +22,7 @@ import it.unimib.datai.nanofaas.controlplaneapi.service.AdmissionRejectedExcepti
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Mono;
+import reactor.test.publisher.TestPublisher;
 
 import java.util.List;
 import java.util.Map;
@@ -129,6 +130,29 @@ class ReactiveInvocationCoordinatorOffloadTest {
         assertThatThrownBy(()->coordinator(queue).invoke(lookup,spec,1000,new OffloadContext(true,null,null)).block()).isInstanceOf(AdmissionRejectedException.class);
         verify(offloadGateway,never()).invokeRemote(any(),any(),any(),anyInt());verify(offloadGateway,never()).invokePlannedRemote(any(),any(),any(),anyInt());
     }
+    @Test
+    void offloadWaitsForTerminalSignalAfterFirstValue() {
+        FunctionSpec spec = spec("fn-eager", new OffloadPolicy(null, null, "always"));
+        var lookup = lookup(spec);
+        wireOffloadCompletion(lookup);
+        when(offloadGateway.enabled()).thenReturn(true);
+        when(offloadGateway.shouldOffloadEagerly(spec)).thenReturn(true);
+        when(offloadGateway.targetUrl(spec)).thenReturn(TARGET);
+        var remote = TestPublisher.<InvocationResult>create();
+        when(offloadGateway.invokeRemote(any(), any(), any(), anyInt())).thenReturn(remote.flux());
+
+        var invocation = coordinator(null).invoke(lookup, spec, 1000).toFuture();
+        remote.next(InvocationResult.success("provisional"));
+
+        remote.assertNotCancelled();
+        assertThat(lookup.executionRecord().completion()).isNotDone();
+        var failure = new RemoteInvocationException(TARGET, true, "late transport error");
+        remote.error(failure);
+        assertThat(invocation).hasFailedWithThrowableThat().isSameAs(failure);
+        verify(completionHandler).failOffloadedExecution(anyString(), eq(failure));
+        verify(completionHandler, never()).completeOffloadedExecution(anyString(), any());
+    }
+
     @Test
     void eagerPolicyOffloadsAndReturnsRemoteResult() {
         FunctionSpec spec = spec("fn-eager", new OffloadPolicy(null, null, "always"));
