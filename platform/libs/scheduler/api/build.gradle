@@ -3,5 +3,6 @@ plugins {
 }
 
 dependencies {
+    api platform("org.springframework.boot:spring-boot-dependencies:${springBootVersion}")
     api project(':execution-runtime-api')
 }

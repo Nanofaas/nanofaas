@@ -1,5 +1,7 @@
 """Build a recipe after physically omitting every unselected optional project."""
 import argparse
+from io import BytesIO
+from zipfile import ZipFile
 import json
 from pathlib import Path
 import shutil
@@ -149,7 +151,7 @@ def verify_scheduler_failures(root, gradle):
     cli_only = subprocess.run([*gradle, "assembleRecipeCli", "-x", ":scheduler:test"], cwd=root)
     assert cli_only.returncode == 0
 
-    runtime_build = root / "platform/core/execution-runtime/build.gradle"
+    runtime_build = root / "platform/control-plane/core/execution-runtime/build.gradle"
     original = runtime_build.read_text()
     try:
         write(runtime_build, original + "\ndependencies { implementation project(':scheduler') }\n")
@@ -221,6 +223,60 @@ def check_scheduler_suites(root, selected):
     print(f"Scheduler ran {len(passed)} successful cases across {len(passed_suites)} suites", flush=True)
 
 
+def check_optional_artifacts(root, selected):
+    """Check the packaged application independently of the test classpath."""
+    selected = set(selected)
+    jar = root / "platform/control-plane/app/build/libs/app.jar"
+    optional = {
+        "runtime-config": "runtimeconfigapi/RuntimeConfigExtension",
+        "forecasting": "forecastingapi/ForecastSource",
+        "p2p-discovery": "p2papi/PeerEndpoint",
+        "offload": "offloadapi/OffloadGateway",
+        "sync-queue": "syncqueueapi/SyncAdmissionPolicy",
+    }
+    bridges = {
+        "forecasting": ("forecasting.ForecastingRuntimeConfiguration", {"runtime-config"}),
+        "sync-queue": ("syncqueue.SyncQueueRuntimeConfigAutoConfiguration", {"runtime-config"}),
+        "offload": ("offload.OneShotConfiguration", {"forecasting", "p2p-discovery"}),
+    }
+    package = "it/unimib/datai/nanofaas/"
+    imports = "META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports"
+    owners = {package + name + ".class": [] for name in optional.values()}
+    with ZipFile(jar) as app:
+        entries = app.namelist()
+        assert entries.count("META-INF/resources/openapi.yaml") == 1, jar
+        assert sum(name.startswith("BOOT-INF/lib/core-services-") for name in entries) == 1, jar
+        providers = any(module.endswith("-deployment-provider") for module in selected)
+        assert sum(name.startswith("BOOT-INF/lib/container-deployment-runtime-")
+                   for name in entries) == int(providers), jar
+        for path in owners:
+            owners[path].extend(["app"] * entries.count("BOOT-INF/classes/" + path))
+        for name in entries:
+            if not name.startswith("BOOT-INF/lib/") or not name.endswith(".jar"):
+                continue
+            with ZipFile(BytesIO(app.read(name))) as library:
+                contents = library.namelist()
+                for path in owners:
+                    owners[path].extend([name] * contents.count(path))
+        for module, marker in optional.items():
+            locations = owners[package + marker + ".class"]
+            assert len(locations) == int(module in selected), (module, locations)
+            api = "p2p" if module == "p2p-discovery" else module
+            assert all(name.startswith(f"BOOT-INF/lib/{api}-api-") for name in locations), locations
+        for module, (suffix, needs) in bridges.items():
+            if module not in selected:
+                continue
+            matches = [name for name in entries if name.startswith(f"BOOT-INF/lib/{module}-")
+                       and not name.startswith(f"BOOT-INF/lib/{module}-api-")
+                       and not name.startswith("BOOT-INF/lib/forecasting-wasm-")]
+            assert len(matches) == 1, (module, matches)
+            with ZipFile(BytesIO(app.read(matches[0]))) as impl:
+                fqcn = "it.unimib.datai.nanofaas.modules." + suffix
+                expected = int(needs <= selected)
+                assert impl.namelist().count(fqcn.replace(".", "/") + ".class") == expected, fqcn
+                assert impl.read(imports).decode().splitlines().count(fqcn) == expected, fqcn
+
+
 def verify(case, root, flags):
     selected = CASES[case]
     def ignore(directory, names):
@@ -258,6 +314,7 @@ def verify(case, root, flags):
     subprocess.run([*gradle, "assembleRecipe"], cwd=root, check=True)
     with_engine = case == "fork" or bool({"async-queue", "sync-queue"} & set(selected))
     check_scheduler_artifact(root, with_engine, with_sync="sync-queue" in selected)
+    check_optional_artifacts(root, selected)
     if with_engine:
         check_scheduler_suites(root, selected)
     else:

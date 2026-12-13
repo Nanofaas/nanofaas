@@ -1,5 +1,4 @@
 package it.unimib.datai.nanofaas.forecastingapi;
-import it.unimib.datai.nanofaas.controlplaneapi.observation.ExternalArrival;
 import org.junit.jupiter.api.Test;
 import java.time.Instant;
 import static org.junit.jupiter.api.Assertions.*;
@@ -20,7 +19,5 @@ class ForecastContractTest {
     }
     @Test void generationsAndEventsCarryNoPayload() {
         assertNotEquals(query, new ForecastQuery("edge", "f", 2, start, start.plusSeconds(300)));
-        var event = new ExternalArrival("f", 1, start, "original");
-        assertEquals("original", event.requestId());
     }
 }

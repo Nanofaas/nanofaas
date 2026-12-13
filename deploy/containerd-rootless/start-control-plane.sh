@@ -17,7 +17,7 @@ done
 mode=${NANOFAAS_CONTROL_PLANE_MODE:-jvm}
 artifact=${NANOFAAS_CONTROL_PLANE_ARTIFACT:-}
 case $mode in
-  jvm) artifact=${artifact:-$NANOFAAS_ROOT/platform/control-plane/build/libs/app.jar} ;;
+  jvm) artifact=${artifact:-$NANOFAAS_ROOT/platform/control-plane/app/build/libs/app.jar} ;;
   native) [[ -n $artifact ]] || die 'native mode requires NANOFAAS_CONTROL_PLANE_ARTIFACT' ;;
   *) die "invalid control-plane mode (NANOFAAS_CONTROL_PLANE_MODE): $mode" ;;
 esac

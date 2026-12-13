@@ -180,18 +180,18 @@ jobs:
           ORG_GRADLE_PROJECT_containerdMavenLocal: 'true'
           GRADLE_OPTS: -Dmaven.repo.local=${{ github.workspace }}/.gradle/containerd-m2
       - name: Assert the native artifact is an executable
-        run: scripts/assert-native-executable.sh platform/control-plane/build/native/nativeCompile/control-plane
+        run: scripts/assert-native-executable.sh platform/control-plane/app/build/native/nativeCompile/control-plane
       - name: Verify native HTTP management errors
-        run: python3 scripts/assert-native-api-errors.py platform/control-plane/build/native/nativeCompile/control-plane
+        run: python3 scripts/assert-native-api-errors.py platform/control-plane/app/build/native/nativeCompile/control-plane
 
       - name: Build the one-shot diagnostic Rust workload
         run: docker build -f functions/rust/one-shot-workload/Dockerfile -t nanofaas-one-shot-workload .
       - name: Compile the one-shot native composition
         run: ./gradlew :control-plane:nativeCompile -Precipe=recipes/one-shot-local-native.yaml -PnativeParallelism=2 -PnativeBuildMemory=4g
       - name: Assert the one-shot native artifact is an executable
-        run: scripts/assert-native-executable.sh platform/control-plane/build/native/nativeCompile/control-plane
+        run: scripts/assert-native-executable.sh platform/control-plane/app/build/native/nativeCompile/control-plane
       - name: Verify the real native one-shot cluster
-        run: ./gradlew :control-plane-modules:offload:oneShotE2e -Precipe=recipes/one-shot-local-native.yaml -DoneShot.controlPlaneBinary="$PWD/platform/control-plane/build/native/nativeCompile/control-plane"
+        run: ./gradlew :control-plane-modules:offload:oneShotE2e -Precipe=recipes/one-shot-local-native.yaml -DoneShot.controlPlaneBinary="$PWD/platform/control-plane/app/build/native/nativeCompile/control-plane"
       - name: Upload one-shot native diagnostics
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -58,7 +58,7 @@ native_tasks=(
 
 RUN_SMOKE=${RUN_SMOKE:-1}
 if [ "$RUN_SMOKE" = "1" ]; then
-  CONTROL_BIN="platform/control-plane/build/native/nativeCompile/control-plane"
+  CONTROL_BIN="platform/control-plane/app/build/native/nativeCompile/control-plane"
   WARM_ECHO_BIN="services/java/warm-echo/build/native/nativeCompile/warm-echo"
   CONTROL_PID=""
   WARM_ECHO_PID=""

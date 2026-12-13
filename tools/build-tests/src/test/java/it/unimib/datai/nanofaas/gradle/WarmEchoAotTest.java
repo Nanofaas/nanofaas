@@ -27,7 +27,7 @@ class WarmEchoAotTest {
                 // The real Spring Boot plugin imports its BOM even to plan tasks; only POMs are resolved.
                 dependencyResolutionManagement { repositories { mavenCentral() } }
                 include ':control-plane', ':sdks:java', ':services:java:warm-echo'
-                project(':control-plane').projectDir = file('platform/control-plane')
+                project(':control-plane').projectDir = file('platform/control-plane/app')
                 """);
         write("build.gradle", """
                 // The real root build applies java to every subproject before its script is evaluated.
@@ -41,7 +41,7 @@ class WarmEchoAotTest {
                             " processTestAot=${echo.tasks.processTestAot.enabled}"
                 }
                 """);
-        write("platform/control-plane/build.gradle", """
+        write("platform/control-plane/app/build.gradle", """
                 plugins { id 'java' }
                 tasks.register('bootJar', Jar) { archiveFileName = 'app.jar' }
                 tasks.register('nativeCompile') { ext.outputFile = layout.buildDirectory.file('native/cp') }

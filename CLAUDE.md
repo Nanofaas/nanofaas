@@ -28,7 +28,7 @@ export NANOFAAS_ROOT="$(pwd)"   # nanolab commands below read nanoFaaS source fr
 (cd ../nanolab && ./nanolab.sh plan packages/nanolab/scenarios-v2/deployment-lifecycle-k8s.yaml --environment packages/nanolab/environments/local.yaml)
 
 # Build JVM OCI images on Distroless Java 25
-docker build -f platform/control-plane/Dockerfile -t nanofaas/control-plane platform/control-plane
+docker build -f platform/control-plane/app/Dockerfile -t nanofaas/control-plane platform/control-plane/app
 docker build -f services/java/warm-echo/Dockerfile -t nanofaas/warm-echo .
 
 # Build native OCI images on Distroless
@@ -105,7 +105,7 @@ Shared contracts: `FunctionSpec`, `InvocationRequest`, `InvocationResponse`, `Ex
 
 ## Key Configuration
 
-`platform/control-plane/src/main/resources/application.yml`:
+`platform/control-plane/app/src/main/resources/application.yml`:
 - `nanofaas.defaults.timeoutMs` (30000), `concurrency` (4), `queueSize` (100), `maxRetries` (3)
 - `nanofaas.rate.maxPerSecond` (1000000)
 - `nanofaas.execution-store.ttl`, `maxLifetime`, `syncTtl`, `max-outcomes` (100000), `max-keys` (100000), `max-outcome-bytes` (0 = `max-outcomes` × 116 B; the byte budget is what actually bounds heap, since a readable outcome retains the caller's payload)

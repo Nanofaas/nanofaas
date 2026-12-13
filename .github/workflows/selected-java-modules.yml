@@ -19,7 +19,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        selection: [core, core-absent, async-only, sync-only, queues, k8s, container, containerd, fork]
+        selection:
+          - core
+          - core-absent
+          - async-only
+          - sync-only
+          - queues
+          - config-only
+          - forecast-only
+          - peers-only
+          - offload-only
+          - offload-peers
+          - offload-forecast
+          - k8s
+          - container
+          - containerd
+          - fork
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:

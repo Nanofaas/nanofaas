@@ -75,7 +75,7 @@ must remain in the selected artifact. The Gradle `bootJar` and `nativeCompile`
 tasks include them through the selected provider's dependency graph.
 
 The JVM image Dockerfile packages that `app.jar`; build the selected JAR first
-and use `platform/control-plane` as its Docker context. Native OCI builds also use
+and use `platform/control-plane/app` as its Docker context. Native OCI builds also use
 Maven Central by default:
 
 ```bash

@@ -49,12 +49,17 @@ tasks.withType(Test).configureEach {
         include '**/module.properties', '**/cli.properties', '**/build.gradle', '**/build.gradle.kts', '**/README.md'
         exclude '**/build/**', '**/src/**'
     }).withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.files(fileTree('../../platform/core') {
+    inputs.files(fileTree('../../platform/control-plane/core') {
         include '**/build.gradle', '**/build.gradle.kts'
         exclude '**/build/**'
     }).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.file(file('../../settings.gradle'))
     inputs.files(fileTree('../../shared/java') { include '*/build.gradle' })
-    inputs.file(file('../../platform/control-plane/api/build.gradle'))
+    inputs.files(fileTree('../../platform/libs') {
+        include '**/build.gradle', '**/build.gradle.kts'
+        exclude '**/build/**'
+    }).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(file('../../platform/control-plane/app/Dockerfile'),
+            file('../../platform/control-plane/app/Dockerfile.from-source'))
     systemProperty 'nanofaas.warmEchoBuildScript', warmEchoScript.absolutePath
 }

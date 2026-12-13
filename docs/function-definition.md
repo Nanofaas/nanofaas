@@ -17,7 +17,7 @@ reporting behaviour; a version tag alone does not identify a source revision.
 
 The table covers every root field. Timeout, concurrency, queue size and retry
 defaults come from `nanofaas.defaults` in
-[application.yml](../platform/control-plane/src/main/resources/application.yml)
+[application.yml](../platform/control-plane/app/src/main/resources/application.yml)
 and can be overridden by the operator.
 
 | Field | Type | Required | Meaning |

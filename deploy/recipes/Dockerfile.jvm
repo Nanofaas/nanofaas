@@ -2,7 +2,7 @@
 # is the staged directory build/recipes/<recipe>/<component>/ (the repository .dockerignore hides
 # build/), holding either app.jar (Spring Boot) or lib/ (java-lite), plus jvm.options,
 # launch.args and, for the control plane, config/recipe.yaml. Base images, jdeps/jlink and the
-# runtime layout follow platform/control-plane/Dockerfile.
+# runtime layout follow platform/control-plane/app/Dockerfile.
 ARG BUILDER_IMAGE=eclipse-temurin:25-jdk
 ARG RUNTIME_IMAGE=gcr.io/distroless/base-debian13:nonroot
 

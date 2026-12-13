@@ -28,7 +28,7 @@ fi
 case "$target" in
   control-plane)
     task=":control-plane:nativeCompile"
-    binary="platform/control-plane/build/native/nativeCompile/control-plane"
+    binary="platform/control-plane/app/build/native/nativeCompile/control-plane"
     default_image="nanofaas/control-plane:native"
     modules=${CONTROL_PLANE_MODULES:-$(sed -n 's/^nativeControlPlaneModules=//p' gradle.properties)}
     gradle_args="$gradle_args -PcontrolPlaneModules=$modules"

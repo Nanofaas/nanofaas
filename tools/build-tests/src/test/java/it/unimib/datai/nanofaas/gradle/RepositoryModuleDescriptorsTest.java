@@ -39,11 +39,11 @@ class RepositoryModuleDescriptorsTest {
     private static final Map<String, String> PLATFORM_PROJECTS = Map.of(
             ":common", "shared/java/common",
             ":logging-runtime", "shared/java/logging-runtime",
-            ":control-plane-api", "platform/control-plane/api",
+            ":control-plane-api", "platform/control-plane/core/api",
             ":scheduler", "platform/libs/scheduler",
             ":scheduler-api", "platform/libs/scheduler/api",
-            ":execution-runtime", "platform/core/execution-runtime",
-            ":execution-runtime-api", "platform/core/execution-runtime/api",
+            ":execution-runtime", "platform/control-plane/core/execution-runtime",
+            ":execution-runtime-api", "platform/control-plane/core/execution-runtime/api",
             ":container-deployment-runtime", "platform/libs/deployment/container-runtime",
             ":deployment-provider-api", "platform/control-plane/core/deployment-api");
 
@@ -83,6 +83,24 @@ class RepositoryModuleDescriptorsTest {
     }
 
     @Test
+    void controlPlaneLayoutResolvesFromProjectDir() throws IOException {
+        Path root = repositoryRoot();
+        var matcher = PROJECT_DIR.matcher(Files.readString(root.resolve("settings.gradle")));
+        Map<String, Path> dirs = new TreeMap<>();
+        while (matcher.find()) {
+            dirs.put(matcher.group(1), root.resolve(matcher.group(2)));
+        }
+        Path base = root.resolve("platform/control-plane");
+        assertThat(dirs).containsEntry(":control-plane", base.resolve("app"))
+                .containsEntry(":control-plane-api", base.resolve("core/api"))
+                .containsEntry(":execution-runtime", base.resolve("core/execution-runtime"))
+                .containsEntry(":execution-runtime-api", base.resolve("core/execution-runtime/api"))
+                .containsEntry(":core-services", base.resolve("core/services"));
+        assertThat(dirs.get(":control-plane").resolve("Dockerfile")).isRegularFile();
+        assertThat(dirs.get(":control-plane").resolve("Dockerfile.from-source")).isRegularFile();
+    }
+
+    @Test
     void structuralProjectsAreRegisteredBySettingsAndCarryNoDescriptor() throws IOException {
         Path root = repositoryRoot();
         String settings = Files.readString(root.resolve("settings.gradle"));
@@ -95,8 +113,8 @@ class RepositoryModuleDescriptorsTest {
         // verifyModuleContracts checks the resolved API project paths after Gradle evaluates settings.
         assertThat(registered).containsAllEntriesOf(PLATFORM_PROJECTS);
         assertThat(root.resolve("platform/modules/execution-runtime/build.gradle")).doesNotExist();
-        assertThat(root.resolve("platform/core/execution-runtime/build.gradle")).isRegularFile();
-        assertThat(root.resolve("platform/core/execution-runtime/api/build.gradle")).isRegularFile();
+        assertThat(root.resolve("platform/control-plane/core/execution-runtime/build.gradle")).isRegularFile();
+        assertThat(root.resolve("platform/control-plane/core/execution-runtime/api/build.gradle")).isRegularFile();
 
         var registeredPlatformApis = registered.keySet().stream()
                 .filter(path -> path.endsWith("-api"))

@@ -13,7 +13,7 @@ from zipfile import ZipFile
 
 
 def check_scheduler_artifact(root, enabled, with_sync=False):
-    jar = root / "platform/control-plane/build/libs/app.jar"
+    jar = root / "platform/control-plane/app/build/libs/app.jar"
     service = "it.unimib.datai.nanofaas.controlplane.service."
     with ZipFile(jar) as archive:
         entries = set(archive.namelist())
@@ -81,7 +81,7 @@ def check_direct_runtime(root):
         except HTTPError as error:
             return error.code, error.read()
 
-    jar = (root / "platform/control-plane/build/libs/app.jar").resolve()
+    jar = (root / "platform/control-plane/app/build/libs/app.jar").resolve()
     with tempfile.TemporaryDirectory() as work, ThreadingHTTPServer(("127.0.0.1", 0), Upstream) as server:
         Thread(target=server.serve_forever, daemon=True).start()
         process = subprocess.Popen([

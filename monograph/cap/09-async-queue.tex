@@ -8,8 +8,8 @@ il contatore delle richieste in volo, e per questo era anche l'unica sorgente di
 osservazione dello stato delle code. Oggi non possiede pi\`u nulla di tutto ci\`o:
 fornisce una \emph{politica} di selezione, \code{per-function}, e un'implementazione
 del punto di estensione con cui il nucleo accetta lavoro asincrono. Il ciclo e lo
-stato pendente appartengono a \code{platform/core/scheduler}. Il registro
-della capacit\`a resta in \code{platform/core/execution-runtime}. Entrambe
+stato pendente appartengono a \code{platform/libs/scheduler}. Il registro
+della capacit\`a resta in \code{platform/control-plane/core/execution-runtime}. Entrambe
 le librerie sono condivise con \code{sync-queue}
 (\cref{cap:10-sync-queue}).
 

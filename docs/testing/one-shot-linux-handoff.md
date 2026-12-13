@@ -232,10 +232,10 @@ docker build -f functions/rust/one-shot-workload/Dockerfile -t nanofaas-one-shot
 ./gradlew :control-plane:nativeCompile \
   -Precipe=recipes/one-shot-local-native.yaml \
   -PnativeParallelism=2 -PnativeBuildMemory=8g
-scripts/assert-native-executable.sh platform/control-plane/build/native/nativeCompile/control-plane
+scripts/assert-native-executable.sh platform/control-plane/app/build/native/nativeCompile/control-plane
 ./gradlew :control-plane-modules:offload:oneShotE2e \
   -Precipe=recipes/one-shot-local-native.yaml \
-  -DoneShot.controlPlaneBinary="$PWD/platform/control-plane/build/native/nativeCompile/control-plane"
+  -DoneShot.controlPlaneBinary="$PWD/platform/control-plane/app/build/native/nativeCompile/control-plane"
 
 ./gradlew assembleRecipe -Precipe=recipes/one-shot-local-jvm.yaml
 ./gradlew assembleRecipe -Precipe=recipes/one-shot-local-native.yaml \

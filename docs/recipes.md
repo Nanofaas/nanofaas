@@ -587,7 +587,7 @@ shell.
 A recipe describes one control plane. To compare variants built from the same source, run
 one `assembleRecipe` per variant, each with its own `-PrecipeOutput`. Gradle and Docker
 caching keep the repeats cheap. The recipe's default JVM tuning, `-XX:+UseSerialGC` with full
-tiering, is the same as the default of `platform/control-plane/Dockerfile`.
+tiering, is the same as the default of `platform/control-plane/app/Dockerfile`.
 
 Variants that share an image name and tag also share the local image tag: each assembly
 retags the image, so the last one wins. Give each variant its own tag (`-PrecipeTag`, which

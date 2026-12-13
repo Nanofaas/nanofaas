@@ -32,7 +32,7 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
-// Vedi il gemello in platform/control-plane/build.gradle: classpath per i banchi
+// Vedi il gemello in platform/control-plane/app/build.gradle: classpath per i banchi
 // di misura fuori da Gradle (docs/experiments/*/run.sh).
 tasks.register('printTestClasspath') {
     doLast {

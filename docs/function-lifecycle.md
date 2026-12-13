@@ -166,7 +166,7 @@ artifact and image from your checkout:
 SOURCE_REVISION=$(git rev-parse HEAD)
 CONTROL_PLANE_TAG="$SOURCE_REVISION"
 docker build --label "org.opencontainers.image.revision=$SOURCE_REVISION" \
-  -t "$REGISTRY/nanofaas/control-plane:$CONTROL_PLANE_TAG" platform/control-plane
+  -t "$REGISTRY/nanofaas/control-plane:$CONTROL_PLANE_TAG" platform/control-plane/app
 docker push "$REGISTRY/nanofaas/control-plane:$CONTROL_PLANE_TAG"
 ```
 
