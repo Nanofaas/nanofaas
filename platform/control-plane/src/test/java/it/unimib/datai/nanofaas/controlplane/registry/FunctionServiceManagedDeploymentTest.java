@@ -78,7 +78,9 @@ class FunctionServiceManagedDeploymentTest {
         var registry = RegistryFixtures.registry();
         var locks = new FunctionOperationLocks();
         var resolver = new DeploymentProviderResolver(List.of(provider), new DeploymentProperties(null));
-        try (var snapshot = it.unimib.datai.nanofaas.controlplane.deployment.ReplicaStatusSnapshot
+        // A blocked scale operation must not occupy the only common-pool worker on a two-CPU runner.
+        try (var operations = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
+             var snapshot = it.unimib.datai.nanofaas.controlplane.deployment.ReplicaStatusSnapshot
                      .withDefaults(java.time.InstantSource.system())) {
             var coordinator = new ManagedDeploymentCoordinator(resolver, registry, locks,
                     new it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry(), snapshot);
@@ -86,10 +88,10 @@ class FunctionServiceManagedDeploymentTest {
                     resolver, locks, coordinator);
             service.register(deploymentSpec("fn", null));
 
-            var scale = java.util.concurrent.CompletableFuture.supplyAsync(() -> service.setReplicas("fn", 3));
+            var scale = operations.submit(() -> service.setReplicas("fn", 3));
             try {
                 assertThat(scaling.await(2, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
-                var status = java.util.concurrent.CompletableFuture.supplyAsync(() -> service.getReplicaStatus("fn"))
+                var status = operations.submit(() -> service.getReplicaStatus("fn"))
                         .get(1, java.util.concurrent.TimeUnit.SECONDS);
                 assertThat(status).isPresent();
                 assertThat(status.get().readyReplicas()).isEqualTo(1);
