@@ -18,6 +18,7 @@ import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionRegistrationListener;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
+import it.unimib.datai.nanofaas.controlplane.service.EngineSyncQueueConfiguration;
 import it.unimib.datai.nanofaas.controlplane.service.EngineSyncQueueGateway;
 import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRejectedException;
 import it.unimib.datai.nanofaas.controlplane.service.ExecutionCompletionHandler;
@@ -99,7 +100,8 @@ class SyncQueueRuntimeLifecycleTest {
     private static final String PROBE_FUNCTION = "echo";
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withUserConfiguration(TestSupport.class)
-            .withConfiguration(AutoConfigurations.of(SyncQueueConfiguration.class, SchedulerConfiguration.class))
+            .withConfiguration(AutoConfigurations.of(SyncQueueConfiguration.class, SchedulerConfiguration.class,
+                    EngineSyncQueueConfiguration.class))
             .withPropertyValues(
                     "sync-queue.enabled=true",
                     "sync-queue.admission-enabled=false",
@@ -284,7 +286,7 @@ class SyncQueueRuntimeLifecycleTest {
             var enqueuer = context.getBean(
                     it.unimib.datai.nanofaas.controlplane.service.EngineInvocationEnqueuer.class);
             var estimator = context.getBean(
-                    it.unimib.datai.nanofaas.execution.admission.WaitEstimator.class);
+                    it.unimib.datai.nanofaas.modules.syncqueue.admission.WaitEstimator.class);
             InvocationTask queued = task("profile-dispatch", spec);
             context.getBean(ExecutionStore.class).put(ExecutionFixtures.record(queued.executionId(), queued));
             doAnswer(invocation -> {
@@ -371,7 +373,7 @@ class SyncQueueRuntimeLifecycleTest {
             // Both dispatches fed the estimator, including the retry queued after deactivation:
             // attribution follows the immutable SYNC_QUEUE profile, not the runtime flag.
             assertThat(context.getBean(
-                    it.unimib.datai.nanofaas.execution.admission.WaitEstimator.class)
+                    it.unimib.datai.nanofaas.modules.syncqueue.admission.WaitEstimator.class)
                     .retentionSnapshot().globalSamples()).isEqualTo(2);
         });
     }

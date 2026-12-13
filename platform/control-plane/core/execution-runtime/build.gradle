@@ -1,0 +1,80 @@
+plugins {
+    id 'java-library'
+    // Test-only construction and observation helpers (ExecutionFixtures, ManualScheduler,
+    // AttemptFixtures) live here, not in main: the stores keep one production constructor.
+    id 'java-test-fixtures'
+    id 'io.spring.dependency-management'
+}
+
+dependencyManagement {
+    imports {
+        mavenBom "org.springframework.boot:spring-boot-dependencies:${springBootVersion}"
+    }
+}
+
+// Execution state, capacity and attempt lifecycle.
+dependencies {
+    api project(':execution-runtime-api')
+    api project(':control-plane-api')
+    // api, not implementation: ExecutionStore's and IdempotencyStore's public constructors
+    // expose Caffeine Scheduler/Ticker and Micrometer MeterRegistry, so both are part of this
+    // module's ABI and belong on a consumer's compile classpath (Task 10 carry-forward,
+    // issue #208). It compiled before only because :control-plane declared both itself.
+    api 'com.github.ben-manes.caffeine:caffeine'
+    api 'io.micrometer:micrometer-core'
+    // AttemptCoordinator's constructor takes Netty's Timer: attempt deadlines run on a timer wheel.
+    api 'io.netty:netty-common'
+    // RawJson (common) implements a Jackson interface; compiling against its methods needs the type.
+    compileOnly 'tools.jackson.core:jackson-databind'
+    testImplementation 'tools.jackson.core:jackson-databind'
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:6.1.3'
+    testImplementation 'org.assertj:assertj-core'
+    testImplementation 'org.mockito:mockito-core'
+    testImplementation 'com.tngtech.archunit:archunit-junit5:1.5.1'
+    testImplementation 'org.awaitility:awaitility:4.4.0'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+tasks.register('printTestClasspath') {
+    doLast {
+        println sourceSets.test.runtimeClasspath.asPath
+    }
+}
+
+// The Gradle-level companion to RuntimeArchitectureTest (issue #208, Task 9): ArchUnit checks
+// the compiled bytecode, this checks the dependency graph itself, so an accidental
+// `implementation project(':control-plane')` (or a provider/queue module) fails the build even
+// before anything gets a chance to import a forbidden class.
+def forbiddenDependencyProjectPaths = [
+        ':control-plane', ':control-plane-modules', ':scheduler', ':scheduler-api'
+]
+
+tasks.register('verifyNoForbiddenDependencies') {
+    group = 'verification'
+    description = 'Fails if :execution-runtime depends on :control-plane, a module or the scheduler.'
+    def runtimeClasspath = configurations.runtimeClasspath
+    def compileClasspath = configurations.compileClasspath
+    doLast {
+        [runtimeClasspath, compileClasspath].each { configuration ->
+            def offendingProjects = configuration.allDependencies
+                    .withType(ProjectDependency)
+                    .collect { it.path }
+                    .findAll { path ->
+                        forbiddenDependencyProjectPaths.any { forbidden -> path == forbidden || path.startsWith(forbidden + ':') }
+                    }
+            if (!offendingProjects.isEmpty()) {
+                throw new GradleException(
+                        ":execution-runtime's ${configuration.name} has forbidden projects: ${offendingProjects}")
+            }
+        }
+    }
+}
+
+tasks.named('check') {
+    dependsOn 'verifyNoForbiddenDependencies'
+}

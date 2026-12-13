@@ -28,7 +28,7 @@ def _run(tmp_path: Path, mode: str = "jvm", artifact: str | None = None,
         directory.mkdir(parents=True)
     if child_pid is not None:
         (runtime / "containerd-rootless/child_pid").write_text(child_pid)
-    default_jar = root / "platform/control-plane/build/libs/app.jar"
+    default_jar = root / "platform/control-plane/app/build/libs/app.jar"
     default_jar.parent.mkdir(parents=True)
     default_jar.write_bytes(b"jar")
     final = tmp_path / "final.json"
@@ -86,11 +86,11 @@ def test_jvm_enters_namespaces_and_runs_from_checkout_with_preserved_environment
                        "env", f"HOME={tmp_path / 'home'}", f"XDG_RUNTIME_DIR={tmp_path / 'runtime'}",
                        "java", "--enable-native-access=ALL-UNNAMED",
                        f"-Duser.home={tmp_path / 'home'}", "-jar",
-                       str(tmp_path / "checkout/platform/control-plane/build/libs/app.jar")]
+                       str(tmp_path / "checkout/platform/control-plane/app/build/libs/app.jar")]
     assert final == {
         "argv": [str(tmp_path / "bin/java"), "--enable-native-access=ALL-UNNAMED",
                  f"-Duser.home={tmp_path / 'home'}", "-jar",
-                 str(tmp_path / "checkout/platform/control-plane/build/libs/app.jar")],
+                 str(tmp_path / "checkout/platform/control-plane/app/build/libs/app.jar")],
         "cwd": str(tmp_path / "checkout"), "home": str(tmp_path / "home"),
         "xdg": str(tmp_path / "runtime"),
         "socket": str(tmp_path / "runtime/containerd/containerd.sock"),

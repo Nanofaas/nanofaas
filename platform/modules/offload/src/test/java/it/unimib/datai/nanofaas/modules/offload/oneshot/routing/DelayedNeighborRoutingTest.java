@@ -2,8 +2,8 @@ package it.unimib.datai.nanofaas.modules.offload.oneshot.routing;
 
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
-import it.unimib.datai.nanofaas.offloadapi.OffloadContext;
-import it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute;
+import it.unimib.datai.nanofaas.controlplaneapi.routing.OffloadContext;
+import it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute;
 import it.unimib.datai.nanofaas.common.model.*;
 import it.unimib.datai.nanofaas.modules.offload.oneshot.actuation.ActiveRoutingPlan;
 import org.junit.jupiter.api.Test;

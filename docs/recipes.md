@@ -60,18 +60,19 @@ Each selectable module owns the following files and source sets.
 | `cli.properties`, `cli/src/main/java`, `cli/src/test/java` | Command, extension or explicit no-op, plus CLI tests |
 | `openapi.yaml` | HTTP operations or overlays where provided |
 
-The mandatory host and weak integrations share interfaces under
-`platform/core/contracts`. A module API re-exports its shared interfaces.
-The three provider APIs re-export the common deployment SPI. Neither an
-unselected module's implementation nor its own API project is needed to
-compile the host. Cross-module test suites run when their participants are
-present.
+Mandatory contracts live under `platform/control-plane/core`. Module APIs
+live with the selected sources. The three providers re-export the common
+deployment API. The application adds queue adapters only for selected
+strategies. Forecasting and sync queue add configuration extensions when
+runtime-config is present. One-shot forwarding requires both p2p-discovery
+and forecasting. Ordinary forwarding works without either. Cross-module
+tests run when their participants are selected.
 
 Full assembly requires `verifyRecipeModules`. It checks actual project
 dependencies and versions, runs core tests and requires successful tests
 from each selected server, API and CLI in this invocation. CLI-only assembly
 runs `verifyRecipeCli`. The report lists the requested and effective identities,
-core version and source revisions. The CI matrix builds five temporary copies,
+core version and source revisions. For each profile the CI matrix builds a temporary copy,
 removes unselected modules and leaves an invalid descriptor outside the selection.
 The fork case also checks rejection of skipped CLI tests and missing API tests.
 
@@ -587,7 +588,7 @@ shell.
 A recipe describes one control plane. To compare variants built from the same source, run
 one `assembleRecipe` per variant, each with its own `-PrecipeOutput`. Gradle and Docker
 caching keep the repeats cheap. The recipe's default JVM tuning, `-XX:+UseSerialGC` with full
-tiering, is the same as the default of `platform/control-plane/Dockerfile`.
+tiering, is the same as the default of `platform/control-plane/app/Dockerfile`.
 
 Variants that share an image name and tag also share the local image tag: each assembly
 retags the image, so the last one wins. Give each variant its own tag (`-PrecipeTag`, which

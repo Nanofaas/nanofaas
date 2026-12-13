@@ -3,7 +3,7 @@
 Optional managed `DEPLOYMENT` backend `containerd`. It uses the rootless user's
 containerd daemon, `crun`, and CNI. The module owns containerd configuration and
 the adapter; lifecycle reconciliation, HTTP readiness and the bounded function
-proxy live in the shared [`container-deployment-runtime`](../container-runtime/)
+proxy live in the shared [`container-deployment-runtime`](../../../libs/deployment/container-runtime/)
 project. The shared project has no Spring auto-configuration.
 
 Select this provider alone among the managed deployment providers:

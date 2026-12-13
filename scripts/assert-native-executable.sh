@@ -40,7 +40,7 @@ for binary in "$@"; do
       echo "      The module that built it almost certainly applies 'java-library' together with" >&2
       echo "      'org.graalvm.buildtools.native', which makes native-image emit a shared library." >&2
       echo "      Set 'sharedLibrary.set(false)' on its 'main' binary (see" >&2
-      echo "      platform/control-plane/build.gradle) and rebuild." >&2
+      echo "      platform/control-plane/app/build.gradle) and rebuild." >&2
       status=1
       ;;
   esac

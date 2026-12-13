@@ -1,6 +1,6 @@
 package it.unimib.datai.nanofaas.modules.offload.oneshot.routing;
-import it.unimib.datai.nanofaas.offloadapi.OffloadContext;
-import it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute;
+import it.unimib.datai.nanofaas.controlplaneapi.routing.OffloadContext;
+import it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute;
 import it.unimib.datai.nanofaas.modules.offload.oneshot.actuation.ActiveRoutingPlan;
 import it.unimib.datai.nanofaas.modules.offload.oneshot.actuation.AllocationTransition;
 import it.unimib.datai.nanofaas.modules.offload.oneshot.api.*;
@@ -13,7 +13,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.MapperFeature;
 /** One immutable plan; original requests draw a destination, neighbors use local admission. */
-public final class PlanRouter {
+public final class PlanRouter implements it.unimib.datai.nanofaas.modules.offload.PlannedRouting {
     public static final class WeightedPicker {
         private final LinkedHashMap<String, Double> weights = new LinkedHashMap<>();
         public WeightedPicker(Map<String, Double> input) {

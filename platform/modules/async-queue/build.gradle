@@ -10,10 +10,9 @@ dependencyManagement {
 }
 
 dependencies {
-    // Contract libraries only; the core implementation stays on the test classpath. The
-    // scheduling strategy implements execution-runtime-api and needs nothing else of ours.
     implementation project(':common')
     implementation project(':execution-runtime-api')
+    implementation project(':scheduler-api')
 
     implementation 'org.springframework.boot:spring-boot-starter'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
@@ -33,7 +32,7 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
-// Vedi il gemello in platform/control-plane/build.gradle: classpath per i banchi
+// Vedi il gemello in platform/control-plane/app/build.gradle: classpath per i banchi
 // di misura fuori da Gradle (docs/experiments/*/run.sh).
 tasks.register('printTestClasspath') {
     doLast {

@@ -44,8 +44,8 @@ def test_java_container_images_target_java_25():
     # from eclipse-temurin:25-jdk, and run it on the same distroless/base image the native
     # builds use — not the full stock JRE in gcr.io/distroless/java25-debian13.
     jlink_dockerfiles = [
-        "platform/control-plane/Dockerfile.from-source",
-        "platform/control-plane/Dockerfile",
+        "platform/control-plane/app/Dockerfile.from-source",
+        "platform/control-plane/app/Dockerfile",
         "services/java/warm-echo/Dockerfile",
         "runtimes/watchdog/Dockerfile.combined",
         "functions/java/word-stats/Dockerfile",
@@ -62,8 +62,8 @@ def test_java_container_images_target_java_25():
         assert "gcr.io/distroless/java25-debian13:nonroot" not in dockerfile
 
     for relative_path in (
-        "platform/control-plane/Dockerfile.from-source",
-        "platform/control-plane/Dockerfile",
+        "platform/control-plane/app/Dockerfile.from-source",
+        "platform/control-plane/app/Dockerfile",
     ):
         control_plane_dockerfile = (REPO_ROOT / relative_path).read_text()
         assert "jdk.httpserver" in control_plane_dockerfile
@@ -81,7 +81,7 @@ def test_java_container_images_target_java_25():
         assert "gcr.io/distroless/base-debian13:nonroot" in dockerfile
 
     native_build_files = [
-        "platform/control-plane/build.gradle",
+        "platform/control-plane/app/build.gradle",
         "services/java/warm-echo/build.gradle",
         "functions/java/word-stats/build.gradle",
         "functions/java/json-transform/build.gradle",
@@ -127,8 +127,8 @@ def test_jvm_dockerfiles_report_their_base_images():
     # image actually built FROM must be the value reported — not a hardcoded
     # string that can drift from the FROM line.
     for relative_path, builder_image, runtime_image in (
-        ("platform/control-plane/Dockerfile", "eclipse-temurin:25-jdk", "gcr.io/distroless/base-debian13:nonroot"),
-        ("platform/control-plane/Dockerfile.from-source", "eclipse-temurin:25-jdk", "gcr.io/distroless/base-debian13:nonroot"),
+        ("platform/control-plane/app/Dockerfile", "eclipse-temurin:25-jdk", "gcr.io/distroless/base-debian13:nonroot"),
+        ("platform/control-plane/app/Dockerfile.from-source", "eclipse-temurin:25-jdk", "gcr.io/distroless/base-debian13:nonroot"),
     ):
         dockerfile = (REPO_ROOT / relative_path).read_text()
         assert f"ARG BUILDER_IMAGE={builder_image}" in dockerfile

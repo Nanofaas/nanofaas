@@ -2,6 +2,7 @@
 def platformContracts = [
     ':control-plane-api': [':common', ':deployment-provider-api', ':execution-runtime-api'],
     ':execution-runtime-api': [':common'],
+    ':scheduler-api': [':execution-runtime-api'],
     ':deployment-provider-api': [':common']
 ]
 def moduleProjects = findProject(':control-plane-modules')?.subprojects ?: []
@@ -9,14 +10,9 @@ def moduleContracts = moduleProjects.collectEntries { module ->
     [(module.name): module.name == 'p2p-discovery' ? ':p2p-api' : ":${module.name}-api".toString()]
 }
 def backends = ['k8s-deployment-provider', 'container-deployment-provider', 'containerd-deployment-provider']
-def shared = [
-    ':offload-spi': [':common', ':execution-runtime-api'],
-    ':sync-queue-spi': [':execution-runtime-api'],
-    ':forecasting-spi': [], ':p2p-discovery-spi': [], ':runtime-config-spi': []
-]
-def allowedContractDependencies = platformContracts + shared + moduleContracts.collectEntries { id, api ->
-    def contract = ":${id}-spi".toString()
-    [(api): id in backends ? [':deployment-provider-api'] : (shared.containsKey(contract) ? [contract] : [])]
+def allowedContractDependencies = platformContracts + moduleContracts.collectEntries { id, api ->
+    if (id in ['sync-queue', 'offload']) return [(api): [':control-plane-api']]
+    [(api): id in backends ? [':deployment-provider-api'] : []]
 }
 
 def verifyModuleContracts = tasks.register('verifyModuleContracts') {
@@ -56,14 +52,18 @@ gradle.projectsEvaluated {
         }
         visited
     }
-    if (edges[':scheduler'] != ([':execution-runtime-api'] as Set)) {
-        failures << ":scheduler must depend only on :execution-runtime-api, found ${edges[':scheduler']}"
+    if (edges[':scheduler-api'] != ([':execution-runtime-api'] as Set)) {
+        failures << ":scheduler-api must depend on :execution-runtime-api, found ${edges[':scheduler-api']}"
     }
-    if (reached(':execution-runtime').contains(':scheduler')) {
-        failures << ':execution-runtime must not depend on :scheduler'
+    if (edges[':scheduler'] != ([':scheduler-api'] as Set)) {
+        failures << ":scheduler must depend only on :scheduler-api, found ${edges[':scheduler']}"
     }
-    shared.keySet().each { contract ->
-        ownerByContract[contract] = contract.substring(1, contract.size() - '-spi'.size())
+    if (edges[':core-services'] != ([':common', ':control-plane-api'] as Set)) {
+        failures << ":core-services must depend only on :common and :control-plane-api, found ${edges[':core-services']}"
+    }
+    def schedulerDependencies = reached(':execution-runtime').intersect([':scheduler', ':scheduler-api'])
+    if (!schedulerDependencies.empty) {
+        failures << ":execution-runtime reaches forbidden production projects ${schedulerDependencies}"
     }
     moduleContracts.keySet().each { id ->
         def module = project(":control-plane-modules:${id}")
@@ -86,7 +86,7 @@ gradle.projectsEvaluated {
             }
         }
         def forbidden = reached(module.path).findAll { dependency ->
-            dependency in [':control-plane', ':execution-runtime', ':scheduler'] ||
+            dependency in [':control-plane', ':core-services', ':execution-runtime', ':scheduler'] ||
                     (dependency.startsWith(':control-plane-modules:') && dependency != module.path) ||
                     (id in backends && dependency == ':control-plane-api')
         }
@@ -98,7 +98,7 @@ gradle.projectsEvaluated {
         }
     }
     [':sdks:java', ':sdks:java-lite'].each { sdk ->
-        def forbidden = reached(sdk).intersect(allowedContractDependencies.keySet())
+        def forbidden = reached(sdk).intersect(allowedContractDependencies.keySet() + ':core-services')
         if (!forbidden.empty) {
             failures << "${sdk} reaches control-plane contracts ${forbidden}"
         }
@@ -112,8 +112,14 @@ gradle.projectsEvaluated {
         }
     }
 }
-tasks.named('test') { dependsOn verifyModuleContracts }
+tasks.named('test') { dependsOn verifyModuleContracts, ':core-services:test' }
 tasks.named('releaseChecks') { dependsOn verifyModuleContracts }
+
+// The published plugin verifies the app and execution runtime. Include the
+// mandatory registry library in server recipe verification as well.
+tasks.matching { it.name == 'verifyRecipeModules' }.configureEach {
+    dependsOn ':core-services:test'
+}
 
 // Plugin 0.1.7 verifies execution-runtime. The extracted engine is a structural
 // library, so require its own test evidence only for server compositions.

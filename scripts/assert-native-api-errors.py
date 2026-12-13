@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Execute the released native binary and verify management error JSON over HTTP."""
+"""Verify management error JSON and Spring shutdown on the native binary."""
 import argparse
 import json
 from pathlib import Path
@@ -68,6 +68,11 @@ def main():
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait(timeout=5)
+                    raise
+        runtime = log.read_text()
+        if 'MissingReflectionRegistrationError' in runtime or 'Failed to invoke custom destroy method' in runtime:
+            raise AssertionError(f'Native lifecycle failure\n{runtime}')
+        print('Native shutdown completed without missing reflection metadata or destroy method failures')
 
 
 if __name__ == '__main__':

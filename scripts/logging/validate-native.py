@@ -11,7 +11,7 @@ import time
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
-BINARIES = {'control-plane':'platform/control-plane/build/native/nativeCompile/control-plane',
+BINARIES = {'control-plane':'platform/control-plane/app/build/native/nativeCompile/control-plane',
             'warm-echo':'services/java/warm-echo/build/native/nativeCompile/warm-echo',
             'word-stats-lite':'functions/java/word-stats-lite/build/native/nativeCompile/word-stats-lite'}
 

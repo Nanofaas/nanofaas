@@ -1,4 +1,5 @@
 package it.unimib.datai.nanofaas.modules.forecasting;
+import it.unimib.datai.nanofaas.controlplaneapi.observation.ExternalArrival;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.ManagedReplicaControl;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;

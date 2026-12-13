@@ -19,7 +19,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        selection: [core, async-only, sync-only, queues, k8s, container, containerd, fork]
+        selection:
+          - core
+          - core-absent
+          - async-only
+          - sync-only
+          - queues
+          - config-only
+          - forecast-only
+          - peers-only
+          - offload-only
+          - offload-peers
+          - offload-forecast
+          - k8s
+          - container
+          - containerd
+          - fork
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -37,3 +52,6 @@ jobs:
         run: |
           python3 scripts/verify-java-selection.py "${{ matrix.selection }}" \
             --max-workers=3 --console=plain
+      - name: Check optional APIs in a full checkout
+        if: matrix.selection == 'offload-forecast'
+        run: python3 scripts/verify-java-selection.py direct-selection --max-workers=3 --console=plain

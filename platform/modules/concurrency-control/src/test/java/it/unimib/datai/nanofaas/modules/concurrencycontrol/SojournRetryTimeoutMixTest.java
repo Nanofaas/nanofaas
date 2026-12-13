@@ -14,12 +14,12 @@ import it.unimib.datai.nanofaas.controlplane.dispatch.DispatcherRouter;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
 import it.unimib.datai.nanofaas.controlplane.execution.TimeSource;
-import it.unimib.datai.nanofaas.controlplane.registry.FunctionRegistry;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import it.unimib.datai.nanofaas.controlplane.service.ExecutionCompletionHandler;
-import it.unimib.datai.nanofaas.controlplaneapi.service.RetryScheduler;
+import it.unimib.datai.nanofaas.executionruntimeapi.RetryScheduler;
 import it.unimib.datai.nanofaas.controlplane.service.Metrics;
 import it.unimib.datai.nanofaas.controlplane.service.RecordingWorkloadMetricsSource;
 import org.junit.jupiter.api.Test;
@@ -49,7 +49,7 @@ import static org.mockito.Mockito.when;
 class SojournRetryTimeoutMixTest {
 
     private final RecordingMetricsSource metricsSource = new RecordingMetricsSource();
-    private final FunctionRegistry registry = mock(FunctionRegistry.class);
+    private final FunctionCatalogView registry = mock(FunctionCatalogView.class);
     private final ConcurrencyControlProperties properties =
             new ConcurrencyControlProperties(5000L, 2, 64);
     private final SimpleMeterRegistry concurrencyRegistry = new SimpleMeterRegistry();

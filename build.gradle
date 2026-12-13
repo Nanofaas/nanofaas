@@ -245,7 +245,8 @@ if (findProject(':control-plane') != null) {
     // The settings plugin has already resolved the selected sources. External
     // project names have an origin suffix, even for forks of official modules.
     def strategies = gradle.ext.nanofaasSelectedControlPlaneModules.collect { name ->
-        def module = project(":control-plane-modules:${name}")
+        project(":control-plane-modules:${name}")
+    }.findAll { module ->
         def capability = module.file('scheduler.properties')
         if (!capability.isFile()) {
             if (module.name in ['async-queue', 'sync-queue']) {
@@ -261,6 +262,17 @@ if (findProject(':control-plane') != null) {
         }
         return declaration.providesStrategy == 'true'
     }
-    ext.includeQueueScheduler = strategies.contains(true)
+    ext.includeQueueScheduler = !strategies.empty
+    // Older external strategy manifests declared only :execution-runtime-api.
+    // Keep their source imports valid when the scheduler contracts move to their own artifact.
+    strategies.findAll { it.name.contains('--') }.each { module ->
+        module.afterEvaluate {
+            def dependencies = module.configurations.compileClasspath.allDependencies
+                    .withType(ProjectDependency).collect { it.path }
+            if (dependencies.contains(':execution-runtime-api') && !dependencies.contains(':scheduler-api')) {
+                module.dependencies.add('compileOnly', module.dependencies.project(path: ':scheduler-api'))
+            }
+        }
+    }
     apply from: rootProject.file('gradle/module-contracts.gradle')
 }

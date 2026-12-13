@@ -3,7 +3,7 @@ package it.unimib.datai.nanofaas.modules.syncqueue;
 import it.unimib.datai.nanofaas.controlplane.ControlPlaneApplication;
 import it.unimib.datai.nanofaas.executionruntimeapi.SchedulerControl;
 import it.unimib.datai.nanofaas.controlplaneapi.service.InvocationEnqueuer;
-import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueGateway;
+import it.unimib.datai.nanofaas.controlplaneapi.service.AdmissionGateway;
 import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadCapacityController;
 import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadMetricsSource;
 import org.junit.jupiter.api.Test;
@@ -19,7 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>Since async-queue and sync-queue now share one classpath by design (no more mutual
  * {@code conflicts}), this boots with both modules present and asserts what is invariant
  * regardless of the other module: exactly one {@link WorkloadCapacityController} (there used to
- * be two, one per module) and this module's own {@link SyncQueueGateway} contract. The fix round
+ * be two, one per module) and this module's own {@link AdmissionGateway} contract. The fix round
  * (C1) gated {@code EngineSyncQueueGateway.enabled()} on the resolved admission profile, not just
  * the runtime flag — with both queue modules on the classpath the default profile is
  * {@code FUNCTION_QUEUE} (the brief's own table: «entrambi → function-queue»), so this test pins
@@ -44,7 +44,7 @@ class SyncQueueContextTest {
     @Test
     void publishesTheWorkloadContractTheConsumingModulesConditionOn() {
         assertThat(context.getBeansOfType(WorkloadCapacityController.class)).hasSize(1);
-        assertThat(context.getBean(SyncQueueGateway.class).enabled()).isTrue();
+        assertThat(context.getBean(AdmissionGateway.class).enabled()).isTrue();
     }
 
     @Test

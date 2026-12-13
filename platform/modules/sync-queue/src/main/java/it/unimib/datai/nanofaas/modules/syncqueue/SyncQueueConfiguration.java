@@ -5,6 +5,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionRegistrationListener;
 import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
+import it.unimib.datai.nanofaas.modules.syncqueue.admission.SyncQueueAdmissionConfiguration;
 import it.unimib.datai.nanofaas.modules.syncqueue.config.SyncQueueProperties;
 import it.unimib.datai.nanofaas.modules.syncqueue.sync.SyncQueueMetrics;
 import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueDepth;
@@ -13,11 +14,13 @@ import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRuntimeDefaults;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 
 /** Publishes sync queue policy, configuration and module metrics. */
 @AutoConfiguration
 @EnableConfigurationProperties(SyncQueueProperties.class)
+@Import(SyncQueueAdmissionConfiguration.class)
 public class SyncQueueConfiguration {
 
     @Bean

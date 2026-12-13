@@ -12,7 +12,7 @@ import it.unimib.datai.nanofaas.controlplaneapi.deployment.ManagedDeploymentTarg
 import it.unimib.datai.nanofaas.controlplaneapi.deployment.ReplicaObservation;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaStatus;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.DeploymentMetadata;
-import it.unimib.datai.nanofaas.controlplane.registry.FunctionRegistry;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
 import it.unimib.datai.nanofaas.controlplane.service.Metrics;
 import it.unimib.datai.nanofaas.controlplane.service.RecordingWorkloadMetricsSource;
@@ -39,7 +39,7 @@ import static org.mockito.Mockito.spy;
 class ConcurrencyGovernorTest {
 
     private final RecordingMetricsSource metricsSource = new RecordingMetricsSource();
-    private final FunctionRegistry registry = mock(FunctionRegistry.class);
+    private final FunctionCatalogView registry = mock(FunctionCatalogView.class);
     private final ManagedDeploymentCoordinator deploymentCoordinator = mock(ManagedDeploymentCoordinator.class);
     private final ConcurrencyControlProperties properties =
             new ConcurrencyControlProperties(5000L, 2, 64);

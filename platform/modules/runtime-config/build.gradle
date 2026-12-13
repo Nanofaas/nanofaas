@@ -9,10 +9,18 @@ dependencyManagement {
     }
 }
 
+def withQueueScheduler = rootProject.ext.includeQueueScheduler
+sourceSets[withQueueScheduler ? 'main' : 'test'].java.srcDir('src/scheduler/java')
+
 dependencies {
     // Contract libraries only; the core implementation stays on the test classpath.
     implementation project(':control-plane-api')
     implementation project(':execution-runtime-api')
+    if (withQueueScheduler) {
+        implementation project(':scheduler-api')
+    } else {
+        testImplementation project(':scheduler-api')
+    }
     // api: the module's public extension types implement and expose RuntimeConfigExtension.
     api project(':runtime-config-api')
 
@@ -26,4 +34,15 @@ dependencies {
     testImplementation 'com.tngtech.archunit:archunit-junit5:1.5.1'
     testImplementation 'org.springframework.boot:spring-boot-webtestclient'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('processResources') {
+    inputs.property('withQueueScheduler', withQueueScheduler)
+    if (!withQueueScheduler) {
+        filesMatching('META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports') {
+            filter { String line ->
+                line == 'it.unimib.datai.nanofaas.modules.runtimeconfig.SchedulerRuntimeConfigConfiguration' ? null : line
+            }
+        }
+    }
 }

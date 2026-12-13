@@ -3,12 +3,13 @@
 ## Project Structure & Module Organization
 
 - `shared/java/common/` contains shared DTOs and runtime interfaces (e.g., handler contracts used by both services).
-- `platform/control-plane/` is the API gateway + scheduler + in-memory queues + dispatch logic (execution modes: `LOCAL`, `EXTERNAL`, and managed `DEPLOYMENT` via backend providers).
+- `platform/control-plane/app/` assembles HTTP, dispatch and persistence. Mandatory contracts, registry services and the execution runtime live in `platform/control-plane/core/`.
+- `platform/modules/` contains the selectable implementations, APIs, CLI extensions and tests. The queue engine and its API live in `platform/libs/scheduler/`.
 - `sdks/java/` provides the reusable Java invocation runtime; `services/java/warm-echo/` is its runnable long-running example service.
 - `sdks/python/` provides the Python function SDK and FastAPI runtime.
 - `docs/` holds architecture and operational documentation; the API spec is composed at build time from `openapi/core.yaml` plus per-module `platform/modules/<id>/openapi.yaml` fragments into a generated `/openapi.yaml` packaged into each artifact (see `docs/control-plane.md`).
 - `deploy/helm/nanofaas/` contains the Helm chart; `deploy/compose/` a Docker Compose stack; `scripts/` provides helper workflows.
-- Tests live in `*/src/test/java` with E2E tests under `platform/control-plane/src/test/java/.../e2e`.
+- Tests live in `*/src/test/java` with E2E tests under `platform/control-plane/app/src/test/java/.../e2e`.
 
 ## Build, Test, and Development Commands
 
@@ -16,7 +17,7 @@
 - `./gradlew test` — run unit/integration/E2E tests (requires container runtime).
 - `./gradlew :control-plane:bootRun` — run the control plane locally.
 - `./gradlew :services:java:warm-echo:bootRun` — run the warm-echo example service locally.
-- `docker build -f platform/control-plane/Dockerfile -t nanofaas/control-plane platform/control-plane` — create a JVM image on Distroless Java 25.
+- `docker build -f platform/control-plane/app/Dockerfile -t nanofaas/control-plane platform/control-plane/app` — create a JVM image on Distroless Java 25.
 - `scripts/native-java-image.sh control-plane` — create a native control-plane image on Distroless.
 - `scripts/native-build.sh` — build every Java GraalVM native binary with the configured GraalVM release.
 - `nanolab.sh run packages/nanolab/scenarios-v2/deployment-lifecycle-container.yaml` (run from a `nanolab` checkout with `NANOFAAS_ROOT` set to this repo) — run local container E2E validation.
@@ -27,7 +28,7 @@
 - Java 25 toolchain; 4-space indentation; `it.unimib.datai.nanofaas` package root.
 - Python 3.12 or newer for every Python project (SDK, tools, functions); function images use `python:3.12-alpine` in both build stages with dependencies precompiled (`uv pip install --compile-bytecode`), except a function whose dependencies ship only glibc wheels (such as `mlimage` with PyTorch), which uses `python:3.12-slim`.
 - Class names `PascalCase`, methods/fields `camelCase`, constants `SCREAMING_SNAKE_CASE`.
-- Configuration lives in `platform/control-plane/src/main/resources/application.yml` and `services/java/warm-echo/src/main/resources/application.yml`.
+- Configuration lives in `platform/control-plane/app/src/main/resources/application.yml` and `services/java/warm-echo/src/main/resources/application.yml`.
 
 ## Testing Guidelines
 
@@ -37,7 +38,7 @@
 ## Project Constraints & Requirements (FaaS MVP)
 
 - Language: Java with Spring Boot; native image support via GraalVM build tools.
-- Single control-plane pod: API gateway, in-memory queueing, and a dedicated scheduler thread.
+- A single control-plane pod handles direct dispatch. Queue strategies add in-memory queueing and a dedicated scheduler thread.
 - Function execution runs in managed warm instances (Kubernetes Deployments via the `k8s` provider, or local containers via `container-local`), as external passthroughs (`EXTERNAL`), or in-process (`LOCAL`).
 - No authentication/authorization in scope.
 - Prometheus metrics exposed via Micrometer/Actuator.

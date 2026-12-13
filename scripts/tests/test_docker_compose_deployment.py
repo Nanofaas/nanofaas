@@ -5,7 +5,7 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 COMPOSE = REPO_ROOT / "deploy" / "compose" / "compose.yaml"
-DOCKERFILE = REPO_ROOT / "platform" / "control-plane" / "Dockerfile.from-source"
+DOCKERFILE = REPO_ROOT / "platform" / "control-plane" / "app" / "Dockerfile.from-source"
 PROMETHEUS = REPO_ROOT / "deploy" / "compose" / "prometheus.yml"
 DOCKERIGNORE = REPO_ROOT / ".dockerignore"
 
@@ -15,7 +15,7 @@ def test_compose_control_plane_has_build_and_public_image_paths():
     dockerfile = DOCKERFILE.read_text(encoding="utf-8")
 
     assert "image: ${NANOFAAS_CONTROL_PLANE_IMAGE:-ghcr.io/miciav/nanofaas/control-plane:latest}" in compose
-    assert "dockerfile: platform/control-plane/Dockerfile.from-source" in compose
+    assert "dockerfile: platform/control-plane/app/Dockerfile.from-source" in compose
     assert ":control-plane:bootJar" in dockerfile
     assert "-PcontrolPlaneModules=" in dockerfile
 
@@ -74,4 +74,4 @@ def test_compose_build_paths_use_the_repository_root_and_source_entrypoint():
         for name in names:
             build = config["services"][name]["build"]
             assert build["context"] == "../.."
-            assert build["dockerfile"] == "platform/control-plane/Dockerfile.from-source"
+            assert build["dockerfile"] == "platform/control-plane/app/Dockerfile.from-source"

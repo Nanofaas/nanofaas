@@ -1,5 +1,6 @@
 """Check the real bootJar separately from the intentionally broader JUnit classpath."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from io import BytesIO
 import json
 import socket
 import subprocess
@@ -11,22 +12,44 @@ from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
 
-def check_scheduler_artifact(root, enabled):
-    jar = root / "platform/control-plane/build/libs/app.jar"
+def check_scheduler_artifact(root, enabled, with_sync=False):
+    jar = root / "platform/control-plane/app/build/libs/app.jar"
     service = "it.unimib.datai.nanofaas.controlplane.service."
     with ZipFile(jar) as archive:
         entries = set(archive.namelist())
-        engines = [name for name in entries if name.startswith("BOOT-INF/lib/scheduler-")]
+        scheduler_apis = [name for name in entries if name.startswith("BOOT-INF/lib/scheduler-api-")]
+        engines = [name for name in entries
+                   if name.startswith("BOOT-INF/lib/scheduler-") and name not in scheduler_apis]
         assert len(engines) == int(enabled), (jar, engines)
+        assert len(scheduler_apis) == int(enabled), (jar, scheduler_apis)
+        runtime_apis = [name for name in entries if name.startswith("BOOT-INF/lib/execution-runtime-api-")]
+        assert len(runtime_apis) == 1, (jar, runtime_apis)
+        contracts = {f"it/unimib/datai/nanofaas/executionruntimeapi/{name}.class" for name in (
+            "SchedulerControl", "SchedulerSelection", "SchedulingIndex", "SchedulingStrategy", "SchedulingTicket"
+        )}
+        with ZipFile(BytesIO(archive.read(runtime_apis[0]))) as execution_api:
+            assert contracts.isdisjoint(execution_api.namelist()), runtime_apis
+        if enabled:
+            with ZipFile(BytesIO(archive.read(scheduler_apis[0]))) as scheduler_api:
+                assert contracts.issubset(scheduler_api.namelist()), scheduler_apis
+            with ZipFile(BytesIO(archive.read(engines[0]))) as engine:
+                assert contracts.isdisjoint(engine.namelist()), engines
+                assert "it/unimib/datai/nanofaas/scheduler/SchedulerEngine.class" in engine.namelist(), engines
         imports = archive.read(
             "META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports"
         ).decode().splitlines()
         assert imports.count(service + "SchedulerConfiguration") == int(enabled), imports
+        assert imports.count(service + "EngineSyncQueueConfiguration") == int(with_sync), imports
         package = "BOOT-INF/classes/" + service.replace(".", "/")
         for adapter in ("SchedulerConfiguration", "EngineInvocationEnqueuer",
-                        "EngineSyncQueueGateway", "EngineWorkloadMetricsSource",
+                        "EngineAdmissionGateway", "EngineWorkloadMetricsSource",
                         "SchedulerLifecycleAdapter"):
             assert (package + adapter + ".class" in entries) == enabled, (jar, adapter)
+        for adapter in ("EngineSyncQueueGateway", "EngineSyncQueueConfiguration"):
+            assert (package + adapter + ".class" in entries) == with_sync, (jar, adapter)
+        sync_libraries = [name for name in entries if name.startswith("BOOT-INF/lib/sync-queue-")]
+        assert len(sync_libraries) == (2 if with_sync else 0), (jar, sync_libraries)
+        assert not any(name.startswith("BOOT-INF/lib/sync-queue-spi-") for name in entries), jar
         assert package + "ExecutorBackedInvocationEnqueuer.class" in entries, jar
     print(f"{jar} bytes={jar.stat().st_size} scheduler={enabled}", flush=True)
 
@@ -58,7 +81,7 @@ def check_direct_runtime(root):
         except HTTPError as error:
             return error.code, error.read()
 
-    jar = (root / "platform/control-plane/build/libs/app.jar").resolve()
+    jar = (root / "platform/control-plane/app/build/libs/app.jar").resolve()
     with tempfile.TemporaryDirectory() as work, ThreadingHTTPServer(("127.0.0.1", 0), Upstream) as server:
         Thread(target=server.serve_forever, daemon=True).start()
         process = subprocess.Popen([
