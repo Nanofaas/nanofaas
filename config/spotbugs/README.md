@@ -21,3 +21,11 @@ collaborators. Their constructor-field exclusions preserve that shared identity.
 Reservation dispatch/close deliberately use the same pool monitor as admission
 and membership changes; only those two monitor warnings are excluded. The timeout
 is captured under that monitor, and readiness exposes a cancellable copy without exposing the owned future.
+
+The control-plane split changes four exact constructor identities. The registry
+still loads the catalog at construction through FunctionCatalogStorage. The
+completion handler and reactive coordinator still retain the injected Metrics
+instance after switching retry, admission and routing contracts. The sync queue
+controller still retains the supplied WaitEstimator in its new package. These
+four existing findings remain tracked with their new signatures and unchanged
+priorities. No matching rule was widened.
