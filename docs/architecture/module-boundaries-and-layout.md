@@ -1,5 +1,7 @@
 # Module boundaries and repository layout
 
+See the [migration and verification record](control-plane-verification.md) for package changes, commands and test results.
+
 The platform separates host contracts, optional capabilities and shared implementation libraries. Selectable module IDs stay stable across source directory changes.
 
 ## Roles and names
