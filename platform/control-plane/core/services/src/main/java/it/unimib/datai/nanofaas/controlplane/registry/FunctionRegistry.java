@@ -10,15 +10,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import org.springframework.stereotype.Component;
 
-@Component
 public class FunctionRegistry implements FunctionCatalogView {
-    private final FunctionCatalog catalog;
+    private final FunctionCatalogStorage catalog;
     private volatile RegistrySnapshot functions; // NOSONAR: replaced wholesale with an immutable snapshot, never mutated in place
     private final FunctionApplicationState applicationState;
 
-    public FunctionRegistry(FunctionCatalog catalog) {
+    public FunctionRegistry(FunctionCatalogStorage catalog) {
         this.catalog = Objects.requireNonNull(catalog, "catalog");
         Map<String, RegisteredFunction> recovered = immutableByName(catalog.load());
         this.functions = new RegistrySnapshot(recovered, startupPublicView(recovered));

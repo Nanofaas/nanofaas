@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
-public class FunctionCatalog {
+public class FunctionCatalog implements FunctionCatalogStorage {
     private static final Set<PosixFilePermission> DIRECTORY_PERMISSIONS = Set.of(
             PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE, PosixFilePermission.OWNER_EXECUTE);
     private static final Set<PosixFilePermission> FILE_PERMISSIONS = Set.of(
@@ -33,6 +33,7 @@ public class FunctionCatalog {
         this.codec = new FunctionCatalogCodec(objectMapper, validator);
     }
 
+    @Override
     public List<RegisteredFunction> load() {
         if (Files.notExists(path)) {
             return List.of();
@@ -50,6 +51,7 @@ public class FunctionCatalog {
     // monitor (including autoscaler setReplicas ticks). This is the "atomic snapshot before success"
     // durability guarantee; write-behind with a coalesced flush is the upgrade path if throughput
     // becomes the bottleneck.
+    @Override
     public void save(Collection<RegisteredFunction> functions) {
         List<RegisteredFunction> sorted = codec.validateAndSort(functions);
         Path parent = path.toAbsolutePath().getParent();

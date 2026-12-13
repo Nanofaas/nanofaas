@@ -58,6 +58,9 @@ gradle.projectsEvaluated {
     if (edges[':scheduler'] != ([':scheduler-api'] as Set)) {
         failures << ":scheduler must depend only on :scheduler-api, found ${edges[':scheduler']}"
     }
+    if (edges[':core-services'] != ([':common', ':control-plane-api'] as Set)) {
+        failures << ":core-services must depend only on :common and :control-plane-api, found ${edges[':core-services']}"
+    }
     def schedulerDependencies = reached(':execution-runtime').intersect([':scheduler', ':scheduler-api'])
     if (!schedulerDependencies.empty) {
         failures << ":execution-runtime reaches forbidden production projects ${schedulerDependencies}"
@@ -83,7 +86,7 @@ gradle.projectsEvaluated {
             }
         }
         def forbidden = reached(module.path).findAll { dependency ->
-            dependency in [':control-plane', ':execution-runtime', ':scheduler'] ||
+            dependency in [':control-plane', ':core-services', ':execution-runtime', ':scheduler'] ||
                     (dependency.startsWith(':control-plane-modules:') && dependency != module.path) ||
                     (id in backends && dependency == ':control-plane-api')
         }
@@ -95,7 +98,7 @@ gradle.projectsEvaluated {
         }
     }
     [':sdks:java', ':sdks:java-lite'].each { sdk ->
-        def forbidden = reached(sdk).intersect(allowedContractDependencies.keySet())
+        def forbidden = reached(sdk).intersect(allowedContractDependencies.keySet() + ':core-services')
         if (!forbidden.empty) {
             failures << "${sdk} reaches control-plane contracts ${forbidden}"
         }
@@ -109,8 +112,14 @@ gradle.projectsEvaluated {
         }
     }
 }
-tasks.named('test') { dependsOn verifyModuleContracts }
+tasks.named('test') { dependsOn verifyModuleContracts, ':core-services:test' }
 tasks.named('releaseChecks') { dependsOn verifyModuleContracts }
+
+// The published plugin verifies the app and execution runtime. Include the
+// mandatory registry library in server recipe verification as well.
+tasks.matching { it.name == 'verifyRecipeModules' }.configureEach {
+    dependsOn ':core-services:test'
+}
 
 // Plugin 0.1.7 verifies execution-runtime. The extracted engine is a structural
 // library, so require its own test evidence only for server compositions.

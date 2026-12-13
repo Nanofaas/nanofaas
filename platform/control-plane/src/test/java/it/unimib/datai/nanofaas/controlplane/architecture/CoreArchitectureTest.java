@@ -14,6 +14,7 @@ import com.tngtech.archunit.lang.SimpleConditionEvent;
 
 import it.unimib.datai.nanofaas.controlplane.api.FunctionController;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
+import it.unimib.datai.nanofaas.controlplane.registry.FunctionRegistry;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import it.unimib.datai.nanofaas.executionruntimeapi.SchedulerControl;
@@ -141,21 +142,15 @@ class CoreArchitectureTest {
                                                                     + ".execution.ExecutionRecord")))))
                     .as("only the execution package may publish a terminal state");
 
-    // R6: the controlplane namespace belongs to the core and to the mandatory execution runtime,
-    // and to nothing else. Task 9 (issue #208) moved execution ownership (the store, capacity and
-    // input classes) into :execution-runtime under their existing package names, so the two still
-    // share packages and ownership is decided by origin. The contracts no longer live here: the
-    // core's own are in controlplaneapi.., the engine's, offload's and sync-queue's in their
-    // owners' flat packages (R7). An optional module, an SDK, a service or a contract library
-    // claiming a package in this namespace is a violation, which is what this rule exists to catch.
+    // R6: the app, core services and execution runtime share controlplane package names.
+    // Check ownership by the origin of the class. Contract packages have their own owners (R7).
     @ArchTest
     static final ArchRule controlplane_namespace_is_owned_by_core =
             classes()
                     .that().resideInAPackage("it.unimib.datai.nanofaas.controlplane..")
-                    .should(haveSourceIn("the control-plane module or its execution runtime",
-                            CoreArchitectureTest::isCoreSource, CoreArchitectureTest::isRuntimeSource))
-                    .as("classes in the controlplane namespace must live in the control-plane "
-                            + "module or its mandatory execution runtime");
+                    .should(haveSourceIn("the control-plane app, core services or execution runtime",
+                            CoreArchitectureTest::isCoreSource, CoreArchitectureTest::isCoreServicesSource,
+                            CoreArchitectureTest::isRuntimeSource));
 
     /**
      * R7: contracts live in their owners' artifacts. Scheduler contracts retain their
@@ -314,6 +309,10 @@ class CoreArchitectureTest {
 
     static boolean isCoreSource(URI uri) {
         return isFromCodeSource(uri, codeSourceOf(FunctionController.class));
+    }
+
+    static boolean isCoreServicesSource(URI uri) {
+        return isFromCodeSource(uri, codeSourceOf(FunctionRegistry.class));
     }
 
     static boolean isContractSource(URI uri) {

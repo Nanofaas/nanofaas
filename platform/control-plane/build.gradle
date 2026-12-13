@@ -48,6 +48,7 @@ dependencies {
     implementation project(':common')
     implementation project(':logging-runtime')
     api project(':control-plane-api')
+    implementation project(':core-services')
     implementation project(':execution-runtime-api')
     if (withSyncQueue) implementation project(':sync-queue-api')
     implementation project(':deployment-provider-api')
@@ -58,6 +59,7 @@ dependencies {
         testImplementation project(':scheduler')
     }
     testFixturesApi(testFixtures(project(':execution-runtime')))
+    testFixturesApi project(':core-services')
     // RegistryFixtures builds the production FunctionCatalog, which takes an ObjectMapper.
     testFixturesImplementation 'tools.jackson.core:jackson-databind'
     implementation 'com.github.ben-manes.caffeine:caffeine'

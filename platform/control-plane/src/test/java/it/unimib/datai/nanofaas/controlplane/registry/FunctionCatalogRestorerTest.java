@@ -5,6 +5,7 @@ import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionRegistrationLis
 import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
+import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentProperties;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentProviderResolver;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider;
@@ -99,6 +100,36 @@ class FunctionCatalogRestorerTest {
 
         verify(listener).onRegister(argThat(spec -> spec.name().equals("external-fn")));
         verifyNoInteractions(resolver);
+    }
+
+    @Test
+    void registryRestoresGenerationWithoutProvider() {
+        Path persisted = tempDir.resolve("functions.json");
+        FunctionRegistry registry = new FunctionRegistry(RegistryFixtures.catalog(persisted));
+        var resolver = new DeploymentProviderResolver(List.of(), new DeploymentProperties(null));
+        var capacity = new FunctionCapacityRegistry();
+        var registration = new RegistryDefaultsConfiguration().coreCapacityRegistration(capacity);
+        var service = RegistryFixtures.functionService(registry,
+                new FunctionDefaults(1_000, 1, 1, 0), _ -> { }, List.of(registration), resolver);
+        FunctionSpec spec = externalSpec("echo");
+        assertThat(service.register(spec)).isPresent();
+        var retired = capacity.activeGeneration("echo");
+        assertThat(service.remove("echo")).isPresent();
+        RegisteredFunction beforeRestore = service.register(spec).orElseThrow();
+        var current = capacity.activeGeneration("echo");
+        assertThat(current.supersedes(retired)).isTrue();
+
+        FunctionRegistry restored = new FunctionRegistry(RegistryFixtures.catalog(persisted));
+        try (var restorer = RegistryFixtures.restorer(restored, resolver, List.of(registration))) {
+            restorer.run(new DefaultApplicationArguments());
+        }
+
+        assertThat(restored.getRegistered("echo")).contains(beforeRestore);
+        assertThat(capacity.activeGeneration("echo")).isEqualTo(current);
+        assertThat(capacity.setReplicaDispatchPaused(retired, true)).isFalse();
+        var lease = capacity.tryAcquireLease(current, () -> { });
+        assertThat(lease).isNotNull();
+        lease.release();
     }
 
     @Test
