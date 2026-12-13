@@ -17,6 +17,39 @@
     "controlPlane": {
       "type": "object",
       "properties": {
+        "runtime": {
+          "type": "string",
+          "enum": ["java", "rust"],
+          "default": "java"
+        },
+        "modules": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*(@.+)?$"
+          }
+        },
+        "moduleCapabilities": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "p2pDiscovery": {
+                "type": "boolean"
+              },
+              "schedulerStrategies": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        },
         "p2p": {
           "type": "object",
           "additionalProperties": false,

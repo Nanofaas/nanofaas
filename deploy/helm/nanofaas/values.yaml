@@ -5,6 +5,11 @@ namespace:
   name: nanofaas
 
 controlPlane:
+  runtime: java
+  # Rust requires the artifact's effective module identities. The core value is [].
+  # modules: []
+  # The values generator populates this map for selected external modules.
+  moduleCapabilities: {}
   # Retry timing override example (global startup settings):
   # extraEnv:
   #   - name: NANOFAAS_RETRY_INITIAL_BACKOFF
@@ -35,14 +40,16 @@ controlPlane:
     storageClass: ""
     existingClaim: ""
   image:
-    repository: ghcr.io/miciav/nanofaas/control-plane
-    tag: v0.24.0
+    # Java defaults to ghcr.io/miciav/nanofaas/control-plane at v<Chart.AppVersion>.
+    # For Rust, set both fields explicitly.
+    repository: ""
+    tag: ""
     pullPolicy: IfNotPresent
   service:
     name: control-plane
     type: ClusterIP
-    # These are both the Service ports and Spring's listening ports. Do not set
-    # SERVER_PORT or MANAGEMENT_SERVER_PORT in extraEnv; the chart owns them.
+    # These configure both the Service and the selected runtime's listeners.
+    # The chart owns SERVER_PORT and MANAGEMENT_SERVER_PORT.
     ports:
       http: 8080
       actuator: 8081
