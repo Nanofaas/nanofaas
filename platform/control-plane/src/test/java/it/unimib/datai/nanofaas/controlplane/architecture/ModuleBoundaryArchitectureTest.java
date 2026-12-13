@@ -54,9 +54,12 @@ class ModuleBoundaryArchitectureTest {
                 .importPackages(ROOT);
         for (String marker : Set.of(ROOT + "controlplane.api.FunctionController",
                 ROOT + "controlplaneapi.registry.FunctionCatalogView",
-                ROOT + "controlplane.execution.ExecutionRecord",
-                ROOT + "scheduler.SchedulerEngine")) {
+                ROOT + "controlplane.execution.ExecutionRecord")) {
             assertThat(production.contain(marker)).as("mandatory artifact marker %s", marker).isTrue();
+        }
+        if (Boolean.getBoolean("nanofaas.includeQueueScheduler")) {
+            assertThat(production.contain(ROOT + "scheduler.SchedulerEngine")).isTrue();
+            assertThat(production.contain(ROOT + "controlplane.service.SchedulerConfiguration")).isTrue();
         }
         String selection = System.getProperty("nanofaas.selectedControlPlaneModules");
         Set<String> selected = selection == null
@@ -87,7 +90,10 @@ class ModuleBoundaryArchitectureTest {
                     var source = target.getSource().map(Source::getUri).orElse(null);
                     boolean implementation = CoreArchitectureTest.isCoreSource(source)
                             || CoreArchitectureTest.isRuntimeSource(source)
-                            || CoreArchitectureTest.isSchedulerSource(source);
+                            || CoreArchitectureTest.isSchedulerSource(source)
+                            // Direct builds compile the adapters with the test fixtures.
+                            // The implementation package remains off-limits to modules.
+                            || target.getPackageName().equals(ROOT + "controlplane.service");
                     boolean unresolved = source == null && (target.getName().startsWith(ROOT + "controlplane.")
                             || target.getName().startsWith(ROOT + "execution.")
                             || target.getName().startsWith(ROOT + "scheduler."));

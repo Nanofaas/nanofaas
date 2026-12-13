@@ -234,5 +234,25 @@ apply from: rootProject.file('gradle/dead-code-public.gradle')
 
 // Some function Dockerfiles use a standalone settings file without the control plane.
 if (findProject(':control-plane') != null) {
+    // The settings plugin has already resolved the selected sources. External
+    // project names have an origin suffix, even for forks of official modules.
+    def strategies = gradle.ext.nanofaasSelectedControlPlaneModules.collect { name ->
+        def module = project(":control-plane-modules:${name}")
+        def capability = module.file('scheduler.properties')
+        if (!capability.isFile()) {
+            if (module.name in ['async-queue', 'sync-queue']) {
+                throw new GradleException("Missing ${capability}")
+            }
+            return module.name.contains('--') // preserve legacy external strategies
+        }
+        def declaration = new Properties()
+        capability.withInputStream { declaration.load(it) }
+        if (declaration.keySet() != (['providesStrategy'] as Set) ||
+                !(declaration.providesStrategy in ['true', 'false'])) {
+            throw new GradleException("${capability} must declare providesStrategy=true or false")
+        }
+        return declaration.providesStrategy == 'true'
+    }
+    ext.includeQueueScheduler = strategies.contains(true)
     apply from: rootProject.file('gradle/module-contracts.gradle')
 }

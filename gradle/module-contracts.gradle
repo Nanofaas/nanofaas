@@ -118,6 +118,9 @@ tasks.named('releaseChecks') { dependsOn verifyModuleContracts }
 // Plugin 0.1.7 verifies execution-runtime. The extracted engine is a structural
 // library, so require its own test evidence only for server compositions.
 tasks.matching { it.name == 'verifyRecipeModules' }.configureEach {
+    if (!rootProject.ext.includeQueueScheduler) {
+        return
+    }
     def scheduler = project(':scheduler')
     def schedulerTest = scheduler.tasks.named('test', Test).get()
     def passedSuites = java.util.concurrent.ConcurrentHashMap.newKeySet()

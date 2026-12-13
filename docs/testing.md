@@ -37,7 +37,14 @@ Use `--only`, `--from`, and `--until` to isolate tasks. Use `--keep` only when i
 ## Java recipe verification
 
 Run `./gradlew -Precipe=recipes/cli-admin.yaml verifyRecipeModules` to verify
-server recipe evidence. Gradle requires a successful test case from every
+server recipe evidence. The server includes the scheduler library and its five
+adapters only when a selected module can supply a strategy. A selected external
+module can declare `providesStrategy=true` or `providesStrategy=false` in
+`scheduler.properties` beside `module.properties`. Older external modules
+without the file retain the engine. Disabling a queue at runtime leaves the
+compiled product unchanged.
+
+For products with the engine, Gradle requires a successful test case from every
 scheduler suite included in the recipe's test source set during that invocation.
 It checks that the pending-work and architecture suites are present. The
 conformance, model and switch-race suites are also required when both internal
@@ -49,6 +56,9 @@ as a separate invocation. Server verification rejects method, class and file
 filters on the scheduler task. `assembleRecipeCli` runs the CLI verification
 path independently. Run `python3 scripts/verify-java-selection.py queues` to
 exercise full assembly and the scheduler verification failure cases.
+The `core` case inspects the bootJar and starts it against a local HTTP stub
+to verify direct retries and rejection of enqueue requests. The `fork` case
+switches strategy declarations without cleaning between builds.
 
 ## Unused Java code before pushing
 

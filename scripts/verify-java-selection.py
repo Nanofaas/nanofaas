@@ -7,6 +7,8 @@ import subprocess
 import tempfile
 from xml.etree import ElementTree
 
+from scheduler_artifact import check_direct_runtime, check_scheduler_artifact
+
 ROOT = Path(__file__).resolve().parents[1]
 CASES = {
     "core": [],
@@ -166,7 +168,14 @@ def verify(case, root, flags):
     write(root / "selection.yaml", json.dumps(recipe))
     gradle = ["./gradlew", *flags, "-Precipe=selection.yaml"]
     subprocess.run([*gradle, "assembleRecipe"], cwd=root, check=True)
-    check_scheduler_suites(root, selected)
+    with_engine = case == "fork" or bool({"async-queue", "sync-queue"} & set(selected))
+    check_scheduler_artifact(root, with_engine)
+    if with_engine:
+        check_scheduler_suites(root, selected)
+    else:
+        assert not (root / "platform/core/scheduler/build/test-results/test").exists()
+    if case == "core":
+        check_direct_runtime(root)
     report = json.loads((root / "build/recipes" / recipe["name"] / "distribution.json").read_text())
     assert report["requestedModules"] == report["effectiveModules"] == report["modules"]
     assert len(report["modules"]) == len(modules)
@@ -183,6 +192,19 @@ def verify(case, root, flags):
         skipped = subprocess.run([*gradle, "assembleRecipeCli", "-x", ":nanofaas-cli:test"],
                                  cwd=root, text=True, capture_output=True)
         assert skipped.returncode and "no successful module-owned tests executed" in skipped.stderr, skipped.stdout + skipped.stderr
+        # Legacy external modules keep the engine. A declaration on each
+        # selected origin permits omission. Switch twice without cleaning.
+        for module in modules:
+            write(root / module["path"] / "scheduler.properties", "providesStrategy=false\n")
+        subprocess.run([*gradle, ":control-plane:bootJar"], cwd=root, check=True)
+        check_scheduler_artifact(root, False)
+        capability = root / modules[0]["path"] / "scheduler.properties"
+        write(capability, "providesStrategy=invalid\n")
+        invalid = subprocess.run([*gradle, "help"], cwd=root, text=True, capture_output=True)
+        assert invalid.returncode and "providesStrategy" in invalid.stderr, invalid.stderr
+        write(capability, "providesStrategy=true\n")
+        subprocess.run([*gradle, ":control-plane:bootJar"], cwd=root, check=True)
+        check_scheduler_artifact(root, True)
         # A previous successful run cannot authorize another assembly after tests disappear.
         tests = root / "external/redis-queue/api/src/test"
         tests.rename(tests.with_name("disabled"))
