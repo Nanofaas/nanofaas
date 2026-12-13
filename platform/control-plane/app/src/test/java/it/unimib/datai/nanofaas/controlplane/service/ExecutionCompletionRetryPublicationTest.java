@@ -34,6 +34,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -42,6 +43,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -124,7 +126,13 @@ class ExecutionCompletionRetryPublicationTest {
         capacity.register("fn", 1);
         var task = new InvocationTask("race", "fn", SPEC, new InvocationRequest("payload", null),
                 null, null, Instant.now(), 1, InvocationKind.ASYNC);
-        var record = ExecutionFixtures.record(task.executionId(), task, capacity);
+        var retryInput = new AtomicReference<InvocationTask>();
+        var record = spy(ExecutionFixtures.record(task.executionId(), task, capacity));
+        doAnswer(call -> {
+            InvocationTask prepared = spy((InvocationTask) call.callRealMethod());
+            retryInput.set(prepared);
+            return prepared;
+        }).when(record).prepareForQueue();
         store.put(record);
         var strategy = mock(SchedulingStrategy.class);
         when(strategy.id()).thenReturn("test");
@@ -173,6 +181,7 @@ class ExecutionCompletionRetryPublicationTest {
             verify(dispatch, never()).submit(any());
             verify(router).dispatchLocal(any());
             assertThat(ownership.releases()).isEqualTo(1);
+            verify(retryInput.get()).releaseQueuedInput();
             assertThat(record.completion().join()).isEqualTo(callback);
         }
     }
