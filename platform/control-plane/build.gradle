@@ -34,6 +34,7 @@ dependencies {
     implementation project(':deployment-provider-api')
     implementation project(':forecasting-spi')
     implementation project(':execution-runtime')
+    implementation project(':scheduler')
     testFixturesApi(testFixtures(project(':execution-runtime')))
     // RegistryFixtures builds the production FunctionCatalog, which takes an ObjectMapper.
     testFixturesImplementation 'tools.jackson.core:jackson-databind'

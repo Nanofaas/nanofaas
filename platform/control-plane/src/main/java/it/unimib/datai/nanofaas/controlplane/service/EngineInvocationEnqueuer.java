@@ -7,8 +7,8 @@ import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingTicket;
 import it.unimib.datai.nanofaas.executionruntimeapi.TicketId;
-import it.unimib.datai.nanofaas.execution.PendingEntry;
-import it.unimib.datai.nanofaas.execution.SchedulerEngine;
+import it.unimib.datai.nanofaas.scheduler.PendingEntry;
+import it.unimib.datai.nanofaas.scheduler.SchedulerEngine;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
 

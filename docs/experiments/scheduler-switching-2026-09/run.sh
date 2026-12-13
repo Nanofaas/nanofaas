@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs the scheduler-switch benchmark harness against :execution-runtime's test classpath
+# Runs the scheduler-switch benchmark harness against :scheduler's test classpath
 # (issue #208, Task 12c).
 #
 #   ./run.sh [--label=NAME] [--harness options...]
@@ -9,7 +9,7 @@
 #   ./run.sh --label=full
 #
 # The classpath is asked of Gradle once and cached: resolving it on every run costs more than the
-# benchmark itself. Delete .classpath-execution-runtime to regenerate.
+# benchmark itself. Delete .classpath-scheduler to regenerate.
 #
 # Gradle's daemon is stopped before the measured JVM starts. Nothing of Gradle's — and nothing
 # else CPU-bound — may be running while a sample is being taken: for a latency, CPU or post-GC
@@ -18,7 +18,7 @@ set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../../.." && pwd)
-CP_CACHE="$HERE/.classpath-execution-runtime"
+CP_CACHE="$HERE/.classpath-scheduler"
 
 # The cache holds the implementer machine's absolute paths, so a cache committed to the repository
 # is a cache that cannot be right on another host. It is validated on every run rather than trusted:
@@ -26,8 +26,8 @@ CP_CACHE="$HERE/.classpath-execution-runtime"
 cache_is_valid() {
     [ -s "$CP_CACHE" ] || return 1
     # The compiled output of this module must be there...
-    grep -q 'execution-runtime/build/classes/java/main' "$CP_CACHE" || return 1
-    grep -q 'execution-runtime/build/classes/java/test' "$CP_CACHE" || return 1
+    grep -q 'scheduler/build/classes/java/main' "$CP_CACHE" || return 1
+    grep -q 'scheduler/build/classes/java/test' "$CP_CACHE" || return 1
     # ...and every jar it names must exist. Resource directories are deliberately not required:
     # Gradle emits one whether or not a module has resources, when it does.
     local entry
@@ -41,7 +41,7 @@ cache_is_valid() {
 
 if ! cache_is_valid; then
     echo "[run] classpath cache is absent, incomplete or built for another host: re-resolving" >&2
-    (cd "$ROOT" && ./gradlew -q :execution-runtime:printTestClasspath) > "$CP_CACHE"
+    (cd "$ROOT" && ./gradlew -q :scheduler:printTestClasspath) > "$CP_CACHE"
     cache_is_valid || { echo "[run] resolved classpath still fails validation" >&2; exit 1; }
 fi
 

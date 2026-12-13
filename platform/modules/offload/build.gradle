@@ -28,6 +28,7 @@ dependencies {
 
     testImplementation project(':control-plane')
     testImplementation project(':execution-runtime')
+    testImplementation project(':scheduler')
     testImplementation(testFixtures(project(':control-plane')))
     testImplementation project(':container-deployment-runtime')
     if (p2pDiscoveryProject != null) testImplementation p2pDiscoveryProject

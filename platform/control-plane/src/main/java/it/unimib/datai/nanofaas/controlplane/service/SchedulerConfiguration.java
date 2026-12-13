@@ -14,11 +14,11 @@ import it.unimib.datai.nanofaas.executionruntimeapi.SchedulerControl;
 import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
 import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingTicket;
 import it.unimib.datai.nanofaas.controlplane.service.EngineInvocationEnqueuer.AdmissionProfile;
-import it.unimib.datai.nanofaas.execution.EngineDispatch;
-import it.unimib.datai.nanofaas.execution.EngineReadiness;
-import it.unimib.datai.nanofaas.execution.PendingWorkStore;
-import it.unimib.datai.nanofaas.execution.SchedulerEngine;
-import it.unimib.datai.nanofaas.execution.StrategyRegistry;
+import it.unimib.datai.nanofaas.scheduler.EngineDispatch;
+import it.unimib.datai.nanofaas.scheduler.EngineReadiness;
+import it.unimib.datai.nanofaas.scheduler.PendingWorkStore;
+import it.unimib.datai.nanofaas.scheduler.SchedulerEngine;
+import it.unimib.datai.nanofaas.scheduler.StrategyRegistry;
 import it.unimib.datai.nanofaas.execution.admission.SyncQueueAdmissionController;
 import it.unimib.datai.nanofaas.execution.admission.WaitEstimator;
 import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueAdmissionMetrics;
@@ -81,7 +81,7 @@ public class SchedulerConfiguration {
     /**
      * A generous engine-wide safety net for profiles where no single global admission cap ever
      * existed (async-only and both-modules default to {@link AdmissionProfile#FUNCTION_QUEUE},
-     * which previously had only PER-FUNCTION caps — see {@link SchedulerEngine#enqueue(it.unimib.datai.nanofaas.execution.PendingEntry, int)}). When the
+     * which previously had only PER-FUNCTION caps — see {@link SchedulerEngine#enqueue(it.unimib.datai.nanofaas.scheduler.PendingEntry, int)}). When the
      * active profile is {@link AdmissionProfile#SYNC_QUEUE} this is overridden by the sync
      * module's own {@code sync-queue.max-depth}, preserving that cap exactly.
      *

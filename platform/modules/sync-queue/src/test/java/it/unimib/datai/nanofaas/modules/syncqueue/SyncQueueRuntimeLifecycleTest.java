@@ -25,7 +25,7 @@ import it.unimib.datai.nanofaas.controlplaneapi.scheduler.InvocationDispatch;
 import it.unimib.datai.nanofaas.controlplane.service.Metrics;
 import it.unimib.datai.nanofaas.controlplane.service.SchedulerConfiguration;
 import it.unimib.datai.nanofaas.controlplane.service.SchedulerLifecycleAdapter;
-import it.unimib.datai.nanofaas.execution.SchedulerEngine;
+import it.unimib.datai.nanofaas.scheduler.SchedulerEngine;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

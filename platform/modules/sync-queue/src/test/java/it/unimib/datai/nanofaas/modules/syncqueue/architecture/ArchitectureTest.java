@@ -50,11 +50,11 @@ class ArchitectureTest {
     private static final String ENQUEUER = ROOT + "controlplane.service.EngineInvocationEnqueuer";
     private static final Set<String> COMPOSITION_TARGETS = Set.of(
             ROOT + "controlplane.service.EngineSyncQueueGateway", ENQUEUER, ENQUEUER + "$AdmissionProfile",
-            ROOT + "execution.SchedulerEngine", ROOT + "execution.PendingWorkStore",
+            ROOT + "scheduler.SchedulerEngine", ROOT + "scheduler.PendingWorkStore",
             ROOT + "execution.admission.SyncQueueAdmissionController", ROOT + "execution.admission.WaitEstimator");
     private static final Pattern CORE_IMPLEMENTATION = Pattern.compile(
             "it\\.unimib\\.datai\\.nanofaas\\."
-                    + "(execution\\..*|controlplane\\.execution\\..*"
+                    + "(execution\\..*|scheduler\\..*|controlplane\\.execution\\..*"
                     + "|controlplane\\.service\\.(Metrics|InvocationService|ReactiveInvocationCoordinator"
                     + "|ExecutionCompletionHandler|RateLimiter|EngineInvocationEnqueuer(?:\\$.*)?|EngineSyncQueueGateway"
                     + "|SchedulerConfiguration|SchedulerLifecycleAdapter)"

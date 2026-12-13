@@ -7,9 +7,10 @@ questo capitolo. Un tempo il modulo possedeva le code, il ciclo di scheduling e
 il contatore delle richieste in volo, e per questo era anche l'unica sorgente di
 osservazione dello stato delle code. Oggi non possiede pi\`u nulla di tutto ci\`o:
 fornisce una \emph{politica} di selezione, \code{per-function}, e un'implementazione
-del punto di estensione con cui il nucleo accetta lavoro asincrono. Il ciclo, lo
-stato pendente e i limiti di concorrenza stanno in un progetto separato,
-\code{platform/modules/execution-runtime}, condiviso con \code{sync-queue}
+del punto di estensione con cui il nucleo accetta lavoro asincrono. Il ciclo e lo
+stato pendente appartengono a \code{platform/core/scheduler}. Il registro
+della capacit\`a resta in \code{platform/core/execution-runtime}. Entrambe
+le librerie sono condivise con \code{sync-queue}
 (\cref{cap:10-sync-queue}).
 
 Il modulo \`e ridotto a poche decine di righe di configurazione pi\`u la classe
@@ -79,8 +80,7 @@ indice nuovo e travasarvi i ticket, senza toccare lo stato delle esecuzioni.
 
 \section{Il motore}
 
-\code{SchedulerEngine} (1112 righe, in \code{execution-runtime}; il nucleo lo
-compone e lo avvia) \`e l'unico ciclo.
+\code{SchedulerEngine} (in \code{scheduler}) \`e l'unico ciclo.
 Possiede lo stato del lavoro pendente (\code{PendingWorkStore}), l'indice attivo e
 la sequenza di risveglio. Un solo thread di lavoro esegue \code{tick()} in un ciclo
 e si parcheggia sul monitor del motore fra un passaggio e l'altro; tutte le

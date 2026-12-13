@@ -160,7 +160,7 @@ noClasses().that().resideInAPackage("..controlplane..")
   file di classe sotto \code{platform/control-plane/}, oppure sotto le due
   librerie obbligatorie che ne sono state estratte con gli stessi nomi:
   \code{platform/control-plane/api/} (i contratti contro cui compilano i
-  moduli) e \code{platform/modules/execution-runtime/} (lo store, la capacit\`a e
+  moduli) e \code{platform/core/execution-runtime/} (lo store, la capacit\`a e
   l'input).
 
   \item[\textbf{La politica di scheduling dipende solo dall'SPI.}] Una
@@ -232,10 +232,10 @@ attiva. \code{RuntimeArchitectureTest} ne fissa l'indipendenza: nessuna
 dipendenza da Spring, da Fabric8 o da qualunque modulo opzionale, cos\`i che un
 deployment minimo possa compilare ed eseguire senza di essi e che la direzione
 delle dipendenze non possa invertirsi verso il control plane da cui \`e stata
-estratta. L'eccezione \`e \emph{nominata}: tre classi di test, che eseguono la
-stessa suite di conformit\`a, di modello e di gara contro entrambe le
-strategie reali, sono le sole esentate; un test futuro che importi una classe
-di un modulo continua a fallire.
+estratta. Le prove di conformit\`a, di modello e di concorrenza si trovano
+nella libreria \code{scheduler} e usano le strategie reali quando entrambe le code
+sono selezionate. \code{SchedulerArchitectureTest} verifica l'origine delle classi
+del motore e le dipendenze del codice di produzione.
 
 \subsection{La regola dei moduli}
 

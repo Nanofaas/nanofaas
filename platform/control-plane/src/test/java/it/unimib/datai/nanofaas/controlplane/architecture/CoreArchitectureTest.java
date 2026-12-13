@@ -16,6 +16,7 @@ import it.unimib.datai.nanofaas.controlplane.api.FunctionController;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView;
 import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
+import it.unimib.datai.nanofaas.scheduler.SchedulerEngine;
 import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
 import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueGateway;
 
@@ -82,7 +83,7 @@ class CoreArchitectureTest {
             noClasses().that().resideInAPackage("..controlplane.json..")
                     .should().dependOnClassesThat().resideInAnyPackage(
                             "..controlplane.api..", "..controlplane.registry..",
-                            "..controlplane.service..", "..nanofaas.execution..");
+                            "..controlplane.service..", "..nanofaas.execution..", "..nanofaas.scheduler..");
 
     @ArchTest
     static final ArchRule catalog_codec_does_not_depend_on_storage_or_orchestration =
@@ -207,7 +208,7 @@ class CoreArchitectureTest {
      * is allowed.
      *
      * <p>What this forbids in particular: the engine and its mutable store
-     * ({@code ..controlplane.execution}, {@code it.unimib.datai.nanofaas.execution}), which would
+     * ({@code ..controlplane.execution}, {@code it.unimib.datai.nanofaas.execution}, {@code it.unimib.datai.nanofaas.scheduler}), which would
      * be a cycle the moment the engine switched strategies, and Spring, which would mean a
      * strategy registered by annotation scanning or reflection instead of being handed to
      * {@code StrategyRegistry}'s constructor.
@@ -286,6 +287,10 @@ class CoreArchitectureTest {
 
     static boolean isContractSource(URI uri) {
         return isFromCodeSource(uri, codeSourceOf(FunctionCatalogView.class));
+    }
+
+    static boolean isSchedulerSource(URI uri) {
+        return isFromCodeSource(uri, codeSourceOf(SchedulerEngine.class));
     }
 
     static boolean isRuntimeSource(URI uri) {

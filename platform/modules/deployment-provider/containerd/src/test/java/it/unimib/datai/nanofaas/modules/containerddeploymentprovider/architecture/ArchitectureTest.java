@@ -27,6 +27,7 @@ class ArchitectureTest {
     static final ArchRule does_not_depend_on_core_implementations =
             noClasses()
                     .should().dependOnClassesThat()
-                    .resideInAnyPackage("it.unimib.datai.nanofaas.controlplane..", "it.unimib.datai.nanofaas.execution..")
+                    .resideInAnyPackage("it.unimib.datai.nanofaas.controlplane..", "it.unimib.datai.nanofaas.execution..",
+                            "it.unimib.datai.nanofaas.scheduler..")
                     .as("a module consumes contracts and ports, never core implementations");
 }

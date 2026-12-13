@@ -196,25 +196,25 @@
 }
 
 # SchedulerEngineQueueSnapshotTest checks pending/claimed/submitting/delayed and per-generation quotas.
--keep,includedescriptorclasses class it.unimib.datai.nanofaas.execution.EngineQueueSnapshot {
+-keep,includedescriptorclasses class it.unimib.datai.nanofaas.scheduler.EngineQueueSnapshot {
     public <init>(int,int,int,int,java.util.Map);
 }
 
 # Callers/contract: PendingWorkStoreTest.java:163.
--keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.execution.PendingWorkStore {
+-keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.scheduler.PendingWorkStore {
     public int claimedCount();
     public int submittingCount();
 }
 
 # Callers/contract: EngineWorkloadMetricsTest.java:52, RetryBackoffIntegrationTest.java:54.
--keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.execution.SchedulerEngine {
-    public it.unimib.datai.nanofaas.execution.EngineQueueSnapshot snapshotQueues();
+-keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.scheduler.SchedulerEngine {
+    public it.unimib.datai.nanofaas.scheduler.EngineQueueSnapshot snapshotQueues();
     public void tick();
 }
 
 # Callers/contract: SchedulerEngineSwitchTest.java:198.
--keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.execution.SchedulerSwitchException {
-    public it.unimib.datai.nanofaas.execution.SchedulerSwitchException$Reason reason();
+-keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.scheduler.SchedulerSwitchException {
+    public it.unimib.datai.nanofaas.scheduler.SchedulerSwitchException$Reason reason();
 }
 
 # Callers/contract: WaitEstimatorTest.java:52, WaitEstimatorRetentionTest.java:199, WaitEstimatorRetentionTest.java:169, WaitEstimatorRetentionTest.java:34.
@@ -561,7 +561,7 @@
     private static final int UNPROCESSABLE;
 }
 
--keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.execution.SchedulerEngine {
+-keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.scheduler.SchedulerEngine {
     private static final java.lang.String FUNCTION_NAME_REQUIRED;
     static final long EMPTY_QUEUE_AWAIT_MS;
     static final long CAPACITY_BLOCKED_AWAIT_MS;
@@ -829,7 +829,7 @@
 }
 
 # Java serialization uses serialVersionUID implicitly.
--keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.execution.SchedulerSwitchException {
+-keepclassmembers,includedescriptorclasses class it.unimib.datai.nanofaas.scheduler.SchedulerSwitchException {
     private static final long serialVersionUID;
 }
 

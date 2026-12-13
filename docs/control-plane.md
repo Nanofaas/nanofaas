@@ -59,10 +59,10 @@ The settings plugin `io.github.nanofaas.build` discovers
 the Gradle projects under `platform/modules` that carry a `module.properties`
 descriptor, at any depth, and validates selection before any task runs. A module
 is selected by its descriptor ID, not by its directory: the Kubernetes backend in
-`platform/modules/deployment-provider/k8s` is `k8s-deployment-provider`. Projects
-without a descriptor (`execution-runtime`, `deployment-provider/container-runtime`
-and the `api/` contract projects) are structural: `settings.gradle` includes them
-and they are never selected.
+`platform/modules/deployment-provider/k8s` is `k8s-deployment-provider`. The structural
+projects in `platform/core` include the execution runtime, its API and the
+scheduler. Gradle also includes the shared container runtime and the
+selected components' API projects. These have no selectable descriptor.
 
 ### What a module compiles against
 

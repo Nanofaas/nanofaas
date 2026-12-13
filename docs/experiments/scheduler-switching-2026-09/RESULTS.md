@@ -11,7 +11,7 @@ figure can be re-derived. Nothing here is asserted from memory: every number tra
 preserved strategies** (`PerFunctionSchedulingStrategy`, `SharedQueueSchedulingStrategy`) against a
 real `FunctionCapacityRegistry` and a real `PendingWorkStore`. No production code is involved and
 none was changed: the harness is standalone, compiled against the classpath
-`:execution-runtime:printTestClasspath` prints, and is not a test.
+`:scheduler:printTestClasspath` prints, and is not a test.
 
 Four decisions in the harness are what make the numbers mean anything, and each is the spec's own
 requirement rather than a preference:
@@ -104,8 +104,7 @@ python3 summarize.py raw/steady.jsonl   # the corrected-protocol tables below
 python3 summarize.py raw/full.jsonl     # the round-1 tables, and the mechanism rows
 ```
 
-`run.sh` resolves the classpath once through `:execution-runtime:printTestClasspath` (Gradle task
-added by this task, matching the three that already exist in sibling modules), compiles the
+`run.sh` resolves the classpath once through `:scheduler:printTestClasspath` and compiles the
 harness, stops Gradle's daemon, and runs the JVM with a fixed pre-touched 1 GiB heap so the arms
 share one heap. The harness reads `budgets.json` itself rather than being told the thresholds, and
 echoes what it read into the `header` line of its output — so a result cannot be compared against

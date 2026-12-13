@@ -56,6 +56,12 @@ gradle.projectsEvaluated {
         }
         visited
     }
+    if (edges[':scheduler'] != ([':execution-runtime-api'] as Set)) {
+        failures << ":scheduler must depend only on :execution-runtime-api, found ${edges[':scheduler']}"
+    }
+    if (reached(':execution-runtime').contains(':scheduler')) {
+        failures << ':execution-runtime must not depend on :scheduler'
+    }
     shared.keySet().each { contract ->
         ownerByContract[contract] = contract.substring(1, contract.size() - '-spi'.size())
     }
@@ -80,7 +86,7 @@ gradle.projectsEvaluated {
             }
         }
         def forbidden = reached(module.path).findAll { dependency ->
-            dependency in [':control-plane', ':execution-runtime'] ||
+            dependency in [':control-plane', ':execution-runtime', ':scheduler'] ||
                     (dependency.startsWith(':control-plane-modules:') && dependency != module.path) ||
                     (id in backends && dependency == ':control-plane-api')
         }
@@ -108,3 +114,24 @@ gradle.projectsEvaluated {
 }
 tasks.named('test') { dependsOn verifyModuleContracts }
 tasks.named('releaseChecks') { dependsOn verifyModuleContracts }
+
+// Plugin 0.1.7 verifies execution-runtime. The extracted engine is a structural
+// library, so require its own test evidence only for server compositions.
+tasks.matching { it.name == 'verifyRecipeModules' }.configureEach {
+    def schedulerTest = project(':scheduler').tasks.named('test', Test).get()
+    def passed = new java.util.concurrent.atomic.AtomicBoolean()
+    schedulerTest.outputs.upToDateWhen { false }
+    schedulerTest.outputs.doNotCacheIf('Recipe verification requires test execution') { true }
+    schedulerTest.afterTest { descriptor, result ->
+        if (descriptor.className == 'it.unimib.datai.nanofaas.scheduler.PendingWorkStoreTest' &&
+                result.resultType == TestResult.ResultType.SUCCESS) {
+            passed.set(true)
+        }
+    }
+    dependsOn schedulerTest
+    doLast {
+        if (!passed.get()) {
+            throw new GradleException(':scheduler:test — no successful PendingWorkStoreTest cases')
+        }
+    }
+}

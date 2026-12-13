@@ -20,6 +20,7 @@ dependencies {
 
     testImplementation project(':control-plane')
     testImplementation project(':execution-runtime')
+    testImplementation project(':scheduler')
     testImplementation(testFixtures(project(':control-plane')))
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-webflux'

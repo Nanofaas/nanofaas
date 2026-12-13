@@ -3,7 +3,7 @@ package it.unimib.datai.nanofaas.modules.offload.oneshot.routing;
 import it.unimib.datai.nanofaas.controlplane.ControlPlaneApplication;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
-import it.unimib.datai.nanofaas.execution.PendingWorkStore;
+import it.unimib.datai.nanofaas.scheduler.PendingWorkStore;
 import it.unimib.datai.nanofaas.modules.offload.DefaultOffloadGateway;
 import it.unimib.datai.nanofaas.modules.offload.oneshot.actuation.*;
 import okhttp3.mockwebserver.*;
