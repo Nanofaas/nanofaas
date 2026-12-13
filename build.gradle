@@ -19,7 +19,7 @@ if (containerdMavenRepository == null) {
 
 allprojects {
     group = 'it.unimib.datai.nanofaas'
-    version = '0.24.0'
+    version = providers.gradleProperty('nanofaasCoreVersion').get()
 
     repositories {
         mavenCentral()

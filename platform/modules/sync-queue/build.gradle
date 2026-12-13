@@ -14,7 +14,7 @@ dependencies {
     implementation project(':control-plane-api')
     implementation project(':execution-runtime-api')
     implementation project(':sync-queue-api')
-    implementation project(':runtime-config-api')
+    implementation project(':runtime-config-spi')
     implementation 'org.springframework.boot:spring-boot-starter'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
 
@@ -23,11 +23,17 @@ dependencies {
     testImplementation(testFixtures(project(':control-plane')))
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-webflux'
-    testImplementation project(':control-plane-modules:runtime-config')
+    def runtimeConfigProject = findProject(':control-plane-modules:runtime-config')
+    if (runtimeConfigProject != null) testImplementation runtimeConfigProject
     testImplementation 'com.tngtech.archunit:archunit-junit5:1.5.1'
     testImplementation 'org.awaitility:awaitility:4.4.0'
     testImplementation 'io.micrometer:micrometer-registry-prometheus'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+if (findProject(':control-plane-modules:runtime-config') == null) {
+    sourceSets.test.java.exclude('**/SyncQueueRuntimeConfigAutoConfigurationTest.java')
+    logger.lifecycle('Skipping :sync-queue SyncQueueRuntimeConfigAutoConfigurationTest: :control-plane-modules:runtime-config is not selected.')
 }
 
 // Vedi il gemello in platform/control-plane/build.gradle: classpath per i banchi

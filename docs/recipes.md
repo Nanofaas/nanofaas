@@ -33,6 +33,89 @@ A recipe never starts the control plane, registers functions, or deploys anythin
 Catalog, preview and build use the same resolver, so the preview shows exactly what the
 build uses.
 
+## Verify a Java selection
+
+The new verification tasks and external module sources require the
+[coordinated plugin revision](https://github.com/Nanofaas/nanofaas-gradle-plugin/tree/9ce417e30d9611bbe2e63ebb321080dc6a724d75).
+Until a release includes it, use the same composite build as the
+[composition CI](../.github/workflows/selected-java-modules.yml). The default
+Portal version 0.1.6 retains the earlier repository-wide discovery behavior.
+
+```bash
+git clone https://github.com/Nanofaas/nanofaas-gradle-plugin.git ../nanofaas-gradle-plugin
+git -C ../nanofaas-gradle-plugin checkout --detach 9ce417e30d9611bbe2e63ebb321080dc6a724d75
+export ORG_GRADLE_PROJECT_nanofaasGradlePluginDir="$(cd ../nanofaas-gradle-plugin && pwd)"
+./gradlew verifyRecipeModules -Precipe=recipes/cli-admin.yaml
+python3 scripts/verify-java-selection.py fork
+```
+
+With this revision, `-Precipe` selects exactly the listed modules. Each official
+ID is resolved directly under `platform/modules`, including the nested
+`deployment-provider/{container,containerd,k8s}` projects. Missing or invalid
+unselected modules do not affect a recipe. A plain repository build still
+validates the full inventory.
+
+Each selectable module owns the following files and source sets.
+
+| Location | Purpose |
+| --- | --- |
+| `module.properties`, `build.gradle`, `src/main/java`, `src/test/java` | Composition rules, implementation and server tests |
+| `api/build.gradle`, `api/src/test/java` | API project and contract tests, including APIs that export no Java types |
+| `api/src/main/java` | Module-specific public types, where applicable |
+| `cli.properties`, `cli/src/main/java`, `cli/src/test/java` | Command, extension or explicit no-op, plus CLI tests |
+| `openapi.yaml` | HTTP operations or overlays where provided |
+
+The mandatory host and weak integrations share interfaces under
+`platform/core/contracts`. A module API re-exports its shared interfaces.
+The three provider APIs re-export the common deployment SPI. Neither an
+unselected module's implementation nor its own API project is needed to
+compile the host. Cross-module test suites run when their participants are
+present.
+
+Full assembly requires `verifyRecipeModules`. It checks actual project
+dependencies and versions, runs core tests and requires successful tests
+from each selected server, API and CLI in this invocation. CLI-only assembly
+runs `verifyRecipeCli`. The report lists the requested and effective identities,
+core version and source revisions. The CI matrix builds five temporary copies,
+removes unselected modules and leaves an invalid descriptor outside the selection.
+The fork case also checks rejection of skipped CLI tests and missing API tests.
+
+### External modules
+
+Official projects inherit `nanofaasCoreVersion` from `gradle.properties`.
+Version 2 recipes also accept a relative path, a Git URL with a pinned commit,
+or a Maven repository URL with a `group:artifact` source ZIP. Each requires an
+exact module version. Use a host builder and trusted sources, as Gradle
+executes the selected build scripts.
+
+```yaml
+schemaVersion: 2
+name: external-queues
+controlPlane:
+  build: {mode: jvm}
+  modules:
+    - {id: redis-queue, version: "1.0.1", path: ../redis-queue}
+    - {id: autoscaler, version: "3.2.0", path: ../autoscaler-fork}
+```
+
+For this example the external autoscaler declares its own dependency.
+
+```properties
+schemaVersion=2
+id=autoscaler
+version=3.2.0
+requires.core=>=0.24.0, <0.25.0
+defaultEnabled=false
+requires.strong=redis-queue
+```
+
+An official autoscaler still needs an official queue. An external module
+can reference an unambiguous ID or a qualified `id@origin`. Its Gradle script
+can link its API with `implementation project(nanofaasModuleApi)` and the
+queue contract with `implementation project(nanofaasRequiredApis['redis-queue'])`.
+The [plugin guide](https://github.com/Nanofaas/nanofaas-gradle-plugin/blob/9ce417e30d9611bbe2e63ebb321080dc6a724d75/README.md#java-module-sources-and-verification)
+describes the other sources and constraints.
+
 ## Recipe-selected Java CLI
 
 Run these commands from the NanoFaaS root with Java 25. The pinned
@@ -48,7 +131,7 @@ Run these commands from the NanoFaaS root with Java 25. The pinned
 `assembleRecipeCli` accepts existing Java control-plane recipes too, including
 `recipes/one-shot-local-jvm.yaml`. It writes a JVM ZIP and `distribution.json` to
 `build/recipe-cli/<name>/`. Only the CLI and its client dependencies are built.
-No Docker daemon, function build or control-plane compilation is needed.
+The verification task also runs CLI tests. Deployment tests may use Docker when available.
 
 For full assembly, opt in with this top-level v2 field.
 
@@ -96,7 +179,7 @@ and metadata lookup through `control-plane info`. The standalone `build-metadata
 command is available only in recipe builds that select the module.
 
 Local JVM ZIP sizes for version 0.24.0 were 3,254,909 bytes for core, 3,272,767
-bytes for admin and 3,285,932 bytes for offload. Run `python3 scripts/verify-recipe-cli.py`
+bytes for admin and 3,286,282 bytes for offload. Run `python3 scripts/verify-recipe-cli.py`
 after assembling all three standalone ZIPs to verify the reports, class membership and
 offline help. Add each new public API module to a recipe in that check.
 
@@ -162,8 +245,10 @@ Registration must work offline. Picocli checks duplicate command names and alias
 during packaging. OpenAPI describes the HTTP contract. Contributions implement
 the command syntax and behavior directly.
 
-Every selected module with an `openapi.yaml` must supply a descriptor, including
-modules that overlay existing operations. Missing descriptors fail Gradle configuration.
+Every selected module supplies a descriptor. The six modules without commands
+are autoscaler, concurrency-control, forecasting-wasm and the three deployment
+providers. They declare `noop=true` and test that `CliNoop.register` leaves the
+command tree unchanged.
 Place module-specific resources such as GraalVM reflection metadata under
 `cli/src/main/resources`. These resources are packaged with the contribution.
 

@@ -3,17 +3,12 @@ package it.unimib.datai.nanofaas.controlplane.architecture;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
-import it.unimib.datai.nanofaas.autoscalerapi.ScalingDecision;
-import it.unimib.datai.nanofaas.buildmetadataapi.BuildMetadata;
-import it.unimib.datai.nanofaas.concurrencycontrolapi.ConcurrencyTargets;
 import it.unimib.datai.nanofaas.controlplaneapi.deployment.ReplicaObservation;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider;
 import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
 import it.unimib.datai.nanofaas.forecastingapi.ExternalArrivalObserver;
 import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
-import it.unimib.datai.nanofaas.p2papi.PeerEndpoint;
-import it.unimib.datai.nanofaas.runtimeconfigapi.RuntimeConfigExtension;
 import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueGateway;
 import org.junit.jupiter.api.Test;
 
@@ -21,6 +16,7 @@ import java.io.IOException;
 import java.lang.reflect.Modifier;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.jar.JarFile;
@@ -32,21 +28,35 @@ class ModuleContractPurityTest {
     private static final String ROOT = "it.unimib.datai.nanofaas.";
 
     @Test
-    void contractArtifactsContainOnlyContractTypesAndAllowedDependencies() throws IOException {
+    void contractArtifactsContainOnlyContractTypesAndAllowedDependencies() throws IOException, ClassNotFoundException {
+        var projects = Set.copyOf(Arrays.asList(System.getProperty("nanofaas.contractProjects").split(",")));
         check(FunctionCatalogView.class, "controlplaneapi", ROOT + "common", ROOT + "deploymentproviderapi",
                 ROOT + "executionruntimeapi", "org.slf4j");
         check(SchedulingStrategy.class, "executionruntimeapi", ROOT + "common");
         check(ManagedDeploymentProvider.class, "deploymentproviderapi", ROOT + "common");
         check(OffloadGateway.class, "offloadapi", ROOT + "common", ROOT + "executionruntimeapi", "reactor.core");
         check(SyncQueueGateway.class, "syncqueueapi", ROOT + "executionruntimeapi");
-        check(RuntimeConfigExtension.class, "runtimeconfigapi");
+        check(Class.forName(ROOT + "runtimeconfigapi.RuntimeConfigExtension"), "runtimeconfigapi");
+        check(Class.forName(ROOT + "p2papi.PeerEndpoint"), "p2papi", "reactor.core");
         check(ExternalArrivalObserver.class, "forecastingapi");
-        check(PeerEndpoint.class, "p2papi", "reactor.core");
-        check(ScalingDecision.class, "autoscalerapi");
-        check(BuildMetadata.class, "buildmetadataapi");
-        check(ConcurrencyTargets.class, "concurrencycontrolapi");
-        checkReservedApi("async-queue-api", "asyncqueueapi");
-        checkReservedApi("forecasting-wasm-api", "forecastingwasmapi");
+        if (projects.contains("forecasting-api")) {
+            check(Class.forName(ROOT + "forecastingapi.HoltForecastAlgorithm"), "forecastingapi");
+        }
+        if (projects.contains("autoscaler-api")) {
+            check(Class.forName(ROOT + "autoscalerapi.ScalingDecision"), "autoscalerapi");
+        }
+        if (projects.contains("build-metadata-api")) {
+            check(Class.forName(ROOT + "buildmetadataapi.BuildMetadata"), "buildmetadataapi");
+        }
+        if (projects.contains("concurrency-control-api")) {
+            check(Class.forName(ROOT + "concurrencycontrolapi.ConcurrencyTargets"), "concurrencycontrolapi");
+        }
+        if (projects.contains("async-queue-api")) {
+            checkReservedApi("async-queue-api", "asyncqueueapi");
+        }
+        if (projects.contains("forecasting-wasm-api")) {
+            checkReservedApi("forecasting-wasm-api", "forecastingwasmapi");
+        }
     }
 
     private static void checkReservedApi(String project, String namespace) throws IOException {

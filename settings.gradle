@@ -55,26 +55,21 @@ include 'functions:java:qr-code'
 include 'functions:java:handler-envelope'
 include 'functions:java:binary-envelope'
 
-include('p2p-api'); project(':p2p-api').projectDir = file('platform/modules/p2p-discovery/api')
-
-include('forecasting-api'); project(':forecasting-api').projectDir = file('platform/modules/forecasting/api')
-
 include('logging-runtime'); project(':logging-runtime').projectDir = file('shared/java/logging-runtime')
-
 include('deployment-provider-api'); project(':deployment-provider-api').projectDir = file('platform/modules/deployment-provider/api')
 
-include('runtime-config-api'); project(':runtime-config-api').projectDir = file('platform/modules/runtime-config/api')
+// Cross-module contracts have no dependency on optional implementations.
+['sync-queue', 'offload', 'forecasting', 'runtime-config', 'p2p-discovery'].each { id ->
+    include("${id}-spi")
+    project(":${id}-spi").projectDir = file("platform/core/contracts/${id}")
+}
 
-include('offload-api'); project(':offload-api').projectDir = file('platform/modules/offload/api')
-
-include('sync-queue-api'); project(':sync-queue-api').projectDir = file('platform/modules/sync-queue/api')
-
-include('async-queue-api'); project(':async-queue-api').projectDir = file('platform/modules/async-queue/api')
-
-include('forecasting-wasm-api'); project(':forecasting-wasm-api').projectDir = file('platform/modules/forecasting-wasm/api')
-
-include('build-metadata-api'); project(':build-metadata-api').projectDir = file('platform/modules/build-metadata/api')
-
-include('autoscaler-api'); project(':autoscaler-api').projectDir = file('platform/modules/autoscaler/api')
-
-include('concurrency-control-api'); project(':concurrency-control-api').projectDir = file('platform/modules/concurrency-control/api')
+// Module roots, including external ones, were resolved by the settings plugin.
+findProject(':control-plane-modules')?.children?.each { module ->
+    def api = new File(module.projectDir, 'api')
+    if (api.isDirectory()) {
+        def name = module.name == 'p2p-discovery' ? 'p2p-api' : "${module.name}-api"
+        include(name)
+        project(":${name}").projectDir = api
+    }
+}

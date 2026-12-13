@@ -23,8 +23,8 @@ dependencyManagement {
 dependencies {
     api project(':execution-runtime-api')
     api project(':control-plane-api')
-    api project(':offload-api')
-    api project(':sync-queue-api')
+    api project(':offload-spi')
+    api project(':sync-queue-spi')
     // api, not implementation: ExecutionStore's and IdempotencyStore's public constructors
     // expose Caffeine Scheduler/Ticker and Micrometer MeterRegistry, so both are part of this
     // module's ABI and belong on a consumer's compile classpath (Task 10 carry-forward,
@@ -60,8 +60,23 @@ dependencies {
     // "it.unimib.datai.nanofaas.controlplane.capacity"/".controlplane.execution" package names
     // for its own Spring configuration classes. That is a real classpath leak, not a false
     // positive, so it is excluded here rather than the check being narrowed.
-    testImplementation(project(':control-plane-modules:async-queue')) { transitive = false }
-    testImplementation(project(':control-plane-modules:sync-queue')) { transitive = false }
+    def asyncQueueProject = findProject(':control-plane-modules:async-queue')
+    def syncQueueProject = findProject(':control-plane-modules:sync-queue')
+    if (asyncQueueProject != null && syncQueueProject != null) {
+        testImplementation(asyncQueueProject) { transitive = false }
+        testImplementation(syncQueueProject) { transitive = false }
+    }
+}
+
+if (findProject(':control-plane-modules:async-queue') == null
+        || findProject(':control-plane-modules:sync-queue') == null) {
+    sourceSets.test.java.exclude(
+            '**/SchedulerConformanceTest.java',
+            '**/SchedulerModelTest.java',
+            '**/SchedulerSwitchRaceTest.java')
+    def missing = [':control-plane-modules:async-queue', ':control-plane-modules:sync-queue']
+            .findAll { findProject(it) == null }
+    logger.lifecycle("Skipping :execution-runtime scheduler strategy tests: missing ${missing}; they require both real queue strategies.")
 }
 
 tasks.named('test') {
