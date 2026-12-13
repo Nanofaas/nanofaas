@@ -6,6 +6,7 @@ import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -89,6 +90,7 @@ class DeployCommandTest {
         assertThat(exit).isNotZero();
     }
 
+    @Tag("docker-deploy")
     @Test
     void deployDockerBuildFailsExitsNonZero() throws Exception {
         // Create function YAML with valid image and build spec pointing to empty context
@@ -117,6 +119,7 @@ class DeployCommandTest {
         assertThat(exit).isNotZero();
     }
 
+    @Tag("docker-deploy")
     @Test
     void deploySuccessRegistersFunction() throws Exception {
         // Create minimal Dockerfile that builds instantly
@@ -157,6 +160,7 @@ class DeployCommandTest {
     }
 
     /** #346: a container-local server must not pull a tag that exists only in the local store. */
+    @Tag("docker-deploy")
     @Test
     void localImageDeployRegistersTheBuildsImmutableId() throws Exception {
         Path ctx = tmp.resolve("local-ctx");
@@ -217,6 +221,7 @@ class DeployCommandTest {
                 """);
     }
 
+    @Tag("docker-deploy")
     @Test
     void deployOn409ChangedImageRequiresReplace() throws Exception {
         Path ctx = tmp.resolve("build-ctx2");
@@ -259,6 +264,7 @@ class DeployCommandTest {
         assertThat(r2.getMethod()).isEqualTo("GET");
     }
 
+    @Tag("docker-deploy")
     @Test
     void deployOn409ChangedImageWithReplaceDeletesThenPosts() throws Exception {
         Path ctx = tmp.resolve("build-ctx2b");
@@ -311,6 +317,7 @@ class DeployCommandTest {
         assertThat(r4.getMethod()).isEqualTo("POST");
     }
 
+    @Tag("docker-deploy")
     @Test
     void deployOn409SameSpecSkipsReplace() throws Exception {
         Path ctx = tmp.resolve("build-ctx3");
@@ -353,6 +360,7 @@ class DeployCommandTest {
         assertThat(server.getRequestCount()).isEqualTo(2);
     }
 
+    @Tag("docker-deploy")
     @Test
     void deployOn409NullGetRetries() throws Exception {
         Path ctx = tmp.resolve("build-ctx4");

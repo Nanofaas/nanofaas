@@ -127,7 +127,9 @@ Run these commands from the NanoFaaS root with Java 25. The pinned
 `assembleRecipeCli` accepts existing Java control-plane recipes too, including
 `recipes/one-shot-local-jvm.yaml`. It writes a JVM ZIP and `distribution.json` to
 `build/recipe-cli/<name>/`. Only the CLI and its client dependencies are built.
-The verification task also runs CLI tests. Deployment tests may use Docker when available.
+Recipe builds run CLI tests without a Docker daemon. Run
+`./gradlew :nanofaas-cli:test` without `-Precipe` to include the deployment
+integration tests that build and inspect real Docker images.
 
 For full assembly, opt in with this top-level v2 field.
 
@@ -139,6 +141,16 @@ cli:
 The same ZIP appears under `build/recipes/<name>/cli/`. Omitting the field leaves
 full assembly unchanged. Both reports record the effective module selection.
 Standalone and full assembly use separate output directories.
+
+After both builds, compare the ZIPs and inspect the standalone runtime dependencies.
+The only project dependency should be `:common`.
+
+```bash
+cmp build/recipe-cli/cli-offload/*.zip build/recipes/cli-offload/cli/*.zip
+./gradlew :nanofaas-cli:dependencies --configuration runtimeClasspath -Precipe=recipes/cli-offload.yaml
+```
+
+To run the CLI against a matching control plane on localhost, use the following commands.
 
 ```bash
 unzip -q build/recipe-cli/cli-offload/*.zip -d /tmp/cli-offload
