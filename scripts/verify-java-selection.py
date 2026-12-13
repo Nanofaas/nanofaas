@@ -65,6 +65,34 @@ tasks.named('test') { useJUnitPlatform() }
     return {"id": module, "version": version, "path": f"external/{module}"}
 
 
+def verify_scheduler_failures(root, gradle):
+    def rejected(*args):
+        result = subprocess.run([*gradle, "assembleRecipe", *args], cwd=root,
+                                text=True, capture_output=True)
+        output = result.stdout + result.stderr
+        assert result.returncode and ":scheduler:test — no successful" in output, output
+
+    # Successful reports from the previous assembly cannot authorize a skipped test task.
+    rejected("-x", ":scheduler:test")
+    subprocess.run([*gradle, "assembleRecipeCli", "-x", ":scheduler:test"], cwd=root, check=True)
+
+    scheduler = root / "platform/core/scheduler"
+    tests = scheduler / "src/test"
+    disabled = tests.rename(scheduler / "disabled-tests")
+    try:
+        rejected()
+    finally:
+        disabled.rename(tests)
+
+    fixture = scheduler / "build.gradle"
+    original = fixture.read_text()
+    try:
+        write(fixture, original + "\ntasks.named('test') { exclude '**/*' }\n")
+        rejected()
+    finally:
+        write(fixture, original)
+
+
 def verify(case, root, flags):
     selected = CASES[case]
     def ignore(directory, names):
@@ -93,6 +121,8 @@ def verify(case, root, flags):
     assert {m["id"]: m["version"] for m in report["moduleSources"]} == {
         m: report["coreVersion"] for m in selected
     } | {m["id"]: m["version"] for m in modules if isinstance(m, dict)}
+    if case == "core":
+        verify_scheduler_failures(root, gradle)
     if case == "fork":
         assert all("@" in identity for identity in report["modules"])
         assert all(m["revision"] for m in report["moduleSources"])
