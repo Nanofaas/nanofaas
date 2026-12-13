@@ -7,8 +7,7 @@ import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchResult;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionState;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
-import it.unimib.datai.nanofaas.offloadapi.OffloadFailedException;
-import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
+import java.util.Map;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
@@ -70,20 +69,17 @@ final class OutOfBandConclusions {
      * {@link #completeOffloadedExecution}: a terminal record does not make this an
      * early return, and the already-definitive result prevails over the late failure.
      */
-    void failOffloadedExecution(String executionId, OffloadFailedException failure) {
+    void failOffloadedExecution(String executionId, ErrorInfo error, Throwable cause,
+                                 Integer statusCode, Map<String, String> headers) {
         ExecutionRecord executionRecord = executionStore.getOrNull(executionId);
         if (executionRecord == null) {
             return;
         }
-        ErrorInfo error = new ErrorInfo(
-                failure.gatewayTimeout() ? OffloadGateway.OFFLOAD_TIMEOUT_CODE : OffloadGateway.OFFLOAD_FAILED_CODE,
-                failure.getMessage());
         boolean concluded;
         synchronized (executionRecord) {
             concluded = !executionRecord.isTerminal();
             if (concluded) {
-                executionRecord.markFailure(error, failure, failure.statusCode(),
-                        failure.retryAfter() == null ? null : java.util.Map.of("Retry-After", failure.retryAfter()));
+                executionRecord.markFailure(error, cause, statusCode, headers);
             }
         }
         settleAndCount(executionRecord, concluded, executionRecord.task(), executionRecord.currentGeneration(),

@@ -1,10 +1,10 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
-import it.unimib.datai.nanofaas.offloadapi.OffloadContext;
-import it.unimib.datai.nanofaas.offloadapi.OffloadTrigger;
+import it.unimib.datai.nanofaas.controlplaneapi.routing.OffloadContext;
+import it.unimib.datai.nanofaas.controlplaneapi.routing.OffloadTrigger;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
-import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
+import it.unimib.datai.nanofaas.controlplaneapi.routing.InvocationRouter;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchFixtures;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
@@ -47,7 +47,7 @@ class WaiterTimeoutHttpContractTest {
                 started.countDown();return backend;
             }
         },null),metrics);
-        OffloadGateway gateway=offloaded?new OffloadGateway() {
+        InvocationRouter gateway=offloaded?new InvocationRouter() {
             public boolean enabled() { return true; }
             public boolean shouldOffloadEagerly(FunctionSpec s) { return true; }
             public boolean shouldOffloadOnPressure(FunctionSpec s) { return false; }

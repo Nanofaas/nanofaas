@@ -17,7 +17,7 @@ import it.unimib.datai.nanofaas.controlplane.registry.FunctionService;
 import it.unimib.datai.nanofaas.controlplane.service.EngineAdmissionGateway;
 import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
 import it.unimib.datai.nanofaas.scheduler.StrategyRegistry;
-import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
+import it.unimib.datai.nanofaas.controlplaneapi.routing.InvocationRouter;
 import it.unimib.datai.nanofaas.controlplaneapi.service.AdmissionGateway;
 import org.junit.jupiter.api.Test;
 
@@ -137,7 +137,7 @@ class ModuleBoundaryArchitectureTest {
         FunctionCatalogView catalog;
         ManagedDeploymentProvider provider;
         SchedulingStrategy strategy;
-        OffloadGateway offload;
+        InvocationRouter offload;
         AdmissionGateway admission;
     }
     static final class SyncQueueConfiguration { EngineAdmissionGateway gateway; }

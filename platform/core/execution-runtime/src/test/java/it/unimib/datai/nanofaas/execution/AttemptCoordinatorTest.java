@@ -51,9 +51,10 @@ class AttemptCoordinatorTest {
         var store = ExecutionFixtures.store(); store.put(record);
         var coordinator = AttemptFixtures.coordinator(store, new FunctionCapacityRegistry(),
                 (_, _, _) -> false, mock(AttemptTransport.class), mock(AttemptObserver.class));
-        var failure = new it.unimib.datai.nanofaas.offloadapi.OffloadFailedException(
-                "http://peer", 429, "1", "admission rejected");
-        coordinator.failOffloadedExecution("remote-reject", failure);
+        var failure = new IllegalStateException("admission rejected");
+        coordinator.failOffloadedExecution("remote-reject",
+                new it.unimib.datai.nanofaas.common.model.ErrorInfo("OFFLOAD_FAILED", failure.getMessage()),
+                failure, 429, Map.of("Retry-After", "1"));
         assertThat(record.completion().isCompletedExceptionally()).isTrue();
         assertThat(record.toOutcome().statusCodeOrNull()).isEqualTo(429);
         assertThat(record.toOutcome().headers()).containsEntry("Retry-After", "1");
@@ -86,8 +87,8 @@ class AttemptCoordinatorTest {
             var spec=new FunctionSpec("fn","image",null,null,null,30000,1,10,0,null,ExecutionMode.LOCAL,null,null,null);
             var task=new InvocationTask(path,"fn",spec,new InvocationRequest("input",null),null,null,Instant.now(),1,InvocationKind.SYNC);
             var record=ExecutionFixtures.record(path,task);
-            var remote=new it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute(it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute.Kind.REMOTE,"http://cloud","cloud",1,"cloud",Map.of(),null);
-            record.pinPlannedRoute(it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute.localThenCloud("edge",remote));
+            var remote=new it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute(it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute.Kind.REMOTE,"http://cloud","cloud",1,"cloud",Map.of(),null);
+            record.pinPlannedRoute(it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute.localThenCloud("edge",remote));
             record.markRunning();
             if(path.equals("local")) record.transportOwnsCapacity();
             if(path.equals("cloud")) record.attributeExecutionNode("cloud");
@@ -106,7 +107,7 @@ class AttemptCoordinatorTest {
             var spec=new FunctionSpec("fn","image",null,null,null,30000,1,10,0,null,ExecutionMode.LOCAL,null,null,null);
             var task=new InvocationTask("error-"+executed,"fn",spec,new InvocationRequest("input",null),null,null,Instant.now(),1,InvocationKind.SYNC);
             var record=ExecutionFixtures.record(task.executionId(),task);
-            record.pinPlannedRoute(it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute.local("edge-b"));
+            record.pinPlannedRoute(it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute.local("edge-b"));
             record.markRunning();
             var store=ExecutionFixtures.store();store.put(record);
             var coordinator=AttemptFixtures.coordinator(store,new FunctionCapacityRegistry(),(_, _, _) -> false,mock(AttemptTransport.class),mock(AttemptObserver.class));

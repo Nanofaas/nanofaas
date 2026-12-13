@@ -8,7 +8,6 @@ import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
-import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -30,11 +29,14 @@ class ModuleContractPurityTest {
     void contractArtifactsContainOnlyContractTypesAndAllowedDependencies() throws IOException, ClassNotFoundException {
         var projects = Set.copyOf(Arrays.asList(System.getProperty("nanofaas.contractProjects").split(",")));
         check(FunctionCatalogView.class, "controlplaneapi", ROOT + "common", ROOT + "deploymentproviderapi",
-                ROOT + "executionruntimeapi", "org.slf4j");
+                ROOT + "executionruntimeapi", "org.slf4j", "org.reactivestreams");
         check(InvocationTask.class, "executionruntimeapi", ROOT + "common");
         check(SchedulingStrategy.class, "executionruntimeapi", ROOT + "executionruntimeapi");
         check(ManagedDeploymentProvider.class, "deploymentproviderapi", ROOT + "common");
-        check(OffloadGateway.class, "offloadapi", ROOT + "common", ROOT + "executionruntimeapi", "reactor.core");
+        if (projects.contains("offload-api")) {
+            check(Class.forName(ROOT + "offloadapi.OffloadGateway"), "offloadapi", ROOT + "common",
+                    ROOT + "executionruntimeapi", ROOT + "controlplaneapi", "reactor.core", "org.reactivestreams");
+        }
         if (projects.contains("sync-queue-api")) {
             check(Class.forName(ROOT + "syncqueueapi.SyncAdmissionPolicy"), "syncqueueapi", ROOT + "controlplaneapi");
         }

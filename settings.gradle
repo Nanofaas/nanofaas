@@ -60,12 +60,6 @@ include 'functions:java:binary-envelope'
 include('logging-runtime'); project(':logging-runtime').projectDir = file('shared/java/logging-runtime')
 include('deployment-provider-api'); project(':deployment-provider-api').projectDir = file('platform/control-plane/core/deployment-api')
 
-// Cross-module contracts have no dependency on optional implementations.
-['offload'].each { id ->
-    include("${id}-spi")
-    project(":${id}-spi").projectDir = file("platform/core/contracts/${id}")
-}
-
 // Module roots, including external ones, were resolved by the settings plugin.
 findProject(':control-plane-modules')?.children?.each { module ->
     def api = new File(module.projectDir, 'api')

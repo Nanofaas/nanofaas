@@ -1,6 +1,9 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
 import it.unimib.datai.nanofaas.executionruntimeapi.RetryScheduler;
+import it.unimib.datai.nanofaas.controlplaneapi.routing.InvocationRouter;
+import java.util.Map;
+import it.unimib.datai.nanofaas.common.model.ErrorInfo;
 import it.unimib.datai.nanofaas.common.model.InvocationResult;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.config.RetryProperties;
@@ -9,7 +12,7 @@ import it.unimib.datai.nanofaas.controlplane.dispatch.AttemptTransportAdapter;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchResult;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatcherRouter;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
-import it.unimib.datai.nanofaas.offloadapi.OffloadFailedException;
+import it.unimib.datai.nanofaas.controlplaneapi.routing.RemoteInvocationException;
 import it.unimib.datai.nanofaas.controlplaneapi.scheduler.InvocationDispatch;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import it.unimib.datai.nanofaas.execution.AttemptCoordinator;
@@ -70,8 +73,12 @@ public class ExecutionCompletionHandler implements InvocationDispatch, AttemptOb
         coordinator.completeOffloadedExecution(executionId, result);
     }
 
-    public void failOffloadedExecution(String executionId, OffloadFailedException failure) {
-        coordinator.failOffloadedExecution(executionId, failure);
+    public void failOffloadedExecution(String executionId, RemoteInvocationException failure) {
+        ErrorInfo error = new ErrorInfo(failure.gatewayTimeout() ? InvocationRouter.OFFLOAD_TIMEOUT_CODE : InvocationRouter.OFFLOAD_FAILED_CODE,
+                failure.getMessage());
+        Map<String, String> headers = failure.retryAfter() == null
+                ? null : Map.of("Retry-After", failure.retryAfter());
+        coordinator.failOffloadedExecution(executionId, error, failure, failure.statusCode(), headers);
     }
 
     @Override

@@ -17,10 +17,10 @@ import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionState;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
 import it.unimib.datai.nanofaas.controlplane.execution.IdempotencyStore;
-import it.unimib.datai.nanofaas.offloadapi.OffloadContext;
-import it.unimib.datai.nanofaas.offloadapi.OffloadFailedException;
-import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
-import it.unimib.datai.nanofaas.offloadapi.OffloadTrigger;
+import it.unimib.datai.nanofaas.controlplaneapi.routing.OffloadContext;
+import it.unimib.datai.nanofaas.controlplaneapi.routing.RemoteInvocationException;
+import it.unimib.datai.nanofaas.controlplaneapi.routing.InvocationRouter;
+import it.unimib.datai.nanofaas.controlplaneapi.routing.OffloadTrigger;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import org.junit.jupiter.api.Test;
@@ -181,7 +181,7 @@ class P05WaiterTimeoutSharedOutcomeTest {
         ExecutionStore store = ExecutionFixtures.store(keys);
         Metrics metrics = new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry());
         Sinks.One<InvocationResult> remote = Sinks.one();
-        OffloadGateway gateway = new OffloadGateway() {
+        InvocationRouter gateway = new InvocationRouter() {
             @Override
             public boolean enabled() { return true; }
 
@@ -225,7 +225,7 @@ class P05WaiterTimeoutSharedOutcomeTest {
         try {
             // The remote call now fails. The failure must still conclude the local attempt:
             // the shared future completes and the record is settled (archived).
-            remote.tryEmitError(new OffloadFailedException("http://remote", false, "remote refused"));
+            remote.tryEmitError(new RemoteInvocationException("http://remote", false, "remote refused"));
             assertThat(ExecutionFixtures.inFlight(store))
                     .as("a failed offloaded execution must not remain in the live store")
                     .isZero();

@@ -10,13 +10,9 @@ def moduleContracts = moduleProjects.collectEntries { module ->
     [(module.name): module.name == 'p2p-discovery' ? ':p2p-api' : ":${module.name}-api".toString()]
 }
 def backends = ['k8s-deployment-provider', 'container-deployment-provider', 'containerd-deployment-provider']
-def shared = [
-    ':offload-spi': [':common', ':execution-runtime-api']
-]
-def allowedContractDependencies = platformContracts + shared + moduleContracts.collectEntries { id, api ->
-    def contract = ":${id}-spi".toString()
-    if (id == 'sync-queue') return [(api): [':control-plane-api']]
-    [(api): id in backends ? [':deployment-provider-api'] : (shared.containsKey(contract) ? [contract] : [])]
+def allowedContractDependencies = platformContracts + moduleContracts.collectEntries { id, api ->
+    if (id in ['sync-queue', 'offload']) return [(api): [':control-plane-api']]
+    [(api): id in backends ? [':deployment-provider-api'] : []]
 }
 
 def verifyModuleContracts = tasks.register('verifyModuleContracts') {
@@ -65,9 +61,6 @@ gradle.projectsEvaluated {
     def schedulerDependencies = reached(':execution-runtime').intersect([':scheduler', ':scheduler-api'])
     if (!schedulerDependencies.empty) {
         failures << ":execution-runtime reaches forbidden production projects ${schedulerDependencies}"
-    }
-    shared.keySet().each { contract ->
-        ownerByContract[contract] = contract.substring(1, contract.size() - '-spi'.size())
     }
     moduleContracts.keySet().each { id ->
         def module = project(":control-plane-modules:${id}")

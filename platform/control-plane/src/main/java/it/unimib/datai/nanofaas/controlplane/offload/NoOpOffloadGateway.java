@@ -1,16 +1,16 @@
 package it.unimib.datai.nanofaas.controlplane.offload;
 
-import it.unimib.datai.nanofaas.offloadapi.OffloadContext;
-import it.unimib.datai.nanofaas.offloadapi.OffloadFailedException;
-import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
-import it.unimib.datai.nanofaas.offloadapi.OffloadTrigger;
+import it.unimib.datai.nanofaas.controlplaneapi.routing.OffloadContext;
+import it.unimib.datai.nanofaas.controlplaneapi.routing.RemoteInvocationException;
+import it.unimib.datai.nanofaas.controlplaneapi.routing.InvocationRouter;
+import it.unimib.datai.nanofaas.controlplaneapi.routing.OffloadTrigger;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.common.model.InvocationResult;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import reactor.core.publisher.Mono;
 
-/** The core's {@link OffloadGateway} when the offload module is not selected. */
-public final class NoOpOffloadGateway implements OffloadGateway {
+/** The core's {@link InvocationRouter} when the offload module is not selected. */
+public final class NoOpOffloadGateway implements InvocationRouter {
 
     public static final NoOpOffloadGateway INSTANCE = new NoOpOffloadGateway();
 
@@ -39,6 +39,6 @@ public final class NoOpOffloadGateway implements OffloadGateway {
 
     @Override
     public Mono<InvocationResult> invokeRemote(InvocationTask task, OffloadTrigger trigger, OffloadContext context, int timeoutBudgetMs) {
-        return Mono.error(new OffloadFailedException(null, false, "offload module not installed"));
+        return Mono.error(new RemoteInvocationException(null, false, "offload module not installed"));
     }
 }

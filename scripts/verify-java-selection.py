@@ -227,8 +227,6 @@ def verify(case, root, flags):
         excluded = {".git", ".gradle", ".gitnexus", ".idea", ".claude", "build", "target", "node_modules"}
         if case == "core-absent" and Path(directory) == ROOT / "platform":
             excluded.add("modules")
-        if Path(directory) == ROOT / "platform/core/contracts":
-            excluded.update({"runtime-config", "forecasting", "p2p-discovery"})
         for name in names:
             descriptor = Path(directory) / name / "module.properties"
             if descriptor.is_file() and not any(f"id={item}" in descriptor.read_text().splitlines() for item in selected):

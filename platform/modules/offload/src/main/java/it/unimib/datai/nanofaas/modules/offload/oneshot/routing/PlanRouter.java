@@ -1,6 +1,6 @@
 package it.unimib.datai.nanofaas.modules.offload.oneshot.routing;
-import it.unimib.datai.nanofaas.offloadapi.OffloadContext;
-import it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute;
+import it.unimib.datai.nanofaas.controlplaneapi.routing.OffloadContext;
+import it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute;
 import it.unimib.datai.nanofaas.modules.offload.oneshot.actuation.ActiveRoutingPlan;
 import it.unimib.datai.nanofaas.modules.offload.oneshot.actuation.AllocationTransition;
 import it.unimib.datai.nanofaas.modules.offload.oneshot.api.*;

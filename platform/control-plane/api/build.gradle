@@ -27,6 +27,7 @@ dependencies {
     api project(':execution-runtime-api')
     api project(':deployment-provider-api')
     api 'org.slf4j:slf4j-api'
+    api 'org.reactivestreams:reactive-streams'
 
     testImplementation 'org.junit.jupiter:junit-jupiter:6.1.3'
     testImplementation 'com.tngtech.archunit:archunit-junit5:1.5.1'

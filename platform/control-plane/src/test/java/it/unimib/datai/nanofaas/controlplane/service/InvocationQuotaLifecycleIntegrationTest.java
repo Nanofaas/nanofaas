@@ -20,8 +20,8 @@ import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
 import it.unimib.datai.nanofaas.controlplane.execution.IdempotencyStore;
 import it.unimib.datai.nanofaas.controlplane.input.RetainedInputEstimator;
-import it.unimib.datai.nanofaas.offloadapi.OffloadContext;
-import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
+import it.unimib.datai.nanofaas.controlplaneapi.routing.OffloadContext;
+import it.unimib.datai.nanofaas.controlplaneapi.routing.InvocationRouter;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
 import org.junit.jupiter.api.Test;
 
@@ -176,7 +176,7 @@ class InvocationQuotaLifecycleIntegrationTest {
     void pendingOffloadKeepsInputChargedAfterAdministrativeTerminalUntilRemoteDrain() {
         Fixture fixture = new Fixture(10, 1_000_000);
         CompletableFuture<InvocationResult> remote = new CompletableFuture<>();
-        OffloadGateway gateway = mock(OffloadGateway.class);
+        InvocationRouter gateway = mock(InvocationRouter.class);
         when(gateway.enabled()).thenReturn(true);
         when(gateway.shouldOffloadEagerly(any())).thenReturn(true);
         when(gateway.targetUrl(any())).thenReturn("http://remote");
@@ -264,7 +264,7 @@ class InvocationQuotaLifecycleIntegrationTest {
     @Test
     void synchronousOffloadFailureClosesPhysicalAndAdmissionReservations() {
         Fixture fixture = new Fixture(10, 1_000_000);
-        OffloadGateway gateway = mock(OffloadGateway.class);
+        InvocationRouter gateway = mock(InvocationRouter.class);
         when(gateway.enabled()).thenReturn(true);
         when(gateway.shouldOffloadEagerly(any())).thenReturn(true);
         when(gateway.targetUrl(any())).thenReturn("http://remote");

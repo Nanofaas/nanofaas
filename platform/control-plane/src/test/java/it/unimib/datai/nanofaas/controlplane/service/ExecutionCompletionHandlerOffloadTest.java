@@ -11,8 +11,8 @@ import it.unimib.datai.nanofaas.common.model.RuntimeMode;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatcherRouter;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
-import it.unimib.datai.nanofaas.offloadapi.OffloadFailedException;
-import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
+import it.unimib.datai.nanofaas.controlplaneapi.routing.RemoteInvocationException;
+import it.unimib.datai.nanofaas.controlplaneapi.routing.InvocationRouter;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -78,13 +78,36 @@ class ExecutionCompletionHandlerOffloadTest {
     void offloadInfraFailureCompletesExceptionallyWithoutRetry() {
         ExecutionRecord executionRecord = executionRecord("exec-fail", "fn");
 
-        OffloadFailedException failure = new OffloadFailedException("http://cloud:8080", false, "unreachable");
+        RemoteInvocationException failure = new RemoteInvocationException("http://cloud:8080", false, "unreachable");
         handler.failOffloadedExecution("exec-fail", failure);
 
         verify(enqueuer, never()).enqueue(any(), any(), any());
         verify(dispatcherRouter, never()).dispatchLocal(any());
         assertThat(executionRecord.completion().isCompletedExceptionally()).isTrue();
-        assertThat(executionRecord.snapshot().lastError().code()).isEqualTo(OffloadGateway.OFFLOAD_FAILED_CODE);
+        assertThat(executionRecord.snapshot().lastError().code()).isEqualTo(InvocationRouter.OFFLOAD_FAILED_CODE);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"429,429,7", "503,503,7", "504,504,7", "500,502,"})
+    void remoteStatusAndRetryAfterSurvive(int upstream, int expected, String retryAfter) {
+        ExecutionRecord record = executionRecord("remote", "fn");
+        RemoteInvocationException failure = new RemoteInvocationException(
+                "http://cloud", upstream, retryAfter, "remote failure");
+
+        handler.failOffloadedExecution("remote", failure);
+        handler.completeOffloadedExecution("remote", InvocationResult.success("late"));
+
+        assertThat(record.completion()).hasFailedWithThrowableThat().isSameAs(failure);
+        assertThat(record.toOutcome().statusCodeOrNull()).isEqualTo(expected);
+        assertThat(record.snapshot().lastError().code())
+                .isEqualTo(expected == 504 ? "OFFLOAD_TIMEOUT" : "OFFLOAD_FAILED");
+        if (retryAfter == null) {
+            assertThat(record.snapshot().headers()).isNullOrEmpty();
+        } else {
+            assertThat(record.snapshot().headers()).containsEntry("Retry-After", retryAfter);
+        }
+        verify(enqueuer, never()).enqueue(any(), any(), any());
+        verify(dispatcherRouter, never()).dispatchLocal(any());
     }
 
     @Test

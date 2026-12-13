@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * <p>The primary guard is the build graph: this project's production classpath is
  * {@code :common} (with jakarta.validation-api and jackson-annotations behind it),
- * {@code :execution-runtime-api}, {@code :deployment-provider-api} and slf4j, and nothing else,
+ * {@code :execution-runtime-api}, {@code :deployment-provider-api} , slf4j and Reactive Streams, and nothing else,
  * so a reference to a core implementation or to the offload and sync-queue contracts does not
  * compile. These rules exist for the case the build file changes: an added dependency would
  * silently widen what the artifact may reference, and the whitelist notices it. The subjects
@@ -47,9 +47,9 @@ class ControlPlaneApiPurityTest {
                         "it.unimib.datai.nanofaas.common..",
                         "it.unimib.datai.nanofaas.executionruntimeapi..",
                         "it.unimib.datai.nanofaas.deploymentproviderapi..",
-                        "java..", "javax..", "org.slf4j..")))
+                        "java..", "javax..", "org.slf4j..", "org.reactivestreams..")))
                 .as("control-plane-api depends only on its own artifact, common, execution-runtime-api, "
-                        + "deployment-provider-api and slf4j");
+                        + "deployment-provider-api , slf4j and Reactive Streams");
     }
 
     static final class ForeignImplementation { }

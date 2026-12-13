@@ -1,4 +1,4 @@
-package it.unimib.datai.nanofaas.offloadapi;
+package it.unimib.datai.nanofaas.controlplaneapi.routing;
 /** Trusted raw HTTP metadata. Any hop-marker presence prevents a second forwarding hop. */
 public record OffloadContext(boolean offloadedHop,String traceparent,String tracestate,Metadata metadata,boolean invalidMetadata) {
     public record Metadata(String origin,String originIncarnation,long epoch,String assignment) {}

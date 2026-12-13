@@ -8,11 +8,11 @@ import it.unimib.datai.nanofaas.common.model.InvocationResult;
 import it.unimib.datai.nanofaas.controlplane.capacity.WaiterCapacity;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
 import it.unimib.datai.nanofaas.controlplane.execution.Outcome;
-import it.unimib.datai.nanofaas.offloadapi.OffloadContext;
-import it.unimib.datai.nanofaas.offloadapi.OffloadFailedException;
+import it.unimib.datai.nanofaas.controlplaneapi.routing.OffloadContext;
+import it.unimib.datai.nanofaas.controlplaneapi.routing.RemoteInvocationException;
 import it.unimib.datai.nanofaas.controlplane.offload.NoOpOffloadGateway;
-import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
-import it.unimib.datai.nanofaas.offloadapi.OffloadTrigger;
+import it.unimib.datai.nanofaas.controlplaneapi.routing.InvocationRouter;
+import it.unimib.datai.nanofaas.controlplaneapi.routing.OffloadTrigger;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import it.unimib.datai.nanofaas.controlplaneapi.service.AdmissionGateway;
 import it.unimib.datai.nanofaas.controlplaneapi.service.AdmissionRejectedException;
@@ -33,7 +33,7 @@ public final class ReactiveInvocationCoordinator {
     private final InvocationEnqueuer enqueuer;
     private final Metrics metrics;
     private final AdmissionGateway admissionGateway;
-    private final OffloadGateway offloadGateway;
+    private final InvocationRouter offloadGateway;
     private final ExecutionCompletionHandler completionHandler;
     private final InvocationResponseMapper responseMapper;
     private final WaiterCapacity waiterCapacity;
@@ -42,7 +42,7 @@ public final class ReactiveInvocationCoordinator {
     public ReactiveInvocationCoordinator(@Nullable InvocationEnqueuer enqueuer,
                                          Metrics metrics,
                                          @Nullable AdmissionGateway admissionGateway,
-                                         @Nullable OffloadGateway offloadGateway,
+                                         @Nullable InvocationRouter offloadGateway,
                                          ExecutionCompletionHandler completionHandler,
                                          InvocationResponseMapper responseMapper,
                                          WaiterCapacity waiterCapacity) {
@@ -155,7 +155,7 @@ public final class ReactiveInvocationCoordinator {
                     metrics.timeout(executionRecord.task().functionName());
                     return Mono.just(SyncInvocation.waiterTimeout(responseMapper.timeoutResponse(executionRecord), offloadedTarget.get(),executionRecord.executionNode()));
                 }))
-                .onErrorResume(ex -> !(ex instanceof AdmissionRejectedException) && !(ex instanceof OffloadFailedException), ex -> {
+                .onErrorResume(ex -> !(ex instanceof AdmissionRejectedException) && !(ex instanceof RemoteInvocationException), ex -> {
                     log.warn("Execution {} completed exceptionally", executionRecord.executionId(), ex);
                     String message = ex.getMessage() != null ? ex.getMessage() : ex.toString();
                     InvocationResult failure = InvocationResult.error("EXECUTION_FAILED", message);
@@ -180,13 +180,13 @@ public final class ReactiveInvocationCoordinator {
                        AtomicReference<String> offloadedTarget) {
         var route = offloadGateway.planRoute(executionRecord.task(), context);
         // Existing external gateways and Mockito mocks may have no planned decision.
-        if(route!=null && route.kind()!=it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute.Kind.LEGACY) {
+        if(route!=null && route.kind()!=it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute.Kind.LEGACY) {
             executionRecord.pinPlannedRoute(route);
             switch(route.kind()) {
-                case REJECT -> throw new it.unimib.datai.nanofaas.offloadapi.PlannedRouteRejectedException(route.reason());
+                case REJECT -> throw new it.unimib.datai.nanofaas.controlplaneapi.routing.PlannedRouteRejectedException(route.reason());
                 case LOCAL -> admitLocally(executionRecord);
                 case LOCAL_THEN_CLOUD -> {
-                    if(context.offloadedHop()) throw new it.unimib.datai.nanofaas.offloadapi.PlannedRouteRejectedException("second hop forbidden");
+                    if(context.offloadedHop()) throw new it.unimib.datai.nanofaas.controlplaneapi.routing.PlannedRouteRejectedException("second hop forbidden");
                     try {
                         admitLocally(executionRecord);
                     } catch(AdmissionRejectedException ex) {
@@ -197,7 +197,7 @@ public final class ReactiveInvocationCoordinator {
                     }
                 }
                 case REMOTE -> {
-                    if(context.offloadedHop()) throw new it.unimib.datai.nanofaas.offloadapi.PlannedRouteRejectedException("second hop forbidden");
+                    if(context.offloadedHop()) throw new it.unimib.datai.nanofaas.controlplaneapi.routing.PlannedRouteRejectedException("second hop forbidden");
                     startOffload(executionRecord,spec,OffloadTrigger.EAGER,context,offloadedTarget);
                 }
                 default -> throw new IllegalStateException("unexpected planned route");
@@ -270,8 +270,8 @@ public final class ReactiveInvocationCoordinator {
                               OffloadContext context,
                               AtomicReference<String> offloadedTarget) {
         var decision=executionRecord.plannedRoute();
-        var route=decision!=null && decision.kind()==it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute.Kind.LOCAL_THEN_CLOUD?decision.cloudFallback():decision;
-        String target = route!=null && route.kind()==it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute.Kind.REMOTE?route.targetUrl():offloadGateway.targetUrl(spec);
+        var route=decision!=null && decision.kind()==it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute.Kind.LOCAL_THEN_CLOUD?decision.cloudFallback():decision;
+        String target = route!=null && route.kind()==it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute.Kind.REMOTE?route.targetUrl():offloadGateway.targetUrl(spec);
         offloadedTarget.set(target);
         // Bypasses the local queue entirely: no local concurrency slots are consumed,
         // so completion goes through the offload-specific path (no slot release, no retry).
@@ -284,12 +284,12 @@ public final class ReactiveInvocationCoordinator {
         }
         java.util.concurrent.CompletableFuture<InvocationResult> remote;
         try {
-            remote = route!=null && route.kind()==it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute.Kind.REMOTE
-                ?offloadGateway.invokePlannedRemote(physicalInput.task(),route,context,spec.timeoutMs()).map(answer->{
+            remote = route!=null && route.kind()==it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute.Kind.REMOTE
+                ?Mono.from(offloadGateway.invokePlannedRemote(physicalInput.task(),route,context,spec.timeoutMs())).map(answer->{
                     if(route.executionNode().equals(answer.executionNode())) executionRecord.attributeExecutionNode(answer.executionNode());
                     return answer.result();
                 }).toFuture()
-                :offloadGateway.invokeRemote(physicalInput.task(),trigger,context,spec.timeoutMs()).toFuture();
+                :Mono.from(offloadGateway.invokeRemote(physicalInput.task(),trigger,context,spec.timeoutMs())).toFuture();
         } catch (RuntimeException | Error failure) { // NOSONAR (java:S1181): owned resources must be released or failed on an Error too
             physicalInput.close();
             throw failure;
@@ -305,8 +305,8 @@ public final class ReactiveInvocationCoordinator {
                     completionHandler.completeOffloadedExecution(executionRecord.executionId(), result);
                 } else {
                     String detail = ex.getMessage() != null ? ex.getMessage() : ex.toString();
-                    OffloadFailedException failure = ex instanceof OffloadFailedException ofe
-                            ? ofe : new OffloadFailedException(target, false, detail);
+                    RemoteInvocationException failure = ex instanceof RemoteInvocationException ofe
+                            ? ofe : new RemoteInvocationException(target, false, detail);
                     completionHandler.failOffloadedExecution(executionRecord.executionId(), failure);
                 }
             } finally {

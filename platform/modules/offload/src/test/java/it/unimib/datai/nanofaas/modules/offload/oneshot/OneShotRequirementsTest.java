@@ -10,7 +10,7 @@ import it.unimib.datai.nanofaas.controlplaneapi.registry.ManagedReplicaControl;
 import it.unimib.datai.nanofaas.forecastingapi.ForecastSource;
 import it.unimib.datai.nanofaas.modules.offload.OffloadConfiguration;
 import it.unimib.datai.nanofaas.modules.offload.oneshot.api.OneShotOperations;
-import it.unimib.datai.nanofaas.offloadapi.OffloadMeters;
+import it.unimib.datai.nanofaas.controlplaneapi.routing.OffloadMeters;
 import it.unimib.datai.nanofaas.p2papi.PeerTransport;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;

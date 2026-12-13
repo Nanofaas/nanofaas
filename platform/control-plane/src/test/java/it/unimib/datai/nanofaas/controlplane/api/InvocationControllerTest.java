@@ -9,7 +9,7 @@ import it.unimib.datai.nanofaas.controlplaneapi.capacity.QueueFullException;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionNotFoundException;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionService;
 import it.unimib.datai.nanofaas.controlplane.service.AsyncQueueUnavailableException;
-import it.unimib.datai.nanofaas.offloadapi.OffloadFailedException;
+import it.unimib.datai.nanofaas.controlplaneapi.routing.RemoteInvocationException;
 import it.unimib.datai.nanofaas.controlplane.service.IdempotencyBudgetExhaustedException;
 import it.unimib.datai.nanofaas.controlplane.service.IdempotencyKeyBusyException;
 import it.unimib.datai.nanofaas.controlplane.service.InvocationService;
@@ -422,7 +422,7 @@ class InvocationControllerTest {
         InvocationRequest request = new InvocationRequest("payload", Map.of());
         String reason = "remote http://peer:8080 returned 429: {\"error\":\"ONE_SHOT_ADMISSION_REJECTED\",\"message\":\"inbound assignment absent or quota exhausted\"}";
         when(invocationService.invokeSyncReactive(eq("echo"), any(), eq(null), eq(null), eq(null), any()))
-                .thenReturn(Mono.error(new OffloadFailedException("http://peer:8080", 429, "1", reason)));
+                .thenReturn(Mono.error(new RemoteInvocationException("http://peer:8080", 429, "1", reason)));
 
         webClient.post()
                 .uri("/v1/functions/echo:invoke")
@@ -443,7 +443,7 @@ class InvocationControllerTest {
     void invokeSync_offloadFailed_returns502WithTargetHeader() {
         InvocationRequest request = new InvocationRequest("payload", Map.of());
         when(invocationService.invokeSyncReactive(eq("echo"), any(), eq(null), eq(null), eq(null), any()))
-                .thenReturn(Mono.error(new OffloadFailedException("http://cloud:8080", false, "unreachable")));
+                .thenReturn(Mono.error(new RemoteInvocationException("http://cloud:8080", false, "unreachable")));
 
         webClient.post()
                 .uri("/v1/functions/echo:invoke")
@@ -458,7 +458,7 @@ class InvocationControllerTest {
     void invokeSync_offloadGatewayTimeout_returns504() {
         InvocationRequest request = new InvocationRequest("payload", Map.of());
         when(invocationService.invokeSyncReactive(eq("echo"), any(), eq(null), eq(null), eq(null), any()))
-                .thenReturn(Mono.error(new OffloadFailedException("http://cloud:8080", true, "timed out")));
+                .thenReturn(Mono.error(new RemoteInvocationException("http://cloud:8080", true, "timed out")));
 
         webClient.post()
                 .uri("/v1/functions/echo:invoke")

@@ -3,7 +3,6 @@ package it.unimib.datai.nanofaas.modules.offload;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.context.annotation.Bean;
-import org.springframework.web.reactive.function.client.WebClient;
 
 @AutoConfiguration
 @org.springframework.context.annotation.ImportRuntimeHints(it.unimib.datai.nanofaas.modules.offload.oneshot.coordination.AuctionRuntimeHints.class)

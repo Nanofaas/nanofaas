@@ -14,7 +14,7 @@ import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
 import it.unimib.datai.nanofaas.controlplane.execution.IdempotencyStore;
 import it.unimib.datai.nanofaas.controlplane.execution.MutableClock;
-import it.unimib.datai.nanofaas.offloadapi.OffloadFailedException;
+import it.unimib.datai.nanofaas.controlplaneapi.routing.RemoteInvocationException;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import org.junit.jupiter.api.BeforeEach;
@@ -187,7 +187,7 @@ class ExecutionCompletionHandlerTimingTest {
 
         clock.advanceMillis(25);
         completionHandler.failOffloadedExecution("exec",
-                new OffloadFailedException("http://remote", true, "remote refused"));
+                new RemoteInvocationException("http://remote", true, "remote refused"));
 
         assertThat(metrics.e2eLatency("fn").count())
                 .as("a failed offload still concluded the invocation and owes its total")

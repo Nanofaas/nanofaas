@@ -49,7 +49,6 @@ dependencies {
     implementation project(':logging-runtime')
     api project(':control-plane-api')
     implementation project(':execution-runtime-api')
-    implementation project(':offload-spi')
     if (withSyncQueue) implementation project(':sync-queue-api')
     implementation project(':deployment-provider-api')
     implementation project(':execution-runtime')
@@ -84,7 +83,7 @@ dependencies {
     }
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     reservedContractApis.each { id -> testRuntimeOnly project(":${id}") }
-    ['autoscaler-api', 'build-metadata-api', 'concurrency-control-api', 'forecasting-api', 'runtime-config-api', 'p2p-api'].each { name ->
+    ['autoscaler-api', 'build-metadata-api', 'concurrency-control-api', 'offload-api', 'forecasting-api', 'runtime-config-api', 'p2p-api'].each { name ->
         if (findProject(":${name}") != null) testImplementation project(":${name}")
     }
     testImplementation 'com.tngtech.archunit:archunit-junit5:1.5.1'

@@ -22,8 +22,8 @@ import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
 import it.unimib.datai.nanofaas.controlplane.execution.IdempotencyStore;
 import it.unimib.datai.nanofaas.controlplane.input.RetainedInputEstimator;
-import it.unimib.datai.nanofaas.offloadapi.OffloadContext;
-import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
+import it.unimib.datai.nanofaas.controlplaneapi.routing.OffloadContext;
+import it.unimib.datai.nanofaas.controlplaneapi.routing.InvocationRouter;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import org.junit.jupiter.api.Test;
@@ -109,7 +109,7 @@ class P07cReviewFixTest {
         AtomicLong tickerNanos = new AtomicLong();
         Fixture fixture = new Fixture(tickerNanos, 1_000_000);
         NonCooperativeFuture<InvocationResult> remote = new NonCooperativeFuture<>();
-        OffloadGateway gateway = mock(OffloadGateway.class);
+        InvocationRouter gateway = mock(InvocationRouter.class);
         when(gateway.enabled()).thenReturn(true);
         when(gateway.shouldOffloadEagerly(any())).thenReturn(true);
         when(gateway.targetUrl(any())).thenReturn("http://remote");
@@ -165,7 +165,7 @@ class P07cReviewFixTest {
     void lateOldGenerationOffloadDoesNotUpdateReplacementMetrics() {
         Fixture fixture = new Fixture(new AtomicLong(), 1_000_000);
         NonCooperativeFuture<InvocationResult> remote = new NonCooperativeFuture<>();
-        OffloadGateway gateway = mock(OffloadGateway.class);
+        InvocationRouter gateway = mock(InvocationRouter.class);
         when(gateway.enabled()).thenReturn(true);
         when(gateway.shouldOffloadEagerly(any())).thenReturn(true);
         when(gateway.targetUrl(any())).thenReturn("http://remote");
@@ -196,7 +196,7 @@ class P07cReviewFixTest {
     void lateOldGenerationOffloadFailureDoesNotUpdateReplacementMetrics() {
         Fixture fixture = new Fixture(new AtomicLong(), 1_000_000);
         CompletableFuture<InvocationResult> remote = new CompletableFuture<>();
-        OffloadGateway gateway = mock(OffloadGateway.class);
+        InvocationRouter gateway = mock(InvocationRouter.class);
         when(gateway.enabled()).thenReturn(true);
         when(gateway.shouldOffloadEagerly(any())).thenReturn(true);
         when(gateway.targetUrl(any())).thenReturn("http://remote");
@@ -213,7 +213,7 @@ class P07cReviewFixTest {
         fixture.generations.register("fn", 1);
         fixture.metrics.registerFunction("fn");
 
-        remote.completeExceptionally(new it.unimib.datai.nanofaas.offloadapi.OffloadFailedException(
+        remote.completeExceptionally(new it.unimib.datai.nanofaas.controlplaneapi.routing.RemoteInvocationException(
                 "http://remote", false, "late failure"));
 
         await().atMost(Duration.ofSeconds(3)).untilAsserted(() ->

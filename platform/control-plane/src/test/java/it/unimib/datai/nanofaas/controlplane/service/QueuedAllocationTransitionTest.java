@@ -8,8 +8,8 @@ import it.unimib.datai.nanofaas.containerdeployment.ManagedReplicaPoolFactory;
 import it.unimib.datai.nanofaas.controlplane.dispatch.ExternalDispatcher;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
 import it.unimib.datai.nanofaas.controlplane.execution.IdempotencyStore;
-import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
-import it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute;
+import it.unimib.datai.nanofaas.controlplaneapi.routing.InvocationRouter;
+import it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import it.unimib.datai.nanofaas.controlplaneapi.service.AdmissionGateway;
@@ -70,7 +70,7 @@ class QueuedAllocationTransitionTest {
             var lookup = runtime.factory().createOrReuseExecution("f", spec,
                     new InvocationRequest(it.unimib.datai.nanofaas.controlplane.json.RawJsonReader.read(
                             "{\"value\":1}".getBytes(java.nio.charset.StandardCharsets.UTF_8)), Map.of()), null, null, InvocationKind.SYNC);
-            var gateway = mock(OffloadGateway.class);
+            var gateway = mock(InvocationRouter.class);
             when(gateway.planRoute(any(), any())).thenReturn(PlannedInvocationRoute.local("edge"));
             var queue = mock(AdmissionGateway.class);
             when(queue.enabled()).thenReturn(true);

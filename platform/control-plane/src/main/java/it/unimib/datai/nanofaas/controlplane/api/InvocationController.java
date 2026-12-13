@@ -14,8 +14,8 @@ import it.unimib.datai.nanofaas.common.model.InvocationResponse;
 import it.unimib.datai.nanofaas.common.model.InvocationResult;
 import it.unimib.datai.nanofaas.controlplaneapi.capacity.InvocationQuotaExceededException;
 import it.unimib.datai.nanofaas.common.runtime.ResponseHeaderPolicy;
-import it.unimib.datai.nanofaas.offloadapi.OffloadContext;
-import it.unimib.datai.nanofaas.offloadapi.OffloadFailedException;
+import it.unimib.datai.nanofaas.controlplaneapi.routing.OffloadContext;
+import it.unimib.datai.nanofaas.controlplaneapi.routing.RemoteInvocationException;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionNotFoundException;
 import it.unimib.datai.nanofaas.controlplane.service.AsyncQueueUnavailableException;
 import it.unimib.datai.nanofaas.controlplane.service.IdempotencyBudgetExhaustedException;
@@ -218,7 +218,7 @@ public class InvocationController {
         // defer: a synchronously thrown service exception must flow through onErrorResume
         return Mono.defer(() -> invocationService.invokeSyncReactive(name, requestWithHeaders, idempotencyKey, traceId, timeoutMs, offloadContext))
                 .map(InvocationController::toResponse)
-                .onErrorResume(it.unimib.datai.nanofaas.offloadapi.PlannedRouteRejectedException.class, ex -> Mono.just(ResponseEntity.status(429).body(Map.of("error","ONE_SHOT_ADMISSION_REJECTED","message",ex.getMessage()))))
+                .onErrorResume(it.unimib.datai.nanofaas.controlplaneapi.routing.PlannedRouteRejectedException.class, ex -> Mono.just(ResponseEntity.status(429).body(Map.of("error","ONE_SHOT_ADMISSION_REJECTED","message",ex.getMessage()))))
                 .onErrorResume(FunctionNotFoundException.class, ex ->
                         Mono.just(ResponseEntity.notFound().<Object>build()))
                 .onErrorResume(AdmissionRejectedException.class, ex ->
@@ -227,7 +227,7 @@ public class InvocationController {
                         Mono.just(invocationQuotaExceeded(ex)))
                 .onErrorResume(QueueFullException.class, ex ->
                         Mono.just(tooManyRequests()))
-                .onErrorResume(OffloadFailedException.class, ex ->
+                .onErrorResume(RemoteInvocationException.class, ex ->
                         Mono.just(offloadFailed(ex)))
                 .onErrorResume(OutcomeGoneException.class, ex ->
                         Mono.just(outcomeGone(ex)))
@@ -387,7 +387,7 @@ public class InvocationController {
                 .build();
     }
 
-    private static ResponseEntity<Object> offloadFailed(OffloadFailedException ex) {
+    private static ResponseEntity<Object> offloadFailed(RemoteInvocationException ex) {
         ResponseEntity.BodyBuilder builder = ResponseEntity.status(ex.statusCode());
         if (ex.retryAfter() != null) {
             builder.header("Retry-After", ex.retryAfter());

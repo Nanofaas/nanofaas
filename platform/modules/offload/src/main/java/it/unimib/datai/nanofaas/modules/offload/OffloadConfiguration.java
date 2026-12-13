@@ -1,7 +1,7 @@
 package it.unimib.datai.nanofaas.modules.offload;
 
 import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
-import it.unimib.datai.nanofaas.offloadapi.OffloadMeters;
+import it.unimib.datai.nanofaas.controlplaneapi.routing.OffloadMeters;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
