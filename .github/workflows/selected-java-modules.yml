@@ -24,12 +24,6 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: Nanofaas/nanofaas-gradle-plugin
-          ref: 9ce417e30d9611bbe2e63ebb321080dc6a724d75
-          path: .gradle/ci-sources/plugin
-          persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
           distribution: temurin
@@ -42,5 +36,4 @@ jobs:
       - name: Build and verify with unselected sources removed
         run: |
           python3 scripts/verify-java-selection.py "${{ matrix.selection }}" \
-            -PnanofaasGradlePluginDir="$GITHUB_WORKSPACE/.gradle/ci-sources/plugin" \
             --max-workers=3 --console=plain

@@ -35,21 +35,16 @@ build uses.
 
 ## Verify a Java selection
 
-The new verification tasks and external module sources require the
-[coordinated plugin revision](https://github.com/Nanofaas/nanofaas-gradle-plugin/tree/9ce417e30d9611bbe2e63ebb321080dc6a724d75).
-Until a release includes it, use the same composite build as the
-[composition CI](../.github/workflows/selected-java-modules.yml). The default
-Portal version 0.1.6 retains the earlier repository-wide discovery behavior.
+NanoFaaS uses [Gradle plugin 0.1.7](https://plugins.gradle.org/plugin/io.github.nanofaas.build/0.1.7)
+for both local builds and the [composition CI](../.github/workflows/selected-java-modules.yml).
+Run these commands from the NanoFaaS root with Java 25.
 
 ```bash
-git clone https://github.com/Nanofaas/nanofaas-gradle-plugin.git ../nanofaas-gradle-plugin
-git -C ../nanofaas-gradle-plugin checkout --detach 9ce417e30d9611bbe2e63ebb321080dc6a724d75
-export ORG_GRADLE_PROJECT_nanofaasGradlePluginDir="$(cd ../nanofaas-gradle-plugin && pwd)"
 ./gradlew verifyRecipeModules -Precipe=recipes/cli-admin.yaml
 python3 scripts/verify-java-selection.py fork
 ```
 
-With this revision, `-Precipe` selects exactly the listed modules. Each official
+`-Precipe` selects exactly the listed modules. Each official
 ID is resolved directly under `platform/modules`, including the nested
 `deployment-provider/{container,containerd,k8s}` projects. Missing or invalid
 unselected modules do not affect a recipe. A plain repository build still
@@ -113,7 +108,7 @@ An official autoscaler still needs an official queue. An external module
 can reference an unambiguous ID or a qualified `id@origin`. Its Gradle script
 can link its API with `implementation project(nanofaasModuleApi)` and the
 queue contract with `implementation project(nanofaasRequiredApis['redis-queue'])`.
-The [plugin guide](https://github.com/Nanofaas/nanofaas-gradle-plugin/blob/9ce417e30d9611bbe2e63ebb321080dc6a724d75/README.md#java-module-sources-and-verification)
+The [plugin guide](https://github.com/Nanofaas/nanofaas-gradle-plugin/blob/v0.1.7/README.md#java-module-sources-and-verification)
 describes the other sources and constraints.
 
 ## Recipe-selected Java CLI
@@ -255,16 +250,16 @@ Place module-specific resources such as GraalVM reflection metadata under
 ## Recipe format
 
 The current schema is
-[`recipe-v2.schema.json`](https://raw.githubusercontent.com/Nanofaas/nanofaas-gradle-plugin/v0.1.6/src/main/resources/recipes/recipe-v2.schema.json).
+[`recipe-v2.schema.json`](https://raw.githubusercontent.com/Nanofaas/nanofaas-gradle-plugin/v0.1.7/src/main/resources/recipes/recipe-v2.schema.json).
 The plugin picks the schema that the file's `schemaVersion` names, validates against the
 copy packaged with it, and never downloads a schema. A `schemaVersion: 1` file is validated
 against the frozen
-[`recipe-v1.schema.json`](https://raw.githubusercontent.com/Nanofaas/nanofaas-gradle-plugin/v0.1.6/src/main/resources/recipes/recipe-v1.schema.json)
+[`recipe-v1.schema.json`](https://raw.githubusercontent.com/Nanofaas/nanofaas-gradle-plugin/v0.1.7/src/main/resources/recipes/recipe-v1.schema.json)
 and keeps working unchanged; it cannot use the fields v2 adds. Add this line at the top of a
 recipe to get completion and checks in editors that use the YAML language server:
 
 ```yaml
-# yaml-language-server: $schema=https://raw.githubusercontent.com/Nanofaas/nanofaas-gradle-plugin/v0.1.6/src/main/resources/recipes/recipe-v2.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Nanofaas/nanofaas-gradle-plugin/v0.1.7/src/main/resources/recipes/recipe-v2.schema.json
 ```
 
 ```yaml

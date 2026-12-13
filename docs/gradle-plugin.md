@@ -22,7 +22,7 @@ policy therefore does not require releasing the Gradle plugin.
 
 `settings.gradle` applies the **settings plugin**
 `io.github.nanofaas.build`. Its version is pinned by
-`nanofaasGradlePluginVersion` in the root `gradle.properties`; this checkout uses `0.1.6`.
+`nanofaasGradlePluginVersion` in the root `gradle.properties`. This checkout uses `0.1.7`.
 Gradle resolves it from the Gradle Plugin Portal, with Maven Central available for
 transitive dependencies. Java package names remain `it.unimib.datai.nanofaas.gradle`.
 
@@ -48,6 +48,10 @@ module selection and Gradle build files declare dependencies on APIs.
 Version `0.1.6` adds [recipe-selected Java CLI builds](recipes.md#recipe-selected-java-cli).
 Use `assembleRecipeCli` for a standalone ZIP or the optional v2 `cli` field
 to include the ZIP in full assembly.
+
+Version `0.1.7` resolves [only the Java modules listed in a recipe](recipes.md#verify-a-java-selection).
+It supports versioned external sources, checks module-owned tests during assembly
+and records the resolved identities and versions in the distribution report.
 
 ## Work on both repositories
 
