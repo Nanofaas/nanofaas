@@ -4,6 +4,10 @@ plugins {
 }
 dependencyManagement { imports { mavenBom "org.springframework.boot:spring-boot-dependencies:${springBootVersion}" } }
 configurations { embeddingProbe }
+// A full checkout can register unselected API projects. Only the resolved
+// module list enables an integration in the product and its matching tests.
+def withRuntimeConfig = gradle.ext.nanofaasSelectedControlPlaneModules.contains('runtime-config')
+
 dependencies {
     embeddingProbe 'org.graalvm.polyglot:polyglot:25.6.5.1'
     embeddingProbe 'org.graalvm.polyglot:wasm:25.6.5.1'
@@ -13,7 +17,7 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-autoconfigure'
     testImplementation project(':control-plane-modules:forecasting')
     testImplementation project(':control-plane-api')
-    if (findProject(':runtime-config-api') != null) testImplementation project(':runtime-config-api')
+    if (withRuntimeConfig) testImplementation project(':runtime-config-api')
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
@@ -47,6 +51,6 @@ tasks.register('verifyWasmArtifact') {
 }
 tasks.named('processResources') { dependsOn 'verifyWasmArtifact' }
 
-if (findProject(':runtime-config-api') != null) {
+if (withRuntimeConfig) {
     sourceSets.test.java.srcDir('src/runtimeConfigTest/java')
 }

@@ -1,3 +1,8 @@
+import it.unimib.datai.nanofaas.gradle.ComposeOpenApiTask
+import org.yaml.snakeyaml.LoaderOptions
+import org.yaml.snakeyaml.Yaml
+import org.yaml.snakeyaml.constructor.SafeConstructor
+
 plugins {
     id 'java-library'
     id 'io.spring.dependency-management'
@@ -10,11 +15,46 @@ dependencyManagement {
 }
 
 // The one-shot coordinator consumes both weak APIs. Ordinary forwarding needs neither.
-def withOneShot = findProject(':p2p-api') != null && findProject(':forecasting-api') != null
+def selectedModules = gradle.ext.nanofaasSelectedControlPlaneModules
+def withOneShot = selectedModules.containsAll(['p2p-discovery', 'forecasting']) &&
+        findProject(':p2p-api') != null && findProject(':forecasting-api') != null
 if (!withOneShot) {
     sourceSets.main.java.exclude('**/oneshot/**', '**/OneShotConfiguration.java')
     sourceSets.test.java.exclude('**/oneshot/**')
 }
+
+if ('offload' in selectedModules && !withOneShot) {
+    def fullFragment = file('openapi.yaml')
+    def forwardingFragment = layout.buildDirectory.file('generated/openapi/forwarding.yaml')
+    def generateForwardingFragment = tasks.register('generateForwardingOpenApiFragment') {
+        inputs.file(fullFragment).withPathSensitivity(PathSensitivity.RELATIVE)
+        outputs.file(forwardingFragment)
+        doLast {
+            def yaml = new Yaml(new SafeConstructor(new LoaderOptions()))
+            def fragment = fullFragment.withReader('UTF-8') { yaml.load(it) }
+            fragment.paths?.keySet()?.removeIf { it.startsWith('/v1/admin/offload/one-shot/') }
+            fragment.components?.schemas?.keySet()?.removeIf { it.startsWith('OneShot') }
+            fragment['x-nanofaas-overlays']?.each { overlay ->
+                if (overlay.operationId == 'invokeFunctionSync' &&
+                        overlay.patch?.description?.startsWith('With one-shot routing,')) {
+                    overlay.patch.remove('description')
+                }
+            }
+            def output = forwardingFragment.get().asFile
+            output.parentFile.mkdirs()
+            output.withWriter('UTF-8') { yaml.dump(fragment, it) }
+        }
+    }
+    project(':control-plane').tasks.withType(ComposeOpenApiTask).configureEach {
+        // Only replace the plugin's fragment for this built-in source.
+        if (discoveredOwners.get()[fullFragment] == 'offload') {
+            fragments.setFrom(fragments.files - fullFragment, forwardingFragment)
+            discoveredOwners.put(forwardingFragment.get().asFile, 'offload')
+            dependsOn generateForwardingFragment
+        }
+    }
+}
+
 tasks.named('processResources') {
     inputs.property('withOneShot', withOneShot)
     if (!withOneShot) {

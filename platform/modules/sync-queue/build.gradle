@@ -9,13 +9,17 @@ dependencyManagement {
     }
 }
 
+// A full checkout can register unselected API projects. Only the resolved
+// module list enables an integration in the product and its matching tests.
+def withRuntimeConfig = gradle.ext.nanofaasSelectedControlPlaneModules.contains('runtime-config')
+
 dependencies {
     implementation project(':common')
     implementation project(':control-plane-api')
     implementation project(':execution-runtime-api')
     implementation project(':scheduler-api')
     implementation project(':sync-queue-api')
-    if (findProject(':runtime-config-api') != null) implementation project(':runtime-config-api')
+    if (withRuntimeConfig) implementation project(':runtime-config-api')
     implementation 'org.springframework.boot:spring-boot-starter'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
 
@@ -25,15 +29,14 @@ dependencies {
     testImplementation(testFixtures(project(':control-plane')))
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-webflux'
-    def runtimeConfigProject = findProject(':control-plane-modules:runtime-config')
-    if (runtimeConfigProject != null) testImplementation runtimeConfigProject
+    if (withRuntimeConfig) testImplementation project(':control-plane-modules:runtime-config')
     testImplementation 'com.tngtech.archunit:archunit-junit5:1.5.1'
     testImplementation 'org.awaitility:awaitility:4.4.0'
     testImplementation 'io.micrometer:micrometer-registry-prometheus'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
-if (findProject(':control-plane-modules:runtime-config') == null) {
+if (!withRuntimeConfig) {
     sourceSets.test.java.exclude('**/SyncQueueRuntimeConfigAutoConfigurationTest.java')
     logger.lifecycle('Skipping :sync-queue SyncQueueRuntimeConfigAutoConfigurationTest: :control-plane-modules:runtime-config is not selected.')
 }
@@ -46,12 +49,12 @@ tasks.register('printTestClasspath') {
     }
 }
 
-if (findProject(':runtime-config-api') != null) {
+if (withRuntimeConfig) {
     sourceSets.main.java.srcDir('src/runtimeConfig/java')
     sourceSets.test.java.srcDir('src/runtimeConfigTest/java')
 } else {
     tasks.named('processResources') {
-        inputs.property('runtimeConfigExtension', false)
+        inputs.property('runtimeConfigExtension', withRuntimeConfig)
         filesMatching('META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports') {
             filter { String line -> line == 'it.unimib.datai.nanofaas.modules.syncqueue.SyncQueueRuntimeConfigAutoConfiguration' ? null : line }
         }

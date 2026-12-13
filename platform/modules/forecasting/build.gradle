@@ -3,35 +3,38 @@ plugins {
     id 'io.spring.dependency-management'
 }
 dependencyManagement { imports { mavenBom "org.springframework.boot:spring-boot-dependencies:${springBootVersion}" } }
+// A full checkout can register unselected API projects. Only the resolved
+// module list enables an integration in the product and its matching tests.
+def withRuntimeConfig = gradle.ext.nanofaasSelectedControlPlaneModules.contains('runtime-config')
+
 dependencies {
     api project(':forecasting-api')
     implementation project(':control-plane-api')
     implementation project(':execution-runtime-api')
-    if (findProject(':runtime-config-api') != null) implementation project(':runtime-config-api')
+    if (withRuntimeConfig) implementation project(':runtime-config-api')
     implementation 'org.springframework.boot:spring-boot-starter-webflux'
     // The admin API that switches providers is the runtime-config module's, booted with the core.
     testImplementation project(':control-plane')
     testImplementation project(':execution-runtime')
-    def runtimeConfigProject = findProject(':control-plane-modules:runtime-config')
-    if (runtimeConfigProject != null) testImplementation runtimeConfigProject
+    if (withRuntimeConfig) testImplementation project(':control-plane-modules:runtime-config')
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.boot:spring-boot-webtestclient'
     testImplementation 'com.tngtech.archunit:archunit-junit5:1.5.1'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
-if (findProject(':control-plane-modules:runtime-config') == null) {
+if (!withRuntimeConfig) {
     sourceSets.test.java.exclude('**/ForecastingRuntimeConfigIntegrationTest.java')
     logger.lifecycle('Skipping :forecasting ForecastingRuntimeConfigIntegrationTest: :control-plane-modules:runtime-config is not selected.')
 }
 tasks.named('test') { useJUnitPlatform() }
 
-if (findProject(':runtime-config-api') != null) {
+if (withRuntimeConfig) {
     sourceSets.main.java.srcDir('src/runtimeConfig/java')
     sourceSets.test.java.srcDir('src/runtimeConfigTest/java')
 } else {
     tasks.named('processResources') {
-        inputs.property('runtimeConfigExtension', false)
+        inputs.property('runtimeConfigExtension', withRuntimeConfig)
         filesMatching('META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports') {
             filter { String line -> line == 'it.unimib.datai.nanofaas.modules.forecasting.ForecastingRuntimeConfiguration' ? null : line }
         }

@@ -64,6 +64,15 @@ class OpenApiRouteCoverageTest {
         assertThat(documentedOperations()).containsAll(declaredRoutes());
     }
 
+    @Test
+    void oneShotRoutesAreDocumentedOnlyWhenAvailable() {
+        String pathPrefix = " /v1/admin/offload/one-shot/";
+        var available = declaredRoutes().stream().filter(route -> route.contains(pathPrefix)).toList();
+
+        assertThat(documentedOperations()).filteredOn(route -> route.contains(pathPrefix))
+                .containsExactlyInAnyOrderElementsOf(available);
+    }
+
     private static Set<String> selectedModules() {
         String modules = System.getProperty("nanofaas.selectedControlPlaneModules", "");
         return Stream.of(modules.split(","))

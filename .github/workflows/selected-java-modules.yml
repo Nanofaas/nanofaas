@@ -52,3 +52,6 @@ jobs:
         run: |
           python3 scripts/verify-java-selection.py "${{ matrix.selection }}" \
             --max-workers=3 --console=plain
+      - name: Check optional APIs in a full checkout
+        if: matrix.selection == 'offload-forecast'
+        run: python3 scripts/verify-java-selection.py direct-selection --max-workers=3 --console=plain

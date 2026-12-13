@@ -244,7 +244,14 @@ def check_optional_artifacts(root, selected):
     owners = {package + name + ".class": [] for name in optional.values()}
     with ZipFile(jar) as app:
         entries = app.namelist()
-        assert entries.count("META-INF/resources/openapi.yaml") == 1, jar
+        openapi = "META-INF/resources/openapi.yaml"
+        assert entries.count(openapi) == 1, jar
+        document = app.read(openapi).decode()
+        one_shot = {"offload", *bridges["offload"][1]} <= selected
+        assert ("/v1/admin/offload/one-shot/" in document) == one_shot, selected
+        assert ("OneShotServiceProfile:" in document) == one_shot, selected
+        assert ("With one-shot routing," in document) == one_shot, selected
+        assert ("X-NanoFaaS-Execution-Node:" in document) == ("offload" in selected), selected
         assert sum(name.startswith("BOOT-INF/lib/core-services-") for name in entries) == 1, jar
         providers = any(module.endswith("-deployment-provider") for module in selected)
         assert sum(name.startswith("BOOT-INF/lib/container-deployment-runtime-")
@@ -361,9 +368,21 @@ def verify(case, root, flags):
         assert failed.returncode and "api/src/test/java" in failed.stderr, failed.stdout + failed.stderr
 
 
+def verify_direct_selection(flags):
+    """Keep installed but unselected APIs out of a direct Gradle build."""
+    selected = ["sync-queue", "forecasting", "offload"]
+    subprocess.run(["./gradlew", *flags, "-PcontrolPlaneModules=" + ",".join(selected),
+                    ":control-plane:bootJar"], cwd=ROOT, check=True)
+    check_scheduler_artifact(ROOT, True, with_sync=True)
+    check_optional_artifacts(ROOT, selected)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("case", choices=CASES)
+    parser.add_argument("case", choices=[*CASES, "direct-selection"])
     args, gradle_flags = parser.parse_known_args()
-    with tempfile.TemporaryDirectory(prefix="nanofaas-selection-") as work:
-        verify(args.case, Path(work) / "checkout", gradle_flags)
+    if args.case == "direct-selection":
+        verify_direct_selection(gradle_flags)
+    else:
+        with tempfile.TemporaryDirectory(prefix="nanofaas-selection-") as work:
+            verify(args.case, Path(work) / "checkout", gradle_flags)
