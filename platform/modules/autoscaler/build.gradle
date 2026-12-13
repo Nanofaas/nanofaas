@@ -21,6 +21,8 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
 
     testImplementation project(':control-plane')
+    // DeploymentWakeUpGate uses the registry in the concurrent scale-down test.
+    testImplementation project(':core-services')
     testImplementation project(':execution-runtime')
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-webflux'

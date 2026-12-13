@@ -13,7 +13,7 @@ import it.unimib.datai.nanofaas.controlplaneapi.deployment.ManagedDeploymentTarg
 import it.unimib.datai.nanofaas.controlplaneapi.deployment.ReplicaObservation;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaStatus;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.DeploymentMetadata;
-import it.unimib.datai.nanofaas.controlplane.registry.FunctionRegistry;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.AfterEach;
@@ -32,7 +32,7 @@ import java.time.Instant;
 class InternalScalerResilienceTest {
 
     @Mock
-    private FunctionRegistry registry;
+    private FunctionCatalogView registry;
 
     @Mock
     private ScalingMetricsReader metricsReader;
