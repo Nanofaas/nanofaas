@@ -59,30 +59,32 @@ The settings plugin `io.github.nanofaas.build` discovers
 the Gradle projects under `platform/modules` that carry a `module.properties`
 descriptor, at any depth, and validates selection before any task runs. A module
 is selected by its descriptor ID, not by its directory: the Kubernetes backend in
-`platform/modules/deployment-provider/k8s` is `k8s-deployment-provider`. The structural
-projects in `platform/core` include the execution runtime, its API and the
-scheduler. Gradle also includes the shared container runtime and the
-selected components' API projects. These have no selectable descriptor.
+`platform/modules/deployment-provider/k8s` is `k8s-deployment-provider`. The application lives in
+`platform/control-plane/app`. Its mandatory projects live in
+`platform/control-plane/core`. Queue strategies bring in the shared scheduler
+from `platform/libs/scheduler`. The three deployment backends share
+`platform/libs/deployment/container-runtime`.
 
 ### What a module compiles against
 
 Each selectable module has a Gradle API project in its own `api/` directory.
-The three deployment providers share one API in `deployment-provider/api/`.
+The three provider APIs re-export `platform/control-plane/core/deployment-api`.
 The core and the mandatory execution runtime also have their own API projects.
 
 | Owner | Gradle API | Main contracts |
 | --- | --- | --- |
-| Control plane | `:control-plane-api` | Catalog, registration hooks, replica control, capacity and workload observations |
-| Execution runtime | `:execution-runtime-api` | Scheduling strategies, tickets, shared work and completion ownership |
+| Control plane | `:control-plane-api` | Catalog, registration hooks, replica control, capacity, invocation routing and workload observations |
+| Execution runtime | `:execution-runtime-api` | Attempt and generation identifiers, shared work, retries and completion ownership |
+| Scheduler | `:scheduler-api` | Queue ordering strategies, scheduling index and tickets |
 | Kubernetes, container and containerd | `:deployment-provider-api` | Deployment, targets, reservations, image inventory and validation |
-| Async queue | `:async-queue-api` | Reserved. Its strategy implements the execution runtime contract. |
+| Async queue | `:async-queue-api` | Reserved. Its strategy implements the scheduler contract. |
 | Sync queue | `:sync-queue-api` | Admission, configuration, depth and admission metrics callbacks |
 | Autoscaler | `:autoscaler-api` | Latest scaling decision per function |
 | Concurrency control | `:concurrency-control-api` | Per-replica in-flight target |
 | Forecasting | `:forecasting-api` | Forecast queries and arrival observations |
 | WASM forecasting | `:forecasting-wasm-api` | Reserved. Its algorithm implements the forecasting contract. |
 | Build metadata | `:build-metadata-api` | Build and runtime identity |
-| Offload | `:offload-api` | Routing, results and attempt accounting callbacks |
+| Offload | `:offload-api` | Reactive forwarding gateway and transport errors |
 | P2P discovery | `:p2p-api` | Peer identity and application transport |
 | Runtime config | `:runtime-config-api` | Namespaced snapshots, preparation and application of updates |
 

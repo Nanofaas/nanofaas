@@ -3,7 +3,8 @@
 ## Project Structure & Module Organization
 
 - `shared/java/common/` contains shared DTOs and runtime interfaces (e.g., handler contracts used by both services).
-- `platform/control-plane/` is the API gateway + scheduler + in-memory queues + dispatch logic (execution modes: `LOCAL`, `EXTERNAL`, and managed `DEPLOYMENT` via backend providers).
+- `platform/control-plane/app/` assembles HTTP, dispatch and persistence. Mandatory contracts, registry services and the execution runtime live in `platform/control-plane/core/`.
+- `platform/modules/` contains the selectable implementations, APIs, CLI extensions and tests. The queue engine and its API live in `platform/libs/scheduler/`.
 - `sdks/java/` provides the reusable Java invocation runtime; `services/java/warm-echo/` is its runnable long-running example service.
 - `sdks/python/` provides the Python function SDK and FastAPI runtime.
 - `docs/` holds architecture and operational documentation; the API spec is composed at build time from `openapi/core.yaml` plus per-module `platform/modules/<id>/openapi.yaml` fragments into a generated `/openapi.yaml` packaged into each artifact (see `docs/control-plane.md`).
@@ -37,7 +38,7 @@
 ## Project Constraints & Requirements (FaaS MVP)
 
 - Language: Java with Spring Boot; native image support via GraalVM build tools.
-- Single control-plane pod: API gateway, in-memory queueing, and a dedicated scheduler thread.
+- A single control-plane pod handles direct dispatch. Queue strategies add in-memory queueing and a dedicated scheduler thread.
 - Function execution runs in managed warm instances (Kubernetes Deployments via the `k8s` provider, or local containers via `container-local`), as external passthroughs (`EXTERNAL`), or in-process (`LOCAL`).
 - No authentication/authorization in scope.
 - Prometheus metrics exposed via Micrometer/Actuator.

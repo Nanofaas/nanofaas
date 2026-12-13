@@ -296,7 +296,7 @@ The composition-level checks classify core, SPI, scheduler and execution-runtime
 
 Optional modules use SPI/API contracts and shared libraries in production. Gradle rejects dependencies on the control plane, scheduler, execution runtime or another optional implementation. Integration tests may use implementations. Every selected module must contribute production subjects; `none` is a valid empty selection. SPI purity checks the SPI artifact's actual types rather than allowing the entire shared `controlplane` package.
 
-`SyncQueueConfiguration` publishes the shared queue strategy, settings and metrics. The host's `SchedulerConfiguration` wires the engine, store and admission controller. The [scheduler and runtime tests](architecture/module-boundaries-and-layout.md#scheduling-and-verification) run in their owning projects. Docker and containerd providers retain the shared container deployment runtime. A Gradle project is not necessarily an independent component requiring a separate API artifact.
+`SyncQueueConfiguration` publishes the shared queue strategy, admission policy, settings and metrics. The application wires the engine and storage through `SchedulerConfiguration`. Only a sync build includes `EngineSyncQueueConfiguration`. The [scheduler and runtime tests](architecture/module-boundaries-and-layout.md#scheduling-and-verification) run in their owning projects. Docker and containerd providers retain the shared container deployment runtime. A Gradle project is not necessarily an independent component requiring a separate API artifact.
 
 ## Build integration tests
 
