@@ -40,8 +40,8 @@ class RepositoryModuleDescriptorsTest {
             ":common", "shared/java/common",
             ":logging-runtime", "shared/java/logging-runtime",
             ":control-plane-api", "platform/control-plane/api",
-            ":execution-runtime", "platform/modules/execution-runtime",
-            ":execution-runtime-api", "platform/modules/execution-runtime/api",
+            ":execution-runtime", "platform/core/execution-runtime",
+            ":execution-runtime-api", "platform/core/execution-runtime/api",
             ":container-deployment-runtime", "platform/modules/deployment-provider/container-runtime",
             ":deployment-provider-api", "platform/modules/deployment-provider/api");
 
@@ -92,6 +92,9 @@ class RepositoryModuleDescriptorsTest {
 
         // verifyModuleContracts checks the resolved API project paths after Gradle evaluates settings.
         assertThat(registered).containsAllEntriesOf(PLATFORM_PROJECTS);
+        assertThat(root.resolve("platform/modules/execution-runtime/build.gradle")).doesNotExist();
+        assertThat(root.resolve("platform/core/execution-runtime/build.gradle")).isRegularFile();
+        assertThat(root.resolve("platform/core/execution-runtime/api/build.gradle")).isRegularFile();
 
         var registeredPlatformApis = registered.keySet().stream()
                 .filter(path -> path.endsWith("-api"))
