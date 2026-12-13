@@ -15,7 +15,8 @@ See [module boundaries and layout](module-boundaries-and-layout.md) for the owne
 
 | Check | Local evidence |
 | --- | --- |
-| Full platform JUnit inventory | 2,477 passed and 10 skipped before the move. 2,499 passed and 10 skipped afterwards. All previously passing cases accounted for. The count excludes SDKs, sample functions and build tooling. |
+| Full platform JUnit inventory | 2,477 passed and 10 skipped before the move. 2,500 passed and 10 skipped at `ea63465d0`. All previously passing cases accounted for. Only current platform projects contribute to this count. It excludes SDKs, sample functions and build tooling. |
+| Test selection | In a full checkout, async alone ran 96 scheduler cases across 11 suites. Selecting both queues ran 169 cases across 14 suites. Offload alone ran 32 cases. The composition with both queues, forecasting and peer discovery ran 192 offload cases. |
 | Comparison | `scripts/compare_recipe_cases.py` compared per-project JUnit cases with 108 explicit mappings. They cover 43 moves, 3 path fixtures and 62 scheduler display names containing object identities. Six repeated display names were disambiguated by occurrence within the same XML suite on both sides. |
 | Static analysis | `releaseChecks` passed. Four existing SpotBugs findings follow their changed constructor identities. The [baseline notes](../../config/spotbugs/README.md) describe their scope. |
 | Selection and artifacts | Core works with the modules directory absent. Only selected optional integrations contribute classes, CLI commands and OpenAPI. The complete one-shot composition contributes 10 paths and 8 schemas. An external offload fixture retains its own fragment. |
