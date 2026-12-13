@@ -15,7 +15,12 @@ import com.tngtech.archunit.lang.SimpleConditionEvent;
 import it.unimib.datai.nanofaas.controlplane.api.FunctionController;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
+import it.unimib.datai.nanofaas.executionruntimeapi.SchedulerControl;
+import it.unimib.datai.nanofaas.executionruntimeapi.SchedulerSelection;
+import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingIndex;
 import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
+import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingTicket;
 import it.unimib.datai.nanofaas.scheduler.SchedulerEngine;
 import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
 import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueGateway;
@@ -25,6 +30,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Predicate;
 
 import static com.tngtech.archunit.base.DescribedPredicate.not;
@@ -154,16 +160,16 @@ class CoreArchitectureTest {
                             + "module or its mandatory execution runtime");
 
     /**
-     * R7: each contract namespace belongs to exactly one artifact, the one its owner publishes.
-     * Each artifact is identified by the code source of one of its own types, so a class in
-     * {@code offloadapi..} compiled into the core or into a module fails here even though its
-     * package looks right.
+     * R7: contracts live in their owners' artifacts. Scheduler contracts retain their
+     * original package for external strategies, so select their owners by class name.
      */
     private static final Map<String, Class<?>> CONTRACT_NAMESPACES = Map.of(
             "it.unimib.datai.nanofaas.controlplaneapi..", FunctionCatalogView.class,
-            "it.unimib.datai.nanofaas.executionruntimeapi..", SchedulingStrategy.class,
             "it.unimib.datai.nanofaas.offloadapi..", OffloadGateway.class,
             "it.unimib.datai.nanofaas.syncqueueapi..", SyncQueueGateway.class);
+    private static final Set<String> SCHEDULER_CONTRACTS = Set.of(SchedulerControl.class.getName(),
+            SchedulerSelection.class.getName(), SchedulingIndex.class.getName(),
+            SchedulingStrategy.class.getName(), SchedulingTicket.class.getName());
 
     @ArchTest
     static void contract_namespaces_are_owned_by_their_artifact(JavaClasses classes) {
@@ -175,6 +181,21 @@ class CoreArchitectureTest {
                             uri -> isFromCodeSource(uri, owner)))
                     .check(classes);
         });
+        var schedulerContract = new DescribedPredicate<JavaClass>("a scheduler contract") {
+            @Override
+            public boolean test(JavaClass type) {
+                return SCHEDULER_CONTRACTS.contains(type.getName());
+            }
+        };
+        URI scheduler = codeSourceOf(SchedulingStrategy.class);
+        URI execution = codeSourceOf(InvocationTask.class);
+        classes().that(schedulerContract)
+                .should(haveSourceIn(":scheduler-api", uri -> isFromCodeSource(uri, scheduler)))
+                .check(classes);
+        classes().that(resideInAPackage("it.unimib.datai.nanofaas.executionruntimeapi..")
+                        .and(not(schedulerContract)))
+                .should(haveSourceIn(":execution-runtime-api", uri -> isFromCodeSource(uri, execution)))
+                .check(classes);
     }
 
     @SafeVarargs

@@ -6,8 +6,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import it.unimib.datai.nanofaas.executionruntimeapi.RetryScheduler;
-import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -33,7 +33,7 @@ class RuntimeArchitectureTest {
     @Test
     void retrySchedulerBelongsToTheExecutionRuntimeApi() {
         assertThat(RetryScheduler.class.getProtectionDomain().getCodeSource().getLocation())
-                .isEqualTo(SchedulingStrategy.class.getProtectionDomain().getCodeSource().getLocation());
+                .isEqualTo(InvocationTask.class.getProtectionDomain().getCodeSource().getLocation());
     }
 
     @Test
@@ -57,16 +57,14 @@ class RuntimeArchitectureTest {
     }
 
     /**
-     * The engine's contract library sits below every other contract: control-plane-api,
-     * offload-api and sync-queue-api depend on it, so it must name none of them (nor the core,
-     * the engine or a module), or the graph would gain a cycle. Gradle already refuses that
-     * dependency; this checks the artifact itself, selected by origin rather than by package.
+     * The execution contract library sits below the scheduler and control-plane APIs.
+     * Check the artifact by origin because the scheduler contracts retain their package.
      */
     @Test
     void executionRuntimeApiNamesOnlyItsOwnTypesTheWireModelsAndTheJdk() {
         JavaClasses api = new ClassFileImporter()
-                .importUrl(SchedulingStrategy.class.getProtectionDomain().getCodeSource().getLocation());
-        assertThat(api.contain(SchedulingStrategy.class.getName())).isTrue();
+                .importUrl(InvocationTask.class.getProtectionDomain().getCodeSource().getLocation());
+        assertThat(api.contain(InvocationTask.class.getName())).isTrue();
 
         classes().should().onlyDependOnClassesThat().resideInAnyPackage(
                         "it.unimib.datai.nanofaas.executionruntimeapi..",

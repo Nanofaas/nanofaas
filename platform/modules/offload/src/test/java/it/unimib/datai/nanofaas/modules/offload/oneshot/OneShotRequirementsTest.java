@@ -23,7 +23,8 @@ class OneShotRequirementsTest {
             // As in the application: @Value durations such as 5s need Boot's conversion service.
             .withInitializer(context -> context.getBeanFactory().setConversionService(
                     org.springframework.boot.convert.ApplicationConversionService.getSharedInstance()))
-            .withConfiguration(AutoConfigurations.of(OffloadConfiguration.class))
+            .withConfiguration(AutoConfigurations.of(OffloadConfiguration.class,
+                    it.unimib.datai.nanofaas.modules.offload.OneShotConfiguration.class))
             .withBean(FunctionCatalogView.class, () -> mock(FunctionCatalogView.class))
             .withBean(ManagedReplicaControl.class, () -> mock(ManagedReplicaControl.class))
             .withBean(OffloadMeters.class, () -> mock(OffloadMeters.class))

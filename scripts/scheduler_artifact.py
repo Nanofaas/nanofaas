@@ -1,5 +1,6 @@
 """Check the real bootJar separately from the intentionally broader JUnit classpath."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from io import BytesIO
 import json
 import socket
 import subprocess
@@ -16,8 +17,24 @@ def check_scheduler_artifact(root, enabled):
     service = "it.unimib.datai.nanofaas.controlplane.service."
     with ZipFile(jar) as archive:
         entries = set(archive.namelist())
-        engines = [name for name in entries if name.startswith("BOOT-INF/lib/scheduler-")]
+        scheduler_apis = [name for name in entries if name.startswith("BOOT-INF/lib/scheduler-api-")]
+        engines = [name for name in entries
+                   if name.startswith("BOOT-INF/lib/scheduler-") and name not in scheduler_apis]
         assert len(engines) == int(enabled), (jar, engines)
+        assert len(scheduler_apis) == int(enabled), (jar, scheduler_apis)
+        runtime_apis = [name for name in entries if name.startswith("BOOT-INF/lib/execution-runtime-api-")]
+        assert len(runtime_apis) == 1, (jar, runtime_apis)
+        contracts = {f"it/unimib/datai/nanofaas/executionruntimeapi/{name}.class" for name in (
+            "SchedulerControl", "SchedulerSelection", "SchedulingIndex", "SchedulingStrategy", "SchedulingTicket"
+        )}
+        with ZipFile(BytesIO(archive.read(runtime_apis[0]))) as execution_api:
+            assert contracts.isdisjoint(execution_api.namelist()), runtime_apis
+        if enabled:
+            with ZipFile(BytesIO(archive.read(scheduler_apis[0]))) as scheduler_api:
+                assert contracts.issubset(scheduler_api.namelist()), scheduler_apis
+            with ZipFile(BytesIO(archive.read(engines[0]))) as engine:
+                assert contracts.isdisjoint(engine.namelist()), engines
+                assert "it/unimib/datai/nanofaas/scheduler/SchedulerEngine.class" in engine.namelist(), engines
         imports = archive.read(
             "META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports"
         ).decode().splitlines()

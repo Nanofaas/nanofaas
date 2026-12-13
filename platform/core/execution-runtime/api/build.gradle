@@ -9,10 +9,7 @@ dependencyManagement {
     }
 }
 
-// Contracts owned by the mandatory execution runtime: scheduling strategies, index, tickets,
-// selection and the shared work types. Signatures need only ':common' (FunctionSpec,
-// InvocationRequest); never the core, the control-plane API or an optional module's API.
-// The graph stays acyclic because those libraries depend on this one, not the reverse.
+// The mandatory execution contracts depend on the shared function and invocation models.
 dependencies {
     api project(':common')
 }

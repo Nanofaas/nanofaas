@@ -1,0 +1,77 @@
+plugins {
+    id 'java-library'
+    id 'io.spring.dependency-management'
+}
+
+dependencyManagement {
+    imports {
+        mavenBom "org.springframework.boot:spring-boot-dependencies:${springBootVersion}"
+    }
+}
+
+def asyncQueue = findProject(':control-plane-modules:async-queue')
+def syncQueue = findProject(':control-plane-modules:sync-queue')
+def bothInternalQueues = asyncQueue != null && syncQueue != null
+def dualQueueSuites = ['SchedulerConformanceTest', 'SchedulerModelTest', 'SchedulerSwitchRaceTest']
+
+dependencies {
+    api project(':scheduler-api')
+    implementation 'org.slf4j:slf4j-api'
+
+    testImplementation project(':execution-runtime')
+    testImplementation(testFixtures(project(':execution-runtime')))
+    testImplementation 'tools.jackson.core:jackson-databind'
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:6.1.3'
+    testImplementation 'org.assertj:assertj-core'
+    testImplementation 'org.mockito:mockito-core'
+    testImplementation 'com.tngtech.archunit:archunit-junit5:1.5.1'
+    testImplementation 'org.awaitility:awaitility:4.4.0'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
+    // The conformance, model and race suites exercise both real indexes.
+    // Avoid pulling in either module's Spring configuration.
+    if (bothInternalQueues) {
+        testImplementation(asyncQueue) { transitive = false }
+        testImplementation(syncQueue) { transitive = false }
+    }
+}
+
+def testJava = sourceSets.test.java
+if (!bothInternalQueues) {
+    testJava.exclude(dualQueueSuites.collect { "**/${it}.java".toString() })
+}
+
+ext.schedulerRequiredSuites = providers.provider {
+    def suites = new TreeSet<String>()
+    testJava.matching { include '**/*Test.java' }.visit { details ->
+        if (!details.directory) {
+            def expectedPackage = details.relativePath.parent.pathString.replace('/', '.')
+            def declaration = details.file.getText('UTF-8') =~ /(?m)^\s*package\s+([^\s;]+)\s*;/
+            if (!declaration.find() || declaration.group(1) != expectedPackage) {
+                throw new GradleException(":scheduler:test — expected package ${expectedPackage} in ${details.file}")
+            }
+            suites.add(expectedPackage + '.' + details.name.replaceFirst(/\.java$/, ''))
+        }
+    }
+    def mandatory = ['PendingWorkStoreTest', 'SchedulerArchitectureTest']
+    if (bothInternalQueues) {
+        mandatory.addAll(dualQueueSuites)
+    }
+    def missing = mandatory.collect { "it.unimib.datai.nanofaas.scheduler.${it}".toString() } - suites
+    if (!missing.empty) {
+        throw new GradleException(":scheduler:test — missing required test sources: ${missing.join(', ')}")
+    }
+    suites
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+tasks.register('printTestClasspath') {
+    dependsOn sourceSets.test.runtimeClasspath
+    doLast {
+        println sourceSets.test.runtimeClasspath.asPath
+    }
+}

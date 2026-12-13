@@ -3,6 +3,7 @@ package it.unimib.datai.nanofaas.modules.runtimeconfig;
 import it.unimib.datai.nanofaas.controlplane.ControlPlaneApplication;
 import it.unimib.datai.nanofaas.executionruntimeapi.SchedulerControl;
 import it.unimib.datai.nanofaas.executionruntimeapi.SchedulerSelection;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -134,6 +135,7 @@ class SchedulerRuntimeConfigIntegrationTest {
                     "spring.autoconfigure.exclude=it.unimib.datai.nanofaas.modules.asyncqueue.AsyncQueueConfiguration,it.unimib.datai.nanofaas.modules.syncqueue.SyncQueueConfiguration,it.unimib.datai.nanofaas.modules.syncqueue.SyncQueueRuntimeConfigAutoConfiguration"
             })
     @AutoConfigureWebTestClient
+    @ImportAutoConfiguration(SchedulerRuntimeConfigConfiguration.class)
     @Import(FakeSchedulerControlConfig.class)
     class WithSchedulerControl {
 

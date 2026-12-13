@@ -2,7 +2,7 @@ package it.unimib.datai.nanofaas.controlplane.api;
 import it.unimib.datai.nanofaas.common.model.*;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.service.*;
-import it.unimib.datai.nanofaas.forecastingapi.ExternalArrival;
+import it.unimib.datai.nanofaas.controlplaneapi.observation.ExternalArrival;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;

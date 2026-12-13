@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.modules.forecastingwasm;
 
+import it.unimib.datai.nanofaas.controlplaneapi.observation.ExternalArrival;
 import it.unimib.datai.nanofaas.forecastingapi.*;
 import it.unimib.datai.nanofaas.runtimeconfigapi.RuntimeConfigExtension;
 import it.unimib.datai.nanofaas.modules.forecasting.ForecastingConfiguration;

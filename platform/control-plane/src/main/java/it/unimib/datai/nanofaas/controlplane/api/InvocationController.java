@@ -1,8 +1,8 @@
 package it.unimib.datai.nanofaas.controlplane.api;
 
 import it.unimib.datai.nanofaas.controlplane.json.RawJsonDeserializer;
-import it.unimib.datai.nanofaas.forecastingapi.ExternalArrivalObserver;
-import it.unimib.datai.nanofaas.forecastingapi.ExternalArrival;
+import it.unimib.datai.nanofaas.controlplaneapi.observation.ExternalArrivalObserver;
+import it.unimib.datai.nanofaas.controlplaneapi.observation.ExternalArrival;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;

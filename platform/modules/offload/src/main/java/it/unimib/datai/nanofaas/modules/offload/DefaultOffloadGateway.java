@@ -85,8 +85,8 @@ public class DefaultOffloadGateway implements OffloadGateway {
     private static final java.util.regex.Pattern TERMINAL_EXECUTION_ID =
             java.util.regex.Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,255}");
 
-    private it.unimib.datai.nanofaas.modules.offload.oneshot.routing.PlanRouter planRouter;
-    public void plannedRouting(it.unimib.datai.nanofaas.modules.offload.oneshot.routing.PlanRouter router) { this.planRouter=router; }
+    private PlannedRouting planRouter;
+    public void plannedRouting(PlannedRouting router) { this.planRouter=router; }
     @Override public it.unimib.datai.nanofaas.offloadapi.PlannedInvocationRoute planRoute(InvocationTask task,OffloadContext context) {
         return planRouter==null?OffloadGateway.super.planRoute(task,context):planRouter.route(task,context);
     }

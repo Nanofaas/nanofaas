@@ -6,8 +6,8 @@ import com.tngtech.archunit.core.importer.ClassFileImporter;
 import it.unimib.datai.nanofaas.controlplaneapi.deployment.ReplicaObservation;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider;
+import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
-import it.unimib.datai.nanofaas.forecastingapi.ExternalArrivalObserver;
 import it.unimib.datai.nanofaas.offloadapi.OffloadGateway;
 import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueGateway;
 import org.junit.jupiter.api.Test;
@@ -32,15 +32,17 @@ class ModuleContractPurityTest {
         var projects = Set.copyOf(Arrays.asList(System.getProperty("nanofaas.contractProjects").split(",")));
         check(FunctionCatalogView.class, "controlplaneapi", ROOT + "common", ROOT + "deploymentproviderapi",
                 ROOT + "executionruntimeapi", "org.slf4j");
-        check(SchedulingStrategy.class, "executionruntimeapi", ROOT + "common");
+        check(InvocationTask.class, "executionruntimeapi", ROOT + "common");
+        check(SchedulingStrategy.class, "executionruntimeapi", ROOT + "executionruntimeapi");
         check(ManagedDeploymentProvider.class, "deploymentproviderapi", ROOT + "common");
         check(OffloadGateway.class, "offloadapi", ROOT + "common", ROOT + "executionruntimeapi", "reactor.core");
         check(SyncQueueGateway.class, "syncqueueapi", ROOT + "executionruntimeapi");
         if (projects.contains("runtime-config-api")) {
             check(Class.forName(ROOT + "runtimeconfigapi.RuntimeConfigExtension"), "runtimeconfigapi");
         }
-        check(Class.forName(ROOT + "p2papi.PeerEndpoint"), "p2papi", "reactor.core");
-        check(ExternalArrivalObserver.class, "forecastingapi");
+        if (projects.contains("p2p-api")) {
+            check(Class.forName(ROOT + "p2papi.PeerEndpoint"), "p2papi", "reactor.core");
+        }
         if (projects.contains("forecasting-api")) {
             check(Class.forName(ROOT + "forecastingapi.HoltForecastAlgorithm"), "forecastingapi");
         }

@@ -13,6 +13,7 @@ dependencies {
     implementation project(':common')
     implementation project(':control-plane-api')
     implementation project(':execution-runtime-api')
+    implementation project(':scheduler-api')
     implementation project(':sync-queue-api')
     if (findProject(':runtime-config-api') != null) implementation project(':runtime-config-api')
     implementation 'org.springframework.boot:spring-boot-starter'

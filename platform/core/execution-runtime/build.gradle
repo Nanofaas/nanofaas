@@ -12,8 +12,7 @@ dependencyManagement {
     }
 }
 
-// Execution state, capacity and attempt lifecycle. The scheduler is used only
-// to exercise real completion and lease handling in AttemptCoordinatorTest.
+// Execution state, capacity and attempt lifecycle.
 dependencies {
     api project(':execution-runtime-api')
     api project(':control-plane-api')
@@ -37,8 +36,6 @@ dependencies {
     testImplementation 'com.tngtech.archunit:archunit-junit5:1.5.1'
     testImplementation 'org.awaitility:awaitility:4.4.0'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
-
-    testImplementation project(':scheduler')
 }
 
 tasks.named('test') {
@@ -56,12 +53,12 @@ tasks.register('printTestClasspath') {
 // `implementation project(':control-plane')` (or a provider/queue module) fails the build even
 // before anything gets a chance to import a forbidden class.
 def forbiddenDependencyProjectPaths = [
-        ':control-plane', ':control-plane-modules'
+        ':control-plane', ':control-plane-modules', ':scheduler', ':scheduler-api'
 ]
 
 tasks.register('verifyNoForbiddenDependencies') {
     group = 'verification'
-    description = 'Fails if :execution-runtime depends on :control-plane, a provider or a queue module.'
+    description = 'Fails if :execution-runtime depends on :control-plane, a module or the scheduler.'
     def runtimeClasspath = configurations.runtimeClasspath
     def compileClasspath = configurations.compileClasspath
     doLast {
@@ -74,8 +71,7 @@ tasks.register('verifyNoForbiddenDependencies') {
                     }
             if (!offendingProjects.isEmpty()) {
                 throw new GradleException(
-                        "execution-runtime's ${configuration.name} must not depend on control-plane, "
-                                + "a provider or a queue module, but resolved: ${offendingProjects}")
+                        ":execution-runtime's ${configuration.name} has forbidden projects: ${offendingProjects}")
             }
         }
     }

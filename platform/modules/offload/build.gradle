@@ -9,6 +9,21 @@ dependencyManagement {
     }
 }
 
+// The one-shot coordinator consumes both weak APIs. Ordinary forwarding needs neither.
+def withOneShot = findProject(':p2p-api') != null && findProject(':forecasting-api') != null
+if (!withOneShot) {
+    sourceSets.main.java.exclude('**/oneshot/**', '**/OneShotConfiguration.java')
+    sourceSets.test.java.exclude('**/oneshot/**')
+}
+tasks.named('processResources') {
+    inputs.property('withOneShot', withOneShot)
+    if (!withOneShot) {
+        filesMatching('META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports') {
+            filter { String line -> line == 'it.unimib.datai.nanofaas.modules.offload.OneShotConfiguration' ? null : line }
+        }
+    }
+}
+
 dependencies {
     def p2pDiscoveryProject = findProject(':control-plane-modules:p2p-discovery')
     def asyncQueueProject = findProject(':control-plane-modules:async-queue')
@@ -19,8 +34,10 @@ dependencies {
     implementation project(':execution-runtime-api')
     implementation project(':offload-api')
     implementation project(':deployment-provider-api')
-    implementation project(':p2p-discovery-spi')
-    implementation project(':forecasting-spi')
+    if (withOneShot) {
+        implementation project(':p2p-api')
+        implementation project(':forecasting-api')
+    }
 
     implementation 'org.springframework.boot:spring-boot-starter'
     implementation 'org.springframework.boot:spring-boot-starter-webflux'

@@ -1,6 +1,6 @@
 package it.unimib.datai.nanofaas.modules.forecasting;
 
-import it.unimib.datai.nanofaas.forecastingapi.ExternalArrival;
+import it.unimib.datai.nanofaas.controlplaneapi.observation.ExternalArrival;
 import it.unimib.datai.nanofaas.forecastingapi.HoltForecastAlgorithm;
 import it.unimib.datai.nanofaas.forecastingapi.ForecastQuery;
 import it.unimib.datai.nanofaas.forecastingapi.ForecastSnapshot;

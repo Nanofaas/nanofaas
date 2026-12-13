@@ -2,6 +2,7 @@
 def platformContracts = [
     ':control-plane-api': [':common', ':deployment-provider-api', ':execution-runtime-api'],
     ':execution-runtime-api': [':common'],
+    ':scheduler-api': [':execution-runtime-api'],
     ':deployment-provider-api': [':common']
 ]
 def moduleProjects = findProject(':control-plane-modules')?.subprojects ?: []
@@ -11,8 +12,7 @@ def moduleContracts = moduleProjects.collectEntries { module ->
 def backends = ['k8s-deployment-provider', 'container-deployment-provider', 'containerd-deployment-provider']
 def shared = [
     ':offload-spi': [':common', ':execution-runtime-api'],
-    ':sync-queue-spi': [':execution-runtime-api'],
-    ':forecasting-spi': [], ':p2p-discovery-spi': []
+    ':sync-queue-spi': [':execution-runtime-api']
 ]
 def allowedContractDependencies = platformContracts + shared + moduleContracts.collectEntries { id, api ->
     def contract = ":${id}-spi".toString()
@@ -56,11 +56,15 @@ gradle.projectsEvaluated {
         }
         visited
     }
-    if (edges[':scheduler'] != ([':execution-runtime-api'] as Set)) {
-        failures << ":scheduler must depend only on :execution-runtime-api, found ${edges[':scheduler']}"
+    if (edges[':scheduler-api'] != ([':execution-runtime-api'] as Set)) {
+        failures << ":scheduler-api must depend on :execution-runtime-api, found ${edges[':scheduler-api']}"
     }
-    if (reached(':execution-runtime').contains(':scheduler')) {
-        failures << ':execution-runtime must not depend on :scheduler'
+    if (edges[':scheduler'] != ([':scheduler-api'] as Set)) {
+        failures << ":scheduler must depend only on :scheduler-api, found ${edges[':scheduler']}"
+    }
+    def schedulerDependencies = reached(':execution-runtime').intersect([':scheduler', ':scheduler-api'])
+    if (!schedulerDependencies.empty) {
+        failures << ":execution-runtime reaches forbidden production projects ${schedulerDependencies}"
     }
     shared.keySet().each { contract ->
         ownerByContract[contract] = contract.substring(1, contract.size() - '-spi'.size())

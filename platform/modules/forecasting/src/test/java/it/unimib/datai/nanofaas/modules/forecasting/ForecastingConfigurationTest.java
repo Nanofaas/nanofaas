@@ -1,4 +1,5 @@
 package it.unimib.datai.nanofaas.modules.forecasting;
+import it.unimib.datai.nanofaas.controlplaneapi.observation.ExternalArrivalObserver;
 import it.unimib.datai.nanofaas.forecastingapi.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;

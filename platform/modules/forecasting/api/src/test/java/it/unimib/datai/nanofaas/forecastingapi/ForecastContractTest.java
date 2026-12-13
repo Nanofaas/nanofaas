@@ -1,4 +1,5 @@
 package it.unimib.datai.nanofaas.forecastingapi;
+import it.unimib.datai.nanofaas.controlplaneapi.observation.ExternalArrival;
 import org.junit.jupiter.api.Test;
 import java.time.Instant;
 import static org.junit.jupiter.api.Assertions.*;
