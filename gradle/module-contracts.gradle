@@ -12,7 +12,7 @@ def backends = ['k8s-deployment-provider', 'container-deployment-provider', 'con
 def shared = [
     ':offload-spi': [':common', ':execution-runtime-api'],
     ':sync-queue-spi': [':execution-runtime-api'],
-    ':forecasting-spi': [], ':p2p-discovery-spi': [], ':runtime-config-spi': []
+    ':forecasting-spi': [], ':p2p-discovery-spi': []
 ]
 def allowedContractDependencies = platformContracts + shared + moduleContracts.collectEntries { id, api ->
     def contract = ":${id}-spi".toString()

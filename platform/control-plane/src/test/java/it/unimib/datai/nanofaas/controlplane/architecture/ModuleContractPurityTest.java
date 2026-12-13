@@ -36,7 +36,9 @@ class ModuleContractPurityTest {
         check(ManagedDeploymentProvider.class, "deploymentproviderapi", ROOT + "common");
         check(OffloadGateway.class, "offloadapi", ROOT + "common", ROOT + "executionruntimeapi", "reactor.core");
         check(SyncQueueGateway.class, "syncqueueapi", ROOT + "executionruntimeapi");
-        check(Class.forName(ROOT + "runtimeconfigapi.RuntimeConfigExtension"), "runtimeconfigapi");
+        if (projects.contains("runtime-config-api")) {
+            check(Class.forName(ROOT + "runtimeconfigapi.RuntimeConfigExtension"), "runtimeconfigapi");
+        }
         check(Class.forName(ROOT + "p2papi.PeerEndpoint"), "p2papi", "reactor.core");
         check(ExternalArrivalObserver.class, "forecastingapi");
         if (projects.contains("forecasting-api")) {

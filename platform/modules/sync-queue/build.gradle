@@ -14,7 +14,7 @@ dependencies {
     implementation project(':control-plane-api')
     implementation project(':execution-runtime-api')
     implementation project(':sync-queue-api')
-    implementation project(':runtime-config-spi')
+    if (findProject(':runtime-config-api') != null) implementation project(':runtime-config-api')
     implementation 'org.springframework.boot:spring-boot-starter'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
 
@@ -42,5 +42,17 @@ if (findProject(':control-plane-modules:runtime-config') == null) {
 tasks.register('printTestClasspath') {
     doLast {
         println sourceSets.test.runtimeClasspath.asPath
+    }
+}
+
+if (findProject(':runtime-config-api') != null) {
+    sourceSets.main.java.srcDir('src/runtimeConfig/java')
+    sourceSets.test.java.srcDir('src/runtimeConfigTest/java')
+} else {
+    tasks.named('processResources') {
+        inputs.property('runtimeConfigExtension', false)
+        filesMatching('META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports') {
+            filter { String line -> line == 'it.unimib.datai.nanofaas.modules.syncqueue.SyncQueueRuntimeConfigAutoConfiguration' ? null : line }
+        }
     }
 }

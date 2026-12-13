@@ -79,9 +79,8 @@ dependencies {
     }
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     reservedContractApis.each { id -> testRuntimeOnly project(":${id}") }
-    testImplementation project(':runtime-config-spi')
     testImplementation project(':p2p-discovery-spi')
-    ['autoscaler-api', 'build-metadata-api', 'concurrency-control-api', 'forecasting-api'].each { name ->
+    ['autoscaler-api', 'build-metadata-api', 'concurrency-control-api', 'forecasting-api', 'runtime-config-api'].each { name ->
         if (findProject(":${name}") != null) testImplementation project(":${name}")
     }
     testImplementation 'com.tngtech.archunit:archunit-junit5:1.5.1'

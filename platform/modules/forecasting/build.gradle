@@ -7,7 +7,7 @@ dependencies {
     api project(':forecasting-api')
     implementation project(':control-plane-api')
     implementation project(':execution-runtime-api')
-    implementation project(':runtime-config-spi')
+    if (findProject(':runtime-config-api') != null) implementation project(':runtime-config-api')
     implementation 'org.springframework.boot:spring-boot-starter-webflux'
     // The admin API that switches providers is the runtime-config module's, booted with the core.
     testImplementation project(':control-plane')
@@ -25,3 +25,15 @@ if (findProject(':control-plane-modules:runtime-config') == null) {
     logger.lifecycle('Skipping :forecasting ForecastingRuntimeConfigIntegrationTest: :control-plane-modules:runtime-config is not selected.')
 }
 tasks.named('test') { useJUnitPlatform() }
+
+if (findProject(':runtime-config-api') != null) {
+    sourceSets.main.java.srcDir('src/runtimeConfig/java')
+    sourceSets.test.java.srcDir('src/runtimeConfigTest/java')
+} else {
+    tasks.named('processResources') {
+        inputs.property('runtimeConfigExtension', false)
+        filesMatching('META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports') {
+            filter { String line -> line == 'it.unimib.datai.nanofaas.modules.forecasting.ForecastingRuntimeConfiguration' ? null : line }
+        }
+    }
+}

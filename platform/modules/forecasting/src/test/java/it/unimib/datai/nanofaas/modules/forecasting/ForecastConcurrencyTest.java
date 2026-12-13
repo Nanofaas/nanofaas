@@ -13,7 +13,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
-import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.FutureTask;
@@ -48,7 +47,6 @@ class ForecastConcurrencyTest {
         populateRamp(trend, clock);
         var source = config.selectedForecastSource(props, selection, config.ewmaForecastSource(props),
                 trend, config.oracleForecastStore(props), new org.springframework.beans.factory.support.DefaultListableBeanFactory().getBeanProvider(HoltForecastAlgorithm.class));
-        var namespace = config.forecastingRuntimeConfigExtension(props, selection, new org.springframework.beans.factory.support.DefaultListableBeanFactory().getBeanProvider(HoltForecastAlgorithm.class));
         var query = query(4, "f");
         var forecast = new FutureTask<>(() -> source.forecast(query));
         var worker = new Thread(forecast, "forecast-switch-regression");
@@ -56,7 +54,8 @@ class ForecastConcurrencyTest {
             synchronized (trend) {
                 worker.start();
                 awaitBlocked(worker);
-                namespace.apply(Map.of("provider", next.id(), "ariOrder", 64));
+                selection.set(new ForecastSelection.Settings(next, selection.get().holt(),
+                        new TrendForecastSource.Ari(64)));
             }
             var snapshot = forecast.get(5, TimeUnit.SECONDS);
             assertThat(snapshot.provider()).isEqualTo("ari");

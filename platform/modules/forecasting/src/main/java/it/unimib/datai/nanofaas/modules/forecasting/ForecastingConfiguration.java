@@ -1,7 +1,6 @@
 package it.unimib.datai.nanofaas.modules.forecasting;
 
 import it.unimib.datai.nanofaas.forecastingapi.*;
-import it.unimib.datai.nanofaas.runtimeconfigapi.RuntimeConfigExtension;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.ManagedReplicaControl;
 import org.springframework.beans.factory.ObjectProvider;
@@ -53,9 +52,5 @@ public class ForecastingConfiguration {
     @Bean ForecastObservationLifecycle forecastObservationLifecycle(ForecastingProperties props,EwmaForecastSource ewma,TrendForecastSource trend,
             ObjectProvider<FunctionCatalogView> catalog, ObjectProvider<ManagedReplicaControl> replicas) {
         return new ForecastObservationLifecycle(List.of(ewma, trend), catalog.getIfAvailable(), replicas.getIfAvailable(), Clock.systemUTC(),props.enabled());
-    }
-    /** Served by the runtime-config module's admin API when that module is built in. */
-    @Bean RuntimeConfigExtension forecastingRuntimeConfigExtension(ForecastingProperties props, ForecastSelection selection, ObjectProvider<HoltForecastAlgorithm> algorithms) {
-        return new ForecastingRuntimeConfigExtension(selection, props.history(), algorithms.getIfAvailable() != null);
     }
 }

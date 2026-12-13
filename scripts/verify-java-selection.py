@@ -13,6 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 CASES = {
     "core": [],
     "core-absent": [],
+    "config-only": ["runtime-config"],
+    "forecast-only": ["forecasting"],
     "async-only": ["async-queue"],
     "sync-only": ["sync-queue"],
     "queues": ["async-queue", "sync-queue", "runtime-config"],
@@ -153,6 +155,8 @@ def verify(case, root, flags):
         excluded = {".git", ".gradle", ".gitnexus", ".idea", ".claude", "build", "target", "node_modules"}
         if case == "core-absent" and Path(directory) == ROOT / "platform":
             excluded.add("modules")
+        if Path(directory) == ROOT / "platform/core/contracts":
+            excluded.add("runtime-config")
         for name in names:
             descriptor = Path(directory) / name / "module.properties"
             if descriptor.is_file() and not any(f"id={item}" in descriptor.read_text().splitlines() for item in selected):

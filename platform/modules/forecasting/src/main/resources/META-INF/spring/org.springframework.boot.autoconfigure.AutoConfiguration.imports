@@ -1,2 +1,3 @@
 it.unimib.datai.nanofaas.modules.forecasting.ForecastingConfiguration
 it.unimib.datai.nanofaas.modules.forecasting.HoltUpdateConfiguration
+it.unimib.datai.nanofaas.modules.forecasting.ForecastingRuntimeConfiguration

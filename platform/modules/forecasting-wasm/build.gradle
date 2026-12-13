@@ -12,7 +12,7 @@ dependencies {
     runtimeOnly 'org.graalvm.polyglot:wasm:25.6.5.1'
     implementation 'org.springframework.boot:spring-boot-autoconfigure'
     testImplementation project(':control-plane-modules:forecasting')
-    testImplementation project(':runtime-config-spi')
+    if (findProject(':runtime-config-api') != null) testImplementation project(':runtime-config-api')
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
@@ -45,3 +45,7 @@ tasks.register('verifyWasmArtifact') {
     }
 }
 tasks.named('processResources') { dependsOn 'verifyWasmArtifact' }
+
+if (findProject(':runtime-config-api') != null) {
+    sourceSets.test.java.srcDir('src/runtimeConfigTest/java')
+}

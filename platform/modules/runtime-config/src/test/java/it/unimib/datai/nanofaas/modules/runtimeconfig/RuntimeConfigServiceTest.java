@@ -252,6 +252,19 @@ class RuntimeConfigServiceTest {
     }
 
     @Test
+    void failedPrepareLeavesRevisionUnchanged() {
+        var extension = mock(PreparedRuntimeConfigExtension.class);
+        when(extension.namespace()).thenReturn("scheduler");
+        when(extension.validate(any())).thenReturn(List.of());
+        when(extension.prepare(any())).thenThrow(new IllegalArgumentException("cannot prepare"));
+        var service = new RuntimeConfigService(new RuntimeConfigRegistry(List.of(extension)),
+                new SimpleMeterRegistry());
+        assertThatThrownBy(() -> service.update(0, "scheduler", Map.of("strategy", "shared-queue")))
+                .isInstanceOf(RuntimeConfigApplyException.class);
+        assertThat(service.getSnapshot().revision()).isZero();
+    }
+
+    @Test
     void noOpPreparedUpdateStillAdvancesRevisionOnce() {
         var extension = mock(PreparedRuntimeConfigExtension.class);
         var change = mock(PreparedRuntimeConfigChange.class);
