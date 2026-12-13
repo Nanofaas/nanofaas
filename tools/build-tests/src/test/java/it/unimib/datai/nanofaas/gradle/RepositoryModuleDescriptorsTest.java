@@ -43,8 +43,8 @@ class RepositoryModuleDescriptorsTest {
             ":scheduler", "platform/core/scheduler",
             ":execution-runtime", "platform/core/execution-runtime",
             ":execution-runtime-api", "platform/core/execution-runtime/api",
-            ":container-deployment-runtime", "platform/modules/deployment-provider/container-runtime",
-            ":deployment-provider-api", "platform/modules/deployment-provider/api");
+            ":container-deployment-runtime", "platform/libs/deployment/container-runtime",
+            ":deployment-provider-api", "platform/control-plane/core/deployment-api");
 
     private static final Pattern PROJECT_DIR =
             Pattern.compile("project\\('([^']+)'\\)\\.projectDir = file\\('([^']+)'\\)");

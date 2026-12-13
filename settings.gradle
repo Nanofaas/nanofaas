@@ -33,7 +33,7 @@ includeBuild('tools/build-tests') {
     name = 'nanofaas-build-tests'
 }
 
-include('container-deployment-runtime'); project(':container-deployment-runtime').projectDir = file('platform/modules/deployment-provider/container-runtime')
+include('container-deployment-runtime'); project(':container-deployment-runtime').projectDir = file('platform/libs/deployment/container-runtime')
 include('common');            project(':common').projectDir = file('shared/java/common')
 include(':sdks:java');        project(':sdks:java').projectDir = file('sdks/java')
 include('control-plane-api'); project(':control-plane-api').projectDir = file('platform/control-plane/api')
@@ -57,7 +57,7 @@ include 'functions:java:handler-envelope'
 include 'functions:java:binary-envelope'
 
 include('logging-runtime'); project(':logging-runtime').projectDir = file('shared/java/logging-runtime')
-include('deployment-provider-api'); project(':deployment-provider-api').projectDir = file('platform/modules/deployment-provider/api')
+include('deployment-provider-api'); project(':deployment-provider-api').projectDir = file('platform/control-plane/core/deployment-api')
 
 // Cross-module contracts have no dependency on optional implementations.
 ['sync-queue', 'offload', 'forecasting', 'runtime-config', 'p2p-discovery'].each { id ->

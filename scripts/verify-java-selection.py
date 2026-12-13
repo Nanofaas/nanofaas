@@ -12,6 +12,7 @@ from scheduler_artifact import check_direct_runtime, check_scheduler_artifact
 ROOT = Path(__file__).resolve().parents[1]
 CASES = {
     "core": [],
+    "core-absent": [],
     "async-only": ["async-queue"],
     "sync-only": ["sync-queue"],
     "queues": ["async-queue", "sync-queue", "runtime-config"],
@@ -150,6 +151,8 @@ def verify(case, root, flags):
     selected = CASES[case]
     def ignore(directory, names):
         excluded = {".git", ".gradle", ".gitnexus", ".idea", ".claude", "build", "target", "node_modules"}
+        if case == "core-absent" and Path(directory) == ROOT / "platform":
+            excluded.add("modules")
         for name in names:
             descriptor = Path(directory) / name / "module.properties"
             if descriptor.is_file() and not any(f"id={item}" in descriptor.read_text().splitlines() for item in selected):
@@ -157,9 +160,12 @@ def verify(case, root, flags):
         return excluded
 
     shutil.copytree(ROOT, root, symlinks=True, ignore=ignore)
-    # Discovery of even one undeclared descriptor must break this fixture.
-    write(root / "platform/modules/broken/build.gradle", "throw new GradleException('not selected')\n")
-    write(root / "platform/modules/broken/module.properties", "schemaVersion=invalid\n")
+    if case == "core-absent":
+        assert not (root / "platform/modules").exists()
+    else:
+        # Discovery of even one undeclared descriptor must break this fixture.
+        write(root / "platform/modules/broken/build.gradle", "throw new GradleException('not selected')\n")
+        write(root / "platform/modules/broken/module.properties", "schemaVersion=invalid\n")
     modules = selected
     if case == "fork":
         modules = [fixture(root, "redis-queue", "1.0.1"), fixture(root, "autoscaler", "3.2.0", "redis-queue")]
@@ -174,7 +180,7 @@ def verify(case, root, flags):
         check_scheduler_suites(root, selected)
     else:
         assert not (root / "platform/core/scheduler/build/test-results/test").exists()
-    if case == "core":
+    if case in {"core", "core-absent"}:
         check_direct_runtime(root)
     report = json.loads((root / "build/recipes" / recipe["name"] / "distribution.json").read_text())
     assert report["requestedModules"] == report["effectiveModules"] == report["modules"]
