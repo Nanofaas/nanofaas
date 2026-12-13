@@ -34,6 +34,22 @@ they then use the same normal teardown.
 
 Use `--only`, `--from`, and `--until` to isolate tasks. Use `--keep` only when infrastructure must remain available for investigation.
 
+## Java recipe verification
+
+Run `./gradlew -Precipe=recipes/cli-admin.yaml verifyRecipeModules` to verify
+server recipe evidence. Gradle requires a successful test case from every
+scheduler suite included in the recipe's test source set during that invocation.
+It checks that the pending-work and architecture suites are present. The
+conformance, model and switch-race suites are also required when both internal
+queue projects are selected. Cached reports and skipped suites cannot satisfy
+verification.
+
+For focused development, run `./gradlew :scheduler:test --tests '*PendingWorkStoreTest'`
+as a separate invocation. Server verification rejects method, class and file
+filters on the scheduler task. `assembleRecipeCli` runs the CLI verification
+path independently. Run `python3 scripts/verify-java-selection.py queues` to
+exercise full assembly and the scheduler verification failure cases.
+
 ## Unused Java code before pushing
 
 Run the focused PMD checks on authored production Java sources:

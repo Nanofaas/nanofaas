@@ -118,20 +118,31 @@ tasks.named('releaseChecks') { dependsOn verifyModuleContracts }
 // Plugin 0.1.7 verifies execution-runtime. The extracted engine is a structural
 // library, so require its own test evidence only for server compositions.
 tasks.matching { it.name == 'verifyRecipeModules' }.configureEach {
-    def schedulerTest = project(':scheduler').tasks.named('test', Test).get()
-    def passed = new java.util.concurrent.atomic.AtomicBoolean()
+    def scheduler = project(':scheduler')
+    def schedulerTest = scheduler.tasks.named('test', Test).get()
+    def passedSuites = java.util.concurrent.ConcurrentHashMap.newKeySet()
     schedulerTest.outputs.upToDateWhen { false }
     schedulerTest.outputs.doNotCacheIf('Recipe verification requires test execution') { true }
+    schedulerTest.doFirst {
+        def options = schedulerTest.options
+        // The task filter also includes Gradle's --tests patterns. Compare the candidate
+        // files to catch file filters expressed as closures or specs.
+        if (schedulerTest.filter.hasPatterns() || schedulerTest.includes || schedulerTest.excludes ||
+                options.includeTags || options.excludeTags || options.includeEngines || options.excludeEngines ||
+                schedulerTest.candidateClassFiles.files != schedulerTest.testClassesDirs.asFileTree.files) {
+            throw new GradleException(':scheduler:test — test filters are incompatible with server recipe verification')
+        }
+    }
     schedulerTest.afterTest { descriptor, result ->
-        if (descriptor.className == 'it.unimib.datai.nanofaas.scheduler.PendingWorkStoreTest' &&
-                result.resultType == TestResult.ResultType.SUCCESS) {
-            passed.set(true)
+        if (result.resultType == TestResult.ResultType.SUCCESS && descriptor.className != null) {
+            passedSuites.add(descriptor.className.split('\\$', 2)[0])
         }
     }
     dependsOn schedulerTest
     doLast {
-        if (!passed.get()) {
-            throw new GradleException(':scheduler:test — no successful PendingWorkStoreTest cases')
+        def missing = scheduler.ext.schedulerRequiredSuites.get() - passedSuites
+        if (!missing.empty) {
+            throw new GradleException(":scheduler:test — missing successful suites: ${missing.join(', ')}")
         }
     }
 }
