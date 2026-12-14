@@ -143,6 +143,11 @@ distributions.main.contents.filesMatching('bin/nanofaas') {
 }
 
 tasks.named('test') {
+    // The regular CLI test task exercises real image builds. A recipe can
+    // package the CLI on a host without Docker, including in full assembly.
+    if (recipeBuild) {
+        useJUnitPlatform { excludeTags 'docker-deploy' }
+    }
     systemProperty 'cli.recipe', recipeBuild
     cliModules.each { id -> systemProperty "cli.${id}", true }
 }

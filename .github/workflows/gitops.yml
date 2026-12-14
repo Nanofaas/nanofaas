@@ -70,6 +70,8 @@ jobs:
           cargo build --locked --release --manifest-path functions/rust/one-shot-workload/Cargo.toml
           echo "NANOFAAS_ONE_SHOT_WORKLOAD_BINARY=$PWD/functions/rust/one-shot-workload/target/release/one-shot-workload" >> "$GITHUB_ENV"
       - name: Verify recipe CLI contributions and packaged classes
+        env:
+          DOCKER_HOST: unix:///nonexistent/nanofaas-cli-only.sock
         run: |
           for recipe in cli-core cli-admin cli-offload; do
             ./gradlew :nanofaas-cli:spotbugsMain :nanofaas-cli:test assembleRecipeCli -Precipe="recipes/$recipe.yaml"
