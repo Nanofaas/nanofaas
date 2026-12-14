@@ -164,15 +164,35 @@ class P2pServiceTest {
 
     @Test
     void thePerPeerGaugeDisappearsWhenThePeerLeaves() {
-        SimpleMeterRegistry meters = new SimpleMeterRegistry();
-        P2pService a = service(props(true, null, "a", java.util.List.of()), meters, Duration.ofSeconds(5), Duration.ofMinutes(10));
+        var aMeters = new SimpleMeterRegistry();
+        var bMeters = new SimpleMeterRegistry();
+        P2pService a = service(props(true, null, "a", java.util.List.of()), aMeters,
+                Duration.ofSeconds(5), Duration.ofMinutes(10));
         a.start();
-        P2pService b = service(props(true, null, "b", java.util.List.of(a.address())));
-        b.start();
-        await().atMost(Duration.ofSeconds(10)).until(() -> meters.find("p2p_peer_rtt_ms").tag("peer", "b").gauge() != null);
-        b.stop();
-        await().atMost(Duration.ofSeconds(20)).until(() -> meters.find("p2p_peer_rtt_ms").tag("peer", "b").gauge() == null);
-        a.stop();
+        P2pService b = service(props(true, null, "b", java.util.List.of(a.address())), bMeters,
+                Duration.ofSeconds(5), Duration.ofMinutes(10));
+        try {
+            assertThat(aMeters.get("p2p_peers").gauge().value()).isZero();
+            assertThat(aMeters.get("p2p_peers_active").gauge().value()).isZero();
+            b.start();
+            await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
+                assertThat(aMeters.find("p2p_peer_rtt_ms").tag("peer", "b").gauge()).isNotNull();
+                assertThat(bMeters.find("p2p_peer_rtt_ms").tag("peer", "a").gauge()).isNotNull();
+                assertThat(aMeters.get("p2p_peers").gauge().value()).isEqualTo(1);
+                assertThat(aMeters.get("p2p_peers_active").gauge().value()).isEqualTo(1);
+            });
+            b.stop();
+            assertThat(bMeters.find("p2p_peer_rtt_ms").gauges()).isEmpty();
+            assertThat(bMeters.get("p2p_peers").gauge().value()).isZero();
+            await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+                assertThat(aMeters.find("p2p_peer_rtt_ms").gauges()).isEmpty();
+                assertThat(aMeters.get("p2p_peers").gauge().value()).isZero();
+                assertThat(aMeters.get("p2p_peers_active").gauge().value()).isZero();
+            });
+        } finally {
+            b.stop();
+            a.stop();
+        }
     }
 
     @Test

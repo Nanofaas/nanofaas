@@ -65,6 +65,8 @@ public record ContainerLocalProperties(
         if (readinessPollInterval == null) {
             readinessPollInterval = Duration.ofMillis(250);
         }
+        requireNanosecondRange("nanofaas.container-local.readiness-timeout", readinessTimeout);
+        requireNanosecondRange("nanofaas.container-local.readiness-poll-interval", readinessPollInterval);
         if (cpuset != null && cpuset.isBlank()) {
             cpuset = null;
         }
@@ -77,6 +79,12 @@ public record ContainerLocalProperties(
         }
         if (cpuset != null && !cpuset.matches("[0-9]+(-[0-9]+)?(,[0-9]+(-[0-9]+)?)*")) {
             throw new IllegalArgumentException("nanofaas.container-local.cpuset must look like 0-3 or 0,2: " + cpuset);
+        }
+    }
+
+    private static void requireNanosecondRange(String property, Duration value) {
+        if (value.compareTo(Duration.ofNanos(Long.MAX_VALUE)) > 0) {
+            throw new IllegalArgumentException(property + " must be at most " + Duration.ofNanos(Long.MAX_VALUE));
         }
     }
 }

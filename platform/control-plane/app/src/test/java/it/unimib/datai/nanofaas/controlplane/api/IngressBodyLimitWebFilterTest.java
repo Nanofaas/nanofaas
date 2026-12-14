@@ -16,6 +16,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
+import java.time.Duration;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -48,6 +49,38 @@ class IngressBodyLimitWebFilterTest {
     }
 
     @Test
+    void declaredOversizeReleasesTheBodyBeforeReturning413WithoutDispatch() {
+        PooledDataBuffer first = (PooledDataBuffer) BUFFERS.wrap(new byte[2]);
+        PooledDataBuffer last = (PooledDataBuffer) BUFFERS.wrap(new byte[3]);
+        ServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.post("/v1/functions/echo:invoke")
+                        .header("Content-Length", "5")
+                        .body(Flux.just(first, last)));
+        IngressBodyLimitWebFilter filter = new IngressBodyLimitWebFilter(4);
+        StepVerifier.create(filter.filter(exchange, ignored -> Mono.error(new AssertionError("dispatch"))))
+                .verifyComplete();
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.CONTENT_TOO_LARGE);
+        assertThat(first.isAllocated()).isFalse();
+        assertThat(last.isAllocated()).isFalse();
+    }
+
+    @Test
+    void stalledOversizeDrainIsCancelledAndStillReturns413() {
+        AtomicBoolean cancelled = new AtomicBoolean();
+        ServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.post("/v1/functions/echo:enqueue")
+                        .header("Content-Length", "5")
+                        .body(Flux.<DataBuffer>never().doOnCancel(() -> cancelled.set(true))));
+        IngressBodyLimitWebFilter filter = new IngressBodyLimitWebFilter(4);
+        StepVerifier.withVirtualTime(() -> filter.filter(exchange, ignored -> Mono.error(new AssertionError("dispatch"))))
+                .thenAwait(Duration.ofSeconds(2))
+                .expectComplete()
+                .verify(Duration.ofSeconds(3));
+        assertThat(cancelled).isTrue();
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.CONTENT_TOO_LARGE);
+    }
+
+    @Test
     void declaredOversizeIsRejectedWithoutSubscribingToTheBody() {
         AtomicBoolean subscribed = new AtomicBoolean();
         Flux<DataBuffer> body = Flux.defer(() -> {
@@ -56,7 +89,7 @@ class IngressBodyLimitWebFilterTest {
         });
         ServerWebExchange exchange = MockServerWebExchange.from(
                 MockServerHttpRequest.post("/v1/functions/echo:invoke")
-                        .header("Content-Length", "5")
+                        .header("Content-Length", "16777217")
                         .body(body));
         IngressBodyLimitWebFilter filter = new IngressBodyLimitWebFilter(4);
         WebFilterChain chain = ignored -> Mono.error(new AssertionError("chain must not run"));
@@ -80,6 +113,7 @@ class IngressBodyLimitWebFilterTest {
         ServerWebExchange exchange = MockServerWebExchange.from(
                 MockServerHttpRequest.post("/v1/functions/echo:invoke")
                         .header("Content-Length", "5")
+                        .header("Expect", "100-continue")
                         .body(body));
 
         StepVerifier.create(filter.filter(exchange, ignored -> Mono.empty())).verifyComplete();

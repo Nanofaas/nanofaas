@@ -10,6 +10,7 @@ import org.springframework.core.annotation.Order;
 import org.springframework.core.codec.AbstractDataBufferDecoder;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DataBufferUtils;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.codec.AbstractJacksonDecoder;
@@ -25,9 +26,12 @@ import org.springframework.web.server.WebFilterChain;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.time.Duration;
+
 /**
  * Applies a byte boundary to invocation bodies before WebFlux aggregates or parses them.
- * Declared oversized bodies are refused without subscribing to the body. Bodies without a
+ * Declared oversized bodies are rejected before parsing, with a bounded drain to avoid
+ * resetting connections while the client is still sending the request. Bodies without a
  * trustworthy length are counted as buffers arrive and their upstream publisher is cancelled on
  * the first buffer that crosses the boundary.
  *
@@ -38,6 +42,9 @@ import reactor.core.publisher.Mono;
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public final class IngressBodyLimitWebFilter implements WebFilter {
+
+    private static final long MAX_DRAIN_BYTES = 16L * 1024 * 1024;
+    private static final Duration DRAIN_TIMEOUT = Duration.ofSeconds(1);
 
     private final long maxBodyBytes;
 
@@ -111,7 +118,17 @@ public final class IngressBodyLimitWebFilter implements WebFilter {
 
         long declaredLength = exchange.getRequest().getHeaders().getContentLength();
         if (declaredLength > maxBodyBytes) {
-            return reject(exchange);
+            if (declaredLength > MAX_DRAIN_BYTES
+                    || exchange.getRequest().getHeaders().containsHeader(HttpHeaders.EXPECT)) {
+                return reject(exchange);
+            }
+            // A stalled or aborted upload cannot change the status determined by the headers.
+            return DataBufferUtils.takeUntilByteCount(exchange.getRequest().getBody(), declaredLength)
+                    .doOnNext(DataBufferUtils::release)
+                    .then()
+                    .timeout(DRAIN_TIMEOUT, Mono.empty())
+                    .onErrorResume(ignored -> Mono.empty())
+                    .then(Mono.defer(() -> reject(exchange)));
         }
 
         ServerHttpRequest boundedRequest = new ServerHttpRequestDecorator(exchange.getRequest()) {

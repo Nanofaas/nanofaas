@@ -2,13 +2,16 @@ package it.unimib.datai.nanofaas.containerdeployment;
 
 
 
+import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLParameters;
 import java.io.IOException;
 import java.net.Authenticator;
 import java.net.CookieHandler;
+import java.net.InetSocketAddress;
 import java.net.ProxySelector;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -20,6 +23,24 @@ import java.util.concurrent.Executor;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class HttpEndpointProbeTest {
+
+    @Test
+    @Timeout(10)
+    void acceptsReadyEndpointAtMaximumReadinessTimeout() throws IOException {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/health", exchange -> {
+            try (exchange) {
+                exchange.sendResponseHeaders(204, -1);
+            }
+        });
+        server.start();
+        try {
+            String url = "http://127.0.0.1:" + server.getAddress().getPort();
+            new HttpEndpointProbe().awaitReady(url, Duration.ofNanos(Long.MAX_VALUE), Duration.ofMillis(10));
+        } finally {
+            server.stop(0);
+        }
+    }
 
     @Test
     void isReady_reInterruptsThreadWhenHttpClientSendIsInterrupted() {

@@ -43,6 +43,43 @@ class MetricsProfileConfigurationTest {
     }
 
     @Test
+    void oneShotAndPeerMetersKeepTheirPrometheusNamesInEveryProfile() {
+        for (var profile : MetricsProfileConfiguration.MetricsProfile.values()) {
+            var registry = prometheusFor(profile);
+            try {
+                registry.counter("nanofaas_oneshot_epochs_total", "status", "PREPARED").increment();
+                registry.timer("nanofaas_oneshot_operational_seconds").record(1, TimeUnit.SECONDS);
+                registry.timer("nanofaas_oneshot_solver_seconds").record(2, TimeUnit.SECONDS);
+                registry.timer("nanofaas_oneshot_auction_seconds", "status", "DEADLINE")
+                        .record(3, TimeUnit.SECONDS);
+                Gauge.builder("p2p_peers", () -> 1).register(registry);
+                Gauge.builder("p2p_peers_active", () -> 0).register(registry);
+                Gauge.builder("p2p_peer_rtt_ms", () -> Double.NaN).tag("peer", "other").register(registry);
+
+                String scrape = registry.scrape();
+                assertThat(scrape).describedAs("profile %s", profile).contains(
+                        "# TYPE nanofaas_oneshot_epochs_total counter",
+                        "nanofaas_oneshot_epochs_total{status=\"PREPARED\"} 1.0",
+                        "# TYPE nanofaas_oneshot_auction_seconds summary",
+                        "nanofaas_oneshot_auction_seconds_count{status=\"DEADLINE\"} 1",
+                        "nanofaas_oneshot_auction_seconds_sum{status=\"DEADLINE\"} 3.0",
+                        "nanofaas_oneshot_auction_seconds_max{status=\"DEADLINE\"} 3.0",
+                        "# TYPE p2p_peers gauge", "p2p_peers 1.0",
+                        "# TYPE p2p_peers_active gauge", "p2p_peers_active 0.0",
+                        "# TYPE p2p_peer_rtt_ms gauge", "p2p_peer_rtt_ms{peer=\"other\"} NaN");
+                for (String timer : new String[]{"nanofaas_oneshot_operational_seconds",
+                        "nanofaas_oneshot_solver_seconds"}) {
+                    assertThat(scrape).contains("# TYPE " + timer + " summary",
+                            timer + "_count 1", timer + "_sum ", timer + "_max ");
+                }
+                assertThat(scrape).doesNotContain("_bucket", "_seconds_seconds", "_total_total");
+            } finally {
+                registry.close();
+            }
+        }
+    }
+
+    @Test
     void basicKeepsOperationalMetricsAndDropsAdvancedMetrics() {
         SimpleMeterRegistry registry = registryFor(MetricsProfileConfiguration.MetricsProfile.BASIC);
 
