@@ -1,6 +1,8 @@
 package it.unimib.datai.nanofaas.modules.containerddeploymentprovider;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import java.nio.file.Path;
 import java.util.Map;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
@@ -111,6 +113,23 @@ class ContainerdPropertiesTest {
                     assertThat(properties.readinessTimeout()).isEqualTo(java.time.Duration.ofSeconds(22));
                     assertThat(properties.readinessPollInterval()).isEqualTo(java.time.Duration.ofMillis(350));
                 });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "availability-timeout", "cni-plugin-timeout", "stop-timeout",
+            "readiness-timeout", "readiness-poll-interval"
+    })
+    void deadlineDurationsMustFitInNanoseconds(String property) {
+        String name = "nanofaas.containerd." + property;
+        var runner = new ApplicationContextRunner().withUserConfiguration(PropertiesConfiguration.class)
+                .withPropertyValues("nanofaas.containerd.socket-path=/run/test/containerd.sock");
+        runner.withPropertyValues(name + "=PT9223372036.854775807S")
+                .run(context -> assertThat(context).hasNotFailed());
+        runner.withPropertyValues(name + "=PT9223372036.854775808S")
+                .run(context -> assertThat(context).hasFailed()
+                        .getFailure().hasRootCauseInstanceOf(IllegalArgumentException.class)
+                        .hasStackTraceContaining(name));
     }
 
     @Test

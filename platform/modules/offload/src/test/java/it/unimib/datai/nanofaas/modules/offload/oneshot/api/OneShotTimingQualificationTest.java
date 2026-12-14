@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Mono;
 import java.time.*;
 import java.net.URI;
+import java.util.concurrent.TimeUnit;
 import java.util.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -21,6 +22,7 @@ class OneShotTimingQualificationTest {
         final PeerTransport peers=mock(PeerTransport.class);
         final EpochEventStore events=new EpochEventStore(100);
         final OneShotSettings config=OneShotConfigurationTest.config();
+        final SimpleMeterRegistry meters = new SimpleMeterRegistry();
         final OneShotOperations operations;
         Fixture() { this(Clock.systemUTC()); }
         Fixture(Clock clock) {
@@ -32,7 +34,7 @@ class OneShotTimingQualificationTest {
             when(actuator.ownedFunctions()).thenReturn(Set.of());
             when(coordinator.prepare(anyLong(),any(),any())).thenAnswer(inv->Mono.just(new EpochOutcome(inv.getArgument(0),EpochOutcome.Status.FIXED_ROUNDS_COMPLETED,null,10,5,1,"ok")));
             when(actuator.prepare(any(),any(),any())).thenReturn(Mono.just(activation(PlanActivation.Status.PREPARED)));
-            operations=new OneShotOperations(store,profiles,inputs,coordinator,actuator,events,peers,new SimpleMeterRegistry(),true,clock);
+            operations=new OneShotOperations(store,profiles,inputs,coordinator,actuator,events,peers,meters,true,clock);
             operations.configure(0,config);operations.start();
         }
         void sample(long epoch) {
@@ -306,6 +308,44 @@ class OneShotTimingQualificationTest {
     static OneShotSettings scheduled(OneShotSettings s,EpochSettings negotiation,long states,long bytes,Duration preparation) {
         return new OneShotSettings(s.schemaVersion(),s.profileId(),s.environmentFingerprint(),s.purpose(),s.allowSynthetic(),s.cloudUri(),s.memoryCapacityMiB(),s.flowQuantum(),s.period(),s.leadTime(),true,s.anchor(),preparation,s.maxOperationalFraction(),s.burst(),s.functions(),negotiation,states,bytes);
     }
+    @Test
+    void manualAndScheduledPreparationsReportNegotiationAndOnlyCompleteOperationalTimings() {
+        var clock = new MutableClock();
+        try (var f = new Fixture(clock)) {
+            f.pauseTicks();
+            f.qualify();
+            assertThat(f.meters.get("nanofaas_oneshot_epochs_total").tag("status", "PREPARED").counter().count())
+                    .isEqualTo(20);
+
+            var scheduled = grid(f.config, Instant.EPOCH, f.config.period(), true);
+            f.operations.configure(1, scheduled);
+            clock.now = Instant.EPOCH.plusSeconds(280);
+            f.operations.tick();
+            assertThat(f.meters.get("nanofaas_oneshot_epochs_total").tag("status", "PREPARED").counter().count())
+                    .isEqualTo(21);
+
+            when(f.coordinator.prepare(anyLong(), any(), any())).thenAnswer(invocation -> Mono.just(
+                    new EpochOutcome(invocation.getArgument(0), EpochOutcome.Status.DEADLINE, null,
+                            70, 30, 0, "deadline")));
+            clock.now = Instant.EPOCH.plusSeconds(580);
+            f.operations.tick();
+
+            assertThat(f.meters.get("nanofaas_oneshot_epochs_total").tag("status", "FAILED").counter().count())
+                    .isEqualTo(1);
+            assertThat(f.meters.get("nanofaas_oneshot_operational_seconds").timer().count()).isEqualTo(21);
+            var solver = f.meters.get("nanofaas_oneshot_solver_seconds").timer();
+            assertThat(solver.count()).isEqualTo(22);
+            assertThat(solver.totalTime(TimeUnit.NANOSECONDS)).isEqualTo(135);
+            var completed = f.meters.get("nanofaas_oneshot_auction_seconds")
+                    .tag("status", "FIXED_ROUNDS_COMPLETED").timer();
+            assertThat(completed.count()).isEqualTo(21);
+            assertThat(completed.totalTime(TimeUnit.NANOSECONDS)).isEqualTo(210);
+            var deadline = f.meters.get("nanofaas_oneshot_auction_seconds").tag("status", "DEADLINE").timer();
+            assertThat(deadline.count()).isEqualTo(1);
+            assertThat(deadline.totalTime(TimeUnit.NANOSECONDS)).isEqualTo(70);
+        }
+    }
+
     @Test void onlyTwentyCompleteSuccessfulSamplesQualifyScheduling() {
         try(var f=new Fixture()) {
             for(int i=0;i<19;i++) f.sample(i);

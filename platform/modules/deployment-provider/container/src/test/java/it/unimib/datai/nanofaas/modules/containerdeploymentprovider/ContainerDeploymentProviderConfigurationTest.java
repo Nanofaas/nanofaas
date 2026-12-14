@@ -56,6 +56,18 @@ class ContainerDeploymentProviderConfigurationTest {
         });
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"readiness-timeout", "readiness-poll-interval"})
+    void readinessDurationsMustFitInNanoseconds(String property) {
+        String name = "nanofaas.container-local." + property;
+        contextRunner.withPropertyValues(name + "=PT9223372036.854775807S")
+                .run(context -> assertThat(context).hasNotFailed());
+        contextRunner.withPropertyValues(name + "=PT9223372036.854775808S")
+                .run(context -> assertThat(context).hasFailed()
+                        .getFailure().hasRootCauseInstanceOf(IllegalArgumentException.class)
+                        .hasStackTraceContaining(name));
+    }
+
     @Test
     void configuration_selectsDockerJavaRuntimeAdapterExplicitly() {
         new ApplicationContextRunner()

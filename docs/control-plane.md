@@ -455,7 +455,10 @@ cancels the outstanding offload subscription.
 
 Both `POST /v1/functions/{name}:invoke` and `:enqueue` enforce a finite body boundary
 before complete JSON aggregation. A declared `Content-Length` above the boundary is
-answered with `413 Payload Too Large` without subscribing to the body. For chunked or
+answered with `413 Payload Too Large` before controller dispatch or rate accounting.
+To avoid a TCP reset hiding that status, the server discards the body without
+aggregating it for up to one second. It rejects immediately if the declared
+length exceeds 16 MiB or the request has an `Expect` header. For chunked or
 otherwise unknown-length requests, the control plane counts bytes in each received
 `DataBuffer`; the first buffer that crosses the boundary is released, the server-side
 body subscription is cancelled, and the response is 413. This basic bounded parsing
@@ -683,6 +686,12 @@ their error value remains an object with `code` and `message`. Application outpu
 and function-selected status codes are not converted to a management error.
 
 ### Direct managed dispatch
+
+The `readiness-timeout` and `readiness-poll-interval` settings under
+`nanofaas.container-local` and `nanofaas.containerd` accept durations up to
+`9,223,372,036,854,775,807` nanoseconds. The same limit applies to the
+containerd availability, stop, and CNI plugin timeouts. Startup rejects
+larger values.
 
 For `container-local` and `containerd`, the control plane reserves a ready replica
 in memory and invokes its SDK directly with the shared `WebClient`. Round-robin

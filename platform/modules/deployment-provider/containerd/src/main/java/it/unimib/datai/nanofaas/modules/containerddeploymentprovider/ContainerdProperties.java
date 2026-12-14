@@ -49,11 +49,11 @@ public record ContainerdProperties(
         runtimeBinary = defaultString(runtimeBinary, "crun");
         networkName = defaultString(networkName, "nanofaas");
         cgroupsPath = defaultString(cgroupsPath, "user.slice");
-        cniPluginTimeout = positive(cniPluginTimeout, Duration.ofSeconds(30), "cniPluginTimeout");
-        stopTimeout = positive(stopTimeout, Duration.ofSeconds(10), "stopTimeout");
-        availabilityTimeout = positive(availabilityTimeout, Duration.ofSeconds(3), "availabilityTimeout");
-        readinessTimeout = positive(readinessTimeout, Duration.ofSeconds(20), "readinessTimeout");
-        readinessPollInterval = positive(readinessPollInterval, Duration.ofMillis(250), "readinessPollInterval");
+        cniPluginTimeout = positive(cniPluginTimeout, Duration.ofSeconds(30), "nanofaas.containerd.cni-plugin-timeout");
+        stopTimeout = positive(stopTimeout, Duration.ofSeconds(10), "nanofaas.containerd.stop-timeout");
+        availabilityTimeout = positive(availabilityTimeout, Duration.ofSeconds(3), "nanofaas.containerd.availability-timeout");
+        readinessTimeout = positive(readinessTimeout, Duration.ofSeconds(20), "nanofaas.containerd.readiness-timeout");
+        readinessPollInterval = positive(readinessPollInterval, Duration.ofMillis(250), "nanofaas.containerd.readiness-poll-interval");
         systemdCgroup = systemdCgroup == null ? Boolean.TRUE : systemdCgroup;
         cpuset = blankToNull(cpuset);
         requireAbsolute(Path.of(socketPath), cniPluginDirectory, cniConfigDirectory, cniCacheDirectory, stateDirectory);
@@ -125,6 +125,9 @@ public record ContainerdProperties(
     private static Duration positive(Duration value, Duration fallback, String name) {
         if (value == null) return fallback;
         if (value.isNegative() || value.isZero()) throw new IllegalArgumentException(name + " must be positive");
+        if (value.compareTo(Duration.ofNanos(Long.MAX_VALUE)) > 0) {
+            throw new IllegalArgumentException(name + " must be at most " + Duration.ofNanos(Long.MAX_VALUE));
+        }
         return value;
     }
 }

@@ -5,6 +5,7 @@ import it.unimib.datai.nanofaas.controlplane.service.RateLimiter;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DefaultDataBufferFactory;
@@ -14,8 +15,13 @@ import org.springframework.web.reactive.function.BodyInserters;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.io.IOException;
+import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
@@ -37,6 +43,24 @@ class IngressBodyLimitHttpTest {
 
     @Autowired
     private RateLimiter rateLimiter;
+
+    @Test
+    void splitOversizeBodyGets413AndCleanEof(@LocalServerPort int port) throws IOException {
+        try (Socket client = new Socket("127.0.0.1", port)) {
+            client.setSoTimeout(250);
+            var input = client.getInputStream();
+            var output = client.getOutputStream();
+            output.write(("POST /v1/functions/missing:invoke HTTP/1.1\r\nHost: localhost\r\n"
+                    + "Connection: close\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n")
+                    .getBytes(StandardCharsets.US_ASCII));
+            // Hold the body until the server has had a chance to process the headers.
+            assertThrows(SocketTimeoutException.class, input::read);
+            client.setSoTimeout(3000);
+            output.write(new byte[100]);
+            assertThat(new String(input.readAllBytes(), StandardCharsets.US_ASCII))
+                    .startsWith("HTTP/1.1 413 ").endsWith("\r\n\r\n");
+        }
+    }
 
     @Test
     void declaredContentLengthAboveTheLimitReturns413BeforeControllerParsing() {

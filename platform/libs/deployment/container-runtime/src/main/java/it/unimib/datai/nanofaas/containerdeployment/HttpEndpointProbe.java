@@ -22,8 +22,9 @@ public final class HttpEndpointProbe implements EndpointProbe {
 
     @Override
     public void awaitReady(String baseUrl, Duration timeout, Duration pollInterval) {
-        long deadlineNanos = System.nanoTime() + timeout.toNanos();
-        while (System.nanoTime() < deadlineNanos) {
+        long timeoutNanos = timeout.toNanos();
+        long startedNanos = System.nanoTime();
+        while (System.nanoTime() - startedNanos < timeoutNanos) {
             if (isReady(baseUrl)) {
                 return;
             }
