@@ -1,0 +1,27 @@
+// CI init script. Resolve external artifacts without compiling or testing projects.
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+
+if (gradle.parent == null) {
+    gradle.rootProject { root ->
+        root.tasks.register('ciPrepareDependencies') {
+            doLast {
+                def names = [
+                    'compileClasspath', 'runtimeClasspath', 'annotationProcessor',
+                    'testCompileClasspath', 'testRuntimeClasspath', 'testAnnotationProcessor',
+                    'testFixturesCompileClasspath', 'testFixturesRuntimeClasspath',
+                    'testFixturesAnnotationProcessor', 'jacocoAgent', 'jacocoAnt'
+                ]
+                root.subprojects.each { project ->
+                    names.each { name ->
+                        def configuration = project.configurations.findByName(name)
+                        if (configuration?.canBeResolved) {
+                            configuration.incoming.artifactView {
+                                componentFilter { it instanceof ModuleComponentIdentifier }
+                            }.files.files
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

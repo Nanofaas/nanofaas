@@ -14,6 +14,20 @@ def workflow():
     return yaml.safe_load((ROOT / '.github/workflows/gitops.yml').read_text())
 
 
+def test_jvm_cluster_runs_in_parallel_and_blocks_release():
+    jobs = workflow()['jobs']
+    cluster = jobs['test-jvm-cluster']
+    assert not cluster.get('needs')
+    assert 'test-jvm-cluster' in jobs['release-gate']['needs']
+    commands = [step.get('run', '') for step in cluster['steps']]
+    build = next(i for i, cmd in enumerate(commands) if 'docker build' in cmd)
+    test = next(i for i, cmd in enumerate(commands) if 'oneShotE2e -Precipe=recipes/one-shot-local-jvm.yaml' in cmd)
+    assert build < test
+    assert any(step.get('if') == 'always()' and 'oneShotE2e' in step.get('with', {}).get('path', '')
+               for step in cluster['steps'])
+    assert all('one-shot-local-jvm.yaml' not in step.get('run', '') for step in jobs['test-java']['steps'])
+
+
 def test_required_tool_suites_are_scheduled():
     jobs = workflow()['jobs']
     commands = '\n'.join(step.get('run', '') for job in jobs.values() for step in job['steps'])
