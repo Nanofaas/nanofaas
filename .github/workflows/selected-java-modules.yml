@@ -16,11 +16,12 @@ concurrency:
 
 jobs:
   plan:
-    name: Select composition checks
+    name: Select checks and prepare Gradle dependencies
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     outputs:
       selection: ${{ steps.matrix.outputs.selection }}
+      cache-key: ${{ steps.deps.outputs.cache-primary-key }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,6 +36,46 @@ jobs:
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: python3 scripts/ci_matrix.py | tee -a "$GITHUB_OUTPUT"
+      - name: Restore dependency files for the selected builds
+        if: steps.matrix.outputs.selection != '[]'
+        id: deps
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &dependencies |
+            ~/.gradle/wrapper/dists
+            ~/.gradle/caches/modules-2
+            !~/.gradle/**/*.lock
+            !~/.gradle/**/gc.properties
+          key: selection-v1-${{ runner.os }}-${{ runner.arch }}-jdk25-${{ hashFiles('**/*.gradle*', '**/gradle.properties', '**/module.properties', 'gradle/wrapper/**', 'scripts/verify-java-selection.py', '.github/workflows/selected-java-modules.yml') }}
+          restore-keys: |
+            selection-v1-${{ runner.os }}-${{ runner.arch }}-jdk25-
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        if: steps.matrix.outputs.selection != '[]' && steps.deps.outputs.cache-hit != 'true'
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Populate the shared dependency cache once
+        if: steps.matrix.outputs.selection != '[]' && steps.deps.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          prepare() {
+            ./gradlew --no-daemon --max-workers=3 --console=plain \
+              -I gradle/ci-dependencies.gradle -PcontrolPlaneModules=all ciPrepareDependencies \
+              :control-plane:collectReachabilityMetadata :services:java:warm-echo:collectReachabilityMetadata
+          }
+          # Only a throttled Maven Central download warrants a second attempt.
+          if ! prepare 2>&1 | tee "$RUNNER_TEMP/resolve.log"; then
+            grep -EA1 "Could not (GET|HEAD) 'https://repo\.maven\.apache\.org/maven2/" "$RUNNER_TEMP/resolve.log" \
+              | grep -F 'Received status code 429 from server' || exit 1
+            sleep 30
+            prepare
+          fi
+      - name: Save dependencies before starting the matrix
+        if: steps.matrix.outputs.selection != '[]' && steps.deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *dependencies
+          key: ${{ steps.deps.outputs.cache-primary-key }}
 
   verify:
     needs: plan
@@ -43,7 +84,7 @@ jobs:
       fail-fast: false
       matrix:
         selection: ${{ fromJSON(needs.plan.outputs.selection) }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -51,12 +92,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: gradle
-          cache-dependency-path: |
-            **/*.gradle*
-            gradle.properties
-            .github/workflows/selected-java-modules.yml
+      - name: Restore exactly the prepared dependency cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *dependencies
+          key: ${{ needs.plan.outputs.cache-key }}
+          fail-on-cache-miss: true
       - name: Verify the selected composition
         env:
           CASE: ${{ matrix.selection }}
-        run: python3 scripts/verify-java-selection.py "$CASE" --max-workers=3 --console=plain
+        run: python3 scripts/verify-java-selection.py "$CASE" --offline --max-workers=3 --console=plain

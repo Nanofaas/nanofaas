@@ -166,6 +166,13 @@ with all sources installed. Changes limited to this README or Markdown under
 changes, module descriptors and missing Git history use the full matrix.
 Preview committed changes with `PR_BASE=$(git merge-base origin/main HEAD) python3 scripts/ci_matrix.py`.
 
+The composition workflow prepares one Gradle dependency cache before the matrix.
+On a cache miss the preparation job resolves external JVM artifacts for the full
+module set. Each verifier restores that exact key and runs Gradle with
+`--offline`, including the negative checks. If a new build configuration
+needs an additional artifact, update [the preparation script](gradle/ci-dependencies.gradle).
+The main release and native workflows manage their own dependencies.
+
 The main CI runs the JVM one-shot cluster alongside the Java suite.
 Both jobs must pass the release gate. The cluster job publishes its own
 JUnit results and diagnostics even on failure.
