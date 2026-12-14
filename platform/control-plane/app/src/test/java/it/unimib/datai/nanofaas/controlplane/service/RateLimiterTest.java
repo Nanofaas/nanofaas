@@ -22,7 +22,7 @@ class RateLimiterTest {
 
     @Test
     void allow_atLimit_returnsFalse() {
-        RateLimiter limiter = new RateLimiter();
+        RateLimiter limiter = new RateLimiter(() -> 1_000L);
         limiter.setMaxPerSecond(10);
 
         for (int i = 0; i < 10; i++) {
@@ -53,7 +53,8 @@ class RateLimiterTest {
     @Test
     void allow_underConcurrentLoad_neverExceedsLimit() throws Exception {
         int maxPerSecond = 100;
-        RateLimiter limiter = new RateLimiter();
+        // All workers must compete for the same quota even across a wall-clock second.
+        RateLimiter limiter = new RateLimiter(() -> 1_000L);
         limiter.setMaxPerSecond(maxPerSecond);
 
         int numThreads = 50;
@@ -85,9 +86,7 @@ class RateLimiterTest {
         startLatch.countDown();
         endLatch.await();
 
-        // With 50 threads x 10 requests = 500 total requests
-        // But limit is 100/second, so max 100 should be allowed
-        assertThat(allowedCount.get()).isLessThanOrEqualTo(maxPerSecond);
+        assertThat(allowedCount.get()).isEqualTo(maxPerSecond);
     }
 
     /**
