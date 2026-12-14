@@ -8,7 +8,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
-import java.util.Map;
 
 @Component
 public class DeploymentProviderResolver {
@@ -33,20 +32,13 @@ public class DeploymentProviderResolver {
     }
 
     public ProvisionResult resolveAndProvision(FunctionSpec spec, String backendHint) {
-        try {
-            return resolve(spec, backendHint).provision(spec);
-        } catch (IllegalStateException ex) {
-            if (spec.endpointUrl() != null && !spec.endpointUrl().isBlank()) {
-                return new ProvisionResult(
-                        spec.endpointUrl(),
-                        null,
-                        ExecutionMode.EXTERNAL,
-                        ex.getMessage(),
-                        Map.of()
-                );
-            }
-            throw ex;
+        ManagedDeploymentProvider provider = resolve(spec, backendHint);
+        ProvisionResult result = provider.provision(spec);
+        if (result.effectiveExecutionMode() != ExecutionMode.DEPLOYMENT) {
+            throw new IllegalStateException("Provider '" + provider.backendId()
+                    + "' returned " + result.effectiveExecutionMode() + " for a DEPLOYMENT request");
         }
+        return result;
     }
 
     public ManagedDeploymentProvider requireBackend(String backendId) {
