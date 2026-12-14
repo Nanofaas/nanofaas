@@ -50,7 +50,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiError'
         '503':
-          description: Registry unavailable during image validation
+          description: Managed deployment provider unavailable, provisioning refused, or registry unavailable during image validation
           content:
             application/json:
               schema:
@@ -609,11 +609,11 @@ components:
             attempt is eligible; a caller's waiter timeout does not cancel the shared execution.
         endpointUrl:
           type: string
-          description: HTTP endpoint of the function, required for EXTERNAL execution mode
+          description: HTTP endpoint required for EXTERNAL. Supplying an endpoint never changes the execution mode.
         executionMode:
           type: string
           enum: [LOCAL, EXTERNAL, DEPLOYMENT]
-          description: Execution mode for the function (DEPLOYMENT is default)
+          description: DEPLOYMENT (default) requires a managed provider. Select EXTERNAL explicitly to forward to an existing endpoint.
         runtimeMode:
           type: string
           enum: [HTTP, STDIO, FILE]
@@ -702,7 +702,7 @@ components:
         endpointUrl:
           type: string
           nullable: true
-          description: External endpoint or Kubernetes Service URL. Null for managed local-container deployments, whose replicas are resolved internally; invoke through the public function API.
+          description: External or provider-supplied endpoint. May be null when a managed provider resolves replicas internally.
         requestedExecutionMode:
           type: string
           enum: [LOCAL, EXTERNAL, DEPLOYMENT]
@@ -710,14 +710,14 @@ components:
         effectiveExecutionMode:
           type: string
           enum: [LOCAL, EXTERNAL, DEPLOYMENT]
-          description: Effective execution mode after provider selection or degradation
+          description: Execution mode in use. Older catalog entries may differ from the requested mode.
         deploymentBackend:
           type: string
           description: Selected managed deployment backend (`k8s`, `container-local`, or `containerd`) when `effectiveExecutionMode=DEPLOYMENT`
           example: k8s
         degradationReason:
           type: string
-          description: Present when a `DEPLOYMENT` request degrades to a non-managed mode
+          description: Historical reason for a fallback recorded by an earlier control plane.
         runtimeMode:
           type: string
           enum: [HTTP, STDIO, FILE]

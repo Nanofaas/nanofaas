@@ -160,6 +160,15 @@ should drain work before a planned upgrade when completion matters.
 fencing mechanism for node partitions, forced deletion or other Kubernetes
 replacement events.
 
+### Java registrations require an explicit execution mode for external endpoints
+
+Before upgrading, check manifests that supply `endpointUrl` and omit
+`executionMode` or set it to `DEPLOYMENT`. For an existing HTTP service,
+set `executionMode: EXTERNAL`. For a managed function, deploy a control plane
+with the intended provider. If the provider is unavailable, new registrations
+return HTTP 503 even with an endpoint. Existing catalog entries keep their
+recorded execution mode.
+
 ### After 0.23.0: function Services become headless
 
 The control plane now picks the pod of every invocation itself, from the ready

@@ -201,32 +201,37 @@ class FunctionServiceManagedDeploymentTest {
     }
 
     @Test
-    void register_withoutProviderAndWithEndpoint_degradesToPoolAndPersistsReason() {
+    void register_withoutProviderAndWithEndpoint_rejectsDeploymentAndAllowsExplicitExternal() {
         FunctionService service = serviceWithProviders();
+        var client = WebTestClient.bindToController(new FunctionController(service)).build();
+        var spec = deploymentSpec("fn", "http://external:8080/invoke");
 
-        Optional<RegisteredFunction> result = service.register(
-                deploymentSpec("fn", "http://external:8080/invoke")
-        );
+        client.post().uri("/v1/functions").bodyValue(spec).exchange()
+                .expectStatus().isEqualTo(503)
+                .expectBody()
+                .jsonPath("$.error").isEqualTo("SERVICE_UNAVAILABLE");
+        assertThat(service.getRegistered("fn")).isEmpty();
 
-        assertThat(result)
-                .isPresent()
-                .get()
-                .satisfies(registered -> {
-                    assertThat(registered.spec().executionMode()).isEqualTo(ExecutionMode.EXTERNAL);
-                    assertThat(registered.spec().endpointUrl()).isEqualTo("http://external:8080/invoke");
-                });
+        client.post().uri("/v1/functions").bodyValue(spec.withEndpoint(spec.endpointUrl(), ExecutionMode.EXTERNAL))
+                .exchange().expectStatus().isCreated()
+                .expectBody()
+                .jsonPath("$.requestedExecutionMode").isEqualTo("EXTERNAL")
+                .jsonPath("$.effectiveExecutionMode").isEqualTo("EXTERNAL")
+                .jsonPath("$.endpointUrl").isEqualTo(spec.endpointUrl())
+                .jsonPath("$.degradationReason").doesNotExist();
+    }
 
-        assertThat(service.getRegistered("fn"))
-                .isPresent()
-                .get()
-                .satisfies(registered -> {
-                    assertThat(registered.deploymentMetadata().requestedExecutionMode()).isEqualTo(ExecutionMode.DEPLOYMENT);
-                    assertThat(registered.deploymentMetadata().effectiveExecutionMode()).isEqualTo(ExecutionMode.EXTERNAL);
-                    assertThat(registered.deploymentMetadata().deploymentBackend()).isNull();
-                    assertThat(registered.deploymentMetadata().degradationReason())
-                            .contains("No managed deployment provider");
-                    assertThat(registered.deploymentMetadata().effectiveEndpointUrl()).isEqualTo("http://external:8080/invoke");
-                });
+    @Test
+    void register_rejectsProviderReturningUnmanagedExecution() {
+        var provider = provider("k8s");
+        when(provider.provision(any())).thenReturn(new ProvisionResult(
+                "http://external:8080/invoke", null, ExecutionMode.EXTERNAL, "fallback", Map.of()));
+        var service = serviceWithProviders(provider);
+
+        assertThatThrownBy(() -> service.register(deploymentSpec("fn", null)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("DEPLOYMENT");
+        assertThat(service.getRegistered("fn")).isEmpty();
     }
 
     @Test
@@ -322,9 +327,8 @@ class FunctionServiceManagedDeploymentTest {
     @Test
     void update_ofANonDeploymentFunction_touchesNoBackend() {
         ManagedDeploymentProvider provider = provider("k8s");
-        when(provider.supports(any())).thenReturn(false);
         FunctionService service = serviceWithProviders(provider);
-        service.register(deploymentSpec("fn", "http://external:8080/invoke")); // degrades to EXTERNAL
+        service.register(deploymentSpec("fn", null).withEndpoint("http://external:8080/invoke", ExecutionMode.EXTERNAL));
 
         service.update("fn", new FunctionUpdateRequest(8, 120_000, null, null));
 

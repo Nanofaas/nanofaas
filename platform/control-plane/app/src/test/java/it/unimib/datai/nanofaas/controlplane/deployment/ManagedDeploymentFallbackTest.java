@@ -45,21 +45,15 @@ class ManagedDeploymentFallbackTest {
     }
 
     @Test
-    void noProvider_withEndpoint_degradesToPool() {
+    void noProvider_withEndpoint_rejectsRegistration() {
         DeploymentProviderResolver resolver = new DeploymentProviderResolver(
                 List.of(),
                 new DeploymentProperties(null)
         );
 
-        ProvisionResult result = resolver.resolveAndProvision(
-                spec("fn", "http://external:8080/invoke"),
-                null
-        );
-
-        assertThat(result.endpointUrl()).isEqualTo("http://external:8080/invoke");
-        assertThat(result.backendId()).isNull();
-        assertThat(result.effectiveExecutionMode()).isEqualTo(ExecutionMode.EXTERNAL);
-        assertThat(result.degradationReason()).contains("No managed deployment provider");
+        assertThatThrownBy(() -> resolver.resolveAndProvision(spec("fn", "http://external:8080/invoke"), null))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("No managed deployment provider");
     }
 
     @Test
@@ -76,18 +70,16 @@ class ManagedDeploymentFallbackTest {
     }
 
     @Test
-    void fallback_neverDegradesToLocal() {
-        DeploymentProviderResolver resolver = new DeploymentProviderResolver(
-                List.of(),
-                new DeploymentProperties(null)
-        );
+    void provisioningFailurePropagatesEvenWithAnEndpoint() {
+        var failure = new IllegalStateException("Backend failed to start");
+        var provider = mock(ManagedDeploymentProvider.class);
+        when(provider.isAvailable()).thenReturn(true);
+        when(provider.supports(any())).thenReturn(true);
+        when(provider.provision(any())).thenThrow(failure);
+        var resolver = new DeploymentProviderResolver(List.of(provider), new DeploymentProperties(null));
 
-        ProvisionResult result = resolver.resolveAndProvision(
-                spec("fn", "http://external:8080/invoke"),
-                null
-        );
-
-        assertThat(result.effectiveExecutionMode()).isNotEqualTo(ExecutionMode.LOCAL);
+        assertThatThrownBy(() -> resolver.resolveAndProvision(spec("fn", "http://external:8080/invoke"), null))
+                .isSameAs(failure);
     }
 
     private static FunctionSpec spec(String name, String endpointUrl) {

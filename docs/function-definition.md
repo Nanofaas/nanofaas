@@ -48,7 +48,13 @@ and can be overridden by the operator.
 - LOCAL runs an available handler inside the control-plane process; it does
   not run an arbitrary function image on the host.
 
-Select one managed provider module at build time; they are mutually exclusive.
+For DEPLOYMENT, select one managed provider module at build time. The
+providers are mutually exclusive. If none is available, registration returns
+HTTP 503 even when the manifest includes `endpointUrl`. A provisioning failure
+also fails registration. To use an existing endpoint, specify both
+`executionMode: EXTERNAL` and `endpointUrl`. Omitting `executionMode` selects
+DEPLOYMENT.
+
 See [Kubernetes](k8s.md), [Docker](local.md),
 [containerd](deployment-containerd.md) and
 [module selection](control-plane.md#control-plane-modules).
