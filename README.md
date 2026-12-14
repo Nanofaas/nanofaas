@@ -158,6 +158,18 @@ are mutually exclusive. See [control-plane modules](docs/control-plane.md#contro
 
 ## Building
 
+The [module composition workflow](.github/workflows/selected-java-modules.yml)
+uses the [verifier's cases](scripts/verify-java-selection.py). A PR confined to
+known modules runs their sparse compositions plus the direct selection check
+with all sources installed. Changes limited to this README or Markdown under
+`docs/` skip the composition builds. Pushes to `main`, manual runs, shared
+changes, module descriptors and missing Git history use the full matrix.
+Preview committed changes with `PR_BASE=$(git merge-base origin/main HEAD) python3 scripts/ci_matrix.py`.
+
+The main CI runs the JVM one-shot cluster alongside the Java suite.
+Both jobs must pass the release gate. The cluster job publishes its own
+JUnit results and diagnostics even on failure.
+
 <details>
 <summary><strong>Full build and tests</strong></summary>
 

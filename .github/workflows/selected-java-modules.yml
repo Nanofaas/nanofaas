@@ -15,26 +15,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  plan:
+    name: Select composition checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      selection: ${{ steps.matrix.outputs.selection }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The PR merge commit and its base parent are sufficient.
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Test matrix selection
+        run: python3 -m unittest discover -s scripts -p 'test_ci_matrix.py'
+      - name: Select checks from the merge diff
+        id: matrix
+        shell: bash
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: python3 scripts/ci_matrix.py | tee -a "$GITHUB_OUTPUT"
+
   verify:
+    needs: plan
+    if: needs.plan.outputs.selection != '[]'
     strategy:
       fail-fast: false
       matrix:
-        selection:
-          - core
-          - core-absent
-          - async-only
-          - sync-only
-          - queues
-          - config-only
-          - forecast-only
-          - peers-only
-          - offload-only
-          - offload-peers
-          - offload-forecast
-          - k8s
-          - container
-          - containerd
-          - fork
+        selection: ${{ fromJSON(needs.plan.outputs.selection) }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -48,10 +56,7 @@ jobs:
             **/*.gradle*
             gradle.properties
             .github/workflows/selected-java-modules.yml
-      - name: Build and verify with unselected sources removed
-        run: |
-          python3 scripts/verify-java-selection.py "${{ matrix.selection }}" \
-            --max-workers=3 --console=plain
-      - name: Check optional APIs in a full checkout
-        if: matrix.selection == 'offload-forecast'
-        run: python3 scripts/verify-java-selection.py direct-selection --max-workers=3 --console=plain
+      - name: Verify the selected composition
+        env:
+          CASE: ${{ matrix.selection }}
+        run: python3 scripts/verify-java-selection.py "$CASE" --max-workers=3 --console=plain
