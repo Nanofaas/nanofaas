@@ -7,8 +7,6 @@ import tools.jackson.databind.JsonNode;
 import it.unimib.datai.nanofaas.common.model.InvocationRequest;
 import it.unimib.datai.nanofaas.common.runtime.FunctionHandler;
 import it.unimib.datai.nanofaas.common.runtime.HandlerResponse;
-import okhttp3.mockwebserver.MockResponse;
-import okhttp3.mockwebserver.MockWebServer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -18,9 +16,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -41,21 +37,6 @@ class InvokeControllerTest {
                 .andExpect(status().isAccepted()).andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_PLAIN))
                 .andExpect(header().string("X-NanoFaaS-Function-Status","true")).andReturn().getResponse();
         assertEquals("\"hello\"",wire.getContentAsString());
-        try(var server=new MockWebServer()) {
-            server.enqueue(new MockResponse().setResponseCode(wire.getStatus()).setBody(wire.getContentAsString())
-                    .addHeader("Content-Type",wire.getContentType()).addHeader("X-NanoFaaS-Function-Status","true"));
-            server.start();
-            var spec=new it.unimib.datai.nanofaas.common.model.FunctionSpec("echo","image",List.of(),Map.of(),null,
-                    5000,1,10,0,server.url("/invoke").toString(),it.unimib.datai.nanofaas.common.model.ExecutionMode.EXTERNAL,null,null,null);
-            var task=new it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask("env-exec-id","echo",spec,
-                    new InvocationRequest("p",Map.of()),null,null,java.time.Instant.now(),1,
-                    it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind.SYNC);
-            var answer=new it.unimib.datai.nanofaas.controlplane.dispatch.ExternalDispatcher(
-                    org.springframework.web.reactive.function.client.WebClient.create()).dispatch(task).get(5,TimeUnit.SECONDS).result();
-            assertTrue(answer.success());assertEquals("hello",answer.output());
-            assertEquals(202,answer.statusCode());
-            assertEquals(wire.getContentType(),answer.headers().get("Content-Type"));
-        }
     }
 
     private HandlerRegistry handlerRegistry;

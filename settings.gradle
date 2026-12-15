@@ -34,6 +34,9 @@ includeBuild('tools/build-tests') {
 }
 
 include('container-deployment-runtime'); project(':container-deployment-runtime').projectDir = file('platform/libs/deployment/container-runtime')
+include('invocation-api'); project(':invocation-api').projectDir = file('libraries/java/invocation-api')
+include('handler-api'); project(':handler-api').projectDir = file('libraries/java/handler-api')
+include('dispatcher-contract'); project(':dispatcher-contract').projectDir = file('integration/java')
 include('common');            project(':common').projectDir = file('shared/java/common')
 include(':sdks:java');        project(':sdks:java').projectDir = file('sdks/java')
 include('control-plane-api'); project(':control-plane-api').projectDir = file('platform/control-plane/core/api')
