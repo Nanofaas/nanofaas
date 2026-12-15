@@ -72,7 +72,7 @@ class IdempotentRetentionContractTest {
 
     private static FunctionSpec spec() {
         return new FunctionSpec("fn", "img", List.of(), Map.of(), null,
-                1000, 1, 10, 0, null, ExecutionMode.LOCAL, RuntimeMode.HTTP, null, null, null);
+                1000, 1, 10, 0, null, ExecutionMode.EXTERNAL, RuntimeMode.HTTP, null, null, null);
     }
 
     private static InvocationRequest request() {

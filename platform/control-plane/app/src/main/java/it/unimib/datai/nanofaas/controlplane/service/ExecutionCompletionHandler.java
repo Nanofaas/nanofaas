@@ -33,7 +33,7 @@ import org.springframework.stereotype.Service;
  * surface the control plane's callers use, and translating {@link AttemptObserver}
  * notifications into {@link Metrics} calls.
  *
- * <p>Mode-based transport selection (LOCAL/EXTERNAL/DEPLOYMENT dispatch, deployment wake-up) is
+ * <p>Mode-based transport selection (EXTERNAL/DEPLOYMENT dispatch, deployment wake-up) is
  * step 4's {@link AttemptTransportAdapter} — the only place {@link DispatcherRouter} and {@link
  * DeploymentReadiness} are called from the attempt path. {@link AttemptCoordinator} itself never
  * imports either type.

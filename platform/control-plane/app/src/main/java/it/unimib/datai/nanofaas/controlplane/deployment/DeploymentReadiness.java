@@ -13,7 +13,7 @@ import java.util.concurrent.CompletableFuture;
  * on and would have to poll.</p>
  *
  * <p>With no managed provider there is nothing to wake, and {@link #immediate()} answers so
- * without allocating. The dispatch path asks {@link #isImmediate()} to keep the LOCAL/EXTERNAL
+ * without allocating. The dispatch path asks {@link #isImmediate()} to keep the EXTERNAL
  * hot path exactly as short as it was before this port existed: no wrapper, no extra future.</p>
  */
 public interface DeploymentReadiness {

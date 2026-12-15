@@ -10,7 +10,7 @@ import it.unimib.datai.nanofaas.common.model.InvocationResult;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchResult;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatcherRouter;
-import it.unimib.datai.nanofaas.controlplane.dispatch.LocalDispatcher;
+import it.unimib.datai.nanofaas.controlplane.dispatch.EchoDispatcher;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionState;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
@@ -38,7 +38,7 @@ class CompletionMetricsGenerationFenceRegressionTest {
 
     private static FunctionSpec spec(String name) {
         return new FunctionSpec(name, "img", List.of(), Map.of(), null,
-                10_000, 1, 100, 0, null, ExecutionMode.LOCAL, null, null, null);
+                10_000, 1, 100, 0, null, ExecutionMode.EXTERNAL, null, null, null);
     }
 
     private static InvocationTask task(String executionId, FunctionSpec spec) {
@@ -55,12 +55,12 @@ class CompletionMetricsGenerationFenceRegressionTest {
         ExecutionStore store = ExecutionFixtures.store();
         CompletableFuture<DispatchResult> backend = new CompletableFuture<>();
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(store, null,
-                DispatchFixtures.router(new LocalDispatcher() {
+                DispatchFixtures.router(new EchoDispatcher() {
                     @Override
                     public CompletableFuture<DispatchResult> dispatch(InvocationTask task) {
                         return backend;
                     }
-                }, null), metrics, null, capacityRegistry);
+                }), metrics, null, capacityRegistry);
 
         FunctionSpec spec = spec("fn");
         capacityRegistry.register("fn", 1);

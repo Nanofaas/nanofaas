@@ -42,7 +42,7 @@ class ReviewOffloadWaiterBudgetTest {
             var coordinator = new ReactiveInvocationCoordinator(null, metrics, null, gateway,
                     handler, new InvocationResponseMapper(), new WaiterCapacity(generations, 100, 100));
             var spec = new FunctionSpec("fn", "img", List.of(), Map.of(), null, 10000,
-                    1, 100, 0, null, ExecutionMode.LOCAL, null, null, null, null,
+                    1, 100, 0, null, ExecutionMode.EXTERNAL, null, null, null, null,
                     new OffloadPolicy(true, "http://remote", "always"));
             var request = new InvocationRequest("payload", Map.of());
             var first = factory.createOrReuseExecution("fn", spec, request, "key", null, InvocationKind.SYNC);

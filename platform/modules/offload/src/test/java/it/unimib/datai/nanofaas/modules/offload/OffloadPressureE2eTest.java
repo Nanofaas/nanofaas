@@ -4,6 +4,7 @@ import it.unimib.datai.nanofaas.controlplane.ControlPlaneApplication;
 import okhttp3.mockwebserver.Dispatcher;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
+import tools.jackson.databind.ObjectMapper;
 import okhttp3.mockwebserver.RecordedRequest;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -52,6 +53,11 @@ class OffloadPressureE2eTest {
         slowPod.setDispatcher(new Dispatcher() {
             @Override
             public MockResponse dispatch(RecordedRequest request) {
+                if ("/cloud".equals(request.getPath())) {
+                    var input = new ObjectMapper().readTree(request.getBody().readUtf8()).get("input");
+                    return new MockResponse().setHeader("Content-Type", "application/json")
+                            .setBody(input.toString());
+                }
                 return new MockResponse()
                         .setHeader("Content-Type", "text/plain")
                         .setBody("slow-local-ok")
@@ -97,8 +103,9 @@ class OffloadPressureE2eTest {
         delete(edgeUrl, FUNCTION);
 
         register(cloudUrl, """
-                {"name": "%s", "image": "img", "executionMode": "LOCAL", "timeoutMs": 10000}
-                """.formatted(FUNCTION));
+                {"name": "%s", "image": "img", "executionMode": "EXTERNAL",
+                 "endpointUrl": "%s", "timeoutMs": 10000}
+                """.formatted(FUNCTION, slowPod.url("/cloud")));
         register(edgeUrl, """
                 {"name": "%s", "image": "img", "executionMode": "EXTERNAL",
                  "endpointUrl": "%s", "timeoutMs": 10000, "concurrency": 1, "queueSize": 10}

@@ -9,7 +9,7 @@ import it.unimib.datai.nanofaas.controlplane.capacity.InvocationCapacity;
 import it.unimib.datai.nanofaas.controlplane.capacity.InvocationCapacityProperties;
 import it.unimib.datai.nanofaas.controlplane.capacity.WaiterCapacity;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchResult;
-import it.unimib.datai.nanofaas.controlplane.dispatch.LocalDispatcher;
+import it.unimib.datai.nanofaas.controlplane.dispatch.ExternalDispatcher;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionService;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import it.unimib.datai.nanofaas.controlplaneapi.service.InvocationEnqueuer;
@@ -69,7 +69,7 @@ class P07ConfiguredHttpCalibrationTest {
     @Autowired private InvocationCapacityProperties properties;
     @Autowired private WaiterCapacity waiters;
     @Autowired private io.micrometer.core.instrument.MeterRegistry meters;
-    @MockitoBean private LocalDispatcher dispatcher;
+    @MockitoBean private ExternalDispatcher dispatcher;
 
     @AfterEach
     void cleanFunctionsAndVerifyDrain() {
@@ -220,7 +220,7 @@ class P07ConfiguredHttpCalibrationTest {
     private void register(String name) {
         functions.remove(name);
         functions.register(new FunctionSpec(name, "local", null, Map.of(), null,
-                30_000, 1, 512, 0, null, ExecutionMode.LOCAL, null, null, null));
+                30_000, 1, 512, 0, null, ExecutionMode.EXTERNAL, null, null, null));
     }
 
     private void assertPublishedDefaults() {

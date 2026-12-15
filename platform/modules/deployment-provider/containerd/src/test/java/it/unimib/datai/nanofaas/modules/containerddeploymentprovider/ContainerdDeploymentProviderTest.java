@@ -36,7 +36,7 @@ class ContainerdDeploymentProviderTest {
     @Test
     void supportsOnlyDeploymentWithoutPullSecrets() {
         assertThat(provider.supports(spec(ExecutionMode.DEPLOYMENT, null))).isTrue();
-        assertThat(provider.supports(spec(ExecutionMode.LOCAL, null))).isFalse();
+        assertThat(provider.supports(spec(ExecutionMode.EXTERNAL, null))).isFalse();
         assertThat(provider.supports(spec(ExecutionMode.DEPLOYMENT, java.util.List.of("secret")))).isFalse();
     }
 

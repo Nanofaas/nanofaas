@@ -1043,7 +1043,7 @@ class DeploymentWakeUpGateTest {
 
     private static Stream<RegisteredFunction> ineligibleFunctions() {
         return Stream.of(
-                registered("local", ExecutionMode.LOCAL, null, ScalingStrategy.INTERNAL, 0),
+                registered("local", ExecutionMode.EXTERNAL, null, ScalingStrategy.INTERNAL, 0),
                 registered("external", ExecutionMode.EXTERNAL, null, ScalingStrategy.INTERNAL, 0),
                 registered("hpa", ExecutionMode.DEPLOYMENT, "k8s", ScalingStrategy.HPA, 0),
                 registered("minimum-one", ExecutionMode.DEPLOYMENT, "k8s", ScalingStrategy.INTERNAL, 1)

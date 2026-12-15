@@ -52,7 +52,7 @@ class ExecutionCompletionHandlerRetryMetricsRegressionTest {
     void e2eLatencyAfterARetry_shouldReflectTheOriginalAdmissionTime_notJustTheLastAttempt() {
         FunctionSpec spec = new FunctionSpec(
                 "testFunc", "test-image", List.of(), Map.of(), null,
-                30000, 4, 100, 3, null, ExecutionMode.LOCAL, null, null, null);
+                30000, 4, 100, 3, null, ExecutionMode.EXTERNAL, null, null, null);
 
         // The caller was admitted 10 seconds before the first attempt even failed, and the retry
         // itself took another second. The end-to-end measurement must be computed from the

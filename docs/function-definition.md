@@ -32,7 +32,7 @@ and can be overridden by the operator.
 | `queueSize` | integer | no | In-memory queue capacity, at least 1. Default 100; immutable through PATCH. |
 | `maxRetries` | integer | no | Retry count, at least 0. Default 3; 0 disables retries. Applications handle idempotency. |
 | `endpointUrl` | string | for EXTERNAL | Reachable invocation URL, e.g. `http://host:9090/invoke`. Managed providers determine their endpoint. |
-| `executionMode` | enum | no | DEPLOYMENT (default), EXTERNAL or LOCAL. |
+| `executionMode` | enum | no | DEPLOYMENT (default) or EXTERNAL. |
 | `runtimeMode` | enum | no | HTTP, STDIO or FILE; omit to preserve the image's watchdog default. Does not select a backend. |
 | `runtimeCommand` | string | no | Process command for watchdog-based images; interpretation depends on the runtime/image. |
 | `scalingConfig` | object | no | Replica strategy, bounds and metrics, plus optional concurrency control. |
@@ -45,8 +45,22 @@ and can be overridden by the operator.
   `container-local` (Docker) or `containerd` provider.
 - EXTERNAL invokes an existing HTTP endpoint without managing its process,
   resources, scaling or deployment.
-- LOCAL runs an available handler inside the control-plane process; it does
-  not run an arbitrary function image on the host.
+
+For local development, start your HTTP function separately and register it
+with `executionMode: EXTERNAL`. For example, use the following manifest for
+a function already listening on port 8084 on the control plane's host.
+
+```yaml
+name: debug-echo
+image: debug-echo:dev
+executionMode: EXTERNAL
+endpointUrl: http://127.0.0.1:8084/invoke
+```
+
+The URL must be reachable from the control plane. If it runs in a container,
+use an address reachable from the container instead of the host's loopback.
+See [catalog upgrades](control-plane.md#upgrading-legacy-function-registrations)
+before upgrading a server with legacy registrations.
 
 For DEPLOYMENT, select one managed provider module at build time. The
 providers are mutually exclusive. If none is available, registration returns

@@ -5,7 +5,7 @@ import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Readiness when no managed deployment provider is configured: a LOCAL or EXTERNAL backend is
+ * Readiness when no managed deployment provider is configured: an EXTERNAL backend is
  * always as ready as it will ever be, so there is nothing to wake and nothing to wait for.
  */
 enum ImmediateDeploymentReadiness implements DeploymentReadiness {

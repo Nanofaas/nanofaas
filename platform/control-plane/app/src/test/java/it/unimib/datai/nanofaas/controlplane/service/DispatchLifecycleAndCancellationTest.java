@@ -13,7 +13,7 @@ import it.unimib.datai.nanofaas.controlplane.config.ExecutionStoreProperties;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchResult;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatcherRouter;
 import it.unimib.datai.nanofaas.controlplane.dispatch.ExternalDispatcher;
-import it.unimib.datai.nanofaas.controlplane.dispatch.LocalDispatcher;
+import it.unimib.datai.nanofaas.controlplane.dispatch.EchoDispatcher;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionState;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
@@ -49,7 +49,7 @@ class DispatchLifecycleAndCancellationTest {
 
     private static FunctionSpec spec(String name, int concurrency) {
         return new FunctionSpec(name, "img", List.of(), Map.of(), null,
-                10_000, concurrency, 100, 0, null, ExecutionMode.LOCAL, null, null, null);
+                10_000, concurrency, 100, 0, null, ExecutionMode.EXTERNAL, null, null, null);
     }
 
     private static FunctionSpec externalSpec(String name, String endpoint, int timeoutMs) {
@@ -76,12 +76,12 @@ class DispatchLifecycleAndCancellationTest {
         Metrics metrics = new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry());
         CompletableFuture<DispatchResult> backend = new CompletableFuture<>();
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(store, null,
-                DispatchFixtures.router(new LocalDispatcher() {
+                DispatchFixtures.router(new EchoDispatcher() {
                     @Override
                     public CompletableFuture<DispatchResult> dispatch(InvocationTask task) {
                         return backend;
                     }
-                }, null), metrics);
+                }), metrics);
         TestWaiterCapacity.Runtime runtime = TestWaiterCapacity.runtime(
                 store, ExecutionFixtures.keysOf(store), metrics, "fn");
         ReactiveInvocationCoordinator coordinator =
@@ -113,7 +113,7 @@ class DispatchLifecycleAndCancellationTest {
     void directDispatchAcquiresAndReleasesItsLeaseExactlyOnce() {
         ExecutionStore store = ExecutionFixtures.store();
         Metrics metrics = new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry());
-        DispatcherRouter router = DispatchFixtures.router(new LocalDispatcher(), null);
+        DispatcherRouter router = DispatchFixtures.router(new EchoDispatcher());
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(store, null, router, metrics);
 
         InvocationTask task = task("e1", spec("fn", 1));
@@ -133,8 +133,8 @@ class DispatchLifecycleAndCancellationTest {
                 .newBoundedExecutor("test-retry-held-slot", 2, 4, 32);
 
         AtomicInteger dispatches = new AtomicInteger();
-        CompletableFuture<DispatchResult> handlerWork = new CompletableFuture<>();
-        LocalDispatcher local = new LocalDispatcher() {
+        CompletableFuture<DispatchResult> handlerWork = EchoDispatcher.nonInterruptibleWork();
+        EchoDispatcher local = new EchoDispatcher() {
             @Override
             public CompletableFuture<DispatchResult> dispatch(InvocationTask task) {
                 dispatches.incrementAndGet();
@@ -149,12 +149,12 @@ class DispatchLifecycleAndCancellationTest {
         ExecutorBackedInvocationEnqueuer enqueuer = new ExecutorBackedInvocationEnqueuer(
                 task -> holder[0].dispatch(task), capacity, retryExecutor, retryTimer, 264, java.time.Clock.systemUTC(), store); // NOSONAR (java:S1612): holder[0]::dispatch would capture null
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(store, enqueuer,
-                DispatchFixtures.router(local, null), metrics, null, capacity);
+                DispatchFixtures.router(local), metrics, null, capacity);
         holder[0] = handler;
 
         // timeoutMs=100 so the attempt deadline fires; concurrency=1; maxRetries=1.
         FunctionSpec spec = new FunctionSpec("fn", "img", List.of(), Map.of(), null,
-                100, 1, 100, 1, null, ExecutionMode.LOCAL, null, null, null);
+                100, 1, 100, 1, null, ExecutionMode.EXTERNAL, null, null, null);
         InvocationTask task = new InvocationTask("e1", "fn", spec,
                 new InvocationRequest("payload", Map.of()), null, null, Instant.now(), 1,
                 InvocationKind.SYNC);
@@ -250,7 +250,7 @@ class DispatchLifecycleAndCancellationTest {
             Metrics metrics = new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry());
             ExternalDispatcher external = new ExternalDispatcher(WebClient.builder().build());
             ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(store, null,
-                    DispatchFixtures.router(new LocalDispatcher(), external), metrics);
+                    DispatchFixtures.router(external), metrics);
 
             InvocationTask task = task("exec-http", externalSpec("fn", endpoint, 10_000));
             ExecutionRecord executionRecord = ExecutionFixtures.record(task.executionId(), task);
@@ -271,14 +271,14 @@ class DispatchLifecycleAndCancellationTest {
         ExecutionStore store = ExecutionFixtures.store();
         Metrics metrics = new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry());
         CompletableFuture<DispatchResult> backend = new CompletableFuture<>();
-        LocalDispatcher local = new LocalDispatcher() {
+        EchoDispatcher local = new EchoDispatcher() {
             @Override
             public CompletableFuture<DispatchResult> dispatch(InvocationTask task) {
                 return backend;
             }
         };
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(store, null,
-                DispatchFixtures.router(local, null), metrics);
+                DispatchFixtures.router(local), metrics);
 
         InvocationTask task = task("exec-double", spec("fn", 1));
         ExecutionRecord executionRecord = ExecutionFixtures.record(task.executionId(), task);

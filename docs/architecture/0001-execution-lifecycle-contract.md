@@ -225,7 +225,7 @@ columns name who acquires and who releases/closes.
 | 8 | any non-terminal | waiter timeout | **unchanged** | that waiter: timeout response; shared result: unchanged | unchanged | unchanged | unchanged | unchanged | release **that waiter's** subscription/timer only |
 | 9 | `RUNNING` | attempt timeout (attempt deadline) | `QUEUED` (retry) if attempts remain; else `ERROR` (timeout-classified) | pending, or the shared terminal | unchanged (retry) / `published` → `terminal` | unchanged / `settle` | failed attempt's slot released; retry re-acquires if any | slot returned | failed attempt's handle done |
 | 10 | any non-terminal | execution timeout (shared deadline; today the sync-queue `syncQueueMaxQueueWait` expiry, `QUEUE_TIMEOUT`) | `TIMEOUT` | the shared timeout terminal | `published` → `terminal` | `settle` | slot released only if the attempt had dispatched (a still-queued item acquired none) | slot returned | dispatch handle done/cancelled if present |
-| 11 | any non-terminal | administrative expiry (`maxLifetime`) | `ERROR` (`EXECUTION_EXPIRED`) | the fabricated expiry error | `published` → `terminal` | `settle` (eviction handler concludes, then settles) | release belongs to the acquired attempt, never to a name lookup | remote transport capacity drains on local cancellation; LOCAL capacity drains on actual work completion | cancellation is remembered before handle publication and follows DEPLOYMENT to its HTTP subscriber; shared wake-up futures remain untouched |
+| 11 | any non-terminal | administrative expiry (`maxLifetime`) | `ERROR` (`EXECUTION_EXPIRED`) | the fabricated expiry error | `published` → `terminal` | `settle` (eviction handler concludes, then settles) | release belongs to the acquired attempt, never to a name lookup | remote transport capacity drains on local cancellation; non-interruptible transport capacity drains on actual work completion | cancellation is remembered before handle publication and follows DEPLOYMENT to its HTTP subscriber; shared wake-up futures remain untouched |
 | 12 | any non-terminal | client cancellation (waiter detach/disconnect) | **unchanged** | that waiter ends; shared work continues | unchanged | unchanged | unchanged | unchanged | release **that waiter's** subscription only |
 | 13 | `QUEUED` (removal of queued work; sync/async queue drain) | function removal | `ERROR` (`FUNCTION_REMOVED`) | the removal error | `published` → `terminal` | `settle` | none for still-queued work; a dispatched attempt releases once | slot returned | queued item removed from the queue |
 | 14 | `RUNNING` (offload, no local slot) | offload success / offload failure | `SUCCESS` / `ERROR` | the remote result / the offload error | `published` → `terminal` | `settle` | none (offload never acquires a local slot) | no local slot; outcome bytes if retained | remote call done |
@@ -297,7 +297,7 @@ must make its row true.
 |---|---|---|---|
 | **Execution record** (`ExecutionRecord`) | `InvocationExecutionFactory.newExecutionRecord` + `ExecutionStore.put` | `ExecutionStore.settle` (invalidate) or `ExecutionStore.remove` (abandonment) | admission failure → `abandonAdmission` removes the record and abandons the key claim (no orphan) |
 | **Idempotency-key binding** (`StoredKey`) | `IdempotencyStore.acquireOrGet` / `claimIfMatches` (claim token) | `abandonClaim` (admission failed), `markTerminal` (terminal), Caffeine expiry (`ttl`/`maxLifetime`) | claim made but admission throws → `abandonClaim` removes the `pending` binding (R7: make the reservation atomic) |
-| **Dispatch slot / capacity lease** | core direct/retry admission or queue scheduler (`tryAcquireLease`) | the acquired generation's lease, carried by the dispatch task; raw work completion releases before scheduling a retry | a synchronous dispatch failure releases the already-acquired lease; cancellation before handle publication is remembered; LOCAL capacity remains held until its raw work ends |
+| **Dispatch slot / capacity lease** | core direct/retry admission or queue scheduler (`tryAcquireLease`) | the acquired generation's lease, carried by the dispatch task; raw work completion releases before scheduling a retry | a synchronous dispatch failure releases the already-acquired lease; cancellation before handle publication is remembered; non-interruptible transport capacity remains held until its raw work ends |
 | **Shared completion future** (`CompletableFuture`) | `ExecutionRecord` construction | `ExecutionLifecycle.settle` publishes the terminal answer selected by the record (including exceptional offload failures) | waiter cancellation cannot cancel it (`suppressCancel=true`); a `complete()` on a done future is a no-op |
 | **Outcome / archive entry** (`Outcome`) | `ExecutionStore.settle` (writes `outcomes`) | Caffeine weight/expiry eviction; `ExecutionStore.remove` (abandonment only) | key protection precedes outcome publication and live removal; declining retention therefore leaves a protected tombstone (I6, P04) |
 | **Queue entry** (`InvocationTask` in the queue) | `enqueue` (async `QueueManager.enqueue`, sync `SyncQueueService.enqueueOrThrow`) | dequeue (`poll`/`removeReady`) or removal drain (`closeAndDrainQueued`, `drainRemovedFunction`) | enqueue returning false/refused → no entry; the caller's admission is aborted (row 1) |
@@ -324,7 +324,7 @@ with §6: a row there is one event; a row here is who owns what across all of th
 **Terminal future vs physical end.** These are two different moments and only the first is a state
 transition. The terminal future is the shared answer: `settle` publishes it, and from that instant
 replay, polling and every waiter agree. The physical end is when the work actually stops consuming
-resources — a non-interruptible LOCAL handler still running, an HTTP exchange still draining, a
+resources — a non-interruptible handler still running, an HTTP exchange still draining, a
 container still serving. Accounting follows the physical end, not the future: an attempt's lease is
 released by the raw transport future's own completion, so capacity it still occupies is never handed
 to a second attempt (I3, I4). Conversely the future is never held hostage by the physical end: an
@@ -679,7 +679,7 @@ in which the two meet.
 
 Two fallbacks that used to be built inside consumers are gone. The dispatch path treated a
 missing wake-up gate as a `null` to branch on; it now receives a readiness value, and asks
-`isImmediate()` to keep the LOCAL/EXTERNAL route as short as the one P19 measured. More
+`isImmediate()` to keep the EXTERNAL route as short as the one P19 measured. More
 importantly `FunctionService` used to construct its own `ManagedDeploymentCoordinator` when no
 bean existed, and that constructor creates a replica snapshot owning two refresh pools — an
 object outside the context, so nothing ever closed it. Both fallbacks are now beans.

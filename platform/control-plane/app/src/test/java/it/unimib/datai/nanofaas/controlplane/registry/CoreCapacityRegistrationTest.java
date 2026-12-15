@@ -36,6 +36,6 @@ class CoreCapacityRegistrationTest {
     }
     private static FunctionSpec spec(int concurrency) {
         return new FunctionSpec("fn", "img", List.of(), Map.of(), null, 10000,
-                concurrency, 100, 0, null, ExecutionMode.LOCAL, null, null, null);
+                concurrency, 100, 0, null, ExecutionMode.EXTERNAL, null, null, null);
     }
 }

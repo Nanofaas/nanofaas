@@ -17,7 +17,7 @@ import it.unimib.datai.nanofaas.controlplane.capacity.WaiterCapacity;
 import it.unimib.datai.nanofaas.controlplane.config.ExecutionStoreProperties;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchResult;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatcherRouter;
-import it.unimib.datai.nanofaas.controlplane.dispatch.LocalDispatcher;
+import it.unimib.datai.nanofaas.controlplane.dispatch.EchoDispatcher;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
 import it.unimib.datai.nanofaas.controlplane.execution.IdempotencyStore;
@@ -139,13 +139,13 @@ class P07cReviewFixTest {
     @Test
     void synchronousDispatchErrorRollsBackAdmissionAndBothQuotaDimensions() {
         Fixture fixture = new Fixture(new AtomicLong(), 1_000_000);
-        DispatcherRouter router = DispatchFixtures.router(new LocalDispatcher() {
+        DispatcherRouter router = DispatchFixtures.router(new EchoDispatcher() {
             @Override
             public CompletableFuture<DispatchResult> dispatch(
                     it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask task) {
                 throw new AssertionError("dispatcher failed");
             }
-        }, null);
+        });
         ExecutionCompletionHandler handler = fixture.handler(router, null);
         ReactiveInvocationCoordinator coordinator = new ReactiveInvocationCoordinator(
                 null, fixture.metrics, null, null, handler, new InvocationResponseMapper(), fixture.waiters());
@@ -247,14 +247,14 @@ class P07cReviewFixTest {
 
     private static FunctionSpec offloadSpec() {
         return new FunctionSpec("fn", "image", List.of(), Map.of(), null,
-                60_000, 1, 10, 0, null, ExecutionMode.LOCAL,
+                60_000, 1, 10, 0, null, ExecutionMode.EXTERNAL,
                 RuntimeMode.HTTP, null, null, null,
                 new OffloadPolicy(true, "http://remote", "always"));
     }
 
     private static FunctionSpec localSpec() {
         return new FunctionSpec("fn", "image", List.of(), Map.of(), null,
-                60_000, 1, 10, 0, null, ExecutionMode.LOCAL,
+                60_000, 1, 10, 0, null, ExecutionMode.EXTERNAL,
                 null, null, null, null);
     }
 

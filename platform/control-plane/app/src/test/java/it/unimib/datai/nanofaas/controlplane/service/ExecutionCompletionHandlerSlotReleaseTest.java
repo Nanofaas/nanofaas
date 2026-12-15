@@ -90,7 +90,7 @@ class ExecutionCompletionHandlerSlotReleaseTest {
         CompletableFuture<DispatchResult> failedAttempt1 = new CompletableFuture<>();
         CompletableFuture<DispatchResult> staleAttempt1 = new CompletableFuture<>();
         CompletableFuture<DispatchResult> successfulAttempt2 = new CompletableFuture<>();
-        when(dispatcherRouter.dispatchLocal(any(InvocationTask.class)))
+        when(dispatcherRouter.dispatchExternal(any(InvocationTask.class)))
                 .thenReturn(failedAttempt1, staleAttempt1, successfulAttempt2);
 
         handler.dispatch(ownership.acquire(attempt1Task));
@@ -192,7 +192,7 @@ class ExecutionCompletionHandlerSlotReleaseTest {
                 100,
                 2,
                 null,
-                ExecutionMode.LOCAL,
+                ExecutionMode.EXTERNAL,
                 null,
                 null,
                 null

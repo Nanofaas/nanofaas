@@ -126,10 +126,10 @@ class InvocationServiceDispatchTest {
 
     @Test
     void invokeSync_existingSuccessfulExecution_returnsMappedResponseWithoutDispatch() {
-        FunctionSpec spec = functionSpec("replay-success-fn", ExecutionMode.LOCAL);
+        FunctionSpec spec = functionSpec("replay-success-fn", ExecutionMode.EXTERNAL);
         when(functionService.get("replay-success-fn")).thenReturn(Optional.of(spec));
 
-        InvocationTask task = task("exec-replay-success", "replay-success-fn", ExecutionMode.LOCAL);
+        InvocationTask task = task("exec-replay-success", "replay-success-fn", ExecutionMode.EXTERNAL);
         ExecutionRecord executionRecord = ExecutionFixtures.record(task.executionId(), task, generations);
         executionRecord.markSuccess("replayed-ok");
         executionStore.put(executionRecord);
@@ -153,10 +153,10 @@ class InvocationServiceDispatchTest {
 
     @Test
     void invokeSyncReactive_existingSuccessfulExecution_returnsMappedResponseWithoutDispatch() {
-        FunctionSpec spec = functionSpec("replay-reactive-success-fn", ExecutionMode.LOCAL);
+        FunctionSpec spec = functionSpec("replay-reactive-success-fn", ExecutionMode.EXTERNAL);
         when(functionService.get("replay-reactive-success-fn")).thenReturn(Optional.of(spec));
 
-        InvocationTask task = task("exec-reactive-replay-success", "replay-reactive-success-fn", ExecutionMode.LOCAL);
+        InvocationTask task = task("exec-reactive-replay-success", "replay-reactive-success-fn", ExecutionMode.EXTERNAL);
         ExecutionRecord executionRecord = ExecutionFixtures.record(task.executionId(), task, generations);
         executionRecord.markSuccess("reactive-replayed-ok");
         executionStore.put(executionRecord);
@@ -181,10 +181,10 @@ class InvocationServiceDispatchTest {
 
     @Test
     void invokeSync_existingTimeoutExecution_returnsTimeoutWithoutRedispatch() {
-        FunctionSpec spec = functionSpec("replay-sync-timeout-fn", ExecutionMode.LOCAL);
+        FunctionSpec spec = functionSpec("replay-sync-timeout-fn", ExecutionMode.EXTERNAL);
         when(functionService.get("replay-sync-timeout-fn")).thenReturn(Optional.of(spec));
 
-        InvocationTask task = task("exec-sync-replay-timeout", "replay-sync-timeout-fn", ExecutionMode.LOCAL);
+        InvocationTask task = task("exec-sync-replay-timeout", "replay-sync-timeout-fn", ExecutionMode.EXTERNAL);
         ExecutionRecord executionRecord = ExecutionFixtures.record(task.executionId(), task, generations);
         ExecutionFixtures.timeOut(executionRecord);
         executionStore.put(executionRecord);
@@ -207,10 +207,10 @@ class InvocationServiceDispatchTest {
 
     @Test
     void invokeSyncReactive_existingTimeoutExecution_returnsTimeoutWithoutRedispatch() {
-        FunctionSpec spec = functionSpec("replay-timeout-fn", ExecutionMode.LOCAL);
+        FunctionSpec spec = functionSpec("replay-timeout-fn", ExecutionMode.EXTERNAL);
         when(functionService.get("replay-timeout-fn")).thenReturn(Optional.of(spec));
 
-        InvocationTask task = task("exec-replay-timeout", "replay-timeout-fn", ExecutionMode.LOCAL);
+        InvocationTask task = task("exec-replay-timeout", "replay-timeout-fn", ExecutionMode.EXTERNAL);
         ExecutionRecord executionRecord = ExecutionFixtures.record(task.executionId(), task, generations);
         ExecutionFixtures.timeOut(executionRecord);
         executionStore.put(executionRecord);
@@ -237,7 +237,7 @@ class InvocationServiceDispatchTest {
         InvocationTask missingTask = new InvocationTask(
                 "missing-exec",
                 "fn",
-                functionSpec("fn", ExecutionMode.LOCAL),
+                functionSpec("fn", ExecutionMode.EXTERNAL),
                 new InvocationRequest("payload", Map.of()),
                 null,
                 null,
@@ -255,17 +255,17 @@ class InvocationServiceDispatchTest {
 
     @Test
     void dispatch_whenRouterThrowsSynchronously_completesExecutionWithError() throws Exception {
-        InvocationTask task = task("exec-1", "local-fn", ExecutionMode.LOCAL);
+        InvocationTask task = task("exec-1", "local-fn", ExecutionMode.EXTERNAL);
         ExecutionRecord executionRecord = ExecutionFixtures.record(task.executionId(), task, generations);
         executionStore.put(executionRecord);
 
-        when(dispatcherRouter.dispatchLocal(any())).thenThrow(new RuntimeException("router down"));
+        when(dispatcherRouter.dispatchExternal(any())).thenThrow(new RuntimeException("router down"));
 
         assertThatCode(() -> completionHandler.dispatch(ownership.acquire(task))).doesNotThrowAnyException();
 
         InvocationResult result = executionRecord.completion().get(1, TimeUnit.SECONDS);
         assertThat(result.success()).isFalse();
-        assertThat(result.error().code()).isEqualTo("LOCAL_ERROR");
+        assertThat(result.error().code()).isEqualTo("EXTERNAL_ERROR");
         assertThat(result.error().message()).contains("router down");
         assertThat(executionRecord.state()).isEqualTo(ExecutionState.ERROR);
         assertThat(ownership.releases("local-fn")).isEqualTo(1);
@@ -291,12 +291,12 @@ class InvocationServiceDispatchTest {
 
     @Test
     void invokeSync_whenSyncQueueAndEnqueuerDisabled_dispatchesInline() {
-        FunctionSpec spec = functionSpec("inline-fn", ExecutionMode.LOCAL);
+        FunctionSpec spec = functionSpec("inline-fn", ExecutionMode.EXTERNAL);
         when(functionService.get("inline-fn")).thenReturn(Optional.of(spec));
         when(syncQueueGateway.enabled()).thenReturn(false);
         when(enqueuer.supportsAsync()).thenReturn(false);
         org.mockito.Mockito.lenient().when(enqueuer.queueStrategy()).thenReturn(InvocationEnqueuer.QueueStrategy.DIRECT);
-        when(dispatcherRouter.dispatchLocal(any())).thenReturn(
+        when(dispatcherRouter.dispatchExternal(any())).thenReturn(
                 CompletableFuture.completedFuture(DispatchResult.warm(InvocationResult.success("inline-ok"))));
 
         InvocationResponse response = invocationService.invokeSyncReactive(
@@ -309,7 +309,7 @@ class InvocationServiceDispatchTest {
 
         assertThat(response.status()).isEqualTo("success");
         assertThat(response.output()).isEqualTo("inline-ok");
-        verify(dispatcherRouter).dispatchLocal(any());
+        verify(dispatcherRouter).dispatchExternal(any());
         verify(syncQueueGateway, never()).enqueueOrThrow(any());
         verify(enqueuer, never()).enqueue(any());
     }
@@ -328,11 +328,11 @@ class InvocationServiceDispatchTest {
                 "inline-no-sync-queue-fn"
         );
 
-        FunctionSpec spec = functionSpec("inline-no-sync-queue-fn", ExecutionMode.LOCAL);
+        FunctionSpec spec = functionSpec("inline-no-sync-queue-fn", ExecutionMode.EXTERNAL);
         when(functionService.get("inline-no-sync-queue-fn")).thenReturn(Optional.of(spec));
         when(enqueuer.supportsAsync()).thenReturn(false);
         org.mockito.Mockito.lenient().when(enqueuer.queueStrategy()).thenReturn(InvocationEnqueuer.QueueStrategy.DIRECT);
-        when(dispatcherRouter.dispatchLocal(any())).thenReturn(
+        when(dispatcherRouter.dispatchExternal(any())).thenReturn(
                 CompletableFuture.completedFuture(DispatchResult.warm(InvocationResult.success("inline-ok"))));
 
         InvocationResponse response = invocationServiceWithoutSyncQueue.invokeSyncReactive(
@@ -345,13 +345,13 @@ class InvocationServiceDispatchTest {
 
         assertThat(response.status()).isEqualTo("success");
         assertThat(response.output()).isEqualTo("inline-ok");
-        verify(dispatcherRouter).dispatchLocal(any());
+        verify(dispatcherRouter).dispatchExternal(any());
         verify(enqueuer, never()).enqueue(any());
     }
 
     @Test
     void invokeSync_whenSyncQueueDisabledAndEnqueuerEnabled_enqueuesAndWaitsForCompletion() {
-        FunctionSpec spec = functionSpec("queued-sync-fn", ExecutionMode.LOCAL);
+        FunctionSpec spec = functionSpec("queued-sync-fn", ExecutionMode.EXTERNAL);
         when(functionService.get("queued-sync-fn")).thenReturn(Optional.of(spec));
         when(syncQueueGateway.enabled()).thenReturn(false);
         when(enqueuer.supportsAsync()).thenReturn(true);
@@ -381,12 +381,12 @@ class InvocationServiceDispatchTest {
         assertThat(response.output()).isEqualTo("queued-ok");
         verify(enqueuer).enqueue(any());
         verify(syncQueueGateway, never()).enqueueOrThrow(any());
-        verify(dispatcherRouter, never()).dispatchLocal(any());
+        verify(dispatcherRouter, never()).dispatchExternal(any());
     }
 
     @Test
     void invokeSyncReactive_whenSyncQueueEnabled_usesSyncQueueOnly() {
-        FunctionSpec spec = functionSpec("sync-queued-fn", ExecutionMode.LOCAL);
+        FunctionSpec spec = functionSpec("sync-queued-fn", ExecutionMode.EXTERNAL);
         when(functionService.get("sync-queued-fn")).thenReturn(Optional.of(spec));
         when(syncQueueGateway.enabled()).thenReturn(true);
 
@@ -407,7 +407,7 @@ class InvocationServiceDispatchTest {
 
     @Test
     void invokeSync_whenSyncQueueEnabled_usesSyncQueueOnlyAndReturnsSuccess() {
-        FunctionSpec spec = functionSpec("sync-queued-sync-fn", ExecutionMode.LOCAL);
+        FunctionSpec spec = functionSpec("sync-queued-sync-fn", ExecutionMode.EXTERNAL);
         when(functionService.get("sync-queued-sync-fn")).thenReturn(Optional.of(spec));
         when(syncQueueGateway.enabled()).thenReturn(true);
         doAnswer(invocation -> {
@@ -440,7 +440,7 @@ class InvocationServiceDispatchTest {
 
     @Test
     void invokeSyncReactive_whenSyncQueueRejects_emitsReactiveError() {
-        FunctionSpec spec = functionSpec("sync-reject-fn", ExecutionMode.LOCAL);
+        FunctionSpec spec = functionSpec("sync-reject-fn", ExecutionMode.EXTERNAL);
         when(functionService.get("sync-reject-fn")).thenReturn(Optional.of(spec));
         when(syncQueueGateway.enabled()).thenReturn(true);
         doThrow(new AdmissionRejectedException(AdmissionRejectedException.Pressure.CAPACITY,
@@ -463,7 +463,7 @@ class InvocationServiceDispatchTest {
 
     @Test
     void invokeSync_andReactiveQueueTimeoutSurfaceTheSameContract() {
-        FunctionSpec spec = functionSpec("queue-timeout-fn", ExecutionMode.LOCAL);
+        FunctionSpec spec = functionSpec("queue-timeout-fn", ExecutionMode.EXTERNAL);
         when(functionService.get("queue-timeout-fn")).thenReturn(Optional.of(spec));
         when(syncQueueGateway.enabled()).thenReturn(true);
         when(syncQueueGateway.queueTimeout()).thenReturn(new AdmissionRejectedException(
@@ -504,12 +504,12 @@ class InvocationServiceDispatchTest {
     @Test
     void invokeSync_aWaiterTimeoutThenLateSuccess_leavesTheSuccessForTheReplay() {
         CompletableFuture<DispatchResult> dispatchFuture = new CompletableFuture<>();
-        FunctionSpec spec = functionSpec("timeout-fn", ExecutionMode.LOCAL);
+        FunctionSpec spec = functionSpec("timeout-fn", ExecutionMode.EXTERNAL);
         when(functionService.get("timeout-fn")).thenReturn(Optional.of(spec));
         when(syncQueueGateway.enabled()).thenReturn(false);
         when(enqueuer.supportsAsync()).thenReturn(false);
         org.mockito.Mockito.lenient().when(enqueuer.queueStrategy()).thenReturn(InvocationEnqueuer.QueueStrategy.DIRECT);
-        when(dispatcherRouter.dispatchLocal(any())).thenReturn(dispatchFuture);
+        when(dispatcherRouter.dispatchExternal(any())).thenReturn(dispatchFuture);
 
         // A waiter's own budget runs out first (per-waiter timeout, invariant I1): it
         // receives the timeout response, but the shared execution keeps running.
@@ -544,12 +544,12 @@ class InvocationServiceDispatchTest {
     @Test
     void invokeSyncReactive_aWaiterTimeoutThenLateSuccess_leavesTheSuccessForTheReplay() {
         CompletableFuture<DispatchResult> dispatchFuture = new CompletableFuture<>();
-        FunctionSpec spec = functionSpec("timeout-reactive-fn", ExecutionMode.LOCAL);
+        FunctionSpec spec = functionSpec("timeout-reactive-fn", ExecutionMode.EXTERNAL);
         when(functionService.get("timeout-reactive-fn")).thenReturn(Optional.of(spec));
         when(syncQueueGateway.enabled()).thenReturn(false);
         when(enqueuer.supportsAsync()).thenReturn(false);
         org.mockito.Mockito.lenient().when(enqueuer.queueStrategy()).thenReturn(InvocationEnqueuer.QueueStrategy.DIRECT);
-        when(dispatcherRouter.dispatchLocal(any())).thenReturn(dispatchFuture);
+        when(dispatcherRouter.dispatchExternal(any())).thenReturn(dispatchFuture);
 
         InvocationResponse first = invocationService.invokeSyncReactive(
                 "timeout-reactive-fn",
@@ -581,7 +581,7 @@ class InvocationServiceDispatchTest {
 
     @Test
     void invokeAsync_staleIdempotencyMapping_createsOnlyOneFreshExecutionUnderContention() throws Exception {
-        FunctionSpec spec = functionSpec("stale-idem-fn", ExecutionMode.LOCAL);
+        FunctionSpec spec = functionSpec("stale-idem-fn", ExecutionMode.EXTERNAL);
         when(functionService.get("stale-idem-fn")).thenReturn(Optional.of(spec));
         when(syncQueueGateway.enabled()).thenReturn(false);
         when(enqueuer.supportsAsync()).thenReturn(true);
@@ -636,7 +636,7 @@ class InvocationServiceDispatchTest {
 
     @Test
     void invokeAsync_staleIdempotencyMapping_doesNotAllowReplacementBeforeWinnerIsPublished() throws Exception {
-        FunctionSpec spec = functionSpec("stale-publication-fn", ExecutionMode.LOCAL);
+        FunctionSpec spec = functionSpec("stale-publication-fn", ExecutionMode.EXTERNAL);
         when(functionService.get("stale-publication-fn")).thenReturn(Optional.of(spec));
         when(syncQueueGateway.enabled()).thenReturn(false);
         when(enqueuer.supportsAsync()).thenReturn(true);
@@ -692,7 +692,7 @@ class InvocationServiceDispatchTest {
 
     @Test
     void invokeAsync_whenEnqueueRejects_removesCreatedExecutionRecord() {
-        FunctionSpec spec = functionSpec("queue-reject-fn", ExecutionMode.LOCAL);
+        FunctionSpec spec = functionSpec("queue-reject-fn", ExecutionMode.EXTERNAL);
         when(functionService.get("queue-reject-fn")).thenReturn(Optional.of(spec));
         when(enqueuer.supportsAsync()).thenReturn(true);
         org.mockito.Mockito.lenient().when(enqueuer.queueStrategy()).thenReturn(InvocationEnqueuer.QueueStrategy.FUNCTION_QUEUE);
@@ -717,7 +717,7 @@ class InvocationServiceDispatchTest {
 
     @Test
     void invokeSync_whenEnqueuerRejects_removesCreatedExecutionRecord() {
-        FunctionSpec spec = functionSpec("sync-reject-local-fn", ExecutionMode.LOCAL);
+        FunctionSpec spec = functionSpec("sync-reject-local-fn", ExecutionMode.EXTERNAL);
         when(functionService.get("sync-reject-local-fn")).thenReturn(Optional.of(spec));
         when(syncQueueGateway.enabled()).thenReturn(false);
         when(enqueuer.supportsAsync()).thenReturn(true);
@@ -739,7 +739,7 @@ class InvocationServiceDispatchTest {
 
     @Test
     void invokeSyncReactive_whenSyncQueueRejects_removesCreatedExecutionRecord() {
-        FunctionSpec spec = functionSpec("reactive-sync-reject-fn", ExecutionMode.LOCAL);
+        FunctionSpec spec = functionSpec("reactive-sync-reject-fn", ExecutionMode.EXTERNAL);
         when(functionService.get("reactive-sync-reject-fn")).thenReturn(Optional.of(spec));
         when(syncQueueGateway.enabled()).thenReturn(true);
         AtomicReference<String> rejectedExecutionId = new AtomicReference<>();
@@ -760,7 +760,7 @@ class InvocationServiceDispatchTest {
 
     @Test
     void invokeAsync_sameIdempotencyKeyWaitsForRejectedAdmissionBeforeCreatingReplacement() throws Exception {
-        FunctionSpec spec = functionSpec("idem-admission-race-fn", ExecutionMode.LOCAL);
+        FunctionSpec spec = functionSpec("idem-admission-race-fn", ExecutionMode.EXTERNAL);
         when(functionService.get("idem-admission-race-fn")).thenReturn(Optional.of(spec));
         when(enqueuer.supportsAsync()).thenReturn(true);
         org.mockito.Mockito.lenient().when(enqueuer.queueStrategy()).thenReturn(InvocationEnqueuer.QueueStrategy.FUNCTION_QUEUE);

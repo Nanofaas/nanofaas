@@ -134,7 +134,6 @@ It goes through `sync-queue` if that module is present, otherwise through
 |---|---|
 | `DEPLOYMENT` | The control plane owns the function's instances through a deployment backend. |
 | `EXTERNAL` | The function runs elsewhere; invocations are forwarded to its `endpointUrl`. |
-| `LOCAL` | In-process execution, for testing. |
 
 ### Modules
 

@@ -67,7 +67,7 @@ class FunctionServiceConcurrencyTest {
                     FunctionSpec spec = new FunctionSpec(
                             "myFunc",  // Same name
                             "image-" + threadId,
-                            null, null, null, null, null, null, null, null, ExecutionMode.LOCAL, null, null, null
+                            null, null, null, null, null, null, null, null, ExecutionMode.EXTERNAL, null, null, null
                     );
 
                     Optional<RegisteredFunction> result = functionService.register(spec);
@@ -110,7 +110,7 @@ class FunctionServiceConcurrencyTest {
                     FunctionSpec spec = new FunctionSpec(
                             "func-" + threadId,  // Different names
                             "image-" + threadId,
-                            null, null, null, null, null, null, null, null, ExecutionMode.LOCAL, null, null, null
+                            null, null, null, null, null, null, null, null, ExecutionMode.EXTERNAL, null, null, null
                     );
 
                     Optional<RegisteredFunction> result = functionService.register(spec);
@@ -137,11 +137,11 @@ class FunctionServiceConcurrencyTest {
     void register_existingFunction_returnsEmpty() {
         FunctionSpec spec1 = new FunctionSpec(
                 "myFunc", "image1",
-                null, null, null, null, null, null, null, null, ExecutionMode.LOCAL, null, null, null
+                null, null, null, null, null, null, null, null, ExecutionMode.EXTERNAL, null, null, null
         );
         FunctionSpec spec2 = new FunctionSpec(
                 "myFunc", "image2",
-                null, null, null, null, null, null, null, null, ExecutionMode.LOCAL, null, null, null
+                null, null, null, null, null, null, null, null, ExecutionMode.EXTERNAL, null, null, null
         );
 
         Optional<RegisteredFunction> result1 = functionService.register(spec1);
@@ -441,9 +441,9 @@ class FunctionServiceConcurrencyTest {
                 new ObjectMapper(), Validation.buildDefaultValidatorFactory().getValidator());
         FunctionRegistry localRegistry = new FunctionRegistry(catalog);
         FunctionSpec a = new FunctionSpec("a", "img:latest", null, null, null, null, null,
-                null, null, null, ExecutionMode.LOCAL, null, null, null);
+                null, null, null, ExecutionMode.EXTERNAL, null, null, null);
         FunctionSpec b = new FunctionSpec("b", "img:latest", null, null, null, null, null,
-                null, null, null, ExecutionMode.LOCAL, null, null, null);
+                null, null, null, ExecutionMode.EXTERNAL, null, null, null);
         FunctionRegistrationListener listener = new FunctionRegistrationListener() {
             @Override
             public void onRegister(FunctionSpec spec) { }

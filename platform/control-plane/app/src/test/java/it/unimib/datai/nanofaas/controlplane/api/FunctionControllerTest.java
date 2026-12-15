@@ -77,7 +77,7 @@ class FunctionControllerTest {
     void list_returnsRegisteredFunctions() {
         when(functionService.listRegistered()).thenReturn(List.of(
                 registered("echo", ExecutionMode.DEPLOYMENT, ExecutionMode.DEPLOYMENT, "k8s", null),
-                registered("sum", ExecutionMode.LOCAL, ExecutionMode.LOCAL, null, null)
+                registered("sum", ExecutionMode.EXTERNAL, ExecutionMode.EXTERNAL, null, null)
         ));
 
         webClient.get()
@@ -90,7 +90,7 @@ class FunctionControllerTest {
                 .jsonPath("$[0].effectiveExecutionMode").isEqualTo("DEPLOYMENT")
                 .jsonPath("$[0].deploymentBackend").isEqualTo("k8s")
                 .jsonPath("$[1].name").isEqualTo("sum")
-                .jsonPath("$[1].requestedExecutionMode").isEqualTo("LOCAL");
+                .jsonPath("$[1].requestedExecutionMode").isEqualTo("EXTERNAL");
     }
 
     @Test
@@ -435,7 +435,7 @@ class FunctionControllerTest {
                 1,
                 10,
                 3,
-                effective == ExecutionMode.LOCAL ? null : "http://" + name + ":8080/invoke",
+                "http://" + name + ":8080/invoke",
                 effective,
                 null,
                 null,

@@ -126,7 +126,7 @@ class FunctionCatalogCostMeasurementTest {
     }
 
     private static RegisteredFunction nonManaged(String name, int timeoutMs) {
-        return RegisteredFunction.nonManaged(spec(name, timeoutMs, ExecutionMode.LOCAL));
+        return RegisteredFunction.nonManaged(spec(name, timeoutMs, ExecutionMode.EXTERNAL));
     }
 
     private static RegisteredFunction managed(String name, int desiredReplicas) {

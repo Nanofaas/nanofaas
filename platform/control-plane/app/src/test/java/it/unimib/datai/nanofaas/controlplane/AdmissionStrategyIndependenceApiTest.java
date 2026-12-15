@@ -1,5 +1,7 @@
 package it.unimib.datai.nanofaas.controlplane;
 
+import it.unimib.datai.nanofaas.controlplane.dispatch.EchoDispatcher;
+import org.springframework.context.annotation.Import;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.common.model.InvocationRequest;
@@ -36,6 +38,7 @@ import java.util.Map;
  */
 @EnabledIfSystemProperty(named = "nanofaas.selectedControlPlaneModules", matches = ".*\\basync-queue\\b.*")
 @EnabledIfSystemProperty(named = "nanofaas.selectedControlPlaneModules", matches = ".*\\bsync-queue\\b.*")
+@Import(EchoDispatcher.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
                 "nanofaas.rate.maxPerSecond=1000",
@@ -75,7 +78,7 @@ class AdmissionStrategyIndependenceApiTest {
         functionService.register(new FunctionSpec(
                 "echo", "local", null, Map.of(), null,
                 1000, 1, 10, 3, null,
-                ExecutionMode.LOCAL, null, null, null
+                ExecutionMode.EXTERNAL, null, null, null
         ));
 
         // Baseline, strategy = per-function: :enqueue stays disabled under the sync profile,

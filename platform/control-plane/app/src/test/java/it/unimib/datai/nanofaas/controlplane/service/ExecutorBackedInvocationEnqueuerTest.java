@@ -48,7 +48,7 @@ class ExecutorBackedInvocationEnqueuerTest {
 
     private InvocationTask task(String id) {
         FunctionSpec spec = new FunctionSpec("fn", "image", null, null, null,
-                1000, 1, 1, 3, null, ExecutionMode.LOCAL, null, null, null);
+                1000, 1, 1, 3, null, ExecutionMode.EXTERNAL, null, null, null);
         var task = new InvocationTask(id, "fn", spec, new InvocationRequest("in", null),
                 null, null, now, 2, InvocationKind.SYNC);
         executions.put(ExecutionFixtures.record(id, task, capacity));

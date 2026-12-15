@@ -4,7 +4,7 @@ import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 
 /**
  * Submits one already-admitted attempt to whatever actually executes it:
- * LOCAL/EXTERNAL/DEPLOYMENT dispatch, including any deployment wake-up wait. {@link
+ * EXTERNAL/DEPLOYMENT dispatch, including any deployment wake-up wait. {@link
  * AttemptCoordinator} calls this once per attempt and otherwise never touches a dispatcher or a
  * readiness gate itself — mode selection, provider calls and wake-up waiting all live on the
  * implementation's side of this boundary, in the control plane's adapter.

@@ -56,7 +56,7 @@ class FunctionCatalogTest {
                 new ResourceQuantity(new BigDecimal("0.05"), 128),
                 new ResourceQuantity(BigDecimal.ONE, 256));
         FunctionSpec spec = new FunctionSpec("resources", "example:latest", List.of(), java.util.Map.of(), resources,
-                1000, 1, 1, 0, null, ExecutionMode.LOCAL, null, null, null);
+                1000, 1, 1, 0, null, ExecutionMode.EXTERNAL, null, null, null);
         new FunctionRegistry(catalog(path)).put(RegisteredFunction.nonManaged(spec));
 
         assertEquals(spec, new FunctionRegistry(catalog(path)).get("resources").orElseThrow());
@@ -183,6 +183,6 @@ class FunctionCatalogTest {
 
     private static RegisteredFunction function(String name) {
         return RegisteredFunction.nonManaged(new FunctionSpec(name, "example:latest", List.of(), java.util.Map.of(), null,
-                1000, 1, 1, 0, null, ExecutionMode.LOCAL, null, null, null));
+                1000, 1, 1, 0, null, ExecutionMode.EXTERNAL, null, null, null));
     }
 }

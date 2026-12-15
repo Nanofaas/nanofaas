@@ -204,7 +204,7 @@ class FunctionCatalogMutationContractTest {
     private static void putAfterBarrier(FunctionRegistry registry, CyclicBarrier start, String name) {
         try {
             start.await(5, TimeUnit.SECONDS);
-            registry.put(RegisteredFunction.nonManaged(spec(name, 1_000, ExecutionMode.LOCAL)));
+            registry.put(RegisteredFunction.nonManaged(spec(name, 1_000, ExecutionMode.EXTERNAL)));
         } catch (Exception failure) {
             throw new IllegalStateException(failure);
         }

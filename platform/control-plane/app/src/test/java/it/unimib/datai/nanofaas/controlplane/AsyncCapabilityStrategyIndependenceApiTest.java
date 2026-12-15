@@ -1,5 +1,7 @@
 package it.unimib.datai.nanofaas.controlplane;
 
+import it.unimib.datai.nanofaas.controlplane.dispatch.EchoDispatcher;
+import org.springframework.context.annotation.Import;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.common.model.InvocationRequest;
@@ -45,6 +47,7 @@ import java.util.Map;
  */
 @EnabledIfSystemProperty(named = "nanofaas.selectedControlPlaneModules", matches = ".*\\basync-queue\\b.*")
 @EnabledIfSystemProperty(named = "nanofaas.selectedControlPlaneModules", matches = ".*\\bsync-queue\\b.*")
+@Import(EchoDispatcher.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
                 "nanofaas.rate.maxPerSecond=1000",
@@ -77,7 +80,7 @@ class AsyncCapabilityStrategyIndependenceApiTest {
         functionService.register(new FunctionSpec(
                 "echo", "local", null, Map.of(), null,
                 1000, 1, 10, 3, null,
-                ExecutionMode.LOCAL, null, null, null
+                ExecutionMode.EXTERNAL, null, null, null
         ));
 
         // Baseline: FUNCTION_QUEUE admission profile accepts :enqueue, and a plain sync
@@ -139,7 +142,7 @@ class AsyncCapabilityStrategyIndependenceApiTest {
 
     /**
      * The C1-regression pin: with the resolved profile FUNCTION_QUEUE, a plain sync
-     * {@code :invoke} must dispatch straight through (LOCAL echo, 200) rather than being
+     * {@code :invoke} must dispatch straight through (echo fixture, 200) rather than being
      * evaluated against the sync queue's zero-tolerance estimated-wait threshold. If
      * {@code EngineSyncQueueGateway.enabled()} ever again answers {@code true} purely from
      * {@code sync-queue.enabled}, ignoring the resolved admission profile, this invocation

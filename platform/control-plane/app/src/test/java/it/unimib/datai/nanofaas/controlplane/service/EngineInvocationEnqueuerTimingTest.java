@@ -23,7 +23,7 @@ class EngineInvocationEnqueuerTimingTest {
     private final FunctionCapacityRegistry capacity = new FunctionCapacityRegistry();
     private final ExecutionStore executions = ExecutionFixtures.store();
     private final FunctionSpec spec = new FunctionSpec("fn", "image", null, null, null,
-            30000, 1, 10, 3, null, ExecutionMode.LOCAL, null, null, null);
+            30000, 1, 10, 3, null, ExecutionMode.EXTERNAL, null, null, null);
     private final InvocationTask task = new InvocationTask("e1", "fn", spec,
             new InvocationRequest("in", null), null, null, now, 2, InvocationKind.ASYNC);
 

@@ -85,7 +85,7 @@ class InvocationServiceRetryTest {
                 100,
                 3,  // maxRetries = 3
                 null,
-                ExecutionMode.LOCAL,
+                ExecutionMode.EXTERNAL,
                 null,
                 null,
                 null

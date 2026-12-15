@@ -18,6 +18,7 @@ import io.netty.util.Timeout;
 import io.netty.util.Timer;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
@@ -125,7 +126,7 @@ public final class AttemptCoordinator {
                     // Acquire the physical reader while the terminal-state check is still
                     // protected by the record monitor. Administrative settlement may release
                     // the logical/base owners afterwards, but this reader then keeps the input
-                    // charged until the raw transport or LOCAL worker really drains.
+                    // charged until the raw transport or worker really drains.
                     // Not try-with-resources (java:S2095): ownership moves to the attempt, which
                     // closes it on a failed submit or once the transport drains.
                     physicalInput = executionRecord.openPhysicalInput(task); // NOSONAR
@@ -204,7 +205,7 @@ public final class AttemptCoordinator {
         CompletableFuture<DispatchResult> future = handle.outcome();
 
         // Remember cancellation across handle publication: however the transport chose to
-        // represent it (a no-op for a non-interruptible LOCAL worker, a real cancellable
+        // represent it (a no-op for a non-interruptible worker, a real cancellable
         // subscription otherwise). Cancelling is the transport's decision, not this class's.
         executionRecord.attachDispatchHandle(handle.cancellation());
 
@@ -240,20 +241,20 @@ public final class AttemptCoordinator {
         }
 
         attempt.whenComplete((dispatchResult, error) ->
-                concludeAttempt(task, mode, future, attemptAtDispatch, dispatchResult, error));
+                concludeAttempt(task, mode, handle.cancellation(), attemptAtDispatch, dispatchResult, error));
     }
 
-    private void concludeAttempt(InvocationTask task, ExecutionMode mode, CompletableFuture<DispatchResult> future,
+    private void concludeAttempt(InvocationTask task, ExecutionMode mode, Future<?> cancellation,
                                  int attemptAtDispatch, DispatchResult dispatchResult, Throwable error) {
         if (error instanceof TimeoutException) {
             // Attempt deadline elapsed: conclude the wait and feed the retry policy, but do
             // not release the direct lease here. The raw future's own completion (registered
-            // above) releases it, so a non-interruptible LOCAL handler keeps its slot until
+            // above) releases it, so a non-interruptible handler keeps its slot until
             // its work actually ends and the retry cannot acquire a fresh slot meanwhile.
             completeExecution(task.executionId(),
                     DispatchResult.warm(InvocationResult.error("ATTEMPT_TIMEOUT", "Attempt deadline exceeded")),
                     attemptAtDispatch);
-            if (mode != ExecutionMode.LOCAL) future.cancel(true);
+            cancellation.cancel(true);
         } else if (error != null) {
             Throwable failure = deploymentWakeUpFailure(error);
             completeExecution(task.executionId(),

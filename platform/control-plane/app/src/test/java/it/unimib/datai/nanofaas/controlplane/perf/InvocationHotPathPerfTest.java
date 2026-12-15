@@ -74,7 +74,7 @@ class InvocationHotPathPerfTest {
                 8,
                 3,
                 null,
-                ExecutionMode.LOCAL,
+                ExecutionMode.EXTERNAL,
                 null,
                 null,
                 null

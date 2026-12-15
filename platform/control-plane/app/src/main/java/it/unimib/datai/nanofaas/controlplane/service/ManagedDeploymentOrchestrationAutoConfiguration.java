@@ -10,7 +10,7 @@ import org.springframework.core.Ordered;
 /**
  * Managed deployment orchestration exists exactly when a managed deployment provider does.
  *
- * <p>A LOCAL/EXTERNAL control plane consequently builds no replica-refresh pools, no wake-up
+ * <p>An EXTERNAL control plane consequently builds no replica-refresh pools, no wake-up
  * executor, no timeout scheduler and no wake-up gate: none of them could ever do any work there,
  * so every one of those threads would idle for the process's lifetime and give shutdown something
  * to drain that had never run.</p>

@@ -31,7 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>The beans this asserts about are the ones that own threads or in-flight state: the replica
  * snapshot holds two refresh pools, the wake-up executor is four threads plus a scheduler, and the
- * gate holds wake-up state and timers. In a LOCAL/EXTERNAL control plane none of them can ever do
+ * gate holds wake-up state and timers. In an EXTERNAL control plane none of them can ever do
  * any work, so creating them spends threads on nothing and gives shutdown paths to drain that
  * correspond to no activity that ever happened.</p>
  *

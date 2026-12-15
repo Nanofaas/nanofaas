@@ -154,7 +154,7 @@ class InvocationResponseMapperTest {
                 10,
                 1,
                 null,
-                ExecutionMode.LOCAL,
+                ExecutionMode.EXTERNAL,
                 null,
                 null,
                 null

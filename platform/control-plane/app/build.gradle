@@ -115,7 +115,7 @@ tasks.named('test') {
     useJUnitPlatform()
     systemProperty 'nanofaas.includeQueueScheduler', withQueueScheduler
     if (selectedOptionalControlPlaneModuleNames.contains('containerd-deployment-provider')) {
-        // The Spring context needs absolute CNI paths even for tests that only invoke LOCAL functions.
+        // The Spring context needs absolute CNI paths even for tests that only use an echo fixture.
         // Never connect a host daemon to the control-plane test suite.
         def sandbox = layout.buildDirectory.dir('tmp/test/containerd').get().asFile
         doFirst { sandbox.mkdirs() }

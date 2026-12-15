@@ -2,15 +2,13 @@
 
 ## Overview
 
-Every function registered on NanoFaaS runs in a container. What the container
-contains and how the control plane reaches it depends on the function's
-`executionMode`:
+The function's `executionMode` determines who runs it and how the control
+plane reaches it.
 
 | Mode | Meaning |
 |---|---|
 | `DEPLOYMENT` (default) | Managed deployment. The control plane provisions a Deployment + Service (Kubernetes) or container instances (local Docker/Podman) and dispatches invocations to the warm instances. |
 | `EXTERNAL` | The function is hosted outside the control plane; invocations are forwarded to its `endpointUrl` as a passthrough (no lifecycle management). |
-| `LOCAL` | In-process execution for testing. |
 
 A managed container has two layers: the **watchdog** (process supervisor) and
 the **runtime** (user code). The watchdog is a static Rust binary (~2 MB) that

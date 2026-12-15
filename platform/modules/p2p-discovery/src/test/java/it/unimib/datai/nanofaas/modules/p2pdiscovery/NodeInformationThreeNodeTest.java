@@ -31,7 +31,7 @@ class NodeInformationThreeNodeTest {
                 String functionName = "fn-" + id;
                 var spec = new it.unimib.datai.nanofaas.common.model.FunctionSpec(functionName, "actual:" + id,
                         List.of(), Map.of("SECRET", "not-published"), null, 1000, 1, 1, 0, null,
-                        it.unimib.datai.nanofaas.common.model.ExecutionMode.LOCAL, null, null, null, null);
+                        it.unimib.datai.nanofaas.common.model.ExecutionMode.EXTERNAL, null, null, null, null);
                 catalog.add(it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction.nonManaged(spec));
                 catalogs.add(catalog);
                 var workload = org.mockito.Mockito.mock(it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadMetricsSource.class);

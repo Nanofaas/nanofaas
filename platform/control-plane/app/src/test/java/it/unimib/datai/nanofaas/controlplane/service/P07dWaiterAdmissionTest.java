@@ -15,7 +15,7 @@ import it.unimib.datai.nanofaas.controlplaneapi.capacity.InvocationQuotaExceeded
 import it.unimib.datai.nanofaas.controlplane.capacity.WaiterCapacity;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchResult;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatcherRouter;
-import it.unimib.datai.nanofaas.controlplane.dispatch.LocalDispatcher;
+import it.unimib.datai.nanofaas.controlplane.dispatch.EchoDispatcher;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
 import it.unimib.datai.nanofaas.controlplane.execution.IdempotencyStore;
 import it.unimib.datai.nanofaas.controlplane.input.RetainedInputEstimator;
@@ -204,7 +204,7 @@ class P07dWaiterAdmissionTest {
             @Override public boolean supportsAsync() { return true; }
             @Override public QueueStrategy queueStrategy() { return QueueStrategy.FUNCTION_QUEUE; }
         };
-        Harness h = harness(generations, 2, 2, failing, null, new LocalDispatcher());
+        Harness h = harness(generations, 2, 2, failing, null, new EchoDispatcher());
         var lookup = h.lookup("fn", "new-key");
 
         var fnSpec = spec("fn");
@@ -221,7 +221,7 @@ class P07dWaiterAdmissionTest {
     @Test
     void oldGenerationCompletionAndDoubleCancelCannotReleaseReplacementWaiter() {
         FunctionCapacityRegistry generations = generations("fn");
-        Harness h = harness(generations, 2, 2, acceptingEnqueuer(), null, new LocalDispatcher());
+        Harness h = harness(generations, 2, 2, acceptingEnqueuer(), null, new EchoDispatcher());
         var oldLookup = h.lookup("fn", null);
         CompletableFuture<SyncInvocation> oldWaiter =
                 h.coordinator.invoke(oldLookup, spec("fn"), 10_000).toFuture();
@@ -301,7 +301,7 @@ class P07dWaiterAdmissionTest {
                                          Function<InvocationTask, CompletableFuture<DispatchResult>> dispatch) {
         FunctionCapacityRegistry generations = generations("fn", "other", "third");
         return harness(generations, globalWaiters, perFunctionWaiters,
-                NoOpInvocationEnqueuer.INSTANCE, null, new LocalDispatcher() {
+                NoOpInvocationEnqueuer.INSTANCE, null, new EchoDispatcher() {
                     @Override
                     public CompletableFuture<DispatchResult> dispatch(InvocationTask task) {
                         return dispatch.apply(task);
@@ -321,7 +321,7 @@ class P07dWaiterAdmissionTest {
             @Override public boolean enabled() { return true; }
             @Override public int retryAfterSeconds() { return 1; }
         } : null;
-        return harness(generations, 2, 1, acceptingEnqueuer(), gateway, new LocalDispatcher());
+        return harness(generations, 2, 1, acceptingEnqueuer(), gateway, new EchoDispatcher());
     }
 
     private static InvocationEnqueuer acceptingEnqueuer() {
@@ -337,7 +337,7 @@ class P07dWaiterAdmissionTest {
                                    long perFunctionWaiters,
                                    InvocationEnqueuer enqueuer,
                                    AdmissionGateway syncGateway,
-                                   LocalDispatcher dispatcher) {
+                                   EchoDispatcher dispatcher) {
         ExecutionStore store = ExecutionFixtures.store();
         Metrics metrics = new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry());
         InvocationCapacity invocations = new InvocationCapacity(
@@ -346,7 +346,7 @@ class P07dWaiterAdmissionTest {
         InvocationExecutionFactory factory = ServiceFixtures.factory(store, metrics, invocations,
                 new RetainedInputEstimator.Limits(12, 128, 1_024, 64 * 1_024));
         ExecutionCompletionHandler completion = ServiceFixtures.completionHandler(
-                store, (queued, due, rejected) -> enqueuer.enqueue(queued), DispatchFixtures.router(dispatcher, null), metrics, null, generations);
+                store, (queued, due, rejected) -> enqueuer.enqueue(queued), DispatchFixtures.router(dispatcher), metrics, null, generations);
         ReactiveInvocationCoordinator coordinator = new ReactiveInvocationCoordinator(
                 enqueuer, metrics, syncGateway, null, completion, new InvocationResponseMapper(), waiters);
         return new Harness(store, factory, invocations, waiters, completion, coordinator);
@@ -371,7 +371,7 @@ class P07dWaiterAdmissionTest {
 
     private static FunctionSpec spec(String name) {
         return new FunctionSpec(name, "img", List.of(), Map.of(), null,
-                10_000, 1, 10, 0, null, ExecutionMode.LOCAL, RuntimeMode.HTTP,
+                10_000, 1, 10, 0, null, ExecutionMode.EXTERNAL, RuntimeMode.HTTP,
                 null, null, null);
     }
 

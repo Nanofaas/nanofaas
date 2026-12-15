@@ -61,7 +61,7 @@ class ExecutionCompletionHandlerTest {
 
         testSpec = new FunctionSpec(
                 "testFunc", "test-image", null, null, null,
-                30000, 4, 100, 3, null, ExecutionMode.LOCAL, null, null, null
+                30000, 4, 100, 3, null, ExecutionMode.EXTERNAL, null, null, null
         );
 
         io.micrometer.core.instrument.simple.SimpleMeterRegistry meterRegistry =
@@ -82,7 +82,7 @@ class ExecutionCompletionHandlerTest {
 
     @Test
     void terminalRecordsTheOriginalPathAndTerminalResult() {
-        InvocationTask task = task("terminal-observation", "testFunc", ExecutionMode.LOCAL);
+        InvocationTask task = task("terminal-observation", "testFunc", ExecutionMode.EXTERNAL);
         InvocationResult result = InvocationResult.success("ok");
         completionHandler.terminal(task, result, 80_000_000L);
         verify(metrics).completion("testFunc", task.kind(), result, 80_000_000L);
@@ -92,7 +92,7 @@ class ExecutionCompletionHandlerTest {
     void dispatch_whenExecutionRecordMissing_releasesSlotAndSkipsRouter() {
         InvocationTask missingTask = new InvocationTask(
                 "missing-exec", "fn",
-                functionSpec("fn", ExecutionMode.LOCAL),
+                functionSpec("fn", ExecutionMode.EXTERNAL),
                 new InvocationRequest("payload", Map.of()),
                 null, null, Instant.now(), 1
         ,
@@ -107,7 +107,7 @@ class ExecutionCompletionHandlerTest {
 
     @Test
     void dispatch_whenExecutionAlreadyTerminal_releasesSlotAndSkipsRouter() {
-        InvocationTask task = task("exec-timeout-before-dispatch", "local-fn", ExecutionMode.LOCAL);
+        InvocationTask task = task("exec-timeout-before-dispatch", "local-fn", ExecutionMode.EXTERNAL);
         ExecutionRecord executionRecord = ExecutionFixtures.record(task.executionId(), task);
         executionStore.put(executionRecord);
         ExecutionFixtures.timeOut(executionRecord);
@@ -121,17 +121,17 @@ class ExecutionCompletionHandlerTest {
 
     @Test
     void dispatch_whenRouterThrowsSynchronously_completesExecutionWithError() throws Exception {
-        InvocationTask task = task("exec-1", "local-fn", ExecutionMode.LOCAL);
+        InvocationTask task = task("exec-1", "local-fn", ExecutionMode.EXTERNAL);
         ExecutionRecord executionRecord = ExecutionFixtures.record(task.executionId(), task);
         executionStore.put(executionRecord);
 
-        when(dispatcherRouter.dispatchLocal(any())).thenThrow(new RuntimeException("router down"));
+        when(dispatcherRouter.dispatchExternal(any())).thenThrow(new RuntimeException("router down"));
 
         assertThatCode(() -> completionHandler.dispatch(ownership.acquire(task))).doesNotThrowAnyException();
 
         InvocationResult result = executionRecord.completion().get(1, TimeUnit.SECONDS);
         assertThat(result.success()).isFalse();
-        assertThat(result.error().code()).isEqualTo("LOCAL_ERROR");
+        assertThat(result.error().code()).isEqualTo("EXTERNAL_ERROR");
         assertThat(result.error().message()).contains("router down");
         assertThat(executionRecord.state()).isEqualTo(ExecutionState.ERROR);
         assertThat(ownership.releases("local-fn")).isEqualTo(1);
@@ -345,7 +345,7 @@ class ExecutionCompletionHandlerTest {
     /** #295: an implausible init duration is not recorded, so the timer sum cannot wrap negative. */
     @Test
     void anImplausibleInitDurationIsNotRecorded() {
-        InvocationTask task = task("exec-init", "testFunc", ExecutionMode.LOCAL);
+        InvocationTask task = task("exec-init", "testFunc", ExecutionMode.EXTERNAL);
         var init = metrics.timers("testFunc").initDuration();
 
         completionHandler.completed(task, new DispatchResult(InvocationResult.success("ok"), true, Long.MAX_VALUE), 0, 1_000);

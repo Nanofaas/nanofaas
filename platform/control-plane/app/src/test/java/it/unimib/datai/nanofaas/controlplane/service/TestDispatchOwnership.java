@@ -30,13 +30,13 @@ final class TestDispatchOwnership {
 
     /**
      * Dispatches {@code task}'s attempt through {@code handler} with a lease acquired here, as a
-     * scheduler would, on a LOCAL transport the test answers: completing the returned future is the
+     * scheduler would, on a stub transport the test answers: completing the returned future is the
      * transport answering and draining, which is what gives the slot back.
      */
     CompletableFuture<DispatchResult> dispatch(ExecutionCompletionHandler handler, DispatcherRouter router,
                                                InvocationTask task) {
         CompletableFuture<DispatchResult> transport = new CompletableFuture<>();
-        when(router.dispatchLocal(any(InvocationTask.class))).thenReturn(transport);
+        when(router.dispatchExternal(any(InvocationTask.class))).thenReturn(transport);
         handler.dispatch(acquire(task));
         return transport;
     }

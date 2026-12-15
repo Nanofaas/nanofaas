@@ -115,7 +115,7 @@ class SyncQueueRuntimeActivationRegressionTest {
             // A real queued invocation (as the runtime-activated path would admit one): the
             // running engine must pick it up and dispatch it.
             FunctionSpec spec = new FunctionSpec("fn", "image", null, Map.of(), null,
-                    1000, 1, 1, 3, null, ExecutionMode.LOCAL, null, null, null);
+                    1000, 1, 1, 3, null, ExecutionMode.EXTERNAL, null, null, null);
             InvocationTask task = new InvocationTask("e1", "fn", spec,
                     new InvocationRequest("one", Map.of()), null, null, Instant.now(), 1, InvocationKind.SYNC);
             context.getBean(ExecutionStore.class).put(ExecutionFixtures.record(task.executionId(), task));

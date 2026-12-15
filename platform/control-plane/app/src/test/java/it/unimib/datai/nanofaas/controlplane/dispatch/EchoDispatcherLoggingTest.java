@@ -13,16 +13,16 @@ import org.slf4j.MDC;
 import java.time.Instant;
 import static org.junit.jupiter.api.Assertions.*;
 
-class LocalDispatcherLoggingTest {
+class EchoDispatcherLoggingTest {
     @Test void dispatcherLogsOwnIdentityAndRestoresCallerContext() {
-        Logger logger = (Logger) LoggerFactory.getLogger(LocalDispatcher.class);
+        Logger logger = (Logger) LoggerFactory.getLogger(EchoDispatcher.class);
         Level previous = logger.getLevel();
         var appender = new ListAppender<ILoggingEvent>() { @Override protected void append(ILoggingEvent event) { event.prepareForDeferredProcessing(); super.append(event); } }; appender.start(); logger.addAppender(appender);
         logger.setLevel(Level.DEBUG); MDC.put("traceId", "caller");
         try {
             var task = new InvocationTask("exec-7", "fn", null, new InvocationRequest("input", null), null,
                     "trace-7", Instant.now(), 1, InvocationKind.SYNC);
-            new LocalDispatcher().dispatch(task).join();
+            new EchoDispatcher().dispatch(task).join();
             assertFalse(appender.list.isEmpty());
             var context = appender.list.getFirst().getMDCPropertyMap();
             assertEquals("exec-7", context.get("executionId"));

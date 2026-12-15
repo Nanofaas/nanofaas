@@ -60,6 +60,14 @@ The `core` case inspects the bootJar and starts it against a local HTTP stub
 to verify direct retries and rejection of enqueue requests. The `fork` case
 switches strategy declarations without cleaning between builds.
 
+## Echo fixtures
+
+Unit tests, control-plane integration tests and isolated microbenchmarks can
+inject `EchoDispatcher` from the test source set. It returns the input in
+memory and does not add a public execution mode. Keep end-to-end performance
+measurements on the normal HTTP path with a real worker such as `warm-echo`.
+Neither `LOCAL` nor `ECHO` is a valid registration value.
+
 ## Mixed Linux distribution
 
 Run **Mixed Linux distribution** from GitHub Actions with the full lowercase
@@ -96,7 +104,7 @@ mount. A second container probes the API and both management endpoints over
 an isolated Docker network. The default configuration accepts a 153-byte
 invocation and rejects a body above its configured limit. The override uses
 ports 18080 and 18081 and rejects the same 153-byte invocation with HTTP 413
-under the 64-byte limit. The harness registers and invokes a LOCAL function,
+under the 128-byte limit. The harness uses an EXTERNAL function served by the probe,
 recreates the container with its original catalog volume, and checks that the
 function still responds. The existing catalog remains readable on a read-only
 mount, where a new registration returns HTTP 503 and leaves the catalog bytes

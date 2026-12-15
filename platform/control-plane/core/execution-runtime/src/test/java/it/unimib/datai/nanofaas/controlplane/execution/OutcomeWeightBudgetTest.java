@@ -116,7 +116,7 @@ class OutcomeWeightBudgetTest {
 
     private static void settle(ExecutionStore store, String id, Object output) {
         FunctionSpec spec = new FunctionSpec("fn", "img", List.of(), Map.of(), null,
-                1000, 1, 10, 0, null, ExecutionMode.LOCAL, null, null, null);
+                1000, 1, 10, 0, null, ExecutionMode.EXTERNAL, null, null, null);
         InvocationTask task = new InvocationTask(id, "fn", spec,
                 new InvocationRequest("p", Map.of()), null, null, Instant.now(), 1,
                 InvocationKind.ASYNC);

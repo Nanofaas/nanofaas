@@ -44,7 +44,7 @@ class InvocationServiceCancellationTest {
                         mock(DispatcherRouter.class), metrics),
                 "fn");
         FunctionSpec spec = new FunctionSpec("fn", "img", null, Map.of(), null, 1_000, 1, 10, 0, null,
-                ExecutionMode.LOCAL, null, null, null, null);
+                ExecutionMode.EXTERNAL, null, null, null, null);
         CountDownLatch preparing = new CountDownLatch(1);
         AtomicBoolean proceed = new AtomicBoolean();
         // Not interruptible, like the real preparation: cancelling only sets the thread's flag.

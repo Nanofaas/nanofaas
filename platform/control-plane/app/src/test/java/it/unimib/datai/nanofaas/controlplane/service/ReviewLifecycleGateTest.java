@@ -55,7 +55,7 @@ class ReviewLifecycleGateTest {
             @Override public void success(String fn) { throw new IllegalStateException("metric failure"); }
         };
         var handler = ServiceFixtures.completionHandler(store, null, mock(DispatcherRouter.class), metrics);
-        var rec = newRecord("metrics", spec(ExecutionMode.LOCAL, 1));
+        var rec = newRecord("metrics", spec(ExecutionMode.EXTERNAL, 1));
         store.put(rec);
         handler.completeExecution(rec.executionId(), InvocationResult.success("done"));
         System.out.println("METRIC_FAILURE state=" + rec.state() + " sharedDone="
@@ -74,7 +74,7 @@ class ReviewLifecycleGateTest {
             }
         };
         var handler = ServiceFixtures.completionHandler(store, null, mock(DispatcherRouter.class), metrics);
-        var rec = newRecord("offload-race", spec(ExecutionMode.LOCAL, 1));
+        var rec = newRecord("offload-race", spec(ExecutionMode.EXTERNAL, 1));
         store.put(rec);
         ExecutorService executor = Executors.newSingleThreadExecutor();
         try {
@@ -113,13 +113,13 @@ class ReviewLifecycleGateTest {
         var router = mock(DispatcherRouter.class);
         var first = CompletableFuture.completedFuture(DispatchResult.warm(InvocationResult.success("done")));
         var blocked = new CompletableFuture<DispatchResult>();
-        when(router.dispatchLocal(any())).thenReturn(first, blocked, blocked);
+        when(router.dispatchExternal(any())).thenReturn(first, blocked, blocked);
         var handler = ServiceFixtures.completionHandler(store, null, router,
                 new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()), null, capacity);
-        var warm = newRecord("warm", spec(ExecutionMode.LOCAL, 2)); store.put(warm);
+        var warm = newRecord("warm", spec(ExecutionMode.EXTERNAL, 2)); store.put(warm);
         handler.dispatchDirect(warm.task());
-        var a = newRecord("new-a", spec(ExecutionMode.LOCAL, 1)); store.put(a);
-        var b = newRecord("new-b", spec(ExecutionMode.LOCAL, 1)); store.put(b);
+        var a = newRecord("new-a", spec(ExecutionMode.EXTERNAL, 1)); store.put(a);
+        var b = newRecord("new-b", spec(ExecutionMode.EXTERNAL, 1)); store.put(b);
         handler.dispatchDirect(a.task());
         var taskB = b.task();
         assertThatThrownBy(() -> handler.dispatchDirect(taskB))
@@ -223,7 +223,7 @@ class ReviewLifecycleGateTest {
         CountDownLatch started = new CountDownLatch(1), stop = new CountDownLatch(1);
         AtomicInteger actualRunning = new AtomicInteger();
         ExecutorService worker = Executors.newSingleThreadExecutor();
-        var work = CompletableFuture.supplyAsync(() -> {
+        var work = EchoDispatcher.nonInterruptibleWork().completeAsync(() -> {
             actualRunning.incrementAndGet(); started.countDown();
             while (stop.getCount() > 0) {
                 try { stop.await(); } catch (InterruptedException _) { /* keep running until stop opens */ }
@@ -232,10 +232,10 @@ class ReviewLifecycleGateTest {
             return DispatchResult.warm(InvocationResult.success("done"));
         }, worker);
         var router = mock(DispatcherRouter.class);
-        when(router.dispatchLocal(any())).thenReturn(work);
+        when(router.dispatchExternal(any())).thenReturn(work);
         var handler = ServiceFixtures.completionHandler(store, null, router,
                 new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()), null, capacity);
-        var rec = newRecord("local-expiry", spec(ExecutionMode.LOCAL, 1)); store.put(rec);
+        var rec = newRecord("local-expiry", spec(ExecutionMode.EXTERNAL, 1)); store.put(rec);
         try {
             assertThat(started.await(3, TimeUnit.SECONDS)).isTrue();
             handler.dispatchDirect(rec.task());

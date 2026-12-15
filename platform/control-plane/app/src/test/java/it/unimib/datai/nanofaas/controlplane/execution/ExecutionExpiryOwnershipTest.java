@@ -161,7 +161,7 @@ class ExecutionExpiryOwnershipTest {
 
     private ExecutionRecord newRecord(String id, String idempotencyKey) {
         var spec = new FunctionSpec("fn", "img", List.of(), Map.of(), null, 1000, 1, 10, 0,
-                null, ExecutionMode.LOCAL, RuntimeMode.HTTP, null, null, null);
+                null, ExecutionMode.EXTERNAL, RuntimeMode.HTTP, null, null, null);
         var task = new InvocationTask(id, "fn", spec, new InvocationRequest("payload", Map.of()),
                 idempotencyKey, null, Instant.now(), 1, InvocationKind.SYNC);
         return ExecutionFixtures.record(id, task);

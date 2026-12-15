@@ -45,7 +45,7 @@ class NodeInformationExchangeTest {
         var settings = new P2pSettings(null, null, new P2pSettings.Sharing(true, false, false));
         var collector = org.mockito.Mockito.mock(NodeInformationCollector.class);
         var functions = java.util.stream.IntStream.range(0, 100)
-                .mapToObj(i -> new NodeInformation.FunctionInfo("fn" + i, "LOCAL", "x".repeat(4000), null)).toList();
+                .mapToObj(i -> new NodeInformation.FunctionInfo("fn" + i, "EXTERNAL", "x".repeat(4000), null)).toList();
         org.mockito.Mockito.when(collector.collectFunctions()).thenReturn(new NodeInformation.Category<>(
                 NodeInformation.Status.AVAILABLE, Instant.now(), "catalog", "node", null, functions, 0));
         var wire = new PeerMessaging.Wire() {

@@ -25,9 +25,9 @@ class ContainerdImageValidatorTest {
     }
 
     @Test
-    void localFunctionSkipsPull() {
+    void externalFunctionSkipsPull() {
         var adapter = mock(ContainerRuntimeAdapter.class);
-        new ContainerdImageValidator(adapter).validate(spec(ExecutionMode.LOCAL));
+        new ContainerdImageValidator(adapter).validate(spec(ExecutionMode.EXTERNAL));
         verifyNoInteractions(adapter);
     }
 

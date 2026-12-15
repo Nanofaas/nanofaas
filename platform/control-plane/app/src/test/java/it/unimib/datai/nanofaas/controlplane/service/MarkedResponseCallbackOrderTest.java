@@ -44,7 +44,7 @@ class MarkedResponseCallbackOrderTest {
                     return super.dispatch(task).whenComplete((result,error)->httpFinished.countDown());
                 }
             };
-            var handler=ServiceFixtures.completionHandler(store,null,DispatchFixtures.router(new LocalDispatcher(),external),metrics);
+            var handler=ServiceFixtures.completionHandler(store,null,DispatchFixtures.router(external),metrics);
             var coordinator=new ReactiveInvocationCoordinator(null,metrics,null,null,handler,new InvocationResponseMapper(),runtime.waiters());
             var spec=new FunctionSpec("fn","img",List.of(),Map.of(),null,5000,1,10,0,server.url("/invoke").toString(),ExecutionMode.EXTERNAL,null,null,null);
             var request=new InvocationRequest("p",Map.of());

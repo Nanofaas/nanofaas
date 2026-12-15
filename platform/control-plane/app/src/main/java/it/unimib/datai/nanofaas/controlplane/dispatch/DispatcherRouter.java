@@ -12,19 +12,13 @@ import java.util.concurrent.CompletableFuture;
 
 @Component
 public class DispatcherRouter {
-    private final LocalDispatcher localDispatcher;
     private final ExternalDispatcher poolDispatcher;
     private final ManagedDeploymentCoordinator deployments;
 
-    public DispatcherRouter(LocalDispatcher localDispatcher, ExternalDispatcher poolDispatcher,
+    public DispatcherRouter(ExternalDispatcher poolDispatcher,
                             ManagedDeploymentCoordinator deployments) {
-        this.localDispatcher = localDispatcher;
         this.poolDispatcher = poolDispatcher;
         this.deployments = deployments;
-    }
-
-    public CompletableFuture<DispatchResult> dispatchLocal(InvocationTask task) {
-        return localDispatcher.dispatch(task);
     }
 
     public CompletableFuture<DispatchResult> dispatchExternal(InvocationTask task) {

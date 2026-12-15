@@ -15,7 +15,6 @@ import it.unimib.datai.nanofaas.controlplane.config.HttpClientConfig;
 import it.unimib.datai.nanofaas.controlplane.config.HttpClientProperties;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatcherRouter;
 import it.unimib.datai.nanofaas.controlplane.dispatch.ExternalDispatcher;
-import it.unimib.datai.nanofaas.controlplane.dispatch.LocalDispatcher;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
 import it.unimib.datai.nanofaas.controlplane.execution.IdempotencyStore;
 import it.unimib.datai.nanofaas.controlplane.input.RetainedInputEstimator;
@@ -59,7 +58,7 @@ class P12CrossHostAdmissionTest {
             ExternalDispatcher external = new ExternalDispatcher(new HttpClientConfig().webClient(
                     WebClient.builder(), properties(), pool.provider()));
             ExecutionCompletionHandler completion = ServiceFixtures.completionHandler(
-                    store, null, DispatchFixtures.router(new LocalDispatcher(), external),
+                    store, null, DispatchFixtures.router(external),
                     metrics, null, generations);
 
             FunctionSpec first = spec("host-a", firstHost.url("/invoke").toString());
