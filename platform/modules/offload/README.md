@@ -77,15 +77,15 @@ offload:
 
 `OffloadPressureE2eTest` boots two full control planes in one JVM: a saturated
 "edge" (sync queue `max-depth=1`, one concurrency slot against a deliberately
-slow EXTERNAL endpoint) and a "cloud" running the same function as LOCAL. It
+slow EXTERNAL endpoint) and a "cloud" using a fast EXTERNAL endpoint. It
 proves the `depth` pressure trigger end-to-end: overflow requests return 200
 with `X-NanoFaaS-Offloaded` instead of 429, queued local work still completes,
 no retries, offload metrics recorded. Runs in `./gradlew test`.
 
 The `offload` scenario (`nanolab.sh run packages/nanolab/scenarios-v2/offload.yaml`)
 exercises the eager path against two real JVM instances and a real function
-container: build, dual registration (cloud `DEPLOYMENT`/container-local, edge
-`LOCAL` + `offload.mode=always`), offloaded invocation with header check,
+container. It requires a managed cloud function and an EXTERNAL edge registration
+with `offload.mode=always`. Check the offload header,
 metrics, and the no-fallback 502 after deleting the remote function.
 
 ## Limitations & follow-ups

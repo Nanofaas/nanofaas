@@ -46,8 +46,8 @@ class Probe:
         return self.method, self.path
 
 
-FUNCTION = {"name": "echo", "image": "echo", "requestedExecutionMode": "LOCAL",
-            "effectiveExecutionMode": "LOCAL"}
+FUNCTION = {"name": "echo", "image": "echo", "requestedExecutionMode": "EXTERNAL",
+            "effectiveExecutionMode": "EXTERNAL"}
 TRACE = {"schemaVersion": 1, "nodeId": "edge", "revision": 1, "provider": "oracle",
          "producedAt": "2026-12-12T10:00:00Z", "entries": []}
 
@@ -275,7 +275,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def fixtures(folder: Path) -> None:
     values = {
-        "function.yaml": '{"name":"echo","image":"echo","executionMode":"LOCAL"}\n',
+        "function.yaml": '{"name":"echo","image":"echo","executionMode":"EXTERNAL","endpointUrl":"http://worker/invoke"}\n',
         "patch.yaml": "concurrency: 2\n",
         "trace.json": json.dumps(TRACE),
         "config.json": json.dumps({"schemaVersion": 1}),

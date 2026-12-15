@@ -337,7 +337,7 @@ class ReactiveInvocationCoordinatorOffloadTest {
 
     private static FunctionSpec spec(String name, OffloadPolicy offload) {
         return new FunctionSpec(name, "img", List.of(), Map.of(), null,
-                1000, 1, 10, 0, null, ExecutionMode.LOCAL, RuntimeMode.HTTP, null, null, null, offload);
+                1000, 1, 10, 0, null, ExecutionMode.EXTERNAL, RuntimeMode.HTTP, null, null, null, offload);
     }
 
     private static void invokeBlocking(ReactiveInvocationCoordinator coordinator,

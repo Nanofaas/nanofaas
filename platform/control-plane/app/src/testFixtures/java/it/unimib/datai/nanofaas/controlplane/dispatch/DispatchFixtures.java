@@ -12,12 +12,8 @@ public final class DispatchFixtures {
     private DispatchFixtures() {
     }
 
-    /**
-     * A router whose managed-deployment path has no provider behind it, for a test that dispatches
-     * LOCAL or EXTERNAL functions: those never reach the coordinator.
-     */
-    public static DispatcherRouter router(LocalDispatcher local, ExternalDispatcher external) {
-        return new DispatcherRouter(local, external, RegistryFixtures.coordinator(
+    public static DispatcherRouter router(ExternalDispatcher external) {
+        return new DispatcherRouter(external, RegistryFixtures.coordinator(
                 new DeploymentProviderResolver(List.of(), new DeploymentProperties(null)),
                 RegistryFixtures.registry(), new FunctionOperationLocks()));
     }

@@ -446,7 +446,7 @@ class SchedulerModelTest {
      */
     private static FunctionSpec specFor(String function) {
         return new FunctionSpec(function, "test-image", null, null, null, 600_000, 4, 1_000,
-                MAX_RETRIES, null, ExecutionMode.LOCAL, null, null, null);
+                MAX_RETRIES, null, ExecutionMode.EXTERNAL, null, null, null);
     }
 
     private void log(String entry) {

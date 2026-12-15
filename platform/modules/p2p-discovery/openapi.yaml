@@ -258,7 +258,7 @@ components:
       required: [name, executionMode]
       properties:
         name: {type: string}
-        executionMode: {type: string, enum: [LOCAL, EXTERNAL, DEPLOYMENT]}
+        executionMode: {type: string, enum: [EXTERNAL, DEPLOYMENT]}
         image: {type: string, nullable: true}
         backend: {type: string, nullable: true}
     P2pImageInventory:

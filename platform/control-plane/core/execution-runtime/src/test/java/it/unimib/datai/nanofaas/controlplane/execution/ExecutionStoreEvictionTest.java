@@ -232,7 +232,7 @@ class ExecutionStoreEvictionTest {
 
     private static ExecutionRecord executionRecord(String id, InvocationKind kind) {
         FunctionSpec spec = new FunctionSpec("fn", "img", List.of(), Map.of(), null,
-                1000, 1, 10, 0, null, ExecutionMode.LOCAL, RuntimeMode.HTTP, null, null, null);
+                1000, 1, 10, 0, null, ExecutionMode.EXTERNAL, RuntimeMode.HTTP, null, null, null);
         InvocationTask task = new InvocationTask(id, "fn", spec,
                 new InvocationRequest("payload", Map.of()), null, null, Instant.now(), 1,
                 kind);

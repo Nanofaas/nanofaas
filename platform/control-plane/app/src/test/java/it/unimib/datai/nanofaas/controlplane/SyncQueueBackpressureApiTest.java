@@ -1,5 +1,7 @@
 package it.unimib.datai.nanofaas.controlplane;
 
+import it.unimib.datai.nanofaas.controlplane.dispatch.EchoDispatcher;
+import org.springframework.context.annotation.Import;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.common.model.InvocationRequest;
@@ -16,6 +18,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+@Import(EchoDispatcher.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
                 "nanofaas.rate.maxPerSecond=1000",
@@ -63,7 +66,7 @@ class SyncQueueBackpressureApiTest {
                 10,
                 3,
                 null,
-                ExecutionMode.LOCAL,
+                ExecutionMode.EXTERNAL,
                 null,
                 null,
                 null

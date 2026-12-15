@@ -98,4 +98,7 @@ def test_mixed_distribution(distribution, case):
     assert deployment.uid == deployment.gid == deployment.fs_group == 65532
     assert deployment.mount == '/var/lib/nanofaas'
     assert len(mixed.invocation_body(153)) == 153
+    spec = json.loads(mixed.registration('blocked'))
+    assert spec['executionMode'] == 'EXTERNAL'
+    assert spec['endpointUrl'] == 'http://worker:8080/invoke'
     assert len(mixed.registration('blocked')) < settings.limit

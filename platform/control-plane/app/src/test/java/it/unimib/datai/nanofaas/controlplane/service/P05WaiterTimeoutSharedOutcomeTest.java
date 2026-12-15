@@ -12,7 +12,7 @@ import it.unimib.datai.nanofaas.common.model.InvocationResult;
 import it.unimib.datai.nanofaas.common.model.RuntimeMode;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchResult;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatcherRouter;
-import it.unimib.datai.nanofaas.controlplane.dispatch.LocalDispatcher;
+import it.unimib.datai.nanofaas.controlplane.dispatch.EchoDispatcher;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionState;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
@@ -53,7 +53,7 @@ class P05WaiterTimeoutSharedOutcomeTest {
 
     private static FunctionSpec spec(String name, int maxRetries) {
         return new FunctionSpec(name, "img", List.of(), Map.of(), null,
-                10000, 1, 10, maxRetries, null, ExecutionMode.LOCAL, RuntimeMode.HTTP, null, null, null);
+                10000, 1, 10, maxRetries, null, ExecutionMode.EXTERNAL, RuntimeMode.HTTP, null, null, null);
     }
 
     private static InvocationExecutionFactory.ExecutionLookup lookup(
@@ -80,12 +80,12 @@ class P05WaiterTimeoutSharedOutcomeTest {
         TestWaiterCapacity.Runtime runtime = TestWaiterCapacity.runtime(store, keys, metrics, "fn");
         InvocationExecutionFactory factory = runtime.factory();
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(store, (queued, due, rejected) -> enqueuer.enqueue(queued),
-                DispatchFixtures.router(new LocalDispatcher() {
+                DispatchFixtures.router(new EchoDispatcher() {
                     @Override
                     public CompletableFuture<DispatchResult> dispatch(InvocationTask task) {
                         return backend;
                     }
-                }, null), metrics);
+                }), metrics);
         ReactiveInvocationCoordinator coordinator =
                 new ReactiveInvocationCoordinator(enqueuer, metrics, null, null, handler,
                         new InvocationResponseMapper(), runtime.waiters());
@@ -209,7 +209,7 @@ class P05WaiterTimeoutSharedOutcomeTest {
         TestWaiterCapacity.Runtime runtime = TestWaiterCapacity.runtime(store, keys, metrics, "fn");
         InvocationExecutionFactory factory = runtime.factory();
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(store, null,
-                DispatchFixtures.router(new LocalDispatcher(), null), metrics);
+                DispatchFixtures.router(new EchoDispatcher()), metrics);
         ReactiveInvocationCoordinator coordinator =
                 new ReactiveInvocationCoordinator(null, metrics, null, gateway, handler,
                         new InvocationResponseMapper(), runtime.waiters());
@@ -248,12 +248,12 @@ class P05WaiterTimeoutSharedOutcomeTest {
         AtomicInteger attempts = new AtomicInteger();
         CompletableFuture<DispatchResult> attempt1 = new CompletableFuture<>();
         CompletableFuture<DispatchResult> attempt2 = new CompletableFuture<>();
-        DispatcherRouter router = DispatchFixtures.router(new LocalDispatcher() {
+        DispatcherRouter router = DispatchFixtures.router(new EchoDispatcher() {
             @Override
             public CompletableFuture<DispatchResult> dispatch(InvocationTask task) {
                 return attempts.getAndIncrement() == 0 ? attempt1 : attempt2;
             }
-        }, null);
+        });
         // A retry-capable enqueuer: enqueue succeeds, and this test drives the dispatch by hand.
         InvocationEnqueuer enqueuer = new InvocationEnqueuer() {
             @Override

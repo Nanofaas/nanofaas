@@ -152,7 +152,7 @@ class InvocationServiceCoreRetryTest {
 
     private static FunctionSpec spec(int maxRetries) {
         return new FunctionSpec("fn", "test-image", null, null, null,
-                30_000, 4, 100, maxRetries, null, ExecutionMode.LOCAL, null, null, null);
+                30_000, 4, 100, maxRetries, null, ExecutionMode.EXTERNAL, null, null, null);
     }
 
     private static InvocationTask task(String executionId, FunctionSpec spec) {
@@ -170,7 +170,7 @@ class InvocationServiceCoreRetryTest {
     /** A dispatcher whose dispatchLocal fails {@code failuresBeforeSuccess} times, then succeeds. */
     private static DispatcherRouter dispatcherFailingThenSucceeding(int failuresBeforeSuccess, AtomicInteger attempts) {
         DispatcherRouter router = mock(DispatcherRouter.class);
-        when(router.dispatchLocal(any())).thenAnswer(invocation -> {
+        when(router.dispatchExternal(any())).thenAnswer(invocation -> {
             int attempt = attempts.incrementAndGet();
             if (attempt <= failuresBeforeSuccess) {
                 return CompletableFuture.completedFuture(
@@ -183,7 +183,7 @@ class InvocationServiceCoreRetryTest {
 
     private static DispatcherRouter alwaysFailingDispatcher(AtomicInteger attempts) {
         DispatcherRouter router = mock(DispatcherRouter.class);
-        when(router.dispatchLocal(any())).thenAnswer(invocation -> {
+        when(router.dispatchExternal(any())).thenAnswer(invocation -> {
             attempts.incrementAndGet();
             return CompletableFuture.completedFuture(
                     DispatchResult.warm(InvocationResult.error("ERROR", "always fails")));
@@ -342,7 +342,7 @@ class InvocationServiceCoreRetryTest {
 
     @Test
     void manyImmediateRetries_doNotOverflowTheStack() {
-        // Regression for "avoid recursion when the future completes immediately": LOCAL-style
+        // Regression for "avoid recursion when the future completes immediately": echo-style
         // dispatch resolves synchronously, so without the executor hop, handleRetry -> enqueue
         // -> dispatch -> handleRetry would recurse directly on the calling thread.
         // Keep the stack-safety workload fast while still using the real timer and worker hops.

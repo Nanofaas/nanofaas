@@ -10,7 +10,7 @@ import it.unimib.datai.nanofaas.common.model.InvocationRequest;
 import it.unimib.datai.nanofaas.common.model.InvocationResult;
 import it.unimib.datai.nanofaas.common.model.RuntimeMode;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatcherRouter;
-import it.unimib.datai.nanofaas.controlplane.dispatch.LocalDispatcher;
+import it.unimib.datai.nanofaas.controlplane.dispatch.EchoDispatcher;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
 import it.unimib.datai.nanofaas.controlplane.execution.IdempotencyStore;
 import it.unimib.datai.nanofaas.controlplaneapi.routing.OffloadContext;
@@ -52,7 +52,7 @@ class R4OffloadCompletionAfterWaiterTimeoutRegressionTest {
 
     private static FunctionSpec spec(String name) {
         return new FunctionSpec(name, "img", List.of(), Map.of(), null,
-                10000, 1, 10, 0, null, ExecutionMode.LOCAL, RuntimeMode.HTTP, null, null, null);
+                10000, 1, 10, 0, null, ExecutionMode.EXTERNAL, RuntimeMode.HTTP, null, null, null);
     }
 
     private static InvocationExecutionFactory.ExecutionLookup lookup(
@@ -97,7 +97,7 @@ class R4OffloadCompletionAfterWaiterTimeoutRegressionTest {
         TestWaiterCapacity.Runtime runtime = TestWaiterCapacity.runtime(store, keys, metrics, "fn");
         InvocationExecutionFactory factory = runtime.factory();
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(store, null,
-                DispatchFixtures.router(new LocalDispatcher(), null), metrics);
+                DispatchFixtures.router(new EchoDispatcher()), metrics);
         ReactiveInvocationCoordinator coordinator =
                 new ReactiveInvocationCoordinator(null, metrics, null, gateway, handler,
                         new InvocationResponseMapper(), runtime.waiters());

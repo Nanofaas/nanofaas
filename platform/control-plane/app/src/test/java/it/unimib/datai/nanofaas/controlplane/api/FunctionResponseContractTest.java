@@ -92,7 +92,7 @@ class FunctionResponseContractTest {
     }
 
     @Test
-    void serialization_omitsBackendFieldsForLocalMode() throws Exception {
+    void serialization_omitsBackendFieldsForExternalMode() throws Exception {
         FunctionSpec spec = new FunctionSpec(
                 "fn",
                 "img:latest",
@@ -104,7 +104,7 @@ class FunctionResponseContractTest {
                 100,
                 3,
                 null,
-                ExecutionMode.LOCAL,
+                ExecutionMode.EXTERNAL,
                 null,
                 null,
                 null
@@ -115,8 +115,8 @@ class FunctionResponseContractTest {
         String json = objectMapper.writeValueAsString(response);
 
         assertThat(json)
-                .contains("\"requestedExecutionMode\":\"LOCAL\"")
-                .contains("\"effectiveExecutionMode\":\"LOCAL\"")
+                .contains("\"requestedExecutionMode\":\"EXTERNAL\"")
+                .contains("\"effectiveExecutionMode\":\"EXTERNAL\"")
                 .doesNotContain("\"deploymentBackend\":")
                 .doesNotContain("\"degradationReason\":");
     }
@@ -212,7 +212,7 @@ class FunctionResponseContractTest {
                 100,
                 3,
                 "http://user:8080/invoke",
-                ExecutionMode.LOCAL,
+                ExecutionMode.EXTERNAL,
                 null,
                 null,
                 null

@@ -1,5 +1,7 @@
 package it.unimib.datai.nanofaas.controlplane;
 
+import it.unimib.datai.nanofaas.controlplane.dispatch.EchoDispatcher;
+import org.springframework.context.annotation.Import;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.common.model.InvocationRequest;
@@ -17,6 +19,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@Import(EchoDispatcher.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
                 "nanofaas.rate.maxPerSecond=1000",
@@ -54,11 +57,23 @@ class CoreOnlyApiTest {
                 10,
                 3,
                 null,
-                ExecutionMode.LOCAL,
+                ExecutionMode.EXTERNAL,
                 null,
                 null,
                 null
         ));
+    }
+
+    @Test
+    void testTransportIsNotARegistrationMode() {
+        for (String mode : new String[] {"LOCAL", "ECHO"}) {
+            webTestClient.post().uri("/v1/functions")
+                    .bodyValue(Map.of("name", "internal", "image", "unused", "executionMode", mode,
+                            "endpointUrl", "http://127.0.0.1:8084/invoke"))
+                    .exchange().expectStatus().isBadRequest()
+                    .expectBody().jsonPath("$.error").isEqualTo("BAD_REQUEST");
+            assertThat(functionService.get("internal")).isEmpty();
+        }
     }
 
     @Test

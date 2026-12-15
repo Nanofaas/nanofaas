@@ -30,7 +30,7 @@ import static org.mockito.Mockito.*;
 class WaiterTimeoutHttpContractTest {
     private static FunctionSpec spec() {
         return new FunctionSpec("fn", "img", List.of(), Map.of(), null, 10_000, 1, 10, 0,
-                null, ExecutionMode.LOCAL, RuntimeMode.HTTP, null, null, null);
+                null, ExecutionMode.EXTERNAL, RuntimeMode.HTTP, null, null, null);
     }
 
     @ParameterizedTest
@@ -42,11 +42,11 @@ class WaiterTimeoutHttpContractTest {
         var started=new CountDownLatch(1);
         var backend=new CompletableFuture<DispatchResult>();
         var remote=Sinks.<InvocationResult>one();
-        var handler=ServiceFixtures.completionHandler(store,null,DispatchFixtures.router(new LocalDispatcher() {
+        var handler=ServiceFixtures.completionHandler(store,null,DispatchFixtures.router(new EchoDispatcher() {
             @Override public CompletableFuture<DispatchResult> dispatch(InvocationTask task) {
                 started.countDown();return backend;
             }
-        },null),metrics);
+        }),metrics);
         InvocationRouter gateway=offloaded?new InvocationRouter() {
             public boolean enabled() { return true; }
             public boolean shouldOffloadEagerly(FunctionSpec s) { return true; }

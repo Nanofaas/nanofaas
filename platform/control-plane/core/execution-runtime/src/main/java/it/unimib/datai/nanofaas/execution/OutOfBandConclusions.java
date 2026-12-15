@@ -88,7 +88,7 @@ final class OutOfBandConclusions {
 
     /**
      * Conclude an abandoned invocation and request cancellation of its local transport.
-     * Physical work owns capacity until it ends; a non-cooperative LOCAL handler keeps
+     * Physical work owns capacity until it ends; a non-cooperative handler keeps
      * its lease even after the shared answer has expired and the record was archived.
      * Taking the handle remembers cancellation when publication has not happened yet.
      */

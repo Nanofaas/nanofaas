@@ -101,7 +101,7 @@ class KubernetesImageValidatorTest {
                 null,
                 null,
                 null,
-                ExecutionMode.LOCAL,
+                ExecutionMode.EXTERNAL,
                 null,
                 null,
                 null

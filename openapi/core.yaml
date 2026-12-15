@@ -612,7 +612,7 @@ components:
           description: HTTP endpoint required for EXTERNAL. Supplying an endpoint never changes the execution mode.
         executionMode:
           type: string
-          enum: [LOCAL, EXTERNAL, DEPLOYMENT]
+          enum: [EXTERNAL, DEPLOYMENT]
           description: DEPLOYMENT (default) requires a managed provider. Select EXTERNAL explicitly to forward to an existing endpoint.
         runtimeMode:
           type: string
@@ -705,11 +705,11 @@ components:
           description: External or provider-supplied endpoint. May be null when a managed provider resolves replicas internally.
         requestedExecutionMode:
           type: string
-          enum: [LOCAL, EXTERNAL, DEPLOYMENT]
+          enum: [EXTERNAL, DEPLOYMENT]
           description: Execution mode requested at registration time
         effectiveExecutionMode:
           type: string
-          enum: [LOCAL, EXTERNAL, DEPLOYMENT]
+          enum: [EXTERNAL, DEPLOYMENT]
           description: Execution mode in use. Older catalog entries may differ from the requested mode.
         deploymentBackend:
           type: string

@@ -62,7 +62,7 @@ class FunctionSpecResolverTest {
     void resolve_preservesOffloadPolicy() {
         OffloadPolicy offload = new OffloadPolicy(true, "http://cloud:8080", "always");
         FunctionSpec spec = new FunctionSpec("fn", "img:latest", null, null, null,
-                null, null, null, null, null, ExecutionMode.LOCAL, null, null, null, null, offload);
+                null, null, null, null, null, ExecutionMode.EXTERNAL, null, null, null, null, offload);
 
         FunctionSpec resolved = resolver.resolve(spec);
 
@@ -143,7 +143,7 @@ class FunctionSpecResolverTest {
     void resolve_nonDeploymentMode_scalingPassedThrough() {
         ScalingConfig config = new ScalingConfig(ScalingStrategy.HPA, 2, 20, List.of());
         FunctionSpec spec = new FunctionSpec("fn", "img:latest", null, null, null,
-                null, null, null, null, null, ExecutionMode.LOCAL, null, null, config);
+                null, null, null, null, null, ExecutionMode.EXTERNAL, null, null, config);
 
         FunctionSpec resolved = resolver.resolve(spec);
 
@@ -248,17 +248,13 @@ class FunctionSpecResolverTest {
     /** #296: a concurrency-control block with no mode resolves to FIXED in every execution mode. */
     @Test
     void resolve_givesAModelessConcurrencyControlTheFixedDefaultOutsideDeployment() {
-        for (ExecutionMode mode : new ExecutionMode[]{ExecutionMode.EXTERNAL, ExecutionMode.LOCAL}) {
-            var scaling = new ScalingConfig(null, null, null, null,
-                    new ConcurrencyControlConfig(null, null, null, null, null, null, null, null));
-            FunctionSpec spec = new FunctionSpec("fn", "img:latest", null, null, null,
-                    5000, 12, 50, 1, mode == ExecutionMode.EXTERNAL ? "http://svc" : null, mode,
-                    null, null, scaling);
+        var scaling = new ScalingConfig(null, null, null, null,
+                new ConcurrencyControlConfig(null, null, null, null, null, null, null, null));
+        FunctionSpec spec = new FunctionSpec("fn", "img:latest", null, null, null,
+                5000, 12, 50, 1, "http://svc", ExecutionMode.EXTERNAL, null, null, scaling);
 
-            FunctionSpec resolved = resolver.resolve(spec);
+        FunctionSpec resolved = resolver.resolve(spec);
 
-            assertEquals(ConcurrencyControlMode.FIXED,
-                    resolved.scalingConfig().concurrencyControl().mode(), mode.name());
-        }
+        assertEquals(ConcurrencyControlMode.FIXED, resolved.scalingConfig().concurrencyControl().mode());
     }
 }

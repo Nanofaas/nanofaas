@@ -71,7 +71,7 @@ class ExecutionLifecycleTerminalTransitionTest {
         this.dispatcher = mock(DispatcherRouter.class);
         this.dispatches = new AtomicInteger();
         this.inFlight = new ConcurrentHashMap<>();
-        when(dispatcher.dispatchLocal(any())).thenAnswer(inv -> {
+        when(dispatcher.dispatchExternal(any())).thenAnswer(inv -> {
             dispatches.incrementAndGet();
             InvocationTask task = inv.getArgument(0);
             CompletableFuture<DispatchResult> future = new CompletableFuture<>();
@@ -87,7 +87,7 @@ class ExecutionLifecycleTerminalTransitionTest {
 
     private static FunctionSpec spec() {
         return new FunctionSpec("fn", "img", List.of(), Map.of(), null,
-                10000, 1, 10, 0, null, ExecutionMode.LOCAL, RuntimeMode.HTTP, null, null, null);
+                10000, 1, 10, 0, null, ExecutionMode.EXTERNAL, RuntimeMode.HTTP, null, null, null);
     }
 
     private static InvocationRequest request() {
@@ -306,7 +306,7 @@ class ExecutionLifecycleTerminalTransitionTest {
         this.dispatcher = mock(DispatcherRouter.class);
         this.dispatches = new AtomicInteger();
         this.inFlight = new ConcurrentHashMap<>();
-        when(dispatcher.dispatchLocal(any())).thenAnswer(inv -> {
+        when(dispatcher.dispatchExternal(any())).thenAnswer(inv -> {
             dispatches.incrementAndGet();
             InvocationTask task = inv.getArgument(0);
             CompletableFuture<DispatchResult> future = new CompletableFuture<>();

@@ -141,7 +141,7 @@ class SyncQueueRuntimeLifecycleTest {
             }).when(invocationService).dispatch(any(InvocationTask.class));
 
             FunctionSpec spec = new FunctionSpec("fn", "image", null, Map.of(), null,
-                    1000, 1, 2, 3, null, ExecutionMode.LOCAL, null, null, null);
+                    1000, 1, 2, 3, null, ExecutionMode.EXTERNAL, null, null, null);
             // The function must be capacity-registered before it can be admitted at all (the
             // engine's ticket carries a FunctionGeneration) — register it up front, then hold
             // its one slot so the engine cannot dispatch the first task yet.
@@ -196,7 +196,7 @@ class SyncQueueRuntimeLifecycleTest {
             EngineSyncQueueGateway gateway = context.getBean(EngineSyncQueueGateway.class);
             ExecutionStore store = context.getBean(ExecutionStore.class);
             FunctionSpec spec = new FunctionSpec("echo", "image", null, Map.of(), null,
-                    1000, 1, 10, 3, null, ExecutionMode.LOCAL, null, null, null);
+                    1000, 1, 10, 3, null, ExecutionMode.EXTERNAL, null, null, null);
 
             listener.onRegister(spec);
             InvocationTask admitted = task("admitted-before-removal", spec);
@@ -310,7 +310,7 @@ class SyncQueueRuntimeLifecycleTest {
         FunctionRegistrationListener listener = context.getBean(
                 "schedulerCapacityGenerationListener", FunctionRegistrationListener.class);
         FunctionSpec spec = new FunctionSpec(PROBE_FUNCTION, "image", null, Map.of(), null,
-                1000, 1, 10, 3, null, ExecutionMode.LOCAL, null, null, null);
+                1000, 1, 10, 3, null, ExecutionMode.EXTERNAL, null, null, null);
         listener.onRegister(spec);
         return spec;
     }
@@ -341,7 +341,7 @@ class SyncQueueRuntimeLifecycleTest {
             var store = context.getBean(ExecutionStore.class);
             var attempts = new AtomicInteger();
             DispatcherRouter router = mock(DispatcherRouter.class);
-            when(router.dispatchLocal(any())).thenAnswer(invocation -> {
+            when(router.dispatchExternal(any())).thenAnswer(invocation -> {
                 if (attempts.incrementAndGet() == 1) {
                     config.apply(Map.of(MutableSyncQueueConfigSource.KEY_ENABLED, false));
                     return CompletableFuture.completedFuture(
@@ -380,6 +380,6 @@ class SyncQueueRuntimeLifecycleTest {
 
     private static FunctionSpec spec(int maxRetries) {
         return new FunctionSpec("fn", "image", null, Map.of(), null,
-                1000, 1, 10, maxRetries, null, ExecutionMode.LOCAL, null, null, null);
+                1000, 1, 10, maxRetries, null, ExecutionMode.EXTERNAL, null, null, null);
     }
 }

@@ -8,12 +8,10 @@ import it.unimib.datai.nanofaas.execution.AttemptHandle;
 import it.unimib.datai.nanofaas.execution.AttemptTransport;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 
 /**
  * The control plane's {@link AttemptTransport}: mode-based dispatch selection —
- * LOCAL/EXTERNAL dispatch, and DEPLOYMENT dispatch behind a cancellable
+ * EXTERNAL dispatch, and DEPLOYMENT dispatch behind a cancellable
  * wake-up wait. This is the ONLY place {@link DispatcherRouter} and {@link DeploymentReadiness}
  * are called from the attempt path: {@link AttemptCoordinator} (the selector/state machine, in
  * {@code :execution-runtime}) never imports either type, and never will — no GET and no provider
@@ -39,14 +37,10 @@ public final class AttemptTransportAdapter implements AttemptTransport {
     public AttemptHandle submit(InvocationTask task) {
         ExecutionMode mode = task.functionSpec().executionMode();
         PhysicalDispatch dispatch = switch (mode) {
-            case LOCAL -> PhysicalDispatch.raw(dispatcherRouter.dispatchLocal(task));
             case EXTERNAL -> PhysicalDispatch.raw(dispatcherRouter.dispatchExternal(task));
             case DEPLOYMENT -> dispatchDeployment(task);
         };
-        Future<?> cancellation = mode == ExecutionMode.LOCAL
-                ? new LocalCancellationHandle(dispatch.outcome())
-                : dispatch.outcome();
-        return new AttemptHandle(dispatch.outcome(), dispatch.drained(), cancellation);
+        return new AttemptHandle(dispatch.outcome(), dispatch.drained(), dispatch.outcome());
     }
 
     private PhysicalDispatch dispatchDeployment(InvocationTask task) {
@@ -135,20 +129,6 @@ public final class AttemptTransportAdapter implements AttemptTransport {
             // Cancel the actual subscriber before publishing the composed cancellation.
             if (handle != null) handle.cancel(interrupt);
             return super.cancel(interrupt);
-        }
-    }
-
-    /** A LOCAL future has no interrupt contract: only its real completion releases capacity. */
-    private record LocalCancellationHandle(CompletableFuture<?> work) implements Future<Object> {
-        @Override public boolean cancel(boolean interrupt) { return false; }
-        @Override public boolean isCancelled() { return false; }
-        @Override public boolean isDone() { return work.isDone(); }
-        @Override public Object get() throws java.util.concurrent.ExecutionException, InterruptedException {
-            return work.get();
-        }
-        @Override public Object get(long timeout, TimeUnit unit)
-                throws java.util.concurrent.ExecutionException, InterruptedException, TimeoutException {
-            return work.get(timeout, unit);
         }
     }
 }

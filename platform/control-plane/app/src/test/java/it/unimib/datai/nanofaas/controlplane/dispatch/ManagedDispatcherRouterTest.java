@@ -20,7 +20,7 @@ class ManagedDispatcherRouterTest {
             server.start();
             var coordinator = mock(ManagedDeploymentCoordinator.class);
             when(coordinator.acquireInvocationTarget(any())).thenReturn(ManagedTargetResolution.UNAVAILABLE);
-            var router = new DispatcherRouter(mock(LocalDispatcher.class), new ExternalDispatcher(WebClient.create()), coordinator);
+            var router = new DispatcherRouter(new ExternalDispatcher(WebClient.create()), coordinator);
             var result = router.dispatchExternal(task(server.url("/invoke").toString(), ExecutionMode.DEPLOYMENT)).get(2, TimeUnit.SECONDS);
             assertThat(result.result().success()).isFalse(); assertThat(result.result().statusCode()).isEqualTo(503);
             assertThat(server.getRequestCount()).isZero();
@@ -32,7 +32,7 @@ class ManagedDispatcherRouterTest {
                 server.enqueue(new MockResponse().setBody("\"ok\"").addHeader("Content-Type", "application/json")); server.start();
                 var coordinator = mock(ManagedDeploymentCoordinator.class);
                 when(coordinator.acquireInvocationTarget(any())).thenReturn(ManagedTargetResolution.UNSUPPORTED);
-                var router = new DispatcherRouter(mock(LocalDispatcher.class), new ExternalDispatcher(WebClient.create()), coordinator);
+                var router = new DispatcherRouter(new ExternalDispatcher(WebClient.create()), coordinator);
                 assertThat(router.dispatchExternal(task(server.url("/invoke").toString(), mode)).get(2, TimeUnit.SECONDS).result().output()).isEqualTo("ok");
                 assertThat(server.getRequestCount()).isEqualTo(1);
             }

@@ -15,7 +15,7 @@ import it.unimib.datai.nanofaas.controlplaneapi.capacity.InvocationQuotaExceeded
 import it.unimib.datai.nanofaas.controlplane.capacity.WaiterCapacity;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchResult;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatcherRouter;
-import it.unimib.datai.nanofaas.controlplane.dispatch.LocalDispatcher;
+import it.unimib.datai.nanofaas.controlplane.dispatch.EchoDispatcher;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
 import it.unimib.datai.nanofaas.controlplane.execution.IdempotencyStore;
@@ -142,7 +142,7 @@ class InvocationQuotaLifecycleIntegrationTest {
     void nonCooperativeLocalWorkKeepsInputChargedAfterAdministrativeTerminalUntilRawDrain() {
         Fixture fixture = new Fixture(10, 1_000_000);
         CompletableFuture<DispatchResult> rawWork = new CompletableFuture<>();
-        LocalDispatcher local = new LocalDispatcher() {
+        EchoDispatcher local = new EchoDispatcher() {
             @Override
             public CompletableFuture<DispatchResult> dispatch(
                     it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask task) {
@@ -151,7 +151,7 @@ class InvocationQuotaLifecycleIntegrationTest {
             }
         };
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(
-                fixture.store, null, DispatchFixtures.router(local, null),
+                fixture.store, null, DispatchFixtures.router(local),
                 new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()), null, fixture.generations);
         var lookup = fixture.factory.createOrReuseExecution(
                 "fn", spec(), new InvocationRequest(it.unimib.datai.nanofaas.controlplane.json.RawJsonReader.read("[\"x\"]".getBytes(java.nio.charset.StandardCharsets.UTF_8)), Map.of()),
@@ -182,7 +182,7 @@ class InvocationQuotaLifecycleIntegrationTest {
         when(gateway.targetUrl(any())).thenReturn("http://remote");
         when(gateway.invokeRemote(any(), any(), any(), anyInt())).thenReturn(Mono.fromFuture(remote));
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(
-                fixture.store, null, DispatchFixtures.router(new LocalDispatcher(), null),
+                fixture.store, null, DispatchFixtures.router(new EchoDispatcher()),
                 new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()), null, fixture.generations);
         ReactiveInvocationCoordinator coordinator = new ReactiveInvocationCoordinator(
                 null, new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()), null, gateway, handler,
@@ -271,7 +271,7 @@ class InvocationQuotaLifecycleIntegrationTest {
         when(gateway.invokeRemote(any(), any(), any(), anyInt()))
                 .thenThrow(new IllegalStateException("submit failed"));
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(
-                fixture.store, null, DispatchFixtures.router(new LocalDispatcher(), null),
+                fixture.store, null, DispatchFixtures.router(new EchoDispatcher()),
                 new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()), null, fixture.generations);
         ReactiveInvocationCoordinator coordinator = new ReactiveInvocationCoordinator(
                 null, new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()), null, gateway, handler,
@@ -311,7 +311,7 @@ class InvocationQuotaLifecycleIntegrationTest {
 
     private static FunctionSpec spec() {
         return new FunctionSpec("fn", "image", null, Map.of(), null,
-                1_000, 1, 10, 1, null, ExecutionMode.LOCAL, null, null, null);
+                1_000, 1, 10, 1, null, ExecutionMode.EXTERNAL, null, null, null);
     }
 
     private static final class Fixture {

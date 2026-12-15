@@ -101,14 +101,14 @@ class FunctionServiceTest {
     }
 
     @Test
-    void register_localMode_noProvisioning() {
+    void register_externalMode_noProvisioning() {
         FunctionSpec spec = new FunctionSpec("fn", "img:latest", null, null, null,
-                null, null, null, null, null, ExecutionMode.LOCAL, null, null, null);
+                null, null, null, null, null, ExecutionMode.EXTERNAL, null, null, null);
 
         Optional<RegisteredFunction> result = service.register(spec);
 
         assertTrue(result.isPresent());
-        verify(imageValidator).validate(resolved("fn", "img:latest", ExecutionMode.LOCAL));
+        verify(imageValidator).validate(resolved("fn", "img:latest", ExecutionMode.EXTERNAL));
         verify(provider, never()).provision(any());
     }
 
@@ -319,7 +319,7 @@ class FunctionServiceTest {
     @Test
     void setReplicas_nonDeployment_throws() {
         FunctionSpec spec = new FunctionSpec("fn", "img:latest", null, null, null,
-                null, null, null, null, null, ExecutionMode.LOCAL, null, null, null);
+                null, null, null, null, null, ExecutionMode.EXTERNAL, null, null, null);
         service.register(spec);
 
         assertThrows(IllegalArgumentException.class, () -> service.setReplicas("fn", 2));
@@ -358,7 +358,7 @@ class FunctionServiceTest {
     @Test
     void list_returnsAllFunctions() {
         FunctionSpec spec = new FunctionSpec("fn", "img:latest", null, null, null,
-                null, null, null, null, null, ExecutionMode.LOCAL, null, null, null);
+                null, null, null, null, null, ExecutionMode.EXTERNAL, null, null, null);
         service.register(spec);
 
         assertEquals(1, service.listRegistered().size());
@@ -367,7 +367,7 @@ class FunctionServiceTest {
     @Test
     void get_existing_returnsSpec() {
         FunctionSpec spec = new FunctionSpec("fn", "img:latest", null, null, null,
-                null, null, null, null, null, ExecutionMode.LOCAL, null, null, null);
+                null, null, null, null, null, ExecutionMode.EXTERNAL, null, null, null);
         service.register(spec);
 
         assertTrue(service.get("fn").isPresent());
@@ -401,7 +401,7 @@ class FunctionServiceTest {
     @Test
     void update_notifiesListenersWithTheNewSpec() {
         service.register(new FunctionSpec("fn", "img:latest", null, null, null,
-                null, 4, null, null, null, ExecutionMode.LOCAL, null, null, null));
+                null, 4, null, null, null, ExecutionMode.EXTERNAL, null, null, null));
 
         service.update("fn", new FunctionUpdateRequest(9, null, null, null));
 
@@ -414,7 +414,7 @@ class FunctionServiceTest {
     @Test
     void update_leavesOmittedFieldsAlone() {
         service.register(new FunctionSpec("fn", "img:latest", null, null, null,
-                12000, 4, null, 7, null, ExecutionMode.LOCAL, null, null, null));
+                12000, 4, null, 7, null, ExecutionMode.EXTERNAL, null, null, null));
 
         FunctionSpec updated = service.update("fn",
                 new FunctionUpdateRequest(null, null, null, null)).orElseThrow().spec();

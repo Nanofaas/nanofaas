@@ -14,7 +14,7 @@ class NodeInformationCollectorTest {
         var registered = new java.util.concurrent.CopyOnWriteArrayList<it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction>();
         var spec = new it.unimib.datai.nanofaas.common.model.FunctionSpec("fn", "example:latest", List.of(),
                 java.util.Map.of("SECRET", "hidden"), null, 1000, 1, 1, 0, null,
-                it.unimib.datai.nanofaas.common.model.ExecutionMode.LOCAL, null, null, null, null);
+                it.unimib.datai.nanofaas.common.model.ExecutionMode.EXTERNAL, null, null, null, null);
         var workloads = org.mockito.Mockito.mock(it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadMetricsSource.class);
         org.mockito.Mockito.when(workloads.queueDepth("fn")).thenReturn(7);
         org.mockito.Mockito.when(workloads.inFlight("fn")).thenReturn(2);
@@ -23,7 +23,7 @@ class NodeInformationCollectorTest {
         var c = new NodeInformationCollector(() -> registered, workloads, null, new SimpleMeterRegistry(),
                 Clock.systemUTC(), () -> new NodeInformationCollector.EnvironmentMemory(-1, -1));
         registered.add(it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction.nonManaged(spec));
-        assertThat(c.collectFunctions().data()).containsExactly(new FunctionInfo("fn", "LOCAL", "example:latest", null));
+        assertThat(c.collectFunctions().data()).containsExactly(new FunctionInfo("fn", "EXTERNAL", "example:latest", null));
         assertThat(c.collectResources().data().functions()).containsExactly(new FunctionLoad("fn", 7, 2, 3, 5));
         registered.clear();
         assertThat(c.collectFunctions().data()).isEmpty();

@@ -72,8 +72,8 @@ def run_bootstrap(tmp_path, port, *, second_env=None):
     values = {
         "controlPlane": {"service": {"name": "127.0.0.1", "ports": {"http": port, "actuator": port}}},
         "demos": {"functions": [
-            {"name": "first-demo", "image": "example:first", "executionMode": "LOCAL"},
-            {"name": "second-demo", "image": "example:second", "executionMode": "LOCAL", "env": second_env or {}},
+            {"name": "first-demo", "image": "example:first", "executionMode": "EXTERNAL", "endpointUrl": "http://worker/invoke"},
+            {"name": "second-demo", "image": "example:second", "executionMode": "EXTERNAL", "endpointUrl": "http://worker/invoke", "env": second_env or {}},
         ]},
     }
     path = tmp_path / "values.yaml"

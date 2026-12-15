@@ -33,7 +33,7 @@ class AttemptCoordinatorSchedulerIntegrationTest {
         var store = ExecutionFixtures.store();
         var capacity = new FunctionCapacityRegistry();
         var spec = new FunctionSpec("fn", "test-image", null, null, null,
-                30000, 1, 10, 0, null, ExecutionMode.LOCAL, null, null, null);
+                30000, 1, 10, 0, null, ExecutionMode.EXTERNAL, null, null, null);
         var task = new InvocationTask("e1", "fn", spec, new InvocationRequest("payload", null),
                 null, null, Instant.now(), 1, InvocationKind.SYNC);
         store.put(ExecutionFixtures.record("e1", task));

@@ -96,6 +96,6 @@ class ReactiveInvocationCoordinatorTest {
 
     private static FunctionSpec spec(String name) {
         return new FunctionSpec(name, "img", List.of(), Map.of(), null,
-                1000, 1, 10, 0, null, ExecutionMode.LOCAL, RuntimeMode.HTTP, null, null, null);
+                1000, 1, 10, 0, null, ExecutionMode.EXTERNAL, RuntimeMode.HTTP, null, null, null);
     }
 }

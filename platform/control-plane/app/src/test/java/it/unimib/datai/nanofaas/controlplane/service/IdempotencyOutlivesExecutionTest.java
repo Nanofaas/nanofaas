@@ -35,7 +35,7 @@ class IdempotencyOutlivesExecutionTest {
 
     private static FunctionSpec spec() {
         return new FunctionSpec("charge-card", "image", null, Map.of(), null,
-                1000, 1, 10, 0, null, ExecutionMode.LOCAL, null, null, null);
+                1000, 1, 10, 0, null, ExecutionMode.EXTERNAL, null, null, null);
     }
 
     @Test

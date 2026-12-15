@@ -1,5 +1,7 @@
 package it.unimib.datai.nanofaas.controlplane;
 
+import it.unimib.datai.nanofaas.controlplane.dispatch.EchoDispatcher;
+import org.springframework.context.annotation.Import;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.common.model.InvocationRequest;
@@ -21,6 +23,7 @@ import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
+@Import(EchoDispatcher.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
                 "nanofaas.rate.maxPerSecond=1000",
@@ -62,7 +65,7 @@ class ControlPlaneApiTest {
                 10,
                 3,
                 null,
-                ExecutionMode.LOCAL,
+                ExecutionMode.EXTERNAL,
                 null,
                 null,
                 null
@@ -118,7 +121,7 @@ class ControlPlaneApiTest {
     }
 
     @Test
-    void issue009_schedulerCompletesLocalInvocation() {
+    void issue009_schedulerCompletesEchoInvocation() {
         rateLimiter.setMaxPerSecond(1000);
 
         Map<String, Object> body = webTestClient.post()

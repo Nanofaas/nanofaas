@@ -1,5 +1,7 @@
 package it.unimib.datai.nanofaas.controlplane;
 
+import it.unimib.datai.nanofaas.controlplane.dispatch.EchoDispatcher;
+import org.springframework.context.annotation.Import;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.common.model.InvocationRequest;
@@ -31,6 +33,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
  */
 @EnabledIfSystemProperty(named = "nanofaas.selectedControlPlaneModules", matches = ".*\\basync-queue\\b.*")
 @EnabledIfSystemProperty(named = "nanofaas.selectedControlPlaneModules", matches = ".*\\bsync-queue\\b.*")
+@Import(EchoDispatcher.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
                 "nanofaas.rate.maxPerSecond=1000",
@@ -58,7 +61,7 @@ class SchedulerSwitchInvocationEquivalenceTest {
         functionService.register(new FunctionSpec(
                 "echo", "local", null, Map.of(), null,
                 2000, 4, 50, 3, null,
-                ExecutionMode.LOCAL, null, null, null
+                ExecutionMode.EXTERNAL, null, null, null
         ));
 
         // Round 1, strategy = per-function (the startup default).
@@ -77,8 +80,8 @@ class SchedulerSwitchInvocationEquivalenceTest {
     }
 
     /**
-     * A LOCAL dispatch always echoes its own request input as output (see {@code
-     * LocalDispatcher}), so the SYNC waiter observing anything other than its own payload back
+     * An echo fixture always echoes its own request input as output (see {@code
+     * EchoDispatcher}), so the SYNC waiter observing anything other than its own payload back
      * would mean the attempt path misrouted or corrupted the result across the switch.
      */
     private void assertSyncInvokeEchoesItsPayload(String payload) {

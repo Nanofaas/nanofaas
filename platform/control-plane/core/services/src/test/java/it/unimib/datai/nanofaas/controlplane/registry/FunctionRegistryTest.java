@@ -20,7 +20,7 @@ class FunctionRegistryTest {
     void restoredManagedRecordStaysHiddenUntilPublishedDurably() {
         RegisteredFunction managed = new RegisteredFunction(spec("managed", ExecutionMode.DEPLOYMENT),
                 new DeploymentMetadata(ExecutionMode.DEPLOYMENT, ExecutionMode.DEPLOYMENT, "recorded-backend", null));
-        RegisteredFunction local = RegisteredFunction.nonManaged(spec("local", ExecutionMode.LOCAL));
+        RegisteredFunction local = RegisteredFunction.nonManaged(spec("local", ExecutionMode.EXTERNAL));
         var storage = new InMemoryCatalog(List.of(managed, local));
         var registry = new FunctionRegistry(storage);
 

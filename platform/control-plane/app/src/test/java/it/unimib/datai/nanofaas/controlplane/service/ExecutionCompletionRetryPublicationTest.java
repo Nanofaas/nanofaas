@@ -56,7 +56,7 @@ import static org.mockito.Mockito.when;
 class ExecutionCompletionRetryPublicationTest {
 
     private static final FunctionSpec SPEC = new FunctionSpec("fn", "test-image", null, null, null,
-            30_000, 4, 100, 3, null, ExecutionMode.LOCAL, null, null, null);
+            30_000, 4, 100, 3, null, ExecutionMode.EXTERNAL, null, null, null);
 
     private ExecutionStore store;
     private Metrics metrics;
@@ -179,7 +179,7 @@ class ExecutionCompletionRetryPublicationTest {
             assertThat(engine.snapshotQueues().pending()).isZero();
             verify(dispatch).removed(any());
             verify(dispatch, never()).submit(any());
-            verify(router).dispatchLocal(any());
+            verify(router).dispatchExternal(any());
             assertThat(ownership.releases()).isEqualTo(1);
             verify(retryInput.get()).releaseQueuedInput();
             assertThat(record.completion().join()).isEqualTo(callback);

@@ -11,7 +11,7 @@ import static it.unimib.datai.nanofaas.modules.p2pdiscovery.NodeInformation.*;
 class NodeInformationCodecTest {
     @Test void boundsCategoryBytesAndRejectsDeepAdditiveFields() {
         var functions = java.util.stream.IntStream.range(0, 100)
-                .mapToObj(i -> new FunctionInfo("fn" + i, "LOCAL", "x".repeat(4000), null)).toList();
+                .mapToObj(i -> new FunctionInfo("fn" + i, "EXTERNAL", "x".repeat(4000), null)).toList();
         assertThat(codec.decode(codec.encode(snapshot(functions)), "a").functions().reasonCode()).isEqualTo("LIMIT_EXCEEDED");
         String json = new String(codec.encode(snapshot(List.of())), StandardCharsets.UTF_8);
         String deep = "{\"future\":" + "[".repeat(18) + "0" + "]".repeat(18) + "," + json.substring(1);
@@ -46,7 +46,7 @@ class NodeInformationCodecTest {
 
     @Test void oversizedCategoryDoesNotEraseOtherCategories() {
         List<FunctionInfo> functions = new ArrayList<>();
-        for (int i = 0; i < 5001; i++) functions.add(new FunctionInfo("fn" + i, "LOCAL", null, null));
+        for (int i = 0; i < 5001; i++) functions.add(new FunctionInfo("fn" + i, "EXTERNAL", null, null));
         NodeInformation got = codec.decode(codec.encode(snapshot(functions)), "a");
         assertThat(got.functions().reasonCode()).isEqualTo("LIMIT_EXCEEDED");
         assertThat(got.functions().data()).isNull();
@@ -66,7 +66,7 @@ class NodeInformationCodecTest {
         String sparse = new String(codec.encode(snapshot(List.of())), StandardCharsets.UTF_8);
         java.util.function.Function<String, String> unknown = value -> "{\"future\":\"" + value + "\"," + sparse.substring(1);
         java.util.function.Function<String, String> known = value -> new String(codec.encode(snapshot(
-                List.of(new FunctionInfo("fn", "LOCAL", value, null)))), StandardCharsets.UTF_8);
+                List.of(new FunctionInfo("fn", "EXTERNAL", value, null)))), StandardCharsets.UTF_8);
         var cases = new java.util.LinkedHashMap<String, Boolean>();
         cases.put(unknown.apply("x".repeat(16_384)), true);
         cases.put(unknown.apply("x".repeat(16_385)), false);

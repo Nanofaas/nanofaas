@@ -335,7 +335,7 @@ class FunctionApplicationPendingRecoveryTest {
         CountingFailingCatalog catalog = new CountingFailingCatalog(tempDir.resolve("startup-publication.json"));
         FunctionRegistry seed = new FunctionRegistry(catalog);
         seed.put(managed("managed", 1));
-        seed.put(RegisteredFunction.nonManaged(plainSpec("local", ExecutionMode.LOCAL)));
+        seed.put(RegisteredFunction.nonManaged(plainSpec("local", ExecutionMode.EXTERNAL)));
         seed.put(RegisteredFunction.nonManaged(plainSpec("external", ExecutionMode.EXTERNAL)));
 
         FunctionRegistry registry = new FunctionRegistry(catalog);

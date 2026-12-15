@@ -99,7 +99,7 @@ and API bytecode are checked by `verifyModuleContracts` and
 ### What a profile without a managed provider does not build
 
 Managed deployment orchestration exists exactly when a managed deployment provider bean does,
-which happens only when a provider module is selected. A LOCAL/EXTERNAL control plane therefore
+which happens only when a provider module is selected. An EXTERNAL control plane therefore
 builds no replica-refresh pools, no wake-up executor, no wake-up timeout scheduler and no wake-up
 gate: none of them could ever have a provider to call, so each would be threads idling for the
 process's lifetime. The function catalog is unaffected, and the deployment coordinator is still
@@ -426,7 +426,7 @@ Direct admission, retries and both queue schedulers use this ownership. Removing
 and re-registering a function cannot redirect an old completion to the new capacity.
 The core tracks registration and concurrency updates even without queue modules.
 
-A non-cooperative LOCAL handler keeps its lease until its work actually ends;
+A non-cooperative transport keeps its lease until its work actually ends;
 cancelling a `CompletableFuture` is not evidence that its worker stopped. For
 EXTERNAL and DEPLOYMENT, cancellation reaches the HTTP subscriber, including when
 expiry precedes handle publication. A shared deployment wake-up future remains
@@ -476,9 +476,9 @@ The retained-input estimator is a conservative policy for JSON-like scalars and 
 array representations that an execution may keep. Lists and maps are rejected, including
 JDK implementations, because their public logical size does not expose retained backing
 capacity; callers must convert them to a bounded array representation and retain only that
-representation. Depth, width, visited-node and byte work are bounded; unsupported opaque LOCAL
+representation. Depth, width, visited-node and byte work are bounded; unsupported opaque
 values and values beyond a bound are rejected instead of receiving a small token weight. Extra
-parser, transport, HTTP-client, LOCAL-worker or retry copies are excluded from that estimate and
+parser, transport, HTTP-client or retry copies are excluded from that estimate and
 require their own physical-copy ownership when P07c wires quotas. Consequently, the estimate does
 not by itself claim to cap process RSS, native buffers or remote memory.
 
@@ -620,7 +620,22 @@ it at startup. The path is configured with `nanofaas.registry.path`
 (environment variable `NANOFAAS_REGISTRY_PATH`); the default is
 `build/nanofaas/functions.json`.
 
-**Restore semantics.** An absent file is a normal empty first start: the
+#### Upgrading legacy function registrations
+
+Before upgrading, back up the catalog and check the requested and effective
+execution modes in `GET /v1/functions`. Remove obsolete `LOCAL` test functions
+using the previous version. To keep a function, register it again with an
+explicit `EXTERNAL` endpoint or a managed `DEPLOYMENT` image and provider.
+The previous identity response did not establish which target to use.
+
+A catalog containing `LOCAL` or test-only `ECHO` fails to load. The file stays
+intact. If startup has already failed, use the previous binary with the
+original file to complete the migration. Keep test catalogs separate from
+production volumes.
+
+#### Restore semantics
+
+An absent file is a normal empty first start: the
 registry starts empty. A file that is unreadable, corrupt, or whose schema
 version is unsupported aborts startup — the control plane refuses to serve a
 partially restored catalog. Restoration replays each managed function against
@@ -698,7 +713,7 @@ in memory and invokes its SDK directly with the shared `WebClient`. Round-robin
 selection enforces per-replica capacity; the execution runtime retains the global
 function admission limit. There is no per-function listening socket, HTTP client,
 or executor. Runtime observation uses one client and executor shared by the provider.
-Kubernetes continues to use its Service; `EXTERNAL` and `LOCAL` keep their paths.
+Kubernetes continues to use its Service; `EXTERNAL` keeps its own endpoint.
 
 Local managed registrations now return `endpointUrl: null`. Clients must use
 `POST /v1/functions/{name}:invoke` (or the asynchronous public API), not a saved

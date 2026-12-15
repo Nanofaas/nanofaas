@@ -40,7 +40,7 @@ public record NodeInformation(int schemaVersion, String nodeId, Instant sampledA
     public record FunctionInfo(String name, String executionMode, String image, String backend) {
         public FunctionInfo {
             if (name == null || name.isBlank() || executionMode == null
-                    || !List.of("LOCAL", "EXTERNAL", "DEPLOYMENT").contains(executionMode)) {
+                    || !List.of("EXTERNAL", "DEPLOYMENT").contains(executionMode)) {
                 throw new IllegalArgumentException("invalid function summary");
             }
         }

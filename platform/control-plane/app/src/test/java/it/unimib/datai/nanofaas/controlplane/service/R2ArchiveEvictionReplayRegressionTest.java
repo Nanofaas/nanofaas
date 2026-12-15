@@ -48,7 +48,7 @@ class R2ArchiveEvictionReplayRegressionTest {
 
     private static FunctionSpec spec(String name) {
         return new FunctionSpec(name, "img", List.of(), Map.of(), null,
-                10000, 1, 10, 0, null, ExecutionMode.LOCAL, RuntimeMode.HTTP, null, null, null);
+                10000, 1, 10, 0, null, ExecutionMode.EXTERNAL, RuntimeMode.HTTP, null, null, null);
     }
 
     private static InvocationExecutionFactory.ExecutionLookup lookup(

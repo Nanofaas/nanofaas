@@ -259,8 +259,9 @@ class CommonModelTest {
 
     @Test
     void executionMode_values() {
-        assertEquals(3, ExecutionMode.values().length);
-        assertNotNull(ExecutionMode.valueOf("LOCAL"));
+        assertEquals(2, ExecutionMode.values().length);
+        assertThrows(IllegalArgumentException.class, () -> ExecutionMode.valueOf("LOCAL"));
+        assertThrows(IllegalArgumentException.class, () -> ExecutionMode.valueOf("ECHO"));
         assertNotNull(ExecutionMode.valueOf("EXTERNAL"));
         assertNotNull(ExecutionMode.valueOf("DEPLOYMENT"));
     }

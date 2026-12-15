@@ -44,7 +44,7 @@ class AttemptCoordinatorTest {
     @Test
     void archivedRemoteAdmissionFailureRetainsStatusAndRetryHint() {
         var spec = new FunctionSpec("fn", "image", null, null, null,
-                30000, 1, 10, 0, null, ExecutionMode.LOCAL, null, null, null);
+                30000, 1, 10, 0, null, ExecutionMode.EXTERNAL, null, null, null);
         var task = new InvocationTask("remote-reject", "fn", spec, new InvocationRequest("input", null),
                 null, null, Instant.now(), 1, InvocationKind.ASYNC);
         var record = ExecutionFixtures.record("remote-reject", task);
@@ -63,7 +63,7 @@ class AttemptCoordinatorTest {
     @Test
     void terminalRuntimeRejectionRetainsHttpMetadataInCompletionAndArchive() {
         var spec = new FunctionSpec("fn", "image", null, null, null,
-                30000, 1, 10, 0, null, ExecutionMode.LOCAL, null, null, null);
+                30000, 1, 10, 0, null, ExecutionMode.EXTERNAL, null, null, null);
         var task = new InvocationTask("reject", "fn", spec, new InvocationRequest("input", null),
                 null, null, Instant.now(), 1, InvocationKind.ASYNC);
         var record = ExecutionFixtures.record("reject", task);
@@ -84,7 +84,7 @@ class AttemptCoordinatorTest {
     @Test
     void callbackFirstColdStartCompletionAttributesOnlyActualLocalTransport() {
         for(String path:List.of("local","cloud","unknown")) {
-            var spec=new FunctionSpec("fn","image",null,null,null,30000,1,10,0,null,ExecutionMode.LOCAL,null,null,null);
+            var spec=new FunctionSpec("fn","image",null,null,null,30000,1,10,0,null,ExecutionMode.EXTERNAL,null,null,null);
             var task=new InvocationTask(path,"fn",spec,new InvocationRequest("input",null),null,null,Instant.now(),1,InvocationKind.SYNC);
             var record=ExecutionFixtures.record(path,task);
             var remote=new it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute(it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute.Kind.REMOTE,"http://cloud","cloud",1,"cloud",Map.of(),null);
@@ -104,7 +104,7 @@ class AttemptCoordinatorTest {
     @Test
     void executedHandlerErrorRetainsNodeButAdmissionFailureAndStaleProofDoNot() {
         for(boolean executed:List.of(true,false)) {
-            var spec=new FunctionSpec("fn","image",null,null,null,30000,1,10,0,null,ExecutionMode.LOCAL,null,null,null);
+            var spec=new FunctionSpec("fn","image",null,null,null,30000,1,10,0,null,ExecutionMode.EXTERNAL,null,null,null);
             var task=new InvocationTask("error-"+executed,"fn",spec,new InvocationRequest("input",null),null,null,Instant.now(),1,InvocationKind.SYNC);
             var record=ExecutionFixtures.record(task.executionId(),task);
             record.pinPlannedRoute(it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute.local("edge-b"));
@@ -124,7 +124,7 @@ class AttemptCoordinatorTest {
     @Test
     void offloadedHandlerErrorKeepsTerminalExecutionIdInOutcomeAndCompletion() {
         var spec = new FunctionSpec("fn", "image", null, null, null,
-                30000, 1, 10, 0, null, ExecutionMode.LOCAL, null, null, null);
+                30000, 1, 10, 0, null, ExecutionMode.EXTERNAL, null, null, null);
         var task = new InvocationTask("origin", "fn", spec, new InvocationRequest("input", null),
                 null, null, Instant.now(), 1, InvocationKind.SYNC);
         var record = ExecutionFixtures.record("origin", task);
@@ -144,7 +144,7 @@ class AttemptCoordinatorTest {
     void retryHintIsCalculatedOnceAndStaleCompletionCannotReplaceIt() {
         Instant now = Instant.parse("2026-09-24T12:00:00Z");
         var spec = new FunctionSpec("fn", "image", null, null, null,
-                30000, 1, 10, 3, null, ExecutionMode.LOCAL, null, null, null);
+                30000, 1, 10, 3, null, ExecutionMode.EXTERNAL, null, null, null);
         var task = new InvocationTask("e1", "fn", spec, new InvocationRequest("in", null),
                 null, null, now, 1, InvocationKind.SYNC);
         var record = ExecutionFixtures.record("e1", task,
@@ -173,7 +173,7 @@ class AttemptCoordinatorTest {
         var store = ExecutionFixtures.store();
         var capacity = new FunctionCapacityRegistry();
         var spec = new FunctionSpec("fn", "test-image", null, null, null,
-                30000, 1, 10, 0, null, ExecutionMode.LOCAL, null, null, null);
+                30000, 1, 10, 0, null, ExecutionMode.EXTERNAL, null, null, null);
         var task = new InvocationTask("e1", "fn", spec, new InvocationRequest("payload", null),
                 null, null, Instant.now(), 1, InvocationKind.SYNC);
         store.put(ExecutionFixtures.record("e1", task));
@@ -270,7 +270,7 @@ class AttemptCoordinatorTest {
         var capacity = new FunctionCapacityRegistry();
         capacity.register("fn", 1_000);
         var spec = new FunctionSpec("fn", "test-image", null, null, null,
-                3_600_000, 1, 10, 0, null, ExecutionMode.LOCAL, null, null, null);
+                3_600_000, 1, 10, 0, null, ExecutionMode.EXTERNAL, null, null, null);
         AttemptTransport transport = ignored -> new AttemptHandle(
                 new CompletableFuture<>(), new CompletableFuture<>(), mock(Future.class));
         var coordinator = AttemptFixtures.coordinator(store, capacity, (_, _, _) -> false,
@@ -306,7 +306,7 @@ class AttemptCoordinatorTest {
         RetryFixture(int maxRetries) {
             Instant now = Instant.parse("2026-09-24T12:00:00Z");
             var spec = new FunctionSpec("fn", "image", null, null, null,
-                    30000, 1, 10, maxRetries, null, ExecutionMode.LOCAL, null, null, null);
+                    30000, 1, 10, maxRetries, null, ExecutionMode.EXTERNAL, null, null, null);
             var task = new InvocationTask("retry", "fn", spec, new InvocationRequest("in", null),
                     null, null, now, 1, InvocationKind.SYNC);
             record = ExecutionFixtures.record("retry", task,

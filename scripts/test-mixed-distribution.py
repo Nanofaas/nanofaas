@@ -26,6 +26,24 @@ INGRESS = 'NANOFAAS_INVOCATIONCAPACITY_INGRESSBODYBYTES'
 FUNCTIONS = '/v1/functions'
 ECHO = f'{FUNCTIONS}/echo'
 INVOKE = f'{ECHO}:invoke'
+# The probe container is also an independent EXTERNAL backend on the isolated network.
+HTTP_ECHO = """
+import json
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+class Echo(BaseHTTPRequestHandler):
+    def do_POST(self):
+        request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        body = json.dumps(request['input']).encode()
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+HTTPServer(('0.0.0.0', 8080), Echo).serve_forever()
+"""
+
 HTTP_CLIENT = '''
 import json, sys, urllib.error, urllib.request
 method, url = sys.argv[1:]
@@ -63,7 +81,7 @@ class Case:
     limit: int
 
 
-CASES = {'default': Case(8080, 8081, 1048576), 'override': Case(18080, 18081, 64)}
+CASES = {'default': Case(8080, 8081, 1048576), 'override': Case(18080, 18081, 128)}
 
 
 @dataclass(frozen=True)
@@ -295,7 +313,8 @@ def invocation_body(size):
 
 
 def registration(name):
-    return json.dumps({'name': name, 'image': 'unused', 'executionMode': 'LOCAL'}, separators=(',', ':'))
+    return json.dumps({'name': name, 'image': 'unused', 'executionMode': 'EXTERNAL',
+                       'endpointUrl': 'http://worker:8080/invoke'}, separators=(',', ':'))
 
 
 def check_readonly(refused, blocked, before, after):
@@ -310,9 +329,9 @@ def check_readonly(refused, blocked, before, after):
 
 
 def check_invocation(response, value):
-    expect_status(response, 200, 'LOCAL invocation')
+    expect_status(response, 200, 'EXTERNAL invocation')
     result = response.json()
-    require(result['status'] == 'success' and result['output'] == value, 'LOCAL invocation did not echo the input')
+    require(result['status'] == 'success' and result['output'] == value, 'EXTERNAL invocation did not echo the input')
 
 
 def exercise(docker, client_image, distribution, case, case_name):
@@ -324,7 +343,7 @@ def exercise(docker, client_image, distribution, case, case_name):
     with (docker.resource('network', network, '--internal'),
           docker.resource('volume', f'{network}-catalog') as volume,
           docker.container(f'{network}-probe', '--network', network, '--mount', f'{volume}:/catalog',
-                           client_image, 'python', '-c', 'import time; time.sleep(3600)') as client):
+                           '--network-alias', 'worker', client_image, 'python', '-c', HTTP_ECHO) as client):
         docker.call('exec', client, 'python', '-c', 'import os,sys; os.chown("/catalog", int(sys.argv[1]), int(sys.argv[2]))',
                     str(deployment.uid), str(deployment.fs_group))
 
@@ -342,7 +361,7 @@ def exercise(docker, client_image, distribution, case, case_name):
                 docker.call('cp', f'{plane}:/bin/nanofaas', str(binary))
                 digest = sha256(binary)
             require(digest == distribution.binary_sha256, 'running executable digest does not match the artifact manifest')
-            expect_status(request(FUNCTIONS, 'POST', registration('echo')), 201, 'LOCAL registration')
+            expect_status(request(FUNCTIONS, 'POST', registration('echo')), 201, 'EXTERNAL registration')
             before = request(ECHO)
             expect_status(before, 200, 'function before restart')
             check_invocation(request(INVOKE, 'POST', '{"input":"echo"}'), 'echo')

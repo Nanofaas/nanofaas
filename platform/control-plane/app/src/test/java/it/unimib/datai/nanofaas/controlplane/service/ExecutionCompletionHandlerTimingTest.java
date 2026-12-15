@@ -242,7 +242,7 @@ class ExecutionCompletionHandlerTimingTest {
     private static FunctionSpec spec(String name, int maxRetries) {
         return new FunctionSpec(
                 name, "test-image", List.of(), Map.of(), null,
-                30000, 4, 100, maxRetries, null, ExecutionMode.LOCAL, null, null, null);
+                30000, 4, 100, maxRetries, null, ExecutionMode.EXTERNAL, null, null, null);
     }
 
     private static InvocationTask task(String executionId, FunctionSpec spec, MutableClock clock) {

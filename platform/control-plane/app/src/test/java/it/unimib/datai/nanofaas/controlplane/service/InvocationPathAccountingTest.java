@@ -185,6 +185,6 @@ class InvocationPathAccountingTest {
 
     private static FunctionSpec spec(String name) {
         return new FunctionSpec(name, "image", null, Map.of(), null,
-                1000, 1, 10, 0, null, ExecutionMode.LOCAL, null, null, null);
+                1000, 1, 10, 0, null, ExecutionMode.EXTERNAL, null, null, null);
     }
 }

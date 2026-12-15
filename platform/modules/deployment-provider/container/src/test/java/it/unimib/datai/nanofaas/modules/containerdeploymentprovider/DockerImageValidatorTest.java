@@ -28,7 +28,7 @@ class DockerImageValidatorTest {
     void validate_nonDeployment_skipsThePull() {
         ContainerRuntimeAdapter adapter = mock(ContainerRuntimeAdapter.class);
 
-        new DockerImageValidator(adapter).validate(spec(ExecutionMode.LOCAL));
+        new DockerImageValidator(adapter).validate(spec(ExecutionMode.EXTERNAL));
 
         verifyNoInteractions(adapter);
     }

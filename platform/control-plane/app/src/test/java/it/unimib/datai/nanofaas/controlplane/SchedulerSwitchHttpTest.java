@@ -5,7 +5,7 @@ import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.common.model.InvocationRequest;
 import it.unimib.datai.nanofaas.common.model.InvocationResult;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchResult;
-import it.unimib.datai.nanofaas.controlplane.dispatch.LocalDispatcher;
+import it.unimib.datai.nanofaas.controlplane.dispatch.EchoDispatcher;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionService;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import it.unimib.datai.nanofaas.scheduler.SchedulerEngine;
@@ -101,7 +101,7 @@ class SchedulerSwitchHttpTest {
     private FunctionService functionService;
 
     @Autowired
-    private ControllableLocalDispatcher backend;
+    private ControllableEchoDispatcher backend;
 
     @Autowired
     private SchedulerEngine engine;
@@ -116,7 +116,7 @@ class SchedulerSwitchHttpTest {
         functionService.register(new FunctionSpec(
                 FUNCTION, "local", null, Map.of(), null,
                 30_000, CONCURRENCY, 10, 0, null,
-                ExecutionMode.LOCAL, null, null, null));
+                ExecutionMode.EXTERNAL, null, null, null));
         // The context is shared by every method here, and a committed switch is deliberately
         // not undone by anything but a restart: put the configured strategy back before each
         // scenario so a failure in one method cannot decide the next one's starting point.
@@ -202,7 +202,7 @@ class SchedulerSwitchHttpTest {
     }
 
     // ---------------------------------------------------------------------------------------
-    // The controllable backend: the real DispatcherRouter/LocalDispatcher path, with the leaf
+    // The controllable backend: the real DispatcherRouter/EchoDispatcher path, with the leaf
     // dispatch held open on demand. Overriding the @Component by @Primary keeps every other
     // participant of the attempt path real (admission, the engine, the attempt state machine).
     // ---------------------------------------------------------------------------------------
@@ -211,13 +211,13 @@ class SchedulerSwitchHttpTest {
     static class HeldBackend {
         @Bean
         @Primary
-        ControllableLocalDispatcher controllableLocalDispatcher() {
-            return new ControllableLocalDispatcher();
+        ControllableEchoDispatcher controllableEchoDispatcher() {
+            return new ControllableEchoDispatcher();
         }
     }
 
-    /** A {@link LocalDispatcher} whose dispatch does not complete until the test says so. */
-    static final class ControllableLocalDispatcher extends LocalDispatcher {
+    /** A {@link EchoDispatcher} whose dispatch does not complete until the test says so. */
+    static final class ControllableEchoDispatcher extends EchoDispatcher {
 
         private final Object lock = new Object();
         private final List<String> dispatched = new ArrayList<>();
@@ -269,7 +269,7 @@ class SchedulerSwitchHttpTest {
             releasing.forEach(pending -> pending.outcome().complete(echo(pending.task())));
         }
 
-        /** LOCAL dispatch semantics, unchanged from {@link LocalDispatcher}: echo the input. */
+        /** Test dispatch semantics, unchanged from {@link EchoDispatcher}: echo the input. */
         private static DispatchResult echo(InvocationTask task) {
             return DispatchResult.warm(InvocationResult.success(task.request().input()));
         }
@@ -589,7 +589,7 @@ class LegacySyncProfileSchedulerSwitchHttpTest {
         functionService.register(new FunctionSpec(
                 FUNCTION, "local", null, Map.of(), null,
                 2000, 2, 10, 0, null,
-                ExecutionMode.LOCAL, null, null, null));
+                ExecutionMode.EXTERNAL, null, null, null));
     }
 
     @Test

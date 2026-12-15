@@ -40,7 +40,7 @@ class ExecutionCompletionHandlerOffloadTest {
 
     private ExecutionRecord executionRecord(String executionId, String functionName) {
         FunctionSpec spec = new FunctionSpec(functionName, "img", List.of(), Map.of(), null,
-                1000, 1, 10, 3, null, ExecutionMode.LOCAL, RuntimeMode.HTTP, null, null, null);
+                1000, 1, 10, 3, null, ExecutionMode.EXTERNAL, RuntimeMode.HTTP, null, null, null);
         InvocationTask task = new InvocationTask(executionId, functionName, spec,
                 new InvocationRequest("p", Map.of()), null, null, Instant.now(), 1,
                 InvocationKind.SYNC
@@ -70,7 +70,7 @@ class ExecutionCompletionHandlerOffloadTest {
         handler.completeOffloadedExecution("exec-err", remoteError);
 
         verify(enqueuer, never()).enqueue(any(), any(), any());
-        verify(dispatcherRouter, never()).dispatchLocal(any());
+        verify(dispatcherRouter, never()).dispatchExternal(any());
         assertThat(executionRecord.completion()).isCompletedWithValue(remoteError);
     }
 
@@ -82,7 +82,7 @@ class ExecutionCompletionHandlerOffloadTest {
         handler.failOffloadedExecution("exec-fail", failure);
 
         verify(enqueuer, never()).enqueue(any(), any(), any());
-        verify(dispatcherRouter, never()).dispatchLocal(any());
+        verify(dispatcherRouter, never()).dispatchExternal(any());
         assertThat(executionRecord.completion().isCompletedExceptionally()).isTrue();
         assertThat(executionRecord.snapshot().lastError().code()).isEqualTo(InvocationRouter.OFFLOAD_FAILED_CODE);
     }
@@ -107,7 +107,7 @@ class ExecutionCompletionHandlerOffloadTest {
             assertThat(record.snapshot().headers()).containsEntry("Retry-After", retryAfter);
         }
         verify(enqueuer, never()).enqueue(any(), any(), any());
-        verify(dispatcherRouter, never()).dispatchLocal(any());
+        verify(dispatcherRouter, never()).dispatchExternal(any());
     }
 
     @Test

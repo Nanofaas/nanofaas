@@ -110,7 +110,7 @@ class InvocationServiceAsyncReplayTest {
                 100,
                 3,
                 null,
-                ExecutionMode.LOCAL,
+                ExecutionMode.EXTERNAL,
                 null,
                 null,
                 null
@@ -207,7 +207,7 @@ class InvocationServiceAsyncReplayTest {
         // Admission (metrics.admitted) fires only for the original enqueue, never for the replay.
         verify(metrics, times(1)).admitted(anyString(), any());
         verify(enqueuer, times(1)).enqueue(any());
-        verify(dispatcherRouter, never()).dispatchLocal(any());
+        verify(dispatcherRouter, never()).dispatchExternal(any());
     }
 
     @Test

@@ -7,7 +7,7 @@ import it.unimib.datai.nanofaas.common.model.InvocationResult;
 import it.unimib.datai.nanofaas.controlplane.capacity.InvocationCapacity;
 import it.unimib.datai.nanofaas.controlplane.capacity.WaiterCapacity;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchResult;
-import it.unimib.datai.nanofaas.controlplane.dispatch.LocalDispatcher;
+import it.unimib.datai.nanofaas.controlplane.dispatch.ExternalDispatcher;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionService;
 import it.unimib.datai.nanofaas.controlplaneapi.service.InvocationEnqueuer;
 import org.junit.jupiter.api.AfterEach;
@@ -55,7 +55,7 @@ class InvocationQuotaHttpTest {
     @Autowired private InvocationCapacity invocations;
     @Autowired private WaiterCapacity waiters;
     @Autowired private InvocationEnqueuer enqueuer;
-    @MockitoBean private LocalDispatcher dispatcher;
+    @MockitoBean private ExternalDispatcher dispatcher;
 
     private CompletableFuture<DispatchResult> pending;
 
@@ -67,7 +67,7 @@ class InvocationQuotaHttpTest {
         functions.remove(FUNCTION);
         functions.register(new FunctionSpec(
                 FUNCTION, "local", null, Map.of(), null,
-                10_000, 1, 32, 0, null, ExecutionMode.LOCAL, null, null, null));
+                10_000, 1, 32, 0, null, ExecutionMode.EXTERNAL, null, null, null));
     }
 
     @AfterEach

@@ -113,7 +113,8 @@ class OffloadHeaderLossE2eTest {
                  "endpointUrl": "%s", "timeoutMs": 10000}
                 """.formatted(FUNCTION, backend.url("/invoke")));
         register(edgeUrl, """
-                {"name": "%s", "image": "img", "executionMode": "LOCAL", "timeoutMs": 10000,
+                {"name": "%s", "image": "img", "executionMode": "EXTERNAL", "timeoutMs": 10000,
+                 "endpointUrl": "http://127.0.0.1:1/unused",
                  "offload": {"mode": "always", "targetUrl": "%s"}}
                 """.formatted(FUNCTION, cloudUrl));
     }

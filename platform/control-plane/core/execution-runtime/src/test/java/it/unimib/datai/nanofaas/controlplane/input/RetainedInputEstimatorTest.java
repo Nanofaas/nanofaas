@@ -78,7 +78,7 @@ class RetainedInputEstimatorTest {
             @Override
             public int size() {
                 calls.incrementAndGet();
-                throw new AssertionError("custom LOCAL collection code must not run");
+                throw new AssertionError("custom collection code must not run");
             }
         };
         RetainedInputEstimator estimator = estimator(4, 8, 32, 10_000);
