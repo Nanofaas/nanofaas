@@ -3,8 +3,11 @@
 Follow the [cutover runbook](cutover.md) for promotion order, checkout
 migration, the Java and Rust dependency trials and rollback evidence.
 
-The platform is a local candidate. The current Java
-repository still owns the original recipes, SDKs and deployment assets.
+The platform candidate is still local. The temporary GitHub repository
+[`nanofaas-platform`](https://github.com/Nanofaas/nanofaas-platform)
+has ID 1499351215. Its first distribution build requires reachable
+control-plane revisions. The current Java repository still owns the original
+recipes, SDKs and deployment assets.
 Do not reuse its URL or retire those copies until the final cutover checks
 have passed. Revert to the existing Java checkout for the previous workflow.
 
@@ -23,25 +26,30 @@ repository. The v2 Rust demo comes from `recipes/gradle/local-demo-rust.yaml`
 in the Rust repository. The core recipes are new. The BOM declares core and forecasting-p2p pairs. A listed profile is a verification
 requirement, not a claim that the pair has passed.
 
+The [SDK CI run](https://github.com/Nanofaas/nanofaas-sdks/actions/runs/49819731001)
+passed before tagging. Both `v0.24.0` and `sdks/go/v0.24.0` resolve to the
+SDK commit above. Installing `fn-init` from that public commit generated all
+seven runtimes with the same SDK source pin.
+
 ## Local validation
 
-Use trusted clean clones with the candidate commits on reachable branches.
-Set JAVA_REPO, RUST_REPO, SDK_REPO and FUNCTIONS_REPO to their absolute
-paths. In a disposable shell without other Git config overrides, run the
-following before the commands in the README. This keeps the original URLs
-in the lockfiles and reports. The rewritten transport marks the artifacts as
-local and prevents official publication.
+The [SDK](https://github.com/Nanofaas/nanofaas-sdks) and
+[function catalog](https://github.com/Nanofaas/nanofaas-functions) are
+available at their BOM URLs. For the dispatcher, Rust SDK probe and
+migration scan, set `SDK_REPO` to a clean SDK clone at the pinned revision.
+
+Set `JAVA_REPO` and `RUST_REPO` to absolute paths of trusted local clones
+with the candidate commits on reachable branches. In a disposable shell
+without other Git config overrides, run the following before the commands
+in the README. The rewritten transport marks the artifacts as local and
+prevents official publication.
 
 ```sh
-export GIT_CONFIG_COUNT=4
-export GIT_CONFIG_KEY_0="url.file://$SDK_REPO.insteadOf"
-export GIT_CONFIG_VALUE_0=https://github.com/Nanofaas/nanofaas-sdks
-export GIT_CONFIG_KEY_1="url.file://$JAVA_REPO.insteadOf"
-export GIT_CONFIG_VALUE_1=https://github.com/Nanofaas/nanofaas-control-plane-java
-export GIT_CONFIG_KEY_2="url.file://$RUST_REPO.insteadOf"
-export GIT_CONFIG_VALUE_2=https://github.com/Nanofaas/nanofaas-control-plane-rust
-export GIT_CONFIG_KEY_3="url.file://$FUNCTIONS_REPO.insteadOf"
-export GIT_CONFIG_VALUE_3=https://github.com/Nanofaas/nanofaas-functions
+export GIT_CONFIG_COUNT=2
+export GIT_CONFIG_KEY_0="url.file://$JAVA_REPO.insteadOf"
+export GIT_CONFIG_VALUE_0=https://github.com/Nanofaas/nanofaas-control-plane-java
+export GIT_CONFIG_KEY_1="url.file://$RUST_REPO.insteadOf"
+export GIT_CONFIG_VALUE_1=https://github.com/Nanofaas/nanofaas-control-plane-rust
 ```
 
 ## Core contract for issue [#392](https://github.com/Nanofaas/nanofaas/issues/392)
@@ -200,8 +208,8 @@ links separately, including NanoLab references to Java #258, #259 and #262
 and Rust verification records for Java #288, #289 and #291.
 
 The source check requires GitHub CLI. Preserve the Java and Rust IDs in
-[repository-ids.json](repository-ids.json) across renames. Record the SDK
-and functions IDs independently when those repositories are created.
+[repository-ids.json](repository-ids.json) across renames. The SDK and
+functions IDs were recorded from the GitHub API at repository creation.
 A missing ID blocks the check. It requires the canonical name, numeric ID
 and exact commit at each of the four BOM locations. The two candidate
 control-plane commits are still local. The platform and its components use the

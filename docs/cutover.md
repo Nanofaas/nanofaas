@@ -1,9 +1,9 @@
 # Repository cutover runbook
 
 Status on 2026-12-16 — **hold**. Use the existing repositories and deployment.
-The [candidate inputs](migration.md#candidate-inputs) are local. The checks
-below describe when it is safe to proceed. No repository rename, deletion,
-release, tag, image push or live deployment is part of the rehearsal.
+The [candidate inputs](migration.md#candidate-inputs) still depend on local
+control-plane commits. The catalog repositories and the temporary platform
+repository exist. The production deployment and both server names are unchanged.
 
 ## Identity and ownership
 
@@ -11,16 +11,16 @@ release, tag, image push or live deployment is part of the rehearsal.
 | --- | --- | --- | --- |
 | nanofaas | nanofaas-control-plane-java | 1141798325 | Preserve Java issues, tags and releases. Keep the Java CLI here. |
 | nanofaas-rust | nanofaas-control-plane-rust | 1479116423 | Keep the Rust CLI and the ID-based Java CI lookup. |
-| Local SDK catalog | nanofaas-sdks | Record at creation | Own SDKs, invocation API, logging runtime, watchdog, runtime contracts and fn-init. |
-| Local function catalog | nanofaas-functions | Record at creation | Own functions, services, fixtures, SDK gitlink and native locks. |
-| Local platform | Temporary name, then nanofaas | Record both before and after the rename | Own BOM, combined recipes, cross-repository tests, Helm and Compose. |
+| nanofaas-sdks | Unchanged | 1499350484 | Own SDKs, invocation API, logging runtime, watchdog, runtime contracts and fn-init. |
+| nanofaas-functions | Unchanged | 1499351224 | Own functions, services, fixtures, SDK gitlink and native locks. |
+| nanofaas-platform | nanofaas | 1499351215 | Own BOM, combined recipes, cross-repository tests, Helm and Compose. |
 | nanofaas-gradle-plugin | Unchanged | 1428135107 | Own plugin publication and recipe selection. |
 | nanolab | Unchanged | 1311693206 | Consume verified distributions. Reconcile issue [#118](https://github.com/Nanofaas/nanolab/issues/118) separately. |
 
 Do not infer ownership from a GitHub redirect. Before changing any remote,
-check the repository ID, full name and commit. Record the new SDK and
-functions IDs in [repository-ids.json](repository-ids.json) independently
-of the URLs in the BOM. Verify the candidate Java, Rust and NanoLab SHAs on their
+check the repository ID, full name and commit. Compare the SDK and function repositories with the
+IDs in [repository-ids.json](repository-ids.json) independently of the URLs
+in the BOM. Verify the candidate Java, Rust and NanoLab SHAs on their
 respective hosts before promotion.
 
 ## Promotion order
@@ -41,10 +41,9 @@ respective hosts before promotion.
    release. Repeat with canonical component URLs once the repositories
    are available. Local Git mirrors can verify selection and compatibility
    but cannot prove upstream availability.
-4. **Promote the catalogs in dependency order.** After approval, create
-   the SDK, functions and temporary platform repositories. Run SDK CI,
-   including scaffolding, before tagging. For version X, `vX` and
-   `sdks/go/vX` must resolve to the same SDK commit. Check the gitlink,
+4. **Promote the catalogs in dependency order.** Check the repository IDs above.
+   Run SDK CI, including scaffolding, before tagging. For version X,
+   `vX` and `sdks/go/vX` must resolve to the same SDK commit. Check the gitlink,
    all 43 deploy pins, six Python and five Rust lock pairs, Go sums and
    npm integrity before accepting the functions commit. Run its CI and
    update both catalog pins in the platform together. Do not move existing

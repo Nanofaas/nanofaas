@@ -9,7 +9,8 @@ are reserved for the migration. See [migration notes](docs/migration.md) for
 the local setup and release gates.
 
 Use Linux with JDK 25, Rust 1.100.1, Python 3.12+, uv, Git and Docker.
-Configure the four temporary Git mirrors as described in the migration notes.
+Configure the two temporary control-plane Git mirrors as described in the
+migration notes. Gradle fetches the SDK and function catalogs from GitHub.
 Gradle resolves plugin `0.1.9` from the Plugin Portal. For local plugin
 development, use `-PnanofaasPluginDir=/absolute/path` for Gradle and
 `--plugin /absolute/path` for the dispatcher. The plugin version must
