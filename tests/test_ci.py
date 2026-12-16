@@ -9,6 +9,15 @@ WORKFLOW = ROOT / ".github/workflows/mixed-distribution.yml"
 
 
 class PlatformWorkflowTest(unittest.TestCase):
+    def test_locked_dependencies_are_fetched_before_offline_rust_checks(self):
+        steps = yaml.safe_load(WORKFLOW.read_text())["jobs"]["verify"]["steps"]
+        commands = [line.strip() for step in steps if step.get("working-directory") == "rust"
+                    for line in step.get("run", "").splitlines()]
+        first_build = next(i for i, line in enumerate(commands) if "xtask -- build --verify" in line)
+        self.assertIn("cargo fetch --locked", commands[:first_build])
+        self.assertIn("cargo fetch --locked --manifest-path tools/architecture/Cargo.toml",
+                      commands[:first_build])
+
     def test_read_only(self):
         workflow = yaml.safe_load(WORKFLOW.read_text())
         self.assertEqual(workflow["permissions"], {"contents": "read"})

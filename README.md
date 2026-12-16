@@ -17,6 +17,20 @@ development, use `-PnanofaasPluginDir=/absolute/path` for Gradle and
 `--plugin /absolute/path` for the dispatcher. The plugin version must
 match `pluginVersion` in the BOM.
 
+Rust verifies the dependency graph offline. Before the first Rust build,
+point `RUST_REPO` at a clean checkout of the BOM revision. Fetch the locked
+dependencies for the workspace and the separate architecture tool in the
+same Linux environment and Cargo home that will run Gradle.
+
+```sh
+(
+  set -e
+  cd "$RUST_REPO"
+  cargo fetch --locked
+  cargo fetch --locked --manifest-path tools/architecture/Cargo.toml
+)
+```
+
 ```sh
 ./gradlew check
 for name in core-java core-rust forecasting-p2p-java forecasting-p2p-rust local-demo local-demo-rust
@@ -61,9 +75,12 @@ docker compose -f deploy/compose/compose.yaml config --quiet
 ```
 
 After assembly, use an isolated Linux environment with only loopback, a
-writable build directory and ports 8080 and 8081 free. Use the BOM from
-the base commit to detect removed or replaced pairs. For the first local
-bootstrap, use the candidate BOM as the baseline. Only run trusted builds.
+writable build directory and ports 8080 and 8081 free. The Java P2P
+transport resolves the local hostname during startup. When using Docker,
+set `--network none --hostname localhost` so it resolves over loopback.
+Use the base commit’s BOM to detect removed or replaced pairs. For the
+first local bootstrap, use the candidate BOM as the baseline. Only run
+trusted builds.
 
 ```sh
 uv run --no-project --with pyyaml python scripts/run_profiles.py --previous-bom "$PREVIOUS_BOM"

@@ -92,6 +92,9 @@ jobs:
         working-directory: rust
         run: |
           rustup show active-toolchain
+          # The architecture checks resolve Cargo metadata offline.
+          cargo fetch --locked
+          cargo fetch --locked --manifest-path tools/architecture/Cargo.toml
           cargo run --locked -p xtask -- build --verify --profile dev --preset core --output target/helm-core
           cargo run --locked -p xtask -- build --verify --profile dev --modules async-queue,sync-queue --output target/helm-queues
           echo "RUST_CORE_DIR=$PWD/target/helm-core" >> "$GITHUB_ENV"
