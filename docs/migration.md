@@ -15,8 +15,8 @@ have passed. Revert to the existing Java checkout for the previous workflow.
 
 | Role | Repository after migration | Revision | Version |
 | --- | --- | --- | --- |
-| Java | nanofaas-control-plane-java | 32101f76b1e28afc6a282804a552210a4febf795 | 0.24.0 |
-| Rust | nanofaas-control-plane-rust | a03371e6ce7cf9ab97a79fa3979d7eb05940a0a5 | 0.1.0 |
+| Java | nanofaas-control-plane-java | 736825a2e423c1c91d56819b9f7b5b8960d619b5 | 0.24.0 |
+| Rust | nanofaas-control-plane-rust | 63fc448070fa160334e8abb72534332d711f3344 | 0.1.0 |
 | SDKs | nanofaas-sdks | 392fd9213c0556d3888fd80d18b9914336bc5f67 | 0.24.0 |
 | Functions | nanofaas-functions | 8715d53a23b027792e575533c5591a182d5b998f | 0.1.0 |
 | Gradle plugin | nanofaas-gradle-plugin | 55b2832bfa753e717e17f51519cd178ac2be201e | 0.1.9 |
