@@ -1,9 +1,10 @@
 # Repository cutover runbook
 
 Status on 2026-12-16 — **hold**. Use the existing repositories and deployment.
-The [candidate inputs](migration.md#candidate-inputs) still depend on local
-control-plane commits. The catalog repositories and the temporary platform
-repository exist. The production deployment and both server names are unchanged.
+All four [candidate inputs](migration.md#candidate-inputs) are public.
+The control planes still use their original names. Verify the final URLs
+without Git overrides before promotion. The temporary platform repository
+exists and the production deployment is unchanged.
 
 ## Identity and ownership
 

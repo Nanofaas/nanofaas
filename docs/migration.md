@@ -5,8 +5,8 @@ migration, the Java and Rust dependency trials and rollback evidence.
 
 The platform candidate is still local. The temporary GitHub repository
 [`nanofaas-platform`](https://github.com/Nanofaas/nanofaas-platform)
-has ID 1499351215. Its first distribution build requires reachable
-control-plane revisions. The current Java repository still owns the original
+has ID 1499351215. Its release checks require both control planes to be
+reachable at the final URLs. The current Java repository still owns the original
 recipes, SDKs and deployment assets.
 Do not reuse its URL or retire those copies until the final cutover checks
 have passed. Revert to the existing Java checkout for the previous workflow.
@@ -15,7 +15,7 @@ have passed. Revert to the existing Java checkout for the previous workflow.
 
 | Role | Repository after migration | Revision | Version |
 | --- | --- | --- | --- |
-| Java | nanofaas-control-plane-java | 16ec564f7ec78a8448af6368d50586ebc300c85b | 0.24.0 |
+| Java | nanofaas-control-plane-java | 32101f76b1e28afc6a282804a552210a4febf795 | 0.24.0 |
 | Rust | nanofaas-control-plane-rust | a03371e6ce7cf9ab97a79fa3979d7eb05940a0a5 | 0.1.0 |
 | SDKs | nanofaas-sdks | 392fd9213c0556d3888fd80d18b9914336bc5f67 | 0.24.0 |
 | Functions | nanofaas-functions | 8715d53a23b027792e575533c5591a182d5b998f | 0.1.0 |
@@ -43,19 +43,25 @@ The [SDK](https://github.com/Nanofaas/nanofaas-sdks) and
 available at their BOM URLs. For the dispatcher, Rust SDK probe and
 migration scan, set `SDK_REPO` to a clean SDK clone at the pinned revision.
 
-Set `JAVA_REPO` and `RUST_REPO` to absolute paths of trusted local clones
-with the candidate commits on reachable branches. In a disposable shell
-without other Git config overrides, run the following before the commands
-in the README. The rewritten transport marks the artifacts as local and
-prevents official publication.
+The control-plane changes are tracked in
+[Java #393](https://github.com/Nanofaas/nanofaas/pull/393) and
+[Rust #26](https://github.com/Nanofaas/nanofaas-rust/pull/26).
+While both repositories still have their original names, use a disposable
+shell with no other Git overrides. Confirm the repository IDs in the
+[runbook](cutover.md#identity-and-ownership) before using these mappings.
+Exit this shell before checking canonical sources or running release tasks.
+These builds are for local validation only.
 
 ```sh
 export GIT_CONFIG_COUNT=2
-export GIT_CONFIG_KEY_0="url.file://$JAVA_REPO.insteadOf"
+export GIT_CONFIG_KEY_0="url.https://github.com/Nanofaas/nanofaas.git.insteadOf"
 export GIT_CONFIG_VALUE_0=https://github.com/Nanofaas/nanofaas-control-plane-java
-export GIT_CONFIG_KEY_1="url.file://$RUST_REPO.insteadOf"
+export GIT_CONFIG_KEY_1="url.https://github.com/Nanofaas/nanofaas-rust.git.insteadOf"
 export GIT_CONFIG_VALUE_1=https://github.com/Nanofaas/nanofaas-control-plane-rust
 ```
+
+For checks that take local paths, set `JAVA_REPO` and `RUST_REPO` to the
+absolute paths of clean clones at the BOM revisions.
 
 ## Core contract for issue [#392](https://github.com/Nanofaas/nanofaas/issues/392)
 
@@ -216,8 +222,8 @@ The source check requires GitHub CLI. Preserve the Java and Rust IDs in
 [repository-ids.json](repository-ids.json) across renames. The SDK and
 functions IDs were recorded from the GitHub API at repository creation.
 A missing ID blocks the check. It requires the canonical name, numeric ID
-and exact commit at each of the four BOM locations. The two candidate
-control-plane commits are still local. The platform and its components use the
+and exact commit at each of the four BOM locations. The temporary mappings
+cannot satisfy that check. The platform and its components use the
 [Gradle Plugin Portal release 0.1.9](https://plugins.gradle.org/plugin/io.github.nanofaas.build/0.1.9).
 The plugin revision above identifies the source of the published release.
 
