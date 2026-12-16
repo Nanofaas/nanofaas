@@ -381,6 +381,7 @@ components:
           - unavailable
     P2pConfigPatch:
       type: object
+      additionalProperties: false
       description: Neighbor limits and three independent sharing flags. Sharing flags require booleans;
         numeric limit nulls retain their existing meaning. Patches are atomic.
       properties:

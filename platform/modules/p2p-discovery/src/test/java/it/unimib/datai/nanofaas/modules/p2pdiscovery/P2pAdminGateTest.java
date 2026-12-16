@@ -20,12 +20,19 @@ class P2pAdminGateTest {
 
     @Test
     void adminApiIs404WhenTheModuleIsDisabled() {
-        client(props(false, true)).get().uri("/peers").exchange().expectStatus().isNotFound();
+        client(props(false, true)).get().uri("/peers").exchange().expectStatus().isNotFound().expectBody().isEmpty();
     }
 
     @Test
     void adminApiIs404WhenOnlyTheModuleIsEnabled() {
-        client(props(true, false)).get().uri("/config").exchange().expectStatus().isNotFound();
+        client(props(true, false)).get().uri("/config").exchange().expectStatus().isNotFound().expectBody().isEmpty();
+    }
+
+    @Test
+    void disabledGateDoesNotHideSiblingPaths() {
+        WebTestClient.bindToWebHandler(exchange -> exchange.getResponse().setComplete())
+                .webFilter(new P2pAdminGate(props(false, false))).build()
+                .get().uri("/v1/admin/p2p-other").exchange().expectStatus().isOk();
     }
 
     @Test

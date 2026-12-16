@@ -22,7 +22,8 @@ public class P2pAdminGate implements WebFilter {
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
-        if (!open && exchange.getRequest().getPath().value().startsWith(PREFIX)) {
+        String path = exchange.getRequest().getPath().pathWithinApplication().value();
+        if (!open && (path.equals(PREFIX) || path.startsWith(PREFIX + "/"))) {
             exchange.getResponse().setStatusCode(HttpStatus.NOT_FOUND);
             return exchange.getResponse().setComplete();
         }
