@@ -1,6 +1,6 @@
 # Migration status
 
-The platform is a local candidate on `feat/platform-bom`. The current Java
+The platform is a local candidate. The current Java
 repository still owns the original recipes, SDKs and deployment assets.
 Do not reuse its URL or retire those copies until the final cutover checks
 have passed. Revert to the existing Java checkout for the previous workflow.
@@ -122,44 +122,78 @@ the Java property, but release rewriting remains unverified. These results
 apply to the CLI scenario with two selected modules. Rebuild both reports
 before repeating that comparison on the current candidate.
 
-## References to update before reusing the Java name
+## Preflight on 2026-12-16
 
-- In Rust's `.github/workflows/cli-api.yml`, update both the remote used to
-  resolve the reference SHA and the repository passed to checkout. Otherwise
-  a scheduled run can silently select the platform as the Java oracle.
-- Verify NanoLab's `assets/one-shot/contracts/provenance.json` against the
-  renamed Java repository and its historical commit before updating the URL.
-- The watchdog Dockerfile in Java and its SDK copy still name the original
-  Java repository in the OCI source label. Use the actual build source.
-- Resolve historical issue links including Java #288, #289 and #291 in
-  Rust verification records. Keep historical results intact.
+The local Rust CI change `1ec036d` resolves the Java repository by GitHub
+ID for both the pinned and scheduled checks. Both lookups worked against
+GitHub. The workflow itself still needs integration. This CI change is
+separate from the tested Rust source revision in the BOM.
 
-## Offline migration rehearsal
+The pinned SDK and function archives have the same license as Java, Rust
+and the platform. All 42 implementation paths in the Java checkout are in
+the original function inventory. The catalog and inventory suites passed.
+The dispatcher test source matches Java. The relocated Python examples
+preserve the original assertions. Their suites passed 36 tests with the
+pinned SDK. Recheck these comparisons at the final revisions before deleting
+any source copy.
 
-Run `python3 -m unittest discover -s tests -p test_migration.py` with
-PyYAML installed. The tests simulate GitHub IDs, commit lookups and a
-saved manifest. The two Linux core reports were additionally checked
-against the real local pins and platform fixture. They cannot establish
-remote availability.
+### Check the migration inputs
 
-Run this literal scan against the relevant Java consumers before reusing
-the repository name. It currently exits 1 with five references in four
-files. Review generated URLs and historical documents separately.
+Run with Python 3.12+ and PyYAML. Each command checks one prerequisite.
+The core check uses a clean platform clone containing the builds and live
+observations from `run_profiles.py`. It reads that clone's HEAD and requires
+the same BOM as this checkout. It rechecks both recipe hashes, artifact
+checksums, component revisions, module selection, HTTP, CLI and OpenAPI.
+The macOS ARM64 pair from `c079a1ada2a4bf8e036922f9a216bc9872a74013` passed.
+A local result does not establish that the components can be fetched.
 
 ```sh
-python3 scripts/check_migration.py \
+python3 -m unittest discover -s tests -p test_migration.py
+python3 scripts/check_migration.py core "$PLATFORM_BUILD_CLONE"
+python3 scripts/check_migration.py scan \
   "$RUST_REPO/.github/workflows/cli-api.yml" \
   "$JAVA_REPO/runtimes/watchdog/Dockerfile" \
   "$SDK_REPO/runtimes/watchdog/Dockerfile" \
   "$NANOLAB_REPO/packages/nanolab/src/nanolab/assets/one-shot/contracts/provenance.json"
+python3 scripts/check_migration.py sources
 ```
 
-Before cutover, record the numerical IDs from GitHub before renaming.
-Feed `check_sources` the saved IDs and fresh repository IDs and commit SHAs
-looked up at each final BOM URL. Use `check_core` with both clean reports
-and the actual platform commit. For each rollback image pass the previously
-recorded digest and exact raw registry manifest to `check_rollback`. A
-successful digest check still requires a pull and a restore rehearsal.
+The literal scan of these four files still fails on three references.
+Use the actual build source for both watchdog OCI labels. All five NanoLab
+files and recorded hashes match Java commit
+`b1aa7f65c7ed0a70c2b94f37092fe62b7e877934`. Check the commit again on the
+new host before changing provenance. Review generated URLs and historical
+links separately, including NanoLab references to Java #258, #259 and #262
+and Rust verification records for Java #288, #289 and #291.
+
+The source check requires GitHub CLI. Preserve the Java and Rust IDs in
+[repository-ids.json](repository-ids.json) across renames. Record the SDK
+and functions IDs independently when those repositories are created.
+A missing ID blocks the check. It requires the canonical name, numeric ID
+and exact commit at each of the four BOM locations. The two candidate
+control-plane commits are still local. The Gradle Plugin Portal currently
+lists 0.1.8. The snapshot in the BOM requires a local plugin build.
+
+### Previous Java image
+
+The original Java tag `v0.24.0` resolves to
+`2b8ba6b7a8f3212be7ea092fa55aa2da13ffab9d`. Its chart selects
+`ghcr.io/miciav/nanofaas/control-plane:v0.24.0`. The digest below was
+observed at rehearsal time. It is not a release-time attestation.
+
+```sh
+digest=sha256:0e1d4e1bbed608dbcc0cb7ad95d346272216c0fcc260b4cf05c7281d33eebbae
+image="ghcr.io/miciav/nanofaas/control-plane@$digest"
+docker buildx imagetools inspect --raw "$image" > index.json
+python3 scripts/check_migration.py rollback "$digest" index.json
+docker pull --platform linux/arm64 "$image"
+```
+
+The raw index hash matched. A disposable Linux ARM64 container started
+from that digest with a fresh catalog. Both Actuator probes returned
+`UP` and `GET /v1/functions` returned `[]`. The image had no source
+revision label. AMD64, persisted catalogs and a full deployment rollback
+remain unverified. Keep the existing deployment and release inputs available.
 
 ## Pending release checks
 
