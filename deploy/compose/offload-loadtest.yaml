@@ -20,9 +20,8 @@ services:
     image: nanofaas/offload-loadtest-control-plane:local
     user: "0:0"
     environment:
-      NANOFAAS_DEPLOYMENT_DEFAULT_BACKEND: container-local
-      NANOFAAS_CONTAINER_LOCAL_RUNTIME_ADAPTER: docker-java
-      NANOFAAS_CONTAINER_LOCAL_NETWORK_NAME: nanofaas-offload-loadtest
+      NANOFAAS_CONTAINERLOCAL_RUNTIMEADAPTER: docker-java
+      NANOFAAS_CONTAINERLOCAL_NETWORKNAME: nanofaas-offload-loadtest
       NANOFAAS_METRICS_PROFILE: advanced
       NANOFAAS_REGISTRY_PATH: /var/lib/nanofaas/functions.json
     ports:

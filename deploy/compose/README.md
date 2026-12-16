@@ -4,12 +4,19 @@ This deployment runs the nanoFaaS control plane and Prometheus on the named
 `nanofaas` Docker network. Function replicas join the same network and are
 reached through Docker DNS; their port `8080` is not published on the host.
 
-Assemble the Java local demo following the platform README. The default
-image is `nanofaas/local-demo/control-plane:local`. Check the image ID in
-`build/recipes/local-demo/distribution.json` before starting the deployment.
+Assemble `local-demo` (Java) or `local-demo-rust` (Rust) following the
+platform README. Check the image ID in the corresponding
+`build/recipes/<recipe>/distribution.json` before starting the deployment.
+Use a separate project and catalog when switching implementations. Stop
+the previous stack first because both stacks use the same network and ports.
 
 ```bash
+# Java
 docker compose -f deploy/compose/compose.yaml up -d
+
+# Rust
+NANOFAAS_CONTROL_PLANE_IMAGE=nanofaas/local-demo-rust/control-plane:local \
+  docker compose -p nanofaas-rust -f deploy/compose/compose.yaml up -d
 ```
 
 Set `NANOFAAS_CONTROL_PLANE_IMAGE` to select another compatible image with
@@ -19,6 +26,20 @@ provider, offload and sync-queue modules.
 
 The API is available on `http://localhost:8080`, management endpoints on
 `http://localhost:8081`, and Prometheus on `http://localhost:9090`.
+
+## Module settings
+
+The recipe selects the container provider. Both images use
+`NANOFAAS_CONTAINERLOCAL_RUNTIMEADAPTER=docker-java` on the named network.
+Set `NANOFAAS_CONTAINERLOCAL_CPUSET` to pin workers to specific cores.
+Compose also accepts the previous `NANOFAAS_CONTAINER_LOCAL_CPUSET` spelling.
+
+Leave optional variables unset unless the image includes the relevant
+module. Rust validates explicitly supplied options even when the value is
+empty or `false`. This applies to the three `NANOFAAS_P2P_SHARE*` switches,
+`NANOFAAS_SCHEDULER_STRATEGY` and the concurrency budget. If you previously
+set `NANOFAAS_CONCURRENCY_CONTROL_TOTAL_BUDGET`, rename it to
+`NANOFAAS_CONCURRENCYCONTROL_TOTALBUDGET` in your shell or Compose env file.
 
 ## Docker access
 

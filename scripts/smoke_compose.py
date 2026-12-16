@@ -70,9 +70,9 @@ print(result["output"])
 def smoke_config(role, images, probe):
     compose = yaml.safe_load((ROOT / "deploy/compose/compose.yaml").read_text())
     server = compose["services"]["control-plane"]
-    env = {"NANOFAAS_REGISTRY_PATH": "/tmp/functions.json"}
-    if role == "java":
-        env.update({k: v for k, v in server["environment"].items() if k != "NANOFAAS_REGISTRY_PATH"})
+    # Test the shared defaults without inheriting optional modules from the host.
+    env = {k: v for k, v in server["environment"].items() if v is not None}
+    env["NANOFAAS_REGISTRY_PATH"] = "/tmp/functions.json"
     config = {
         "networks": {"default": {"internal": True}},
         "services": {
@@ -82,8 +82,7 @@ def smoke_config(role, images, probe):
         },
     }
     if role == "rust":
-        env.update(NANOFAAS_CONTAINERLOCAL_RUNTIMEADAPTER="docker-java",
-                   DOCKER_HOST="unix:///fixture/engine.sock")
+        env["DOCKER_HOST"] = "unix:///fixture/engine.sock"
         config["volumes"] = {"fixture": {}}
         config["services"]["inventory"] = {
             "image": probe, "entrypoint": ["python3", "-c", INVENTORY],

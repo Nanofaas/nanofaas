@@ -163,6 +163,26 @@ def test_deploy():
     assert "sdk-java" in (ROOT / "integration/java/build.gradle").read_text()
 
 
+@pytest.mark.parametrize("role", ["java", "rust"])
+def test_smoke_uses_shared_compose_defaults(role):
+    from smoke_compose import smoke_config
+    compose = yaml.safe_load((ROOT / "deploy/compose/compose.yaml").read_text())
+    env = compose["services"]["control-plane"]["environment"]
+    defaults = {k: v for k, v in env.items() if v is not None}
+    assert defaults["NANOFAAS_CONTAINERLOCAL_RUNTIMEADAPTER"] == "docker-java"
+    assert defaults["NANOFAAS_CONTAINERLOCAL_NETWORKNAME"] == compose["networks"]["nanofaas"]["name"]
+    for key in ("NANOFAAS_P2P_SHAREFUNCTIONS", "NANOFAAS_P2P_SHAREIMAGES",
+                "NANOFAAS_P2P_SHARERESOURCES", "NANOFAAS_CONCURRENCYCONTROL_TOTALBUDGET",
+                "NANOFAAS_SCHEDULER_STRATEGY"):
+        assert env[key] is None
+    assert not any(key.startswith("NANOFAAS_DEPLOYMENT_DEFAULT") for key in env)
+    config = smoke_config(role, {role: "server", "java-lite": "worker"}, "checker")
+    expected = {**defaults, "NANOFAAS_REGISTRY_PATH": "/tmp/functions.json"}
+    if role == "rust":
+        expected["DOCKER_HOST"] = "unix:///fixture/engine.sock"
+    assert config["services"]["control-plane"]["environment"] == expected
+
+
 def test_compose_smoke():
     from smoke_compose import smoke_config
     config = smoke_config("java", {"java": "server", "java-lite": "worker"}, "checker")
