@@ -1,0 +1,12 @@
+schemaVersion: 3
+name: cli-contract-java
+controlPlane:
+  modules: [runtime-config, container-deployment-provider]
+  build: {mode: jvm}
+cli:
+  build: {mode: jvm}
+functions:
+  - name: word-stats
+    sdk: java
+    build: {mode: jvm}
+    container: {image: word-stats-java}

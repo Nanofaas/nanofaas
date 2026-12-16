@@ -1,0 +1,12 @@
+schemaVersion: 3
+name: cli-contract-rust
+controlPlane:
+  modules: [runtime-config, container-deployment-provider]
+  build: {mode: rust, profile: release}
+cli:
+  build: {mode: rust}
+functions:
+  - name: word-stats
+    sdk: java
+    build: {mode: jvm}
+    container: {image: word-stats-java}

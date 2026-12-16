@@ -42,3 +42,17 @@ def test_core_pair():
         assert recipe["controlPlane"]["modules"] == []
         assert recipe["controlPlane"]["build"]["mode"] == recipe["cli"]["build"]["mode"] == mode
         assert "functions" not in recipe and "services" not in recipe
+
+
+def test_cli_contract_recipes():
+    functions = []
+    for role, mode in (("java", "jvm"), ("rust", "rust")):
+        recipe = read(f"recipes/cli-contract-{role}.yaml")
+        assert recipe["schemaVersion"] == 3
+        assert recipe["controlPlane"]["modules"] == ["runtime-config", "container-deployment-provider"]
+        assert recipe["controlPlane"]["build"]["mode"] == recipe["cli"]["build"]["mode"] == mode
+        assert "container" not in recipe["controlPlane"]
+        worker, = recipe["functions"]
+        assert (worker["name"], worker["sdk"]) == ("word-stats", "java")
+        functions.append(worker)
+    assert functions[0] == functions[1]

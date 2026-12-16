@@ -53,7 +53,7 @@ the same two function implementations. All four cases in
 `uv run --no-project --with pytest --with pyyaml pytest -q tests/assembly.py`
 passed, including verification of all six local Docker image IDs.
 
-**Core compatibility is blocked.** With fresh catalogs, both servers
+**Core compatibility is blocked** ([Java #392](https://github.com/Nanofaas/nanofaas/issues/392)). With fresh catalogs, both servers
 returned HTTP 200 and `[]` for `GET /v1/functions` and both CLIs exited
 successfully for `fn list`. Java advertises `/v1/functions/{name}/replicas`
 in `/openapi.yaml` and Rust omits it. For `GET /v1/functions/missing/replicas`
@@ -81,6 +81,39 @@ runtime adapter even for this case. Its default CLI was absent from the
 image, so the isolated check supplied an Engine version and empty inventory
 fixture. Managed container startup and recovery still require a dedicated
 daemon. The deployment copies in Java remain in place.
+
+## Local CLI comparison
+
+The clean macOS ARM64 fixture `3fbbfd1148de8ea9e46f408141702052d3cb7ac9`
+used the candidate inputs above. Both recipes include runtime-config and
+container-deployment-provider. The reference is the Java CLI from the Java
+distribution. The local image ID is specific to this build, and cannot
+serve as a registry digest for rollback.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Java control plane JAR | `7df21441ac45b55fc66ec85ecac1a39ad63f7602d8faf770ef9b3d974b875228` |
+| Rust control plane | `6ca7ae1446fec543f949f5d293da0644fb6c930f58001f984bf7a545a5942592` |
+| Reference CLI ZIP | `d0bff83208bc5517fb6c7be7aed98474249e6ab5459abee869975f8dcc1811e0` |
+| Java word-stats image ID | `7f81392e672121d2c9f435a5e356fae7a7010a06ce8d5a04629737868ad607d4` |
+
+The Java server passed all 19 tasks in `cli-contract-container.yaml`,
+including scale, replacement and teardown. Rust initially rejected
+`NANOFAAS_ROOT` at startup. NanoLab now keeps that checkout path in
+the parent process. The Rust CLI passed a separate staging and version
+probe only.
+
+## References to update before reusing the Java name
+
+- In Rust's `.github/workflows/cli-api.yml`, update both the remote used to
+  resolve the reference SHA and the repository passed to checkout. Otherwise
+  a scheduled run can silently select the platform as the Java oracle.
+- Verify NanoLab's `assets/one-shot/contracts/provenance.json` against the
+  renamed Java repository and its historical commit before updating the URL.
+- The watchdog Dockerfile in Java and its SDK copy still name the original
+  Java repository in the OCI source label. Use the actual build source.
+- Resolve historical issue links including Java #288, #289 and #291 in
+  Rust verification records. Keep historical results intact.
 
 ## Pending release checks
 

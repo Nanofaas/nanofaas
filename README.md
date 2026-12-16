@@ -78,3 +78,25 @@ done
 The separate Linux managed-provider check in `scripts/test-mixed-distribution.py`
 requires a dedicated Docker daemon. The regular [Compose deployment](deploy/compose/README.md)
 mounts a host socket and is intended for trusted hosts only.
+
+## NanoLab CLI profiles
+
+Assemble both profiles from the same commit, in the same Docker builder
+and on the execution host. For these local checks only, suppress BuildKit's
+per-build default attestations. Docker Desktop can otherwise give identical
+single-platform manifests different index IDs. Keep release attestations
+enabled. If the function image IDs still differ, investigate before running
+a comparison.
+
+```sh
+for role in java rust
+do
+  BUILDX_NO_DEFAULT_ATTESTATIONS=1 ./gradlew -PnanofaasPluginDir="$PLUGIN" \
+    assembleRecipe -Precipe="recipes/cli-contract-$role.yaml" || exit 1
+done
+```
+
+Use the two reports with NanoLab's `cli-contract-container.yaml`. The
+server and CLI are local artifacts, and the function is a Docker image.
+The first comparison uses the Java report as the explicit CLI reference
+on Rust. These scenarios remain manual and outside platform CI.
