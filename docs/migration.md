@@ -1,5 +1,8 @@
 # Migration status
 
+Follow the [cutover runbook](cutover.md) for promotion order, checkout
+migration, the Java and Rust dependency trials and rollback evidence.
+
 The platform is a local candidate. The current Java
 repository still owns the original recipes, SDKs and deployment assets.
 Do not reuse its URL or retire those copies until the final cutover checks
@@ -180,14 +183,18 @@ python3 -m unittest discover -s tests -p test_migration.py
 python3 scripts/check_migration.py core "$PLATFORM_BUILD_CLONE"
 python3 scripts/check_migration.py scan \
   "$RUST_REPO/.github/workflows/cli-api.yml" \
+  "$RUST_REPO"/tools/java-oracles/*/run.sh \
   "$JAVA_REPO/runtimes/watchdog/Dockerfile" \
   "$SDK_REPO/runtimes/watchdog/Dockerfile" \
   "$NANOLAB_REPO/packages/nanolab/src/nanolab/assets/one-shot/contracts/provenance.json"
 python3 scripts/check_migration.py sources
 ```
 
-The literal scan of these four files still fails on three references.
-Use the actual build source for both watchdog OCI labels. All five NanoLab
+The expanded scan found 23 lines in 18 files on 2026-12-16. Twenty
+references in 15 Rust scripts assume the Java checkout lives at
+`../nanofaas`. The two watchdog OCI labels and the NanoLab provenance
+record still use the old GitHub name. Use the actual build source for
+each label. All five NanoLab
 files and recorded hashes match Java commit
 `b1aa7f65c7ed0a70c2b94f37092fe62b7e877934`. Check the commit again on the
 new host before changing provenance. Review generated URLs and historical
@@ -207,7 +214,7 @@ lists 0.1.8. The snapshot in the BOM requires a local plugin build.
 The original Java tag `v0.24.0` resolves to
 `2b8ba6b7a8f3212be7ea092fa55aa2da13ffab9d`. Its chart selects
 `ghcr.io/miciav/nanofaas/control-plane:v0.24.0`. The digest below was
-observed at rehearsal time. It is not a release-time attestation.
+observed at rehearsal time. Verify it against release records before any operational use.
 
 ```sh
 digest=sha256:0e1d4e1bbed608dbcc0cb7ad95d346272216c0fcc260b4cf05c7281d33eebbae
@@ -217,11 +224,11 @@ python3 scripts/check_migration.py rollback "$digest" index.json
 docker pull --platform linux/arm64 "$image"
 ```
 
-The raw index hash matched. A disposable Linux ARM64 container started
-from that digest with a fresh catalog. Both Actuator probes returned
-`UP` and `GET /v1/functions` returned `[]`. The image had no source
-revision label. AMD64, persisted catalogs and a full deployment rollback
-remain unverified. Keep the existing deployment and release inputs available.
+The raw index hash matched. Both Linux child digests passed the
+[synthetic catalog restore](cutover.md#rollback-rehearsal) with the Java
+and Rust candidates. The original image lacked a source revision label.
+Keep previous release inputs available until the full deployment and
+backup restore have been demonstrated in the target environment.
 
 ## Pending release checks
 

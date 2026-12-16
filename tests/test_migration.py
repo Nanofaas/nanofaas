@@ -68,6 +68,19 @@ class MigrationTest(unittest.TestCase):
         with patch.dict(java, id=999), self.assertRaisesRegex(ValueError, "java"):
             check_sources(PINS, self.ids)
 
+    def test_relative_java_checkout(self):
+        commands = [
+            'git -C ../nanofaas archive "$base" src',
+            'git -C "$root/../nanofaas" show "$base:$file"',
+            'python probe.py --sdk-root ../../nanofaas/sdks/python',
+            r'git -C ..\nanofaas rev-parse HEAD',
+            'git -C ../nanofaas-control-plane-java show HEAD',
+            'git -C ../nanofaas-sdks status',
+            'git -C "$JAVA_REPO" show HEAD',
+            'git -C ../nanofaas-rust status',
+        ]
+        self.assertEqual(legacy_java_pins("\n".join(commands)), [1, 2, 3, 4])
+
     def test_remote_lookups(self):
         with self.assertRaisesRegex(ValueError, "inventory"):
             check_sources(PINS, dict(self.ids, sdks=None))

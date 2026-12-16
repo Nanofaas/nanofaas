@@ -24,7 +24,8 @@ REPOSITORIES = {
 
 def legacy_java_pins(text):
     """Report literal legacy coordinates in consumer files selected for review."""
-    pattern = re.compile(r"(?<![\w.-])nanofaas/nanofaas(?:\.git)?(?![\w.-])", re.I)
+    # Both the GitHub slug and a sibling checkout can refer to the platform after cutover.
+    pattern = re.compile(r"(?<![\w.-])(?:nanofaas/|\.\.[\\/])nanofaas(?:\.git)?(?![\w.-])", re.I)
     return [n for n, line in enumerate(text.splitlines(), 1) if pattern.search(line)]
 
 
