@@ -110,6 +110,8 @@ jobs:
           docker compose -f deploy/compose/compose.yaml config --quiet
           uv run --no-project --with pytest --with pyyaml pytest -q tests scripts/tests
           uv run --no-project --with pyyaml python scripts/run_dispatcher.py ../java ../sdks --plugin ../plugin
+      - name: Check Rust dispatch to the pinned Python SDK
+        run: uv run --no-project --with pyyaml python scripts/run_rust_sdk.py ../rust ../sdks "$RUST_CORE_DIR"
       - name: Assemble every declared pair and both local demos
         run: |
           uv run --no-project --with pyyaml python - <<'PY'

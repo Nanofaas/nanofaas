@@ -12,10 +12,10 @@ have passed. Revert to the existing Java checkout for the previous workflow.
 
 | Role | Repository after migration | Revision | Version |
 | --- | --- | --- | --- |
-| Java | nanofaas-control-plane-java | 52429dd6c30450d55c827bf27a8159b853d54be8 | 0.24.0 |
-| Rust | nanofaas-control-plane-rust | 749a27e8bea80f0c02395eca61e69448111aa1aa | 0.1.0 |
+| Java | nanofaas-control-plane-java | ea6f1adffa370fbaa16dbc61cd0446105a620fd0 | 0.24.0 |
+| Rust | nanofaas-control-plane-rust | dfff07c54236ca1d8695b180ea23f29b4a1f1d0b | 0.1.0 |
 | SDKs | nanofaas-sdks | 392fd9213c0556d3888fd80d18b9914336bc5f67 | 0.24.0 |
-| Functions | nanofaas-functions | 535a714b40f3e3bc81e90a02808f713c8662b7a6 | 0.1.0 |
+| Functions | nanofaas-functions | 9e481ad3233335737e21a231b9dcb3c977db660a | 0.1.0 |
 | Gradle plugin | nanofaas-gradle-plugin | 3d288f2d534bdc92af20c66af4cff861da6b1ea4 | 0.1.9-SNAPSHOT |
 
 The wrapper, license and seven legacy Java recipes come from the Java
@@ -190,12 +190,10 @@ python3 scripts/check_migration.py scan \
 python3 scripts/check_migration.py sources
 ```
 
-The expanded scan found 23 lines in 18 files on 2026-12-16. Twenty
-references in 15 Rust scripts assume the Java checkout lives at
-`../nanofaas`. The two watchdog OCI labels and the NanoLab provenance
-record still use the old GitHub name. Use the actual build source for
-each label. All five NanoLab
-files and recorded hashes match Java commit
+The initial scan found 23 references. The 20 references in 15 Rust scripts
+have been removed. The remaining three are the two watchdog OCI labels
+and the NanoLab provenance record. Use the actual build source for each
+label. All five NanoLab files and recorded hashes match Java commit
 `b1aa7f65c7ed0a70c2b94f37092fe62b7e877934`. Check the commit again on the
 new host before changing provenance. Review generated URLs and historical
 links separately, including NanoLab references to Java #258, #259 and #262

@@ -37,13 +37,16 @@ plugin or NanoLab SHAs on the existing repositories during this check.
    the portal from a clean cache before removing any local override.
    Keep multi-platform publishing disabled while [plugin #9](https://github.com/Nanofaas/nanofaas-gradle-plugin/issues/9) is open.
 3. **Prove plugin consumption.** Update Java's `nanofaasGradlePluginVersion`
-   (currently 0.1.8), the platform's `nanofaasPluginVersion` and
-   `bom.yaml` together. Rust and functions still apply the plugin conditionally.
-   Both exposed `validateRecipe` with `-PnanofaasPluginDir` and lacked it
-   without that checkout. Add a released marker path before dropping the
-   CI checkout or the platform's delegation flags. Verify each from a fresh
-   checkout with `./gradlew help --task validateRecipe` and the real recipes.
-   The SDK role intentionally owns its lifecycle without distribution tasks.
+   (currently 0.1.8), `nanofaasPluginVersion` in Rust, functions and
+   platform, and the platform BOM together. Rust and functions now resolve
+   release versions by marker. A local plugin checkout takes precedence.
+   Their snapshot defaults keep native tasks available without the plugin.
+   The SDK role owns its lifecycle without distribution tasks.
+   In a local trial, a temporary Maven repository served the candidate
+   as 0.1.9. All 14 platform recipes passed `validateRecipe` with that
+   version in the trial BOM and delegated builds. The trial used Git
+   mirrors for the unpublished components. Repeat against the public marker
+   and canonical URLs before removing the CI plugin checkout.
 4. **Promote the catalogs in dependency order.** After approval, create
    the SDK, functions and temporary platform repositories. Run SDK CI,
    including scaffolding, before tagging. For version X, `vX` and
@@ -80,25 +83,21 @@ plugin or NanoLab SHAs on the existing repositories during this check.
 
 ### Host-specific checks
 
-The local Java experiment used a disposable client and an explicit
-`--include-build` of the SDK checkout. The client consumed
-`io.github.nanofaas:invocation-api:0.24.0` from common and
-`io.github.nanofaas:logging-runtime:0.24.0` from the app. All 34 common
-tests passed. The boot JAR contained both exact SDK JARs, with no handler
-or Java function SDK. The CLI contained the same invocation JAR and
-reported 0.24.0. The pinned Java tree still uses local projects.
-Require explicit, revision-verified resolution in standalone and delegated
-builds before deleting those projects.
+The platform dispatcher passes the SDK path and full revision to Java
+through `nanofaasProtocolSdkDir` and `nanofaasProtocolSdkRevision`.
+Java rejects missing, mismatched and dirty inputs before including the SDK
+build. Common consumes `io.github.nanofaas:invocation-api` and the app
+consumes `io.github.nanofaas:logging-runtime`. The dispatcher uses
+`nanofaasGradlePluginDir`, the property understood by Java. Standalone
+Java still uses the bundled projects when neither SDK property is supplied.
+Migrate the remaining builds before deleting those projects.
 
-The Rust process test accepts an explicit SDK root. Move orchestration to
-the platform and pass the pinned SDK checkout and server binary. Run this
-from the Rust root after a locked SDK install.
+The platform CI reuses the Rust core from the Helm checks. It verifies
+the source commit, module selection and binary checksum before the warm
+probe. Run from the platform root with the pinned Rust and SDK checkouts.
 
 ```sh
-uv sync --project "$SDK_REPO/sdks/python" --locked
-python3 scripts/check_sdk_python_local.py --server-binary "$RUST_SERVER" \
-  --sdk-root "$SDK_REPO/sdks/python" \
-  --python "$SDK_REPO/sdks/python/.venv/bin/python" --retries --idempotency
+uv run --no-project --with pyyaml python scripts/run_rust_sdk.py "$RUST_REPO" "$SDK_REPO" "$RUST_CORE_DIR"
 ```
 
 All four warm configurations passed with zero callback posts, including
@@ -106,13 +105,11 @@ keyed replays without redispatch. The legacy `--callbacks` check failed as
 expected with this SDK. Warm handlers complete over HTTP. Keep the one-shot
 watchdog callback checks separate.
 
-The Rust Java reference scripts use baseline
-`8a681ff4a83badd28f8350f68f227737e8cb5ce8`. A platform checkout at
-`../nanofaas` reproduced the failure of the epoch-timing probe. Replace
-the sibling assumption with an explicit Java path and verify the baseline
-exists there. Trial copies of the epoch-timing, flow-units, late-ping and
-auction scripts reproduced seven reference outputs. The original 15
-scripts and their reproduction instructions still need migration.
+The 15 Rust reference scripts that assumed a sibling Java checkout now
+require `JAVA_REPO`. Use a clone containing baseline
+`8a681ff4a83badd28f8350f68f227737e8cb5ce8`. All 15 reject an unset path.
+The epoch-timing, flow-units, late-ping and auction probes reproduced seven
+reference outputs using the explicit checkout.
 
 ### Consumer instructions after the renames
 
@@ -152,9 +149,9 @@ starting the old image, both probes were UP and the entire function response
 matched the original. This passed for each server with both Linux image
 variants on Docker Desktop. AMD64 ran on an ARM64 host.
 
-The native host builds came from platform revision `174b85f`. The two
+The host builds used in that rehearsal came from platform revision `174b85f`. The two
 control-plane revisions, core recipe hashes and artifact checksums were
-verified against the current candidate before running them. This exercise
+verified against the BOM at `52e53e8` before running them. This exercise
 does not certify a new full BOM, recovery of post-backup writes, managed
 functions, LOCAL entries, or a live Kubernetes upgrade.
 

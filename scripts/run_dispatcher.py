@@ -5,15 +5,10 @@ import subprocess
 
 import yaml
 
+from pinned_sources import verify_checkout, verify_sdk_version
+
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-def verify_checkout(path, pin):
-    def git(*args):
-        return subprocess.check_output(["git", "-C", path, *args], text=True).strip()
-    if git("rev-parse", "HEAD") != pin["rev"] or git("status", "--porcelain"):
-        raise ValueError(f"{path} must be a clean checkout of {pin['rev']}")
 
 
 def main():
@@ -26,15 +21,17 @@ def main():
     java, sdks = args.java.resolve(), args.sdks.resolve()
     verify_checkout(java, sources["java"])
     verify_checkout(sdks, sources["sdks"])
+    verify_sdk_version(sdks, sources["sdks"])
     command = [
         "./gradlew", "--max-workers=2", "-I", ROOT / "integration/dispatcher.init.gradle",
-        f"-Dplatform.java={java}", f"-Dplatform.sdk={sdks}",
+        f"-Dplatform.java={java}", f"-PnanofaasProtocolSdkDir={sdks}",
+        f"-PnanofaasProtocolSdkRevision={sources['sdks']['rev']}",
         f"-Dplatform.contract={ROOT / 'integration/java'}",
         f"-PplatformSdkVersion={sources['sdks']['version']}",
         ":dispatcher-contract:test", "--tests", "*DispatcherContractTest",
     ]
     if args.plugin:
-        command.append(f"-PnanofaasPluginDir={args.plugin.resolve()}")
+        command.append(f"-PnanofaasGradlePluginDir={args.plugin.resolve()}")
     subprocess.run(command, cwd=java, check=True)
     verify_checkout(java, sources["java"])
     verify_checkout(sdks, sources["sdks"])

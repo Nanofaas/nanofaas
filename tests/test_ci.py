@@ -21,7 +21,7 @@ class PlatformWorkflowTest(unittest.TestCase):
 
     def test_verification(self):
         workflow = WORKFLOW.read_text()
-        for case in ["run_dispatcher.py", "run_profiles.py --previous-bom", "github.event.pull_request.base.sha",
+        for case in ["run_dispatcher.py", "run_rust_sdk.py ../rust ../sdks", "run_profiles.py --previous-bom", "github.event.pull_request.base.sha",
                      "tests/assembly.py", "smoke_compose.py", "test-mixed-distribution.py", "helm lint"]:
             self.assertIn(case, workflow)
         self.assertNotIn("--rust-root", workflow)

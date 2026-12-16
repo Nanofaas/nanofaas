@@ -39,11 +39,17 @@ Run the platform tests from the repository root with Helm on PATH. The
 [chart instructions](deploy/helm/nanofaas/README.md) describe the two
 additional Rust binaries for the four live configuration checks. Set
 `NANOFAAS_REQUIRE_RUST_HELM_ARTIFACTS=1` to fail when these are absent.
-Use clean Java and SDK clones at their BOM revisions for the dispatcher.
+Use clean Java, Rust and SDK checkouts at their BOM revisions. The Java
+dispatcher test uses the SDK checkout for the server protocol libraries.
+The Rust test uses the verified core artifact from the Helm checks and a
+temporary Python environment. Both check source revisions before and after
+execution. Set `RUST_CORE_DIR` to the artifact directory containing
+`artifact-manifest.json` and `nanofaas-control-plane`.
 
 ```sh
 uv run --no-project --with pytest --with pyyaml pytest -q tests scripts/tests
 uv run --no-project --with pyyaml python scripts/run_dispatcher.py "$JAVA_REPO" "$SDK_REPO" --plugin "$PLUGIN"
+uv run --no-project --with pyyaml python scripts/run_rust_sdk.py "$RUST_REPO" "$SDK_REPO" "$RUST_CORE_DIR"
 helm lint deploy/helm/nanofaas
 helm template demo deploy/helm/nanofaas >/dev/null
 docker compose -f deploy/compose/compose.yaml config --quiet

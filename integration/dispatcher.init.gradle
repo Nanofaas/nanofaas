@@ -5,6 +5,5 @@ settingsEvaluated { settings ->
             settings.include(':dispatcher-contract')
         }
         settings.project(':dispatcher-contract').projectDir = new File(System.getProperty('platform.contract'))
-        settings.includeBuild(System.getProperty('platform.sdk'))
     }
 }
