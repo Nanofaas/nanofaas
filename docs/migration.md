@@ -12,7 +12,7 @@ have passed. Revert to the existing Java checkout for the previous workflow.
 | Java | nanofaas-control-plane-java | 52429dd6c30450d55c827bf27a8159b853d54be8 | 0.24.0 |
 | Rust | nanofaas-control-plane-rust | 749a27e8bea80f0c02395eca61e69448111aa1aa | 0.1.0 |
 | SDKs | nanofaas-sdks | 392fd9213c0556d3888fd80d18b9914336bc5f67 | 0.24.0 |
-| Functions | nanofaas-functions | c0858e1797eade778e74d69c32bc27dfc4eb8812 | 0.1.0 |
+| Functions | nanofaas-functions | 535a714b40f3e3bc81e90a02808f713c8662b7a6 | 0.1.0 |
 | Gradle plugin | nanofaas-gradle-plugin | 3d288f2d534bdc92af20c66af4cff861da6b1ea4 | 0.1.9-SNAPSHOT |
 
 The wrapper, license and seven legacy Java recipes come from the Java
