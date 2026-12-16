@@ -4,11 +4,11 @@ pluginVersion: 0.1.9-SNAPSHOT
 sources:
   java:
     git: https://github.com/Nanofaas/nanofaas-control-plane-java
-    rev: '62bc519cb17d01dea25553ff1f3799a1ad52f684'
+    rev: '52429dd6c30450d55c827bf27a8159b853d54be8'
     version: 0.24.0
   rust:
     git: https://github.com/Nanofaas/nanofaas-control-plane-rust
-    rev: '14d5bce244a850f88646c9a89f1e1d466a951c0d'
+    rev: '749a27e8bea80f0c02395eca61e69448111aa1aa'
     version: 0.1.0
   functions:
     git: https://github.com/Nanofaas/nanofaas-functions
@@ -20,4 +20,5 @@ sources:
     version: 0.24.0
 profiles:
   core: {java: recipes/core-java.yaml, rust: recipes/core-rust.yaml}
+  forecasting-p2p: {java: recipes/forecasting-p2p-java.yaml, rust: recipes/forecasting-p2p-rust.yaml}
 images: {}

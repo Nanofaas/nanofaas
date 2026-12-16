@@ -14,7 +14,7 @@ four temporary Git mirrors as described in the migration notes.
 
 ```sh
 ./gradlew -PnanofaasPluginDir="$PLUGIN" check
-for name in core-java core-rust local-demo local-demo-rust
+for name in core-java core-rust forecasting-p2p-java forecasting-p2p-rust local-demo local-demo-rust
 do
   ./gradlew -PnanofaasPluginDir="$PLUGIN" assembleRecipe -Precipe="recipes/$name.yaml" || exit 1
 done
@@ -22,13 +22,14 @@ uv run --no-project --with pytest --with pyyaml pytest -q tests/assembly.py
 ```
 
 The two core recipes build the server and its CLI without optional modules.
+The forecasting-p2p pair selects only forecasting and P2P discovery.
 The legacy demo recipes build a server with the asynchronous queue and local
 container provider plus Java Lite and Python implementations of word-stats.
 Use a dedicated Docker environment with the demo tags available. Assembly
 writes `build/recipes/<name>/distribution.json` and does not publish images.
 
 The checks in `tests/assembly.py` require a clean platform checkout and the
-four reports from the same commit, with the local images still available.
+core and demo reports from the same commit, with the local images still available.
 They verify artifact bytes, component identities and image IDs. API and
 behavioral compatibility require separate checks.
 
@@ -58,6 +59,7 @@ uv run --no-project --with pyyaml python scripts/run_profiles.py --previous-bom 
 ```
 
 The runner verifies artifact hashes, runs each declared server and CLI,
+checks the selected admin APIs with their switches off and on,
 and writes fresh reports under `build/profiles`. A nonzero exit blocks
 promotion. See [current findings](docs/migration.md).
 

@@ -1,0 +1,7 @@
+schemaVersion: 3
+name: forecasting-p2p-java
+controlPlane:
+  modules: [forecasting, p2p-discovery]
+  build: {mode: jvm}
+cli:
+  build: {mode: jvm}

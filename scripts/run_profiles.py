@@ -1,5 +1,6 @@
 """Run the BOM matrix on Linux in a disposable environment with isolated loopback."""
 import argparse
+from contextlib import contextmanager
 from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
@@ -14,7 +15,8 @@ from urllib.request import build_opener, ProxyHandler, Request
 
 import yaml
 
-from compare_profile import compare_profile, verify_matrix
+from admin_contract import MODULES, check_document, probe_admin
+from compare_profile import compare_profile, contract, verify_matrix
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,14 +37,20 @@ class Echo(BaseHTTPRequestHandler):
 
 
 def request(path, data=None, method=None):
+    return send_json("/v1/functions" + path, data, method)
+
+
+def send_json(path, data=None, method=None, headers=None):
     raw = json.dumps(data).encode() if data is not None else None
-    req = Request(API + "/v1/functions" + path, data=raw, method=method, headers={"Content-Type": "application/json"})
+    req = Request(API + path, data=raw, method=method,
+                  headers={"Content-Type": "application/json", **(headers or {})})
     try:
         response = CLIENT.open(req, timeout=8)
     except HTTPError as e:
         response = e
     with response:
-        return response.status, json.load(response), response.headers.get(MARKER)
+        body = response.read()
+        return response.status, json.loads(body) if body else None, response.headers.get(MARKER)
 
 
 def probe(cli, worker):
@@ -103,6 +111,44 @@ def verify_distribution(root, recipe, role, pin, revision):
     return output, report["modules"], cli["artifact"]
 
 
+@contextmanager
+def running(command, plane, work, role, modules, enabled):
+    # A fresh catalog for every launch, including the second run of a selected pair.
+    mode = "enabled" if enabled else "disabled"
+    env = dict(os.environ, NANOFAAS_REGISTRY_PATH=f"{work}/{mode}.json")
+    flags = []
+    switch = str(enabled).lower()
+    if "forecasting" in modules:
+        flags += [f"--nanofaas.forecasting.enabled={switch}", "--nanofaas.forecasting.node-id=edge",
+                  "--nanofaas.forecasting.window=10s", "--nanofaas.forecasting.max-age=1m",
+                  "--nanofaas.forecasting.provider=oracle"]
+    if "p2p-discovery" in modules:
+        flags += [f"--nanofaas.p2p.enabled={switch}", f"--nanofaas.p2p.admin.enabled={switch}",
+                  "--nanofaas.p2p.node-id=edge", "--nanofaas.p2p.external-host=127.0.0.1",
+                  f"--nanofaas.p2p.state-file={work}/p2p.yaml"]
+    with subprocess.Popen([*command, *flags], cwd=plane, env=env) as server:
+        try:
+            for _ in range(120):
+                if server.poll() is not None:
+                    raise RuntimeError(f"{role}: server stopped")
+                try:
+                    with CLIENT.open(API + "/openapi.yaml", timeout=3) as response:
+                        schema = yaml.safe_load(response)
+                    break
+                except OSError:
+                    time.sleep(.5)
+            else:
+                raise TimeoutError(f"{role}: no OpenAPI response")
+            check_document(schema, modules)
+            yield schema
+        finally:
+            server.terminate()
+            try:
+                server.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                server.kill()
+
+
 def capture_profile(root, recipe, role, pin, revision):
     output, modules, artifact = verify_distribution(root, recipe, role, pin, revision)
     plane = output / "control-plane"
@@ -117,31 +163,22 @@ def capture_profile(root, recipe, role, pin, revision):
         else:
             cli = output / "cli/nanofaas"
             command = [plane / "nanofaas-control-plane"]
-        env = dict(os.environ, NANOFAAS_REGISTRY_PATH=f"{work}/catalog.json")
-        with subprocess.Popen(command, cwd=plane, env=env) as server:
+        if sorted(modules) != sorted(yaml.safe_load(recipe.read_text())["controlPlane"]["modules"]):
+            raise ValueError(f"{recipe}: unexpected module selection")
+        with running(command, plane, work, role, modules, False) as schema:
             threading.Thread(target=worker.serve_forever, daemon=True).start()
             try:
-                for _ in range(120):
-                    if server.poll() is not None:
-                        raise RuntimeError(f"{role}: server stopped")
-                    try:
-                        with CLIENT.open(API + "/openapi.yaml", timeout=3) as response:
-                            schema = yaml.safe_load(response)
-                        break
-                    except OSError:
-                        time.sleep(.5)
-                else:
-                    raise TimeoutError(f"{role}: no OpenAPI response")
                 http, result = probe(cli, worker)
-                return dict(role=role, revision=revision, modules=modules, openapi=schema,
-                            http=http, cli=result)
+                http["adminDisabled"] = probe_admin(send_json, modules, False)
             finally:
-                server.terminate()
                 worker.shutdown()
-                try:
-                    server.wait(timeout=15)
-                except subprocess.TimeoutExpired:
-                    server.kill()
+        if MODULES.intersection(modules):
+            with running(command, plane, work, role, modules, True) as active:
+                if contract(active) != contract(schema):
+                    raise ValueError(f"{role}: runtime switches changed the compiled OpenAPI")
+                http["adminEnabled"] = probe_admin(send_json, modules, True)
+        return dict(role=role, revision=revision, modules=modules, openapi=schema,
+                    http=http, cli=result)
 
 
 def main():

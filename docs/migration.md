@@ -9,16 +9,15 @@ have passed. Revert to the existing Java checkout for the previous workflow.
 
 | Role | Repository after migration | Revision | Version |
 | --- | --- | --- | --- |
-| Java | nanofaas-control-plane-java | 62bc519cb17d01dea25553ff1f3799a1ad52f684 | 0.24.0 |
-| Rust | nanofaas-control-plane-rust | 14d5bce244a850f88646c9a89f1e1d466a951c0d | 0.1.0 |
+| Java | nanofaas-control-plane-java | 52429dd6c30450d55c827bf27a8159b853d54be8 | 0.24.0 |
+| Rust | nanofaas-control-plane-rust | 749a27e8bea80f0c02395eca61e69448111aa1aa | 0.1.0 |
 | SDKs | nanofaas-sdks | 92014ed759f3953f5cc5a42eedcecd5fb6328338 | 0.24.0 |
 | Functions | nanofaas-functions | 0e12d0288e9d523414e040c476ba9f63d60b3a53 | 0.1.0 |
 | Gradle plugin | nanofaas-gradle-plugin | 3d288f2d534bdc92af20c66af4cff861da6b1ea4 | 0.1.9-SNAPSHOT |
 
 The wrapper, license and seven legacy Java recipes come from the Java
 repository. The v2 Rust demo comes from `recipes/gradle/local-demo-rust.yaml`
-in the Rust repository. The core recipes are new. The BOM initially declares
-only the core compatibility pair. A listed profile is a verification
+in the Rust repository. The core recipes are new. The BOM declares core and forecasting-p2p pairs. A listed profile is a verification
 requirement, not a claim that the pair has passed.
 
 ## Local validation
@@ -59,6 +58,22 @@ The matrix checks these requirements independently for each server before
 comparing their reports. It still compares the entire normalized core
 document and requires every previously selected profile.
 
+## Forecasting and P2P contract for issue [#389](https://github.com/Nanofaas/nanofaas/issues/389)
+
+The core pair excludes both modules. The forecasting-p2p pair includes
+them and starts each server twice with fresh local state. With the switches
+off, the routes remain documented. Forecast GET and PUT return 404. The
+disabled P2P admin gate returns an empty 404. A build without the module
+uses the ordinary unknown-route response.
+
+With the switches on, upload a trace with a revision and generation above
+the signed 32-bit range and read back its summary. The wire format uses
+signed 64-bit integers for both identifiers, an integer schema version
+and a string rate unit. Verify that a mixed PATCH with an unknown key
+returns 400 and preserves the entire P2P configuration before applying a
+valid change. The OpenAPI document must remain structurally identical
+across the two launches and between implementations.
+
 ## Initial Linux results on 2026-12-16
 
 The original pair used Java `69b42e4cd7da3886af261f5e420a807d3792c2d3`
@@ -76,7 +91,7 @@ passed, including verification of all six local Docker image IDs.
 
 The initial matrix failed on 37 OpenAPI positions, a replica error mismatch
 and a PATCH above the documented maximum. The core profile was retained.
-The seven #389 fixture differences are tested separately.
+The seven #389 differences also have an offline regression fixture.
 
 The two real servers returned the marked 202 response with output `hello`
 and both CLI lists included the same registered function. The Java dispatcher
@@ -197,8 +212,7 @@ remain unverified. Keep the existing deployment and release inputs available.
 
 ## Pending release checks
 
-- Verify composed OpenAPI documents, HTTP and CLI behavior for every paired
-  profile. Keep the forecasting and P2P differences in Java issue #389 visible.
+- Repeat the full profile matrix with reachable upstream commits on Linux.
 - Resolve Java issue #391 before releasing SDK templates. Update native pins
   together when changing SDK revision. Track extended function cases in #390.
 - Check integration, deployment, component CI and migration of NanoLab #118.

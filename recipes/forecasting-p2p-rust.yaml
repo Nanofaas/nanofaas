@@ -1,0 +1,7 @@
+schemaVersion: 3
+name: forecasting-p2p-rust
+controlPlane:
+  modules: [forecasting, p2p-discovery]
+  build: {mode: rust, profile: release}
+cli:
+  build: {mode: rust}
