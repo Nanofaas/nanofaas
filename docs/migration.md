@@ -97,11 +97,22 @@ serve as a registry digest for rollback.
 | Reference CLI ZIP | `d0bff83208bc5517fb6c7be7aed98474249e6ab5459abee869975f8dcc1811e0` |
 | Java word-stats image ID | `7f81392e672121d2c9f435a5e356fae7a7010a06ce8d5a04629737868ad607d4` |
 
-The Java server passed all 19 tasks in `cli-contract-container.yaml`,
-including scale, replacement and teardown. Rust initially rejected
-`NANOFAAS_ROOT` at startup. NanoLab now keeps that checkout path in
-the parent process. The Rust CLI passed a separate staging and version
-probe only.
+Both servers passed all 19 tasks in `cli-contract-container.yaml` on
+Docker Desktop with the same CLI and function image, including invocation,
+scaling, replacement and teardown. The ordered task IDs matched. The Java
+run used the original contract assertion. The first Rust attempt exposed
+a leaked `NANOFAAS_ROOT` and the second exposed a YAML-only substring check.
+NanoLab now keeps the checkout variable in the parent and checks OpenAPI 3
+and the exact functions path in parsed YAML or JSON. The third Rust run
+passed. The packaged Java OpenAPI document also passed the new assertion
+offline. The Rust CLI passed a separate staging and version probe only.
+
+The isolated NanoLab changes are in `0ce7a3eb` and `9cf4bae5` on
+`feat/verified-distribution`, based on `85b21b56`. The targeted suite passed
+489 tests with 3 mode-specific skips. The Gradle version reader understands
+the Java property, but release rewriting remains unverified. These results
+apply to the CLI scenario with two selected modules. Core parity remains
+blocked by #392.
 
 ## References to update before reusing the Java name
 
@@ -114,6 +125,33 @@ probe only.
   Java repository in the OCI source label. Use the actual build source.
 - Resolve historical issue links including Java #288, #289 and #291 in
   Rust verification records. Keep historical results intact.
+
+## Offline migration rehearsal
+
+Run `python3 -m unittest discover -s tests -p test_migration.py` with
+PyYAML installed. The tests simulate GitHub IDs, commit lookups and a
+saved manifest. The two Linux core reports were additionally checked
+against the real local pins and platform fixture. They cannot establish
+remote availability.
+
+Run this literal scan against the relevant Java consumers before reusing
+the repository name. It currently exits 1 with five references in four
+files. Review generated URLs and historical documents separately.
+
+```sh
+python3 scripts/check_migration.py \
+  "$RUST_REPO/.github/workflows/cli-api.yml" \
+  "$JAVA_REPO/runtimes/watchdog/Dockerfile" \
+  "$SDK_REPO/runtimes/watchdog/Dockerfile" \
+  "$NANOLAB_REPO/packages/nanolab/src/nanolab/assets/one-shot/contracts/provenance.json"
+```
+
+Before cutover, record the numerical IDs from GitHub before renaming.
+Feed `check_sources` the saved IDs and fresh repository IDs and commit SHAs
+looked up at each final BOM URL. Use `check_core` with both clean reports
+and the actual platform commit. For each rollback image pass the previously
+recorded digest and exact raw registry manifest to `check_rollback`. A
+successful digest check still requires a pull and a restore rehearsal.
 
 ## Pending release checks
 
