@@ -12,7 +12,7 @@ sources:
     version: 0.1.0
   functions:
     git: https://github.com/Nanofaas/nanofaas-functions
-    rev: '75ed0dc31bb0184dde7ed42a6d77d88d6155a92e'
+    rev: '8715d53a23b027792e575533c5591a182d5b998f'
     version: 0.1.0
   sdks:
     git: https://github.com/Nanofaas/nanofaas-sdks

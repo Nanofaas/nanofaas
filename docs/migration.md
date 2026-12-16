@@ -18,7 +18,7 @@ have passed. Revert to the existing Java checkout for the previous workflow.
 | Java | nanofaas-control-plane-java | 16ec564f7ec78a8448af6368d50586ebc300c85b | 0.24.0 |
 | Rust | nanofaas-control-plane-rust | a03371e6ce7cf9ab97a79fa3979d7eb05940a0a5 | 0.1.0 |
 | SDKs | nanofaas-sdks | 392fd9213c0556d3888fd80d18b9914336bc5f67 | 0.24.0 |
-| Functions | nanofaas-functions | 75ed0dc31bb0184dde7ed42a6d77d88d6155a92e | 0.1.0 |
+| Functions | nanofaas-functions | 8715d53a23b027792e575533c5591a182d5b998f | 0.1.0 |
 | Gradle plugin | nanofaas-gradle-plugin | 55b2832bfa753e717e17f51519cd178ac2be201e | 0.1.9 |
 
 The wrapper, license and seven legacy Java recipes come from the Java
@@ -30,6 +30,11 @@ The [SDK CI run](https://github.com/Nanofaas/nanofaas-sdks/actions/runs/49819731
 passed before tagging. Both `v0.24.0` and `sdks/go/v0.24.0` resolve to the
 SDK commit above. Installing `fn-init` from that public commit generated all
 seven runtimes with the same SDK source pin.
+
+The [function catalog fix](https://github.com/Nanofaas/nanofaas-functions/pull/1)
+pins the Node version used to compress the JavaScript SDK. Select the version
+in the function catalog's `.node-version` for JavaScript packaging. The
+lockfiles verify the compressed archive, including its gzip representation.
 
 ## Local validation
 
