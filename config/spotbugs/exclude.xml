@@ -53,6 +53,15 @@
         <Bug pattern="EI_EXPOSE_REP2"/>
     </Match>
 
+    <!-- Replica reads and scaling must share the live FunctionService used for registration.
+         A copy would disconnect these routes from the current catalog and deployment leases. -->
+    <Match>
+        <Class name="it.unimib.datai.nanofaas.controlplane.api.ReplicaController"/>
+        <Field name="functionService"/>
+        <Method name="&lt;init&gt;" params="it.unimib.datai.nanofaas.controlplane.registry.FunctionService"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+
     <!-- The function registry is the application's injected Spring singleton, not an owned value:
          copying it would detach the service from the catalog every other bean reads. -->
     <Match>
