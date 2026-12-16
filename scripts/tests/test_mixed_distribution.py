@@ -3,6 +3,7 @@ import importlib.machinery
 import importlib.util
 import json
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -114,3 +115,17 @@ def test_mixed_distribution(distribution, case):
     assert spec['executionMode'] == 'EXTERNAL'
     assert spec['endpointUrl'] == 'http://worker:8080/invoke'
     assert len(mixed.registration('blocked')) < settings.limit
+
+
+def test_probe_mounts_the_shared_catalog_volume(distribution):
+    evidence = mixed.load_distribution(distribution, distribution.parent, 'a' * 40, 'b' * 40)
+    docker = MagicMock(spec=mixed.Docker)
+    docker.prefix = 'mixed-fixture'
+    docker.resource.return_value.__enter__.return_value = 'fixture-catalog'
+    docker.container.side_effect = RuntimeError('stop before starting the probe')
+
+    with pytest.raises(RuntimeError, match='stop before starting the probe'):
+        mixed.exercise(docker, 'probe-image', evidence, mixed.CASES['default'], 'default')
+
+    args = docker.container.call_args.args
+    assert args[args.index('--mount') + 1] == 'type=volume,source=fixture-catalog,target=/catalog'

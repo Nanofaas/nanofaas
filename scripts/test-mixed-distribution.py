@@ -345,7 +345,8 @@ def exercise(docker, client_image, distribution, case, case_name):
     catalog = '/catalog/' + PurePosixPath(deployment.env[CATALOG]).name
     with (docker.resource('network', network, '--internal'),
           docker.resource('volume', f'{network}-catalog') as volume,
-          docker.container(f'{network}-probe', '--network', network, '--mount', f'{volume}:/catalog',
+          docker.container(f'{network}-probe', '--network', network,
+                           '--mount', f'type=volume,source={volume},target=/catalog',
                            '--network-alias', 'worker', client_image, 'python', '-c', HTTP_ECHO) as client):
         docker.call('exec', client, 'python', '-c', 'import os,sys; os.chown("/catalog", int(sys.argv[1]), int(sys.argv[2]))',
                     str(deployment.uid), str(deployment.fs_group))
