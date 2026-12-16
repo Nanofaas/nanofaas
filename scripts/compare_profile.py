@@ -48,8 +48,22 @@ def compare_profile(left: Path, right: Path) -> list[str]:
         if report["role"] != role or not report["openapi"].get("paths"):
             failures.append(f"{role}: wrong implementation or empty OpenAPI")
         http = report["http"]
-        if not {"list", "missing", "replicas", "register", "invoke", "patchTimeout"} <= http.keys():
-            failures.append(f"{role}: incomplete HTTP probes")
+        managed = any(module.endswith("-deployment-provider") for module in report["modules"])
+        replicas = [404, "FUNCTION_NOT_FOUND" if managed else "NOT_FOUND"]
+        expected = {
+            "missing": [404, "FUNCTION_NOT_FOUND"],
+            "replicas": replicas,
+            "setReplicas": replicas,
+            "patchAtLimit": [200, 300000],
+            "patchTimeout": [400, "VALIDATION_ERROR"],
+            "afterRejectedPatch": [200, 300000],
+        }
+        for key, value in expected.items():
+            if http.get(key) != value:
+                failures.append(f"{role}: unexpected {key} result {http.get(key)!r}")
+        routes = report["openapi"].get("paths", {}).get("/v1/functions/{name}/replicas", {})
+        if any((method in routes) != managed for method in ("get", "put")):
+            failures.append(f"{role}: replica operations disagree with provider selection")
         if http.get("list") != [200, []] or http.get("register") != 201:
             failures.append(f"{role}: list or registration failed")
         if http.get("invoke") != [202, "true", "success", 202, "text/plain", "hello"]:
@@ -57,9 +71,8 @@ def compare_profile(left: Path, right: Path) -> list[str]:
         schemas = report["openapi"].get("components", {}).get("schemas", {})
         update = schemas.get("FunctionUpdateRequest", {}).get("properties", {})
         maximum = update.get("timeoutMs", {}).get("maximum")
-        status, value = http.get("patchTimeout", [None, None])
-        if status == 200 and maximum is not None and value is not None and value > maximum:
-            failures.append(f"{role}: PATCH accepted timeoutMs={value} above schema maximum {maximum}")
+        if maximum != 300000:
+            failures.append(f"{role}: unexpected timeoutMs maximum {maximum!r}")
         if report["cli"] != [0, "echo\tunused\n", ""]:
             failures.append(f"{role}: unexpected fn list result")
     for field in ("revision", "http", "cli"):

@@ -51,6 +51,8 @@ def probe(cli, worker):
     for key, path in [("missing", "/missing"), ("replicas", "/missing/replicas")]:
         status, body, _ = request(path)
         http[key] = [status, body.get("error")]
+    status, body, _ = request("/missing/replicas", {"replicas": 1}, method="PUT")
+    http["setReplicas"] = [status, body.get("error")]
     http["register"] = request("", {
         "name": "echo", "image": "unused", "executionMode": "EXTERNAL",
         "endpointUrl": f"http://127.0.0.1:{worker.server_port}/invoke",
@@ -59,8 +61,12 @@ def probe(cli, worker):
     headers = {k.lower(): v for k, v in (body.get("headers") or {}).items()}
     http["invoke"] = [status, marker, body.get("status"), body.get("statusCode"),
                       headers.get("content-type"), body.get("output")]
+    status, body, _ = request("/echo", {"timeoutMs": 300000}, method="PATCH")
+    http["patchAtLimit"] = [status, body.get("timeoutMs")]
     status, body, _ = request("/echo", {"timeoutMs": 300001}, method="PATCH")
-    http["patchTimeout"] = [status, body.get("timeoutMs")]
+    http["patchTimeout"] = [status, body.get("error")]
+    status, body, _ = request("/echo")
+    http["afterRejectedPatch"] = [status, body.get("timeoutMs")]
     result = subprocess.run([cli, "--endpoint", API, "fn", "list"], capture_output=True,
                             text=True, timeout=20)
     return http, [result.returncode, result.stdout, result.stderr]

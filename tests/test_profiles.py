@@ -14,11 +14,15 @@ def evidence(tmp_path, role, /, **changes):
         "role": role, "modules": [], "revision": "a" * 40,
         "openapi": {"openapi": "3.0.3", "paths": {"/v1/functions": {"get": {}}}},
         "http": {"list": [200, []], "missing": [404, "FUNCTION_NOT_FOUND"],
-                 "replicas": [404, "NOT_FOUND"], "register": 201, "patchTimeout": [200, 300001],
+                 "replicas": [404, "NOT_FOUND"], "register": 201, "patchTimeout": [400, "VALIDATION_ERROR"],
+                 "patchAtLimit": [200, 300000], "afterRejectedPatch": [200, 300000],
+                 "setReplicas": [404, "NOT_FOUND"],
                  "invoke": [202, "true", "success", 202, "text/plain", "hello"]},
         "cli": [0, "echo\tunused\n", ""],
         **changes,
     }
+    report["openapi"].setdefault("components", {}).setdefault("schemas", {}).setdefault(
+        "FunctionUpdateRequest", {"properties": {"timeoutMs": {"maximum": 300000}}})
     file = tmp_path / f"{role}.json"
     file.write_text(json.dumps(report))
     return file
@@ -79,17 +83,29 @@ def test_protocol(tmp_path):
     for field, value in (("role", "java"), ("revision", "b" * 40), ("modules", ["a"]),
                          ("cli", [1, "", ""]), ("http", {}), ("openapi", {})):
         assert compare_profile(java, evidence(tmp_path, "rust", **{field: value}))
-    schema = {"paths": {"/v1/functions": {"get": {}}}, "components": {"schemas": {
-        "FunctionUpdateRequest": {"properties": {"timeoutMs": {"maximum": 300000}}}
-    }}}
-    assert any("timeoutMs" in d for d in compare_profile(
-        evidence(tmp_path, "java", openapi=schema), evidence(tmp_path, "rust", openapi=schema)))
     for role in ("java", "rust"):
         path = evidence(tmp_path, role)
         report = json.loads(path.read_text())
         report["http"]["invoke"][-1] = "wrong"
         path.write_text(json.dumps(report))
     assert compare_profile(java, rust)
+
+
+@pytest.mark.parametrize(("key", "invalid"), [
+    ("patchAtLimit", [400, "VALIDATION_ERROR"]),
+    ("patchTimeout", [200, 300001]),
+    ("afterRejectedPatch", [200, 300001]),
+    ("replicas", [404, "FUNCTION_NOT_FOUND"]),
+    ("setReplicas", [405, "METHOD_NOT_ALLOWED"]),
+])
+def test_shared_regression_is_not_parity(tmp_path, key, invalid):
+    from compare_profile import compare_profile
+    paths = [evidence(tmp_path, role) for role in ("java", "rust")]
+    for path in paths:
+        report = json.loads(path.read_text())
+        report["http"][key] = invalid
+        path.write_text(json.dumps(report))
+    assert compare_profile(*paths)
 
 
 def test_stale_report(tmp_path):
