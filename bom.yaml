@@ -8,7 +8,7 @@ sources:
     version: 0.24.0
   rust:
     git: https://github.com/Nanofaas/nanofaas-control-plane-rust
-    rev: '05733427247a38f1acddb1aa0490bffa2e0a4cc9'
+    rev: '14d5bce244a850f88646c9a89f1e1d466a951c0d'
     version: 0.1.0
   functions:
     git: https://github.com/Nanofaas/nanofaas-functions

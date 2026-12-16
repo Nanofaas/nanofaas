@@ -108,6 +108,35 @@ def test_shared_regression_is_not_parity(tmp_path, key, invalid):
     assert compare_profile(*paths)
 
 
+def test_managed_replica_contract_requires_both_routes_and_lookup_errors(tmp_path):
+    from compare_profile import compare_profile
+
+    paths = [evidence(tmp_path, role) for role in ("java", "rust")]
+    reports = [json.loads(path.read_text()) for path in paths]
+    route = "/v1/functions/{name}/replicas"
+    for path, report in zip(paths, reports):
+        report["modules"] = ["container-deployment-provider"]
+        report["openapi"]["paths"][route] = {"get": {}, "put": {}}
+        report["http"]["replicas"] = report["http"]["setReplicas"] = [404, "FUNCTION_NOT_FOUND"]
+        path.write_text(json.dumps(report))
+    assert compare_profile(*paths) == []
+    for path, report in zip(paths, reports):
+        del report["openapi"]["paths"][route]["put"]
+        path.write_text(json.dumps(report))
+    assert any("replica operations" in item for item in compare_profile(*paths))
+
+
+def test_missing_timeout_bound_is_a_failure_even_if_both_servers_agree(tmp_path):
+    from compare_profile import compare_profile
+
+    paths = [evidence(tmp_path, role) for role in ("java", "rust")]
+    for path in paths:
+        report = json.loads(path.read_text())
+        del report["openapi"]["components"]["schemas"]["FunctionUpdateRequest"]["properties"]["timeoutMs"]["maximum"]
+        path.write_text(json.dumps(report))
+    assert any("timeoutMs" in item for item in compare_profile(*paths))
+
+
 def test_stale_report(tmp_path):
     from run_profiles import verify_distribution
     recipe = tmp_path / "core-java.yaml"

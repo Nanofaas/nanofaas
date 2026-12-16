@@ -9,8 +9,8 @@ have passed. Revert to the existing Java checkout for the previous workflow.
 
 | Role | Repository after migration | Revision | Version |
 | --- | --- | --- | --- |
-| Java | nanofaas-control-plane-java | 69b42e4cd7da3886af261f5e420a807d3792c2d3 | 0.24.0 |
-| Rust | nanofaas-control-plane-rust | ed294201f39ca452b07f9372ff59ae21b1843f4e | 0.1.0 |
+| Java | nanofaas-control-plane-java | 62bc519cb17d01dea25553ff1f3799a1ad52f684 | 0.24.0 |
+| Rust | nanofaas-control-plane-rust | 14d5bce244a850f88646c9a89f1e1d466a951c0d | 0.1.0 |
 | SDKs | nanofaas-sdks | 92014ed759f3953f5cc5a42eedcecd5fb6328338 | 0.24.0 |
 | Functions | nanofaas-functions | 0e12d0288e9d523414e040c476ba9f63d60b3a53 | 0.1.0 |
 | Gradle plugin | nanofaas-gradle-plugin | 3d288f2d534bdc92af20c66af4cff861da6b1ea4 | 0.1.9-SNAPSHOT |
@@ -42,10 +42,31 @@ export GIT_CONFIG_KEY_3="url.file://$FUNCTIONS_REPO.insteadOf"
 export GIT_CONFIG_VALUE_3=https://github.com/Nanofaas/nanofaas-functions
 ```
 
-## Local results on 2026-12-16
+## Core contract for issue [#392](https://github.com/Nanofaas/nanofaas/issues/392)
+
+The control plane exposes the replica operations only in a managed provider
+build. The CLI derives this capability from the composed OpenAPI document.
+The Java managed source set and the shared deployment-provider fragment
+are selected together. The offload module owns its additional response
+headers and failure schema.
+
+Both control planes validate explicit HTTP timeout values on registration
+and update. The maximum is 300000 ms, inclusive. The check applies at
+the HTTP boundary to keep previous catalogs readable. A rejected update
+must leave the stored value unchanged.
+
+The matrix checks these requirements independently for each server before
+comparing their reports. It still compares the entire normalized core
+document and requires every previously selected profile.
+
+## Initial Linux results on 2026-12-16
+
+The original pair used Java `69b42e4cd7da3886af261f5e420a807d3792c2d3`
+and Rust `ed294201f39ca452b07f9372ff59ae21b1843f4e`. The demo and
+NanoLab results below refer to that pair.
 
 A disposable Git fixture at `db9f8d0112fc48f88047775d77ed45dd0d700449`
-used the build files, BOM and recipes from this candidate with local mirrors.
+used that initial BOM and local mirrors.
 This SHA identifies the test fixture only. All four Linux ARM64 builds
 completed. The two clean core builds each fetched only their selected
 server repository. The demo builds selected the same two modules and
@@ -53,22 +74,9 @@ the same two function implementations. All four cases in
 `uv run --no-project --with pytest --with pyyaml pytest -q tests/assembly.py`
 passed, including verification of all six local Docker image IDs.
 
-**Core compatibility is blocked** ([Java #392](https://github.com/Nanofaas/nanofaas/issues/392)). With fresh catalogs, both servers
-returned HTTP 200 and `[]` for `GET /v1/functions` and both CLIs exited
-successfully for `fn list`. Java advertises `/v1/functions/{name}/replicas`
-in `/openapi.yaml` and Rust omits it. For `GET /v1/functions/missing/replicas`
-both returned 404, with `FUNCTION_NOT_FOUND` in Java and `NOT_FOUND`
-in Rust. The documents also disagree on the maximum for
-`FunctionUpdateRequest.timeoutMs` (300000 in Java, absent in Rust).
-Both servers accepted `PATCH /v1/functions/echo` with
-`{"timeoutMs":300001}` and returned 200 with the new value. The Java
-schema disagrees with that behavior.
-
-The matrix runner exited 1 on this candidate. It reported 37 OpenAPI
-paths with differences after excluding documentation metadata and examples,
-the HTTP error-code mismatch for replicas, and the Java timeout violation.
-These are comparison findings, not 39 independent defects. No profile
-has been removed. The seven #389 fixture differences are tested separately.
+The initial matrix failed on 37 OpenAPI positions, a replica error mismatch
+and a PATCH above the documented maximum. The core profile was retained.
+The seven #389 fixture differences are tested separately.
 
 The two real servers returned the marked 202 response with output `hello`
 and both CLI lists included the same registered function. The Java dispatcher
@@ -85,7 +93,7 @@ daemon. The deployment copies in Java remain in place.
 ## Local CLI comparison
 
 The clean macOS ARM64 fixture `3fbbfd1148de8ea9e46f408141702052d3cb7ac9`
-used the candidate inputs above. Both recipes include runtime-config and
+used the original pair above. Both recipes include runtime-config and
 container-deployment-provider. The reference is the Java CLI from the Java
 distribution. The local image ID is specific to this build, and cannot
 serve as a registry digest for rollback.
@@ -111,8 +119,8 @@ The isolated NanoLab changes are in `0ce7a3eb` and `9cf4bae5` on
 `feat/verified-distribution`, based on `85b21b56`. The targeted suite passed
 489 tests with 3 mode-specific skips. The Gradle version reader understands
 the Java property, but release rewriting remains unverified. These results
-apply to the CLI scenario with two selected modules. Core parity remains
-blocked by #392.
+apply to the CLI scenario with two selected modules. Rebuild both reports
+before repeating that comparison on the current candidate.
 
 ## References to update before reusing the Java name
 
