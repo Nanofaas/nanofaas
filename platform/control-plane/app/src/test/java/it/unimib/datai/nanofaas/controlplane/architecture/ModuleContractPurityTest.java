@@ -37,7 +37,10 @@ class ModuleContractPurityTest {
             check(Class.forName(ROOT + "offloadapi.OffloadGateway"), "offloadapi", ROOT + "common",
                     ROOT + "executionruntimeapi", ROOT + "controlplaneapi", "reactor.core", "org.reactivestreams");
         }
-        if (projects.contains("sync-queue-api")) {
+        // A direct build can include the Gradle project while deliberately omitting
+        // the sync contract from the server and test classpaths.
+        if (Arrays.asList(System.getProperty("nanofaas.selectedControlPlaneModules", "").split(","))
+                .contains("sync-queue")) {
             check(Class.forName(ROOT + "syncqueueapi.SyncAdmissionPolicy"), "syncqueueapi", ROOT + "controlplaneapi");
         }
         if (projects.contains("runtime-config-api")) {

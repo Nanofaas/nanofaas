@@ -13,6 +13,20 @@ def selectedOptionalControlPlaneModuleNames = gradle.ext.nanofaasSelectedControl
 def selectedOptionalControlPlaneModuleProjects = selectedOptionalControlPlaneModuleNames
         .collect { rootProject.project(":control-plane-modules:${it}") }
 
+// The same selection owns both the HTTP handlers and their advertised capability.
+// External selection keys append --<source identity> to the descriptor ID.
+def withManagedProvider = selectedOptionalControlPlaneModuleNames.any {
+    it.split('--', 2)[0].endsWith('-deployment-provider')
+}
+if (withManagedProvider) {
+    sourceSets.main.java.srcDir('src/managed/java')
+    sourceSets.test.java.srcDir('src/managedTest/java')
+    tasks.named('composeControlPlaneOpenApi') {
+        fragments.from(rootProject.file('platform/modules/deployment-provider/openapi.yaml'))
+        moduleIds.add('deployment-provider')
+    }
+}
+
 // The engine adapters remain available to unit tests in direct-only builds.
 def withQueueScheduler = rootProject.ext.includeQueueScheduler
 sourceSets[withQueueScheduler ? 'main' : 'test'].java.srcDir('src/scheduler/java')
@@ -114,6 +128,7 @@ tasks.register('printSelectedControlPlaneModules') {
 tasks.named('test') {
     useJUnitPlatform()
     systemProperty 'nanofaas.includeQueueScheduler', withQueueScheduler
+    systemProperty 'nanofaas.withManagedProvider', withManagedProvider
     if (selectedOptionalControlPlaneModuleNames.contains('containerd-deployment-provider')) {
         // The Spring context needs absolute CNI paths even for tests that only use an echo fixture.
         // Never connect a host daemon to the control-plane test suite.

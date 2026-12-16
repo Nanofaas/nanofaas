@@ -1,0 +1,158 @@
+paths:
+  /v1/functions/{name}/replicas:
+    get:
+      summary: Get the managed replica status of a function
+      operationId: getFunctionReplicaStatus
+      parameters:
+      - $ref: '#/components/parameters/FunctionName'
+      responses:
+        '200':
+          description: Desired and ready replicas reported by the deployment backend
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReplicaStatusResponse'
+        '400':
+          description: The function does not use a managed deployment backend
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          description: Function not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '409':
+          description: Function application or removal is pending
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '500':
+          description: The deployment provider could not complete the replica status read or the total five-second
+            read deadline elapsed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '503':
+          description: The deployment backend could not report replica status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+    put:
+      summary: Set the desired replica count of a function
+      operationId: setFunctionReplicas
+      parameters:
+      - $ref: '#/components/parameters/FunctionName'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplicaRequest'
+      responses:
+        '200':
+          description: Desired replica count accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReplicaResponse'
+        '400':
+          description: Invalid replica count or unmanaged function
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          description: Function not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '409':
+          description: Function application or removal is pending, or a one-shot lease owns replica control
+            (REPLICA_CONTROL_OWNED).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '500':
+          description: The deployment provider could not complete the request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '503':
+          description: The deployment backend could not set the replica count
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+components:
+  schemas:
+    ReplicaRequest:
+      type: object
+      required:
+      - replicas
+      properties:
+        replicas:
+          type: integer
+          format: int32
+          minimum: 0
+    ReplicaResponse:
+      type: object
+      required:
+      - function
+      - replicas
+      properties:
+        function:
+          type: string
+        replicas:
+          type: integer
+          format: int32
+          minimum: 0
+    ReplicaStatusResponse:
+      type: object
+      required:
+      - name
+      - desiredReplicas
+      - readyReplicas
+      properties:
+        name:
+          type: string
+        desiredReplicas:
+          type: integer
+          format: int32
+          minimum: 0
+        readyReplicas:
+          type: integer
+          format: int32
+          minimum: 0
+x-nanofaas-overlays:
+- operationId: registerFunction
+  patch:
+    responses:
+      '503':
+        description: Catalog, deployment provider or image registry unavailable.
+      '500':
+        description: The deployment provider could not provision the function
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApiError'
+      '422':
+        description: Image not found in registry
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApiError'
+      '424':
+        description: Image pull authentication required (configure imagePullSecrets)
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApiError'

@@ -53,6 +53,16 @@ class OpenApiRouteCoverageTest {
     }
 
     @Test
+    void replicasAreAvailableOnlyWithAManagedProvider() {
+        boolean managed = Boolean.getBoolean("nanofaas.withManagedProvider");
+        for (String method : Set.of("get", "put")) {
+            String operation = method + " /v1/functions/{name}/replicas";
+            assertThat(documentedOperations().contains(operation)).as(operation).isEqualTo(managed);
+            assertThat(declaredRoutes().contains(operation)).as(operation).isEqualTo(managed);
+        }
+    }
+
+    @Test
     void enabledModuleRoutesAreDocumented() {
         Set<String> selected = selectedModules();
         Assumptions.assumeTrue(selected.contains("build-metadata") && selected.contains("runtime-config"),
