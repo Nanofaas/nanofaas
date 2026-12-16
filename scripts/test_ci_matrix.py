@@ -58,3 +58,20 @@ class MatrixTest(unittest.TestCase):
                          {"async-only", "queues", "k8s", "containerd", "direct-selection"})
         self.assertEqual(ci.plan(["platform/modules/deployment-provider/README.md"]), ci.plan(None))
         self.assertEqual(ci.plan(["platform/modules/deployment-provider"]), ci.plan(None))
+
+    def test_api_cli_and_shared_inputs(self):
+        for path in ["api/schema", "cli/command", "tests/handler"]:
+            with self.subTest(path=path):
+                self.assertEqual(ci.plan(["platform/modules/async-queue/" + path]),
+                                 ci.plan(["platform/modules/async-queue/src/file"]))
+        for shared in ["platform/libs/scheduler/api/change", "platform/control-plane/core/api/file",
+                       "platform/modules/async-queue/module.properties"]:
+            self.assertEqual(ci.plan([shared]), ci.plan(None))
+
+    def test_release_checks_are_read_only(self):
+        workflow = Path(".github/workflows/selected-java-modules.yml").read_text()
+        self.assertIn("tags: ['v*']", workflow)
+        self.assertIn("contents: read", workflow)
+        self.assertNotIn("docker push", workflow)
+        self.assertNotIn("contents: write", workflow)
+        self.assertIn("-PcontrolPlaneModules=all test", workflow)
