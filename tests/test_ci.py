@@ -33,3 +33,10 @@ class PlatformWorkflowTest(unittest.TestCase):
         for role in ("java", "rust", "sdks"):
             self.assertIn("ref: ${{ steps.pins.outputs." + role + " }}", text)
         self.assertNotIn("ref: main", text)
+
+    def test_published_plugin(self):
+        workflow = WORKFLOW.read_text()
+        for override in ("nanofaas-gradle-plugin", "nanofaasPluginDir", "nanofaasGradlePluginDir",
+                         "--plugin", "NANOFAAS_PLUGIN_DIR"):
+            with self.subTest(override=override):
+                self.assertNotIn(override, workflow)

@@ -8,15 +8,18 @@ This is an unpublished development candidate. The target Git URLs in the BOM
 are reserved for the migration. See [migration notes](docs/migration.md) for
 the local setup and release gates.
 
-On Linux with JDK 25, Rust 1.100.1, Python 3.12+, uv, Git and Docker, set
-`PLUGIN` to an absolute path to the candidate plugin checkout. Configure the
-four temporary Git mirrors as described in the migration notes.
+Use Linux with JDK 25, Rust 1.100.1, Python 3.12+, uv, Git and Docker.
+Configure the four temporary Git mirrors as described in the migration notes.
+Gradle resolves plugin `0.1.9` from the Plugin Portal. For local plugin
+development, use `-PnanofaasPluginDir=/absolute/path` for Gradle and
+`--plugin /absolute/path` for the dispatcher. The plugin version must
+match `pluginVersion` in the BOM.
 
 ```sh
-./gradlew -PnanofaasPluginDir="$PLUGIN" check
+./gradlew check
 for name in core-java core-rust forecasting-p2p-java forecasting-p2p-rust local-demo local-demo-rust
 do
-  ./gradlew -PnanofaasPluginDir="$PLUGIN" assembleRecipe -Precipe="recipes/$name.yaml" || exit 1
+  ./gradlew assembleRecipe -Precipe="recipes/$name.yaml" || exit 1
 done
 uv run --no-project --with pytest --with pyyaml pytest -q tests/assembly.py
 ```
@@ -48,7 +51,7 @@ execution. Set `RUST_CORE_DIR` to the artifact directory containing
 
 ```sh
 uv run --no-project --with pytest --with pyyaml pytest -q tests scripts/tests
-uv run --no-project --with pyyaml python scripts/run_dispatcher.py "$JAVA_REPO" "$SDK_REPO" --plugin "$PLUGIN"
+uv run --no-project --with pyyaml python scripts/run_dispatcher.py "$JAVA_REPO" "$SDK_REPO"
 uv run --no-project --with pyyaml python scripts/run_rust_sdk.py "$RUST_REPO" "$SDK_REPO" "$RUST_CORE_DIR"
 helm lint deploy/helm/nanofaas
 helm template demo deploy/helm/nanofaas >/dev/null
@@ -99,7 +102,7 @@ a comparison.
 ```sh
 for role in java rust
 do
-  BUILDX_NO_DEFAULT_ATTESTATIONS=1 ./gradlew -PnanofaasPluginDir="$PLUGIN" \
+  BUILDX_NO_DEFAULT_ATTESTATIONS=1 ./gradlew \
     assembleRecipe -Precipe="recipes/cli-contract-$role.yaml" || exit 1
 done
 ```

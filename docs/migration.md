@@ -12,11 +12,11 @@ have passed. Revert to the existing Java checkout for the previous workflow.
 
 | Role | Repository after migration | Revision | Version |
 | --- | --- | --- | --- |
-| Java | nanofaas-control-plane-java | ea6f1adffa370fbaa16dbc61cd0446105a620fd0 | 0.24.0 |
-| Rust | nanofaas-control-plane-rust | dfff07c54236ca1d8695b180ea23f29b4a1f1d0b | 0.1.0 |
+| Java | nanofaas-control-plane-java | 16ec564f7ec78a8448af6368d50586ebc300c85b | 0.24.0 |
+| Rust | nanofaas-control-plane-rust | a03371e6ce7cf9ab97a79fa3979d7eb05940a0a5 | 0.1.0 |
 | SDKs | nanofaas-sdks | 392fd9213c0556d3888fd80d18b9914336bc5f67 | 0.24.0 |
-| Functions | nanofaas-functions | 9e481ad3233335737e21a231b9dcb3c977db660a | 0.1.0 |
-| Gradle plugin | nanofaas-gradle-plugin | 3d288f2d534bdc92af20c66af4cff861da6b1ea4 | 0.1.9-SNAPSHOT |
+| Functions | nanofaas-functions | 75ed0dc31bb0184dde7ed42a6d77d88d6155a92e | 0.1.0 |
+| Gradle plugin | nanofaas-gradle-plugin | 55b2832bfa753e717e17f51519cd178ac2be201e | 0.1.9 |
 
 The wrapper, license and seven legacy Java recipes come from the Java
 repository. The v2 Rust demo comes from `recipes/gradle/local-demo-rust.yaml`
@@ -204,8 +204,9 @@ The source check requires GitHub CLI. Preserve the Java and Rust IDs in
 and functions IDs independently when those repositories are created.
 A missing ID blocks the check. It requires the canonical name, numeric ID
 and exact commit at each of the four BOM locations. The two candidate
-control-plane commits are still local. The Gradle Plugin Portal currently
-lists 0.1.8. The snapshot in the BOM requires a local plugin build.
+control-plane commits are still local. The platform and its components use the
+[Gradle Plugin Portal release 0.1.9](https://plugins.gradle.org/plugin/io.github.nanofaas.build/0.1.9).
+The plugin revision above identifies the source of the published release.
 
 ### Previous Java image
 
@@ -235,6 +236,5 @@ backup restore have been demonstrated in the target environment.
   before closing either issue.
 - Check integration, deployment, component CI and migration of NanoLab #118.
   Keep multi-platform publication disabled until plugin issue #9 is resolved.
-- Publish the plugin only with approval. Replace the development version in
-  Gradle and the BOM together. Verify reachable component URLs and repository
-  IDs, then record previous OCI digests and prove rollback before cutover.
+- Verify reachable component URLs and repository IDs, then record previous
+  OCI digests and prove rollback before cutover.

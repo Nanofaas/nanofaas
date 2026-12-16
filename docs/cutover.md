@@ -20,8 +20,8 @@ release, tag, image push or live deployment is part of the rehearsal.
 Do not infer ownership from a GitHub redirect. Before changing any remote,
 check the repository ID, full name and commit. Record the new SDK and
 functions IDs in [repository-ids.json](repository-ids.json) independently
-of the URLs in the BOM. GitHub did not resolve the candidate Java, Rust,
-plugin or NanoLab SHAs on the existing repositories during this check.
+of the URLs in the BOM. Verify the candidate Java, Rust and NanoLab SHAs on their
+respective hosts before promotion.
 
 ## Promotion order
 
@@ -29,24 +29,18 @@ plugin or NanoLab SHAs on the existing repositories during this check.
    digests, ready endpoints, registered function inventory and a consistent
    catalog backup for each installation. Prove restoration in isolation.
    Preserve deployments and historical commits throughout the transition.
-2. **Prepare the plugin.** The [Plugin Portal](https://plugins.gradle.org/plugin/io.github.nanofaas.build)
-   listed 0.1.8. The 0.1.9-SNAPSHOT candidate passed 383 tests, Gradle
-   validation and a consumer build using an isolated Maven repository.
-   Its CI publishes on a matching release tag. Only publish an approved,
-   tested non-snapshot version. Verify the marker and implementation on
-   the portal from a clean cache before removing any local override.
+2. **Verify the released plugin.** [Version 0.1.9](https://plugins.gradle.org/plugin/io.github.nanofaas.build/0.1.9)
+   was published by the [release workflow](https://github.com/Nanofaas/nanofaas-gradle-plugin/actions/runs/49808454271).
+   A fresh Gradle cache and empty local Maven repository resolved the marker
+   and implementation. The JAR contained version 0.1.9 and schema v3.
    Keep multi-platform publishing disabled while [plugin #9](https://github.com/Nanofaas/nanofaas-gradle-plugin/issues/9) is open.
-3. **Prove plugin consumption.** Update Java's `nanofaasGradlePluginVersion`
-   (currently 0.1.8), `nanofaasPluginVersion` in Rust, functions and
-   platform, and the platform BOM together. Rust and functions now resolve
-   release versions by marker. A local plugin checkout takes precedence.
-   Their snapshot defaults keep native tasks available without the plugin.
-   The SDK role owns its lifecycle without distribution tasks.
-   In a local trial, a temporary Maven repository served the candidate
-   as 0.1.9. All 14 platform recipes passed `validateRecipe` with that
-   version in the trial BOM and delegated builds. The trial used Git
-   mirrors for the unpublished components. Repeat against the public marker
-   and canonical URLs before removing the CI plugin checkout.
+3. **Check plugin consumption.** Keep Java's `nanofaasGradlePluginVersion`,
+   `nanofaasPluginVersion` in Rust, functions and platform, and the BOM's
+   `pluginVersion` aligned. The SDK role owns its lifecycle separately.
+   Validate all platform recipes from a fresh clone using the published
+   release. Repeat with canonical component URLs once the repositories
+   are available. Local Git mirrors can verify selection and compatibility
+   but cannot prove upstream availability.
 4. **Promote the catalogs in dependency order.** After approval, create
    the SDK, functions and temporary platform repositories. Run SDK CI,
    including scaffolding, before tagging. For version X, `vX` and
@@ -87,8 +81,8 @@ The platform dispatcher passes the SDK path and full revision to Java
 through `nanofaasProtocolSdkDir` and `nanofaasProtocolSdkRevision`.
 Java rejects missing, mismatched and dirty inputs before including the SDK
 build. Common consumes `io.github.nanofaas:invocation-api` and the app
-consumes `io.github.nanofaas:logging-runtime`. The dispatcher uses
-`nanofaasGradlePluginDir`, the property understood by Java. Standalone
+consumes `io.github.nanofaas:logging-runtime`. The dispatcher resolves the published plugin by default.
+An explicit `--plugin` passes `nanofaasGradlePluginDir` to Java. Standalone
 Java still uses the bundled projects when neither SDK property is supplied.
 Migrate the remaining builds before deleting those projects.
 

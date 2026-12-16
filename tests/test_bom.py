@@ -19,6 +19,7 @@ def test_pin():
         assert re.fullmatch("[0-9a-f]{40}", pin["rev"]), role
         assert pin["version"]
     assert all(re.fullmatch("sha256:[0-9a-f]{64}", digest) for digest in bom["images"])
+    assert re.fullmatch(r"\d+\.\d+\.\d+", bom["pluginVersion"])
     assert "nanofaasPluginVersion=" + bom["pluginVersion"] in (ROOT / "gradle.properties").read_text().splitlines()
 
 
