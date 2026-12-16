@@ -55,6 +55,9 @@ tasks.withType(Test).configureEach {
     }).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.file(file('../../settings.gradle'))
     inputs.files(fileTree('../../shared/java') { include '*/build.gradle' })
+    inputs.files(fileTree('../../libraries/java') {
+        include '*/build.gradle', '*/build.gradle.kts', '*/module.properties'
+    }).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.files(fileTree('../../platform/libs') {
         include '**/build.gradle', '**/build.gradle.kts'
         exclude '**/build/**'
