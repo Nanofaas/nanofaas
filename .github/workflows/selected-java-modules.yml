@@ -5,6 +5,7 @@ on:
     branches: [main]
   push:
     branches: [main]
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -102,3 +103,23 @@ jobs:
         env:
           CASE: ${{ matrix.selection }}
         run: python3 scripts/verify-java-selection.py "$CASE" --offline --max-workers=3 --console=plain
+
+  release-tests:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: *dependencies
+          key: ${{ needs.plan.outputs.cache-key }}
+          fail-on-cache-miss: true
+      - run: ./gradlew --no-daemon --max-workers=3 -PcontrolPlaneModules=all test

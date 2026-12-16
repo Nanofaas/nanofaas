@@ -11,7 +11,8 @@ WORKDIR /build
 COPY gradlew build.gradle gradle.properties ./
 COPY gradle/ gradle/
 COPY functions/java/roman-numeral-lite/settings.gradle.docker settings.gradle
-COPY shared/java/common/ common/
+COPY libraries/java/invocation-api/ invocation-api/
+COPY libraries/java/handler-api/ handler-api/
 COPY shared/java/logging-runtime/ logging-runtime/
 COPY sdks/java-lite/ sdks/java-lite/
 COPY functions/java/roman-numeral-lite/ functions/java/roman-numeral-lite/

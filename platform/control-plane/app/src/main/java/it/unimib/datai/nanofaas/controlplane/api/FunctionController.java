@@ -20,11 +20,7 @@ import java.util.concurrent.Callable;
 @RestController
 @RequestMapping("/v1/functions")
 @Validated
-// ResponseEntity<Object> hides these bodies from AOT's return-type inference, so a native image
-// had no metadata for them: GET /{name}/replicas answered 500 with "Record components not
-// available for record class ReplicaStatusResponse". FunctionResponse is listed too, rather than
-// relying on list() and get() happening to declare it.
-@RegisterReflectionForBinding({FunctionResponse.class, ReplicaResponse.class, ReplicaStatusResponse.class})
+@RegisterReflectionForBinding(FunctionResponse.class)
 public class FunctionController {
     private final FunctionService functionService;
 
@@ -41,6 +37,11 @@ public class FunctionController {
 
     @PostMapping
     public Mono<ResponseEntity<Object>> register(@Valid @RequestBody FunctionSpec spec) {
+        // Keep legacy catalogs readable. Only new HTTP writes enforce the maximum.
+        if (spec.timeoutMs() != null && spec.timeoutMs() > FunctionUpdateRequest.MAX_TIMEOUT_MS) {
+            return Mono.just(ResponseEntity.badRequest().body(ApiErrorResponses.validationBody(
+                    java.util.List.of("timeoutMs: must be less than or equal to " + FunctionUpdateRequest.MAX_TIMEOUT_MS))));
+        }
         return blocking(() -> functionService.register(spec)
                 .map(registered -> ResponseEntity.status(HttpStatus.CREATED).<Object>body(FunctionResponse.from(registered)))
                 .orElse(ResponseEntity.status(HttpStatus.CONFLICT).body(ApiErrorResponses.body(
@@ -65,24 +66,6 @@ public class FunctionController {
                 .orElse(notFound()));
     }
 
-    @PutMapping("/{name}/replicas")
-    public Mono<ResponseEntity<Object>> setReplicas(
-            @PathVariable @NotBlank(message = "Function name is required") String name,
-            @Valid @RequestBody ReplicaRequest request) {
-        return blocking(() -> functionService.setReplicas(name, request.replicas())
-                .map(replicas -> ResponseEntity.ok().<Object>body(new ReplicaResponse(name, replicas)))
-                .orElse(notFound()));
-    }
-
-    @GetMapping("/{name}/replicas")
-    public Mono<ResponseEntity<Object>> getReplicas(
-            @PathVariable @NotBlank(message = "Function name is required") String name) {
-        return blocking(() -> functionService.getReplicaStatus(name)
-                .map(status -> ResponseEntity.ok().<Object>body(new ReplicaStatusResponse(
-                        name, status.desiredReplicas(), status.readyReplicas())))
-                .orElse(notFound()));
-    }
-
     @DeleteMapping("/{name}")
     public Mono<ResponseEntity<Object>> delete(
             @PathVariable @NotBlank(message = "Function name is required") String name) {
@@ -91,7 +74,7 @@ public class FunctionController {
                 .orElse(notFound()));
     }
 
-    private static ResponseEntity<Object> notFound() {
+    static ResponseEntity<Object> notFound() {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(
                 ApiErrorResponses.body("FUNCTION_NOT_FOUND", "Function not found"));
     }
@@ -101,7 +84,7 @@ public class FunctionController {
      * replicas - seconds. A controller method returning a plain value runs on the Netty event
      * loop, where that stalls every invocation sharing the loop.
      */
-    private static Mono<ResponseEntity<Object>> blocking(Callable<ResponseEntity<Object>> work) {
+    static Mono<ResponseEntity<Object>> blocking(Callable<ResponseEntity<Object>> work) {
         return Mono.fromCallable(work).subscribeOn(Schedulers.boundedElastic())
                 .onErrorResume(IllegalArgumentException.class, ex -> refused(HttpStatus.BAD_REQUEST, "BAD_REQUEST", ex))
                 .onErrorResume(ReplicaOwnershipException.class, ex -> refused(HttpStatus.CONFLICT, "REPLICA_CONTROL_OWNED", ex))

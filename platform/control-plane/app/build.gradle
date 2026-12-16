@@ -13,6 +13,20 @@ def selectedOptionalControlPlaneModuleNames = gradle.ext.nanofaasSelectedControl
 def selectedOptionalControlPlaneModuleProjects = selectedOptionalControlPlaneModuleNames
         .collect { rootProject.project(":control-plane-modules:${it}") }
 
+// The same selection owns both the HTTP handlers and their advertised capability.
+// External selection keys append --<source identity> to the descriptor ID.
+def withManagedProvider = selectedOptionalControlPlaneModuleNames.any {
+    it.split('--', 2)[0].endsWith('-deployment-provider')
+}
+if (withManagedProvider) {
+    sourceSets.main.java.srcDir('src/managed/java')
+    sourceSets.test.java.srcDir('src/managedTest/java')
+    tasks.named('composeControlPlaneOpenApi') {
+        fragments.from(rootProject.file('platform/modules/deployment-provider/openapi.yaml'))
+        moduleIds.add('deployment-provider')
+    }
+}
+
 // The engine adapters remain available to unit tests in direct-only builds.
 def withQueueScheduler = rootProject.ext.includeQueueScheduler
 sourceSets[withQueueScheduler ? 'main' : 'test'].java.srcDir('src/scheduler/java')
@@ -46,7 +60,11 @@ if (selectedOptionalControlPlaneModuleNames.contains('containerd-deployment-prov
 
 dependencies {
     implementation project(':common')
-    implementation project(':logging-runtime')
+    if (gradle.ext.has('protocolSdkVersion')) {
+        implementation "io.github.nanofaas:logging-runtime:${gradle.ext.protocolSdkVersion}"
+    } else {
+        implementation project(':logging-runtime')
+    }
     api project(':control-plane-api')
     implementation project(':core-services')
     implementation project(':execution-runtime-api')
@@ -114,6 +132,7 @@ tasks.register('printSelectedControlPlaneModules') {
 tasks.named('test') {
     useJUnitPlatform()
     systemProperty 'nanofaas.includeQueueScheduler', withQueueScheduler
+    systemProperty 'nanofaas.withManagedProvider', withManagedProvider
     if (selectedOptionalControlPlaneModuleNames.contains('containerd-deployment-provider')) {
         // The Spring context needs absolute CNI paths even for tests that only use an echo fixture.
         // Never connect a host daemon to the control-plane test suite.
@@ -146,11 +165,6 @@ tasks.named('test') {
     systemProperty 'nanofaas.selectedControlPlaneModules', selectedOptionalControlPlaneModuleNames
             .findAll { !it.contains('--') }.sort().join(',')
     dependsOn 'bootJar'
-    dependsOn ':services:java:warm-echo:bootJar'
-    dependsOn ':functions:java:word-stats:bootJar'
-    dependsOn ':functions:java:json-transform:bootJar'
-    dependsOn ':functions:java:roman-numeral:bootJar'
-    dependsOn ':functions:java:figlet:bootJar'
 }
 
 tasks.named('bootJar') {

@@ -5,8 +5,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.api.parallel.Resources;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
-import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
@@ -33,16 +34,15 @@ class WordStatsLiteContractTest {
         }
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"correctness.json", "runtime-contract.json"})
     @SuppressWarnings("unchecked")
-    void satisfiesSharedContract() throws Exception {
+    void satisfiesSharedContract(String fixture) throws Exception {
         ObjectMapper mapper = new ObjectMapper();
-        JsonNode cases = mapper.readTree(Path.of("../..", "test-data", "word-stats", "correctness.json").toFile()).get("cases");
-        Method handle = WordStatsLite.class.getDeclaredMethod("handle", Object.class);
-        handle.setAccessible(true);
+        JsonNode cases = mapper.readTree(Path.of("../..", "test-data", "word-stats", fixture).toFile()).get("cases");
         for (JsonNode contractCase : cases) {
             Object input = mapper.convertValue(contractCase.get("input"), Object.class);
-            Map<String, Object> actual = (Map<String, Object>) handle.invoke(null, input);
+            Map<String, Object> actual = (Map<String, Object>) WordStatsLite.handle(input);
             JsonNode expected = contractCase.get("expected");
             String name = contractCase.get("name").asText();
             if (expected.has("error")) {
@@ -53,6 +53,7 @@ class WordStatsLiteContractTest {
             assertEquals(expected.get("uniqueWords").asInt(), ((Number) actual.get("uniqueWords")).intValue(), name);
             assertEquals(expected.get("averageWordLength").asDouble(), ((Number) actual.get("averageWordLength")).doubleValue(), name);
             List<Map<String, Object>> topWords = (List<Map<String, Object>>) actual.get("topWords");
+            assertEquals(expected.get("topWords").size(), topWords.size(), name);
             for (int i = 0; i < expected.get("topWords").size(); i++) {
                 assertEquals(expected.get("topWords").get(i).get("word").asText(), topWords.get(i).get("word"), name);
                 assertEquals(expected.get("topWords").get(i).get("count").asInt(), ((Number) topWords.get(i).get("count")).intValue(), name);

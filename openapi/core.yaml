@@ -37,14 +37,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/FunctionResponse'
-        '422':
-          description: Image not found in registry
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '424':
-          description: Image pull authentication required (configure imagePullSecrets)
+        '413':
+          description: Registration body exceeds the input limit
           content:
             application/json:
               schema:
@@ -120,6 +114,24 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiError'
+        '409':
+          description: Function removal, deployment update or replica control is pending
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '413':
+          description: Update body exceeds the input limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '503':
+          description: Catalog or deployment provider unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
     delete:
       summary: Delete a function
       operationId: deleteFunction
@@ -153,74 +165,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiError'
 
-  /v1/functions/{name}/replicas:
-    get:
-      summary: Get the managed replica status of a function
-      operationId: getFunctionReplicaStatus
-      parameters:
-        - $ref: '#/components/parameters/FunctionName'
-      responses:
-        '200':
-          description: Desired and ready replicas reported by the deployment backend
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ReplicaStatusResponse'
-        '400':
-          description: The function does not use a managed deployment backend
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '404':
-          description: Function not found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiError'
         '503':
-          description: The deployment backend could not report replica status
+          description: Catalog or deployment provider unavailable
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiError'
-    put:
-      summary: Set the desired replica count of a function
-      operationId: setFunctionReplicas
-      parameters:
-        - $ref: '#/components/parameters/FunctionName'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ReplicaRequest'
-      responses:
-        '200':
-          description: Desired replica count accepted
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ReplicaResponse'
-        '400':
-          description: Invalid replica count or unmanaged function
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '404':
-          description: Function not found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '503':
-          description: The deployment backend could not set the replica count
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiError'
-
   /v1/functions/{name}:invoke:
     post:
       summary: Invoke a function synchronously
@@ -251,16 +201,6 @@ paths:
             `InvocationResponse` JSON.
           headers:
             X-Execution-Id:
-              schema:
-                type: string
-            X-NanoFaaS-Terminal-Execution-Id:
-              description: |
-                Execution ID assigned by the terminal control plane when an invocation
-                was offloaded and a valid remote response was received. Allows matching
-                physical runtime release proof on the destination, including handler
-                errors. X-Execution-Id continues to identify the origin execution.
-                Absent when no valid remote execution ID is available; its presence
-                alone does not prove that a handler started or physically completed.
               schema:
                 type: string
             X-NanoFaaS-Function-Status:
@@ -299,12 +239,24 @@ paths:
             invocation uses the function's timeout, independently of this waiter's budget.
             This platform timeout does not set the X-NanoFaaS-Function-Status marker;
             a function-selected 408 retains that marker and its function response metadata.
+          headers:
+            X-Execution-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvocationResponse'
         '409':
           description: |
             The function is in pending removal: a previous DELETE deprovisioned it only partially
             and its deployment backend still owns resources. No new invocation is admitted under
             that generation until a retried DELETE finishes the cleanup. Body carries
             `FUNCTION_REMOVAL_PENDING`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
         '410':
           description: |
             The invocation already completed under this `Idempotency-Key`, but its
@@ -312,6 +264,10 @@ paths:
             ended. The function was NOT re-invoked: the deduplication guarantee
             holds, only the stored result is gone. The `X-Execution-Id` header names
             the completed execution.
+          headers:
+            X-Execution-Id:
+              schema:
+                type: string
         '413':
           description: |
             Invocation request body exceeded `nanofaas.invocation-capacity.ingress-body-bytes`. The limit
@@ -341,47 +297,28 @@ paths:
                 oneOf:
                   - $ref: '#/components/schemas/InvocationQuotaError'
                   - $ref: '#/components/schemas/InvocationResponse'
-                  - $ref: '#/components/schemas/OffloadFailure'
         '500':
           description: Invocation failed
         '502':
-          description: |
-            Upstream transport/protocol failure or remote offload failure. Platform execution
-            errors retain their InvocationResponse envelope with statusCode 502.
-            The gateway message preserves the remote HTTP
-            status and error body when available. An explicit remote admission
-            refusal is distinguishable from an unresolved transport failure;
-            neither response fabricates a terminal execution ID or physical proof.
-          headers:
-            X-NanoFaaS-Offloaded:
-              schema:
-                type: string
+          description: Upstream transport or protocol failure
           content:
             application/json:
               schema:
                 oneOf:
-                  - $ref: '#/components/schemas/OffloadFailure'
-                  - $ref: '#/components/schemas/InvocationResponse'
+                - $ref: '#/components/schemas/ApiError'
+                - $ref: '#/components/schemas/InvocationResponse'
         '503':
-          description: Runtime unavailable or stopping; an error InvocationResponse carries statusCode 503, including peer forwarding.
+          description: Runtime unavailable or stopping
           content:
             application/json:
               schema:
-                oneOf:
-                  - $ref: '#/components/schemas/InvocationResponse'
-                  - $ref: '#/components/schemas/OffloadFailure'
+                $ref: '#/components/schemas/InvocationResponse'
         '504':
-          description: Upstream or remote offload timed out; physical outcome may be unresolved.
-          headers:
-            X-NanoFaaS-Offloaded:
-              schema:
-                type: string
+          description: Upstream invocation timed out
           content:
             application/json:
               schema:
-                oneOf:
-                  - $ref: '#/components/schemas/OffloadFailure'
-                  - $ref: '#/components/schemas/InvocationResponse'
+                $ref: '#/components/schemas/InvocationResponse'
 
   /v1/functions/{name}:enqueue:
     post:
@@ -519,15 +456,6 @@ components:
       description: Max time in milliseconds for sync invocation.
 
   schemas:
-    OffloadFailure:
-      type: object
-      required: [error, message]
-      properties:
-        error:
-          type: string
-          enum: [OFFLOAD_FAILED]
-        message:
-          type: string
     ApiError:
       type: object
       required: [error, message]
@@ -541,34 +469,6 @@ components:
           type: array
           items:
             type: string
-    ReplicaRequest:
-      type: object
-      required: [replicas]
-      properties:
-        replicas:
-          type: integer
-          minimum: 0
-    ReplicaResponse:
-      type: object
-      required: [function, replicas]
-      properties:
-        function:
-          type: string
-        replicas:
-          type: integer
-          minimum: 0
-    ReplicaStatusResponse:
-      type: object
-      required: [name, desiredReplicas, readyReplicas]
-      properties:
-        name:
-          type: string
-        desiredReplicas:
-          type: integer
-          minimum: 0
-        readyReplicas:
-          type: integer
-          minimum: 0
     FunctionSpec:
       type: object
       required: [name, image]
@@ -650,14 +550,17 @@ components:
       properties:
         concurrency:
           type: integer
+          nullable: true
           minimum: 1
           description: New ceiling for concurrent in-flight invocations. The concurrency governor can throttle below this value but never above it.
         timeoutMs:
           type: integer
+          nullable: true
           minimum: 1
           maximum: 300000
         maxRetries:
           type: integer
+          nullable: true
           minimum: 0
         concurrencyControl:
           allOf:
@@ -1017,8 +920,10 @@ components:
       properties:
         code:
           type: string
+          nullable: true
         message:
           type: string
+          nullable: true
     InvocationQuotaError:
       type: object
       required: [error, message, resource]

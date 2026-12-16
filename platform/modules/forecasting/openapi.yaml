@@ -10,6 +10,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ForecastTraceSummary'
+        '404':
+          description: Forecasting is disabled
     put:
       operationId: replaceForecastTrace
       summary: Atomically replace a version 1 future external-arrival trace
@@ -38,6 +40,8 @@ paths:
                 $ref: '#/components/schemas/ForecastTraceSummary'
         '400':
           description: Invalid or unsupported trace, or missing expected revision
+        '404':
+          description: Forecasting is disabled
         '409':
           description: Expected revision does not match the currently installed trace
         '413':
@@ -60,7 +64,31 @@ components:
           type: string
           nullable: true
           format: date-time
-    ForecastTrace: {"type": "object", "additionalProperties": false, "properties": {"schemaVersion": {"enum": [1]}, "nodeId": {"type": "string", "minLength": 1, "maxLength": 256}, "revision": {"type": "integer", "minimum": 0}, "provider": {"type": "string", "enum": ["oracle"]}, "producedAt": {"type": "string", "format": "date-time"}, "entries": {"type": "array", "items": {"type": "object", "additionalProperties": false, "properties": {"function": {"type": "string", "minLength": 1, "maxLength": 256}, "generation": {"type": "integer", "minimum": 1}, "start": {"type": "string", "format": "date-time"}, "end": {"type": "string", "format": "date-time"}, "rate": {"type": "number", "minimum": 0}, "unit": {"enum": ["requests/s"]}}, "required": ["function", "generation", "start", "end", "rate", "unit"]}, "minItems": 0, "maxItems": 100000}}, "required": ["schemaVersion", "nodeId", "revision", "provider", "producedAt", "entries"]}
+    ForecastTrace:
+      type: object
+      additionalProperties: false
+      required: [schemaVersion, nodeId, revision, provider, producedAt, entries]
+      properties:
+        schemaVersion: {type: integer, enum: [1]}
+        nodeId: {type: string, minLength: 1, maxLength: 256}
+        revision: {type: integer, format: int64, minimum: 0}
+        provider: {type: string, enum: [oracle]}
+        producedAt: {type: string, format: date-time}
+        entries:
+          type: array
+          minItems: 0
+          maxItems: 100000
+          items:
+            type: object
+            additionalProperties: false
+            required: [function, generation, start, end, rate, unit]
+            properties:
+              function: {type: string, minLength: 1, maxLength: 256}
+              generation: {type: integer, format: int64, minimum: 1}
+              start: {type: string, format: date-time}
+              end: {type: string, format: date-time}
+              rate: {type: number, minimum: 0}
+              unit: {type: string, enum: ["requests/s"]}
     ForecastingRuntimeConfigNamespace:
       type: object
       description: >-

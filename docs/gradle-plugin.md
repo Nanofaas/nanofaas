@@ -5,11 +5,29 @@ Build composition is maintained in
 Its README provides the installation tutorial, development instructions and Plugin
 Portal release procedure.
 
+## Build against the separate protocol libraries
+
+During migration the ordinary build uses the bundled projects. To use
+the SDK repository, pass both the checkout and its full Git revision.
+Use a trusted, clean checkout and obtain the expected SHA independently.
+The settings script checks both before including the build. The server
+consumes `invocation-api` through common and `logging-runtime` directly.
+The CLI inherits the invocation types. Function SDK builds remain separate.
+
+```sh
+./gradlew -PnanofaasProtocolSdkDir="$SDK_REPO" \
+  -PnanofaasProtocolSdkRevision="$SDK_SHA" \
+  :common:test :control-plane:bootJar :nanofaas-cli:installDist
+```
+
+Java uses `nanofaasGradlePluginVersion` for the published marker and
+`-PnanofaasGradlePluginDir` for an explicit plugin checkout.
+
 ## Ownership
 
 | Location | Responsibility |
 | --- | --- |
-| External plugin repository | Module discovery and constraints, OpenAPI composition, recipe build logic, recipe v1/v2 JSON Schemas and plugin tests |
+| External plugin repository | Module discovery and constraints, OpenAPI composition, recipe build logic, recipe v1/v2/v3 JSON Schemas and plugin tests |
 | `deploy/recipes/Dockerfile.jvm` and `Dockerfile.native` | NanoFaaS packaging and runtime-image policy |
 | `tools/native-java/` and `scripts/install-graalvm.sh` | NanoFaaS native container builder and GraalVM installation |
 | `tools/build-tests/` | Tests of NanoFaaS's actual module descriptors and warm-echo scripts |
@@ -22,7 +40,7 @@ policy therefore does not require releasing the Gradle plugin.
 
 `settings.gradle` applies the **settings plugin**
 `io.github.nanofaas.build`. Its version is pinned by
-`nanofaasGradlePluginVersion` in the root `gradle.properties`. This checkout uses `0.1.8`.
+`nanofaasGradlePluginVersion` in the root `gradle.properties`. This checkout uses `0.1.9`.
 Gradle resolves it from the Gradle Plugin Portal, with Maven Central available for
 transitive dependencies. Java package names remain `it.unimib.datai.nanofaas.gradle`.
 

@@ -35,17 +35,19 @@ class RepositoryModuleDescriptorsTest {
             Map.entry("runtime-config", "runtime-config"),
             Map.entry("sync-queue", "sync-queue"));
 
-    /** Structural projects and the APIs for the mandatory host and provider family. */
-    private static final Map<String, String> PLATFORM_PROJECTS = Map.of(
-            ":common", "shared/java/common",
-            ":logging-runtime", "shared/java/logging-runtime",
-            ":control-plane-api", "platform/control-plane/core/api",
-            ":scheduler", "platform/libs/scheduler",
-            ":scheduler-api", "platform/libs/scheduler/api",
-            ":execution-runtime", "platform/control-plane/core/execution-runtime",
-            ":execution-runtime-api", "platform/control-plane/core/execution-runtime/api",
-            ":container-deployment-runtime", "platform/libs/deployment/container-runtime",
-            ":deployment-provider-api", "platform/control-plane/core/deployment-api");
+    /** Structural projects, including the bundled protocol and handler libraries. */
+    private static final Map<String, String> PLATFORM_PROJECTS = Map.ofEntries(
+            Map.entry(":common", "shared/java/common"),
+            Map.entry(":logging-runtime", "shared/java/logging-runtime"),
+            Map.entry(":invocation-api", "libraries/java/invocation-api"),
+            Map.entry(":handler-api", "libraries/java/handler-api"),
+            Map.entry(":control-plane-api", "platform/control-plane/core/api"),
+            Map.entry(":scheduler", "platform/libs/scheduler"),
+            Map.entry(":scheduler-api", "platform/libs/scheduler/api"),
+            Map.entry(":execution-runtime", "platform/control-plane/core/execution-runtime"),
+            Map.entry(":execution-runtime-api", "platform/control-plane/core/execution-runtime/api"),
+            Map.entry(":container-deployment-runtime", "platform/libs/deployment/container-runtime"),
+            Map.entry(":deployment-provider-api", "platform/control-plane/core/deployment-api"));
 
     private static final Pattern PROJECT_DIR =
             Pattern.compile("project\\('([^']+)'\\)\\.projectDir = file\\('([^']+)'\\)");

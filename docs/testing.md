@@ -71,14 +71,15 @@ Neither `LOCAL` nor `ECHO` is a valid registration value.
 ## Mixed Linux distribution
 
 Run **Mixed Linux distribution** from GitHub Actions with the full lowercase
-commit SHAs of the Rust and candidate plugin checkouts. The workflow uses the
-Java commit selected for dispatch and assembles the same schema-v2 recipe with
-the published Gradle plugin and with the candidate checkout. It runs each lane
-on a separate Ubuntu runner with a local Docker daemon.
+Rust commit SHA. The workflow uses the Java commit selected for dispatch and
+the published Gradle plugin pinned in `gradle.properties`. To compare a
+candidate against that release, supply its full lowercase commit SHA in
+`plugin_sha`. This adds a second run of the same schema-v2 recipe on a
+separate Ubuntu runner with its own local Docker daemon.
 
 For a local run, start in the Java checkout on Linux with Java 25, Helm,
 Python 3.12 or newer, PyYAML, and a dedicated local Docker daemon. Set `R` to the
-pinned Rust checkout, `P` to the pinned candidate plugin checkout, and
+pinned Rust checkout and
 `TEST_DOCKER_SOCKET` to the daemon's absolute Unix socket path. The Rust
 checkout selects its own toolchain. Prepare the locally available probe image,
 then run the published plugin lane.
@@ -93,8 +94,8 @@ python3 scripts/test-mixed-distribution.py --rust-root "$R" \
 ```
 
 Save the published lane's `distribution.json` and `control-plane/artifact-manifest.json`
-before the next assembly regenerates the directory. For the candidate lane,
-add `-PnanofaasGradlePluginDir="$P"` to `assembleRecipe` and `--plugin-root "$P"`
+before the next assembly regenerates the directory. For the optional candidate run,
+set `P` to the pinned plugin checkout, add `-PnanofaasGradlePluginDir="$P"` to `assembleRecipe` and `--plugin-root "$P"`
 to the Python command, and write its result to `build/mixed-candidate.json`.
 
 The harness checks all three local image IDs, verifies the staged Rust manifest

@@ -8,8 +8,8 @@ on:
         required: true
         type: string
       plugin_sha:
-        description: Full candidate commit SHA in Nanofaas/nanofaas-gradle-plugin
-        required: true
+        description: Optional full SHA in Nanofaas/nanofaas-gradle-plugin for a second run against a candidate
+        required: false
         type: string
 
 permissions:
@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        plugin: [published, candidate]
+        plugin: ${{ fromJSON(inputs.plugin_sha != '' && '["published","candidate"]' || '["published"]') }}
     env:
       TEST_DOCKER_SOCKET: /var/run/docker.sock
       CARGO_INCREMENTAL: '0'
@@ -40,7 +40,11 @@ jobs:
           RUST_SHA: ${{ inputs.rust_sha }}
           PLUGIN_SHA: ${{ inputs.plugin_sha }}
         run: |
-          for revision in "$JAVA_SHA" "$RUST_SHA" "$PLUGIN_SHA"; do
+          revisions=("$JAVA_SHA" "$RUST_SHA")
+          if [[ -n "$PLUGIN_SHA" ]]; then
+            revisions+=("$PLUGIN_SHA")
+          fi
+          for revision in "${revisions[@]}"; do
             if [[ ! "$revision" =~ ^[0-9a-f]{40}$ ]]; then
               echo 'Each checkout revision must be a full lowercase commit SHA.' >&2
               exit 1

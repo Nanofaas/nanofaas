@@ -4,13 +4,12 @@ import it.unimib.datai.nanofaas.sdk.lite.FunctionContext;
 import it.unimib.datai.nanofaas.sdk.lite.NanofaasRuntime;
 import org.slf4j.Logger;
 
-import java.util.Arrays;
-import java.util.List;
-import java.util.Locale;
+import java.util.HashMap;
 import java.util.Map;
-import java.util.stream.Collectors;
+import java.util.regex.Pattern;
 
 public class WordStatsLite {
+    private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]+");
     private static final Logger log = FunctionContext.getLogger(WordStatsLite.class);
 
     @SuppressWarnings("java:S1172") // args is required by the JVM main(String[]) contract
@@ -25,61 +24,51 @@ public class WordStatsLite {
     static Object handle(Object rawInput) {
         log.info("Processing word stats for execution {}", FunctionContext.getExecutionId());
 
-        Map<String, Object> input = toMap(rawInput);
-        String text = (String) input.get("text");
-        if (text == null || text.isBlank()) {
+        Map<?, ?> fields = rawInput instanceof Map<?, ?> map ? map : Map.of();
+        Object value = rawInput instanceof String ? rawInput : fields.get("text");
+        if (!(value instanceof String text) || text.isEmpty()) {
             return Map.of("error", "Field 'text' is required and must be non-empty");
         }
-
-        int topN = input.containsKey("topN")
-                ? ((Number) input.get("topN")).intValue()
-                : 10;
-
-        return analyze(text, topN);
+        double topN = fields.get("topN") instanceof Number number ? number.doubleValue() : 10;
+        return analyze(text, Double.isFinite(topN) ? topN : 10);
     }
 
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> toMap(Object input) {
-        if (input instanceof Map) {
-            return (Map<String, Object>) input;
+    private static Map<String, Object> analyze(String text, double topN) {
+        var frequencies = new HashMap<String, Long>();
+        var tokens = WORD.matcher(text);
+        long count = 0;
+        long length = 0;
+        while (tokens.find()) {
+            int[] scalars = tokens.group().codePoints().map(Character::toLowerCase).toArray();
+            frequencies.merge(new String(scalars, 0, scalars.length), 1L, Long::sum);
+            length += scalars.length;
+            count++;
         }
-        if (input instanceof String s) {
-            return Map.of("text", s);
-        }
-        return Map.of();
-    }
-
-    private static Map<String, Object> analyze(String text, int topN) {
-        String[] words = text.toLowerCase(Locale.ROOT)
-                .replaceAll("[^\\p{L}\\p{N}\\s]", "")
-                .split("\\s+");
-
-        if (words.length == 1 && words[0].isEmpty()) {
+        if (count == 0) {
             return Map.of("error", "No words found in input");
         }
 
-        Map<String, Long> freq = Arrays.stream(words)
-                .collect(Collectors.groupingBy(w -> w, Collectors.counting()));
-
-        List<Map<String, Object>> topWords = freq.entrySet().stream()
-                .sorted((left, right) -> {
-                    int byCount = Long.compare(right.getValue(), left.getValue());
-                    return byCount != 0 ? byCount : left.getKey().compareTo(right.getKey());
-                })
-                .limit(topN)
-                .map(e -> Map.<String, Object>of("word", e.getKey(), "count", e.getValue()))
+        int limit = (int) Math.clamp(topN, 0, frequencies.size());
+        var topWords = frequencies.entrySet().stream()
+                .sorted(Map.Entry.<String, Long>comparingByValue().reversed()
+                        .thenComparing(Map.Entry.comparingByKey(WordStatsLite::compareScalars)))
+                .limit(limit)
+                .map(entry -> Map.of("word", entry.getKey(), "count", entry.getValue()))
                 .toList();
+        long cents = (200 * length + count) / (2 * count);
+        return Map.of("wordCount", count, "uniqueWords", (long) frequencies.size(),
+                "topWords", topWords, "averageWordLength", cents / 100.0);
+    }
 
-        double avgLen = Arrays.stream(words)
-                .mapToInt(String::length)
-                .average()
-                .orElse(0.0);
-
-        return Map.of(
-                "wordCount", (long) words.length,
-                "uniqueWords", (long) freq.size(),
-                "topWords", topWords,
-                "averageWordLength", Math.round(avgLen * 100.0) / 100.0
-        );
+    // UTF-16 code unit ordering differs from scalar order for supplementary letters.
+    private static int compareScalars(String left, String right) {
+        int i = 0;
+        while (i < left.length() && i < right.length()) {
+            int a = left.codePointAt(i);
+            int b = right.codePointAt(i);
+            if (a != b) return Integer.compare(a, b);
+            i += Character.charCount(a);
+        }
+        return Integer.compare(left.length(), right.length());
     }
 }
