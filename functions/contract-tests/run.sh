@@ -34,12 +34,15 @@ env PYTHONPATH=sdks/python/src uv run --project sdks/python pytest -q \
   functions/python/roman-numeral/tests
 (cd functions/python/qr-code && uv run pytest -q)
 
+npm --prefix sdks/javascript ci
 npm --prefix sdks/javascript test
 for directory in functions/javascript/word-stats functions/javascript/json-transform functions/javascript/roman-numeral functions/javascript/qr-code; do
   (cd "$directory" && npm ci && npm test)
 done
 
-docker build -q -t nanofaas/contract-qr-code -f functions/bash/qr-code/Dockerfile . >/dev/null
+qr_image="nanofaas/contract-qr-code:$(python3 -c 'import uuid; print(uuid.uuid4().hex)')"
+docker build -q -t "$qr_image" -f functions/bash/qr-code/Dockerfile . >/dev/null
+trap 'docker image rm "$qr_image" >/dev/null' EXIT
 
 for family in word-stats json-transform roman-numeral qr-code; do
   fixture="functions/test-data/$family/correctness.json"
@@ -54,7 +57,7 @@ for family in word-stats json-transform roman-numeral qr-code; do
     expected="$(jq -c '.expected' <<<"$contract_case")"
     expected_status="$(jq -r '.expectedStatusCode // empty' <<<"$contract_case")"
     if [[ "$family" == "qr-code" ]]; then
-      actual="$(jq -cn --argjson input "$input" '{input:$input}' | docker run --rm -i --entrypoint bash nanofaas/contract-qr-code /app/handler.sh)"
+      actual="$(jq -cn --argjson input "$input" '{input:$input}' | docker run --rm -i --entrypoint bash "$qr_image" /app/handler.sh)"
     else
       actual="$(jq -cn --argjson input "$input" '{input:$input}' | bash "$handler")"
     fi

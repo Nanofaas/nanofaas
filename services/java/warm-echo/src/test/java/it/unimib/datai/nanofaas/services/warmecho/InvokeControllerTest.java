@@ -44,12 +44,13 @@ class InvokeControllerTest {
 
     @DynamicPropertySource
     static void registerCallbackUrl(DynamicPropertyRegistry registry) {
-        startCallbackServer();
         registry.add("CALLBACK_URL", InvokeControllerTest::callbackBaseUrl);
     }
 
     @BeforeAll
     static void captureCallbackThreadFailures() {
+        // Spring also registers dynamic properties during AOT, outside JUnit's teardown.
+        startCallbackServer();
         previousUncaughtExceptionHandler = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((thread, failure) -> {
             if (thread.getName().startsWith("callback-dispatcher-")) {

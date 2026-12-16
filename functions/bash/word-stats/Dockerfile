@@ -12,7 +12,8 @@ COPY runtimes/watchdog/src ./src
 RUN cargo build --release && cp target/release/nanofaas-watchdog /watchdog
 
 FROM docker.io/library/alpine:3.24
-RUN apk add --no-cache bash jq coreutils
+# GNU awk provides Unicode lowercase conversion in the C.UTF-8 locale.
+RUN apk add --no-cache bash jq gawk
 COPY --from=watchdog-builder /watchdog /usr/local/bin/watchdog
 COPY functions/bash/word-stats/handler.sh /app/handler.sh
 RUN chmod +x /usr/local/bin/watchdog /app/handler.sh

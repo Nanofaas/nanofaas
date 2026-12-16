@@ -1,64 +1,25 @@
 #!/usr/bin/env bash
-#
-# nanoFaaS bash example: word-stats
-#
-# Reads InvocationRequest JSON from stdin:
-#   {"input": {"text":"...", "topN":3}, "metadata": {...}}
-# Writes handler output JSON to stdout.
-#
-
+# Read one invocation. Tokens contain only letters and numbers, so one line
+# can carry the limit and each subsequent line a single Unicode word.
 set -euo pipefail
 
-req="$(cat)"
-
-# Extract input; allow string input.
-input_type="$(jq -r '.input | type' <<<"$req" 2>/dev/null || echo "null")"
-
-if [[ "$input_type" == "string" ]]; then
-  text="$(jq -r '.input' <<<"$req")"
-  top_n=10
-elif [[ "$input_type" == "object" ]]; then
-  text="$(jq -r '.input.text // empty' <<<"$req")"
-  top_n="$(jq -r '.input.topN // 10' <<<"$req")"
-else
-  jq -n --arg msg "Field 'text' is required and must be non-empty" '{error:$msg}'
-  exit 0
-fi
-
-if [[ -z "${text}" ]]; then
-  jq -n --arg msg "Field 'text' is required and must be non-empty" '{error:$msg}'
-  exit 0
-fi
-
-tmp_words="$(mktemp)"
-trap 'rm -f "$tmp_words"' EXIT
-
-# Normalize: lowercase, split on non-alnum.
-printf "%s" "$text" \
-  | tr '[:upper:]' '[:lower:]' \
-  | tr -cs '[:alnum:]' '\n' \
-  | awk 'NF' >"$tmp_words"
-
-word_count="$(wc -l <"$tmp_words" | tr -d ' ')"
-if [[ "${word_count}" == "0" ]]; then
-  jq -n --arg msg "No words found" '{error:$msg}'
-  exit 0
-fi
-
-unique_words="$(sort -u "$tmp_words" | wc -l | tr -d ' ')"
-
-avg_len="$(awk '{sum+=length($0)} END { if (NR>0) printf "%.2f", sum/NR; else printf "0.0" }' "$tmp_words")"
-
-top_lines="$(awk '{c[$0]++} END { for (w in c) print c[w] "\t" w }' "$tmp_words" | sort -k1,1nr -k2,2 | head -n "$top_n")"
-top_words_json="$(printf "%s\n" "$top_lines" | jq -R -s '
-  split("\n")
-  | map(select(length>0))
-  | map(split("\t") | {word: .[1], count: (.[0] | tonumber)})
-')"
-
-jq -n \
-  --argjson wordCount "$word_count" \
-  --argjson uniqueWords "$unique_words" \
-  --argjson topWords "$top_words_json" \
-  --argjson averageWordLength "$avg_len" \
-  '{wordCount:$wordCount, uniqueWords:$uniqueWords, topWords:$topWords, averageWordLength:$averageWordLength}'
+jq -r '
+  .input | if type == "string" then {text: .} elif type == "object" then . else {} end
+  | if (.text | type) != "string" or .text == "" then "missing"
+    else
+      (.topN | if type == "number" and isfinite then floor else 10 end),
+      (.text | scan("[\\p{L}\\p{N}]+"))
+    end
+' | LC_ALL=C.UTF-8 awk 'NR == 1 {print; next} {print tolower($0)}' | jq -Rn '
+  input as $limit | [inputs] as $words | ($words | length) as $count
+  | if $limit == "missing" then {error: "Field \u0027text\u0027 is required and must be non-empty"}
+    elif $count == 0 then {error: "No words found in input"}
+    else
+      ($words | group_by(.) | map({word: .[0], count: length})) as $groups
+      | ([($groups | length), ([0, ($limit | tonumber)] | max)] | min) as $n
+      | ($words | map(length) | add) as $total
+      | {wordCount: $count, uniqueWords: ($groups | length),
+         topWords: ($groups | sort_by(-.count, .word) | .[:$n]),
+         averageWordLength: (((200 * $total + $count) / (2 * $count) | floor) / 100)}
+    end
+'

@@ -1,9 +1,9 @@
 # Shared word-statistics runtime contract (B5)
 
-Java, Go, JavaScript, Python and Rust implement the same `word-stats-runtime-v1`
-contract. This changes example-handler semantics for punctuation, some Unicode
-inputs, invalid topN values and half-way rounding; it changes neither SDK
-transport nor scheduler behavior. Older measurements keep their frozen handlers.
+Java, Java Lite, Go, JavaScript, Python, Rust and Bash with watchdog implement
+the same `word-stats-runtime-v1` contract. It defines punctuation, Unicode,
+invalid topN values and half-way rounding in the example handlers. Older
+measurements keep their frozen handlers.
 
 Input is a plain string or an object with string `text` and optional `topN`.
 Missing, non-string or empty text returns the existing field-required error.
@@ -22,11 +22,15 @@ bytes or UTF16 units. Round the mean to two decimal places, half up, using
 integer cents: `(200 * total_scalar_length + word_count) // (2 * word_count)`.
 
 `functions/test-data/word-stats/runtime_contract.py` generates the common fixture
-and checks known rounding/Unicode examples. Every handler's native tests read
-`runtime-contract.json`, including all medium performance inputs with identical
-expected outputs. Generate, then verify with `--check`. The CI tools job runs
-this check automatically through `test_runtime_contract.py`. Existing correctness and
-performance corpora are not rewritten. Unicode categories follow each runtime's
+and checks known rounding/Unicode examples. The runtime fixture includes the common correctness cases and all medium
+performance inputs. Java Lite exercises both fixtures in JUnit. The Bash
+image uses jq for Unicode tokenization and GNU awk in the C.UTF-8 locale
+for per-scalar lowercase conversion. Use a Unicode-aware awk when testing
+the script outside its image.
+
+Generate the fixture, then verify with `--check`. The CI tools job runs
+this check through `test_runtime_contract.py`. Existing correctness and
+performance corpora stay unchanged. Unicode categories follow each runtime's
 Unicode tables; the fixtures cover common assigned characters, not equivalence
 for characters introduced in different Unicode releases. The performance corpus
 is ASCII, so that version boundary does not affect B5's measured workload.
