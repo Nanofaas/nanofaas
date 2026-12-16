@@ -11,8 +11,8 @@ have passed. Revert to the existing Java checkout for the previous workflow.
 | --- | --- | --- | --- |
 | Java | nanofaas-control-plane-java | 52429dd6c30450d55c827bf27a8159b853d54be8 | 0.24.0 |
 | Rust | nanofaas-control-plane-rust | 749a27e8bea80f0c02395eca61e69448111aa1aa | 0.1.0 |
-| SDKs | nanofaas-sdks | 92014ed759f3953f5cc5a42eedcecd5fb6328338 | 0.24.0 |
-| Functions | nanofaas-functions | 0e12d0288e9d523414e040c476ba9f63d60b3a53 | 0.1.0 |
+| SDKs | nanofaas-sdks | 392fd9213c0556d3888fd80d18b9914336bc5f67 | 0.24.0 |
+| Functions | nanofaas-functions | c0858e1797eade778e74d69c32bc27dfc4eb8812 | 0.1.0 |
 | Gradle plugin | nanofaas-gradle-plugin | 3d288f2d534bdc92af20c66af4cff861da6b1ea4 | 0.1.9-SNAPSHOT |
 
 The wrapper, license and seven legacy Java recipes come from the Java
@@ -73,6 +73,20 @@ and a string rate unit. Verify that a mixed PATCH with an unknown key
 returns 400 and preserves the entire P2P configuration before applying a
 valid change. The OpenAPI document must remain structurally identical
 across the two launches and between implementations.
+
+## Catalog alignment for issues [#390](https://github.com/Nanofaas/nanofaas/issues/390) and [#391](https://github.com/Nanofaas/nanofaas/issues/391)
+
+The functions commit includes the word-stats contract fixes and pins the
+SDK commit with versioned Rust vendor directories. Keep the SDK gitlink,
+all 42 function deployments, warm-echo and the native Python and Rust
+dependencies at the same revision. Update the functions and SDK entries
+in the BOM together after committing the catalog changes.
+
+A clean local checkout passed the catalog checks and prepared all 43
+consumers. The six uv locks and five Cargo locks passed native checks.
+The Go SDK content and version are unchanged. The Go release tag was
+simulated in a disposable mirror as described in the functions README.
+Verify the actual tag against the SDK commit before promotion.
 
 ## Initial Linux results on 2026-12-16
 
@@ -141,8 +155,7 @@ before repeating that comparison on the current candidate.
 
 The local Rust CI change `1ec036d` resolves the Java repository by GitHub
 ID for both the pinned and scheduled checks. Both lookups worked against
-GitHub. The workflow itself still needs integration. This CI change is
-separate from the tested Rust source revision in the BOM.
+GitHub. The workflow itself still needs integration. The current Rust candidate includes this CI change.
 
 The pinned SDK and function archives have the same license as Java, Rust
 and the platform. All 42 implementation paths in the Java checkout are in
@@ -213,8 +226,8 @@ remain unverified. Keep the existing deployment and release inputs available.
 ## Pending release checks
 
 - Repeat the full profile matrix with reachable upstream commits on Linux.
-- Resolve Java issue #391 before releasing SDK templates. Update native pins
-  together when changing SDK revision. Track extended function cases in #390.
+- Verify the #390 and #391 fixes against published SDK and functions inputs
+  before closing either issue.
 - Check integration, deployment, component CI and migration of NanoLab #118.
   Keep multi-platform publication disabled until plugin issue #9 is resolved.
 - Publish the plugin only with approval. Replace the development version in

@@ -12,11 +12,11 @@ sources:
     version: 0.1.0
   functions:
     git: https://github.com/Nanofaas/nanofaas-functions
-    rev: '0e12d0288e9d523414e040c476ba9f63d60b3a53'
+    rev: 'c0858e1797eade778e74d69c32bc27dfc4eb8812'
     version: 0.1.0
   sdks:
     git: https://github.com/Nanofaas/nanofaas-sdks
-    rev: '92014ed759f3953f5cc5a42eedcecd5fb6328338'
+    rev: '392fd9213c0556d3888fd80d18b9914336bc5f67'
     version: 0.24.0
 profiles:
   core: {java: recipes/core-java.yaml, rust: recipes/core-rust.yaml}
