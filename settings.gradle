@@ -29,6 +29,32 @@ plugins {
 
 rootProject.name = 'nanofaas'
 
+// During migration, an explicit SDK checkout replaces only the two server libraries.
+def sdkPath = providers.gradleProperty('nanofaasProtocolSdkDir').orNull
+def sdkRevision = providers.gradleProperty('nanofaasProtocolSdkRevision').orNull
+if (sdkPath != null || sdkRevision != null) {
+    if (!sdkPath?.trim() || !(sdkRevision ==~ /[0-9a-f]{40}/)) {
+        throw new GradleException('Set nanofaasProtocolSdkDir and a full nanofaasProtocolSdkRevision together')
+    }
+    def sdk = file(sdkPath).canonicalFile
+    def git = { String... args ->
+        providers.exec {
+            workingDir sdk
+            commandLine(['git'] + args.toList())
+        }.standardOutput.asText.get().trim()
+    }
+    if (!new File(sdk, '.git').exists() || git('rev-parse', 'HEAD') != sdkRevision ||
+            git('status', '--porcelain', '--untracked-files=all')) {
+        throw new GradleException("Expected a clean SDK checkout at ${sdkRevision} in ${sdk}")
+    }
+    def catalog = new groovy.json.JsonSlurper().parse(new File(sdk, 'catalog.yaml'))
+    if (catalog.schemaVersion != 1 || !(catalog.version ==~ /[0-9]+\.[0-9]+\.[0-9]+/)) {
+        throw new GradleException("Invalid SDK catalog in ${sdk}")
+    }
+    gradle.ext.protocolSdkVersion = catalog.version
+    includeBuild(sdk)
+}
+
 includeBuild('tools/build-tests') {
     name = 'nanofaas-build-tests'
 }

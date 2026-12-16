@@ -16,7 +16,11 @@ dependencies {
     // CLI uses Jackson 2 and does not load it. A module that
     // calls RawJson's own methods needs the same compile-only line to see its supertype.
     compileOnly 'tools.jackson.core:jackson-databind'
-    api project(':invocation-api')
+    if (gradle.ext.has('protocolSdkVersion')) {
+        api "io.github.nanofaas:invocation-api:${gradle.ext.protocolSdkVersion}"
+    } else {
+        api project(':invocation-api')
+    }
 
     testImplementation 'org.junit.jupiter:junit-jupiter:6.1.3'
     testImplementation 'tools.jackson.core:jackson-databind'

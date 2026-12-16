@@ -5,6 +5,25 @@ Build composition is maintained in
 Its README provides the installation tutorial, development instructions and Plugin
 Portal release procedure.
 
+## Build against the separate protocol libraries
+
+During migration the ordinary build uses the bundled projects. To use
+the SDK repository, pass both the checkout and its full Git revision.
+Use a trusted, clean checkout and obtain the expected SHA independently.
+The settings script checks both before including the build. The server
+consumes `invocation-api` through common and `logging-runtime` directly.
+The CLI inherits the invocation types. Function SDK builds remain separate.
+
+```sh
+./gradlew -PnanofaasProtocolSdkDir="$SDK_REPO" \
+  -PnanofaasProtocolSdkRevision="$SDK_SHA" \
+  :common:test :control-plane:bootJar :nanofaas-cli:installDist
+```
+
+Java uses `nanofaasGradlePluginVersion` for the published marker and
+`-PnanofaasGradlePluginDir` for an explicit plugin checkout. Keep the
+released default until the next marker is available.
+
 ## Ownership
 
 | Location | Responsibility |

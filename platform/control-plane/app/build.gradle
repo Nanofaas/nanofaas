@@ -60,7 +60,11 @@ if (selectedOptionalControlPlaneModuleNames.contains('containerd-deployment-prov
 
 dependencies {
     implementation project(':common')
-    implementation project(':logging-runtime')
+    if (gradle.ext.has('protocolSdkVersion')) {
+        implementation "io.github.nanofaas:logging-runtime:${gradle.ext.protocolSdkVersion}"
+    } else {
+        implementation project(':logging-runtime')
+    }
     api project(':control-plane-api')
     implementation project(':core-services')
     implementation project(':execution-runtime-api')
