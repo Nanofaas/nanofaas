@@ -15,8 +15,8 @@ have passed. Revert to the existing Java checkout for the previous workflow.
 
 | Role | Repository after migration | Revision | Version |
 | --- | --- | --- | --- |
-| Java | nanofaas-control-plane-java | 736825a2e423c1c91d56819b9f7b5b8960d619b5 | 0.24.0 |
-| Rust | nanofaas-control-plane-rust | 63fc448070fa160334e8abb72534332d711f3344 | 0.1.0 |
+| Java | nanofaas-control-plane-java | b0ef5acc64974e73e25fc15a58c2af1fca9b3942 | 0.24.0 |
+| Rust | nanofaas-control-plane-rust | 5241dc28c1804a08b1b851501fe425404cd85e09 | 0.1.0 |
 | SDKs | nanofaas-sdks | 392fd9213c0556d3888fd80d18b9914336bc5f67 | 0.24.0 |
 | Functions | nanofaas-functions | 8715d53a23b027792e575533c5591a182d5b998f | 0.1.0 |
 | Gradle plugin | nanofaas-gradle-plugin | 55b2832bfa753e717e17f51519cd178ac2be201e | 0.1.9 |
@@ -43,7 +43,7 @@ The [SDK](https://github.com/Nanofaas/nanofaas-sdks) and
 available at their BOM URLs. For the dispatcher, Rust SDK probe and
 migration scan, set `SDK_REPO` to a clean SDK clone at the pinned revision.
 
-The control-plane changes are tracked in
+The control-plane changes landed on the original repositories through
 [Java #393](https://github.com/Nanofaas/nanofaas/pull/393) and
 [Rust #26](https://github.com/Nanofaas/nanofaas-rust/pull/26).
 While both repositories still have their original names, use a disposable
@@ -175,9 +175,14 @@ before repeating that comparison on the current candidate.
 
 ## Preflight on 2026-12-16
 
-The local Rust CI change `1ec036d` resolves the Java repository by GitHub
-ID for both the pinned and scheduled checks. Both lookups worked against
-GitHub. The workflow itself still needs integration. The current Rust candidate includes this CI change.
+Rust resolves the Java repository by GitHub ID for both the pinned and
+scheduled checks. Both lookups worked against GitHub. The
+[Rust PR workflow](https://github.com/Nanofaas/nanofaas-rust/actions/runs/49861454164)
+passed the pinned CLI comparison. The
+[Java PR workflow](https://github.com/Nanofaas/nanofaas/actions/runs/49866167102)
+passed the packaged CLI checks and the full release checks. The merge
+trees match the tested revisions. Recheck the repository IDs after each
+rename before relying on the new URLs.
 
 The pinned SDK and function archives have the same license as Java, Rust
 and the platform. All 42 implementation paths in the Java checkout are in
