@@ -1,0 +1,35 @@
+from pathlib import Path
+import unittest
+
+import yaml
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKFLOW = ROOT / ".github/workflows/mixed-distribution.yml"
+
+
+class PlatformWorkflowTest(unittest.TestCase):
+    def test_read_only(self):
+        workflow = yaml.safe_load(WORKFLOW.read_text())
+        self.assertEqual(workflow["permissions"], {"contents": "read"})
+        self.assertIn("pull_request", workflow[True])  # YAML 1.1 reads "on" as true
+        for word in ("nanolab", "docker push", "publishRecipe", "pull_request_target"):
+            self.assertNotIn(word, WORKFLOW.read_text().lower())
+        for step in workflow["jobs"]["verify"]["steps"]:
+            if "uses" in step:
+                self.assertRegex(step["uses"], "@[0-9a-f]{40}$")
+
+    def test_verification(self):
+        workflow = WORKFLOW.read_text()
+        for case in ["run_dispatcher.py", "run_profiles.py --previous-bom", "github.event.pull_request.base.sha",
+                     "tests/assembly.py", "smoke_compose.py", "test-mixed-distribution.py", "helm lint"]:
+            self.assertIn(case, workflow)
+        self.assertNotIn("--rust-root", workflow)
+        self.assertNotIn("continue-on-error", workflow)
+        self.assertIn("if: always()", workflow)
+
+    def test_checkout_pins(self):
+        text = WORKFLOW.read_text()
+        for role in ("java", "rust", "sdks"):
+            self.assertIn("ref: ${{ steps.pins.outputs." + role + " }}", text)
+        self.assertNotIn("ref: main", text)

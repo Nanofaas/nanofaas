@@ -1,0 +1,147 @@
+name: Platform BOM
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: platform-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+        working-directory: platform
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      NANOFAAS_REQUIRE_RUST_HELM_ARTIFACTS: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: platform
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+        with:
+          python-version: '3.12'
+      - name: Validate pins and extract the base BOM
+        id: pins
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          uv run --no-project --with pyyaml python - <<'PY' >> "$GITHUB_OUTPUT"
+          import re, yaml
+          from pathlib import Path
+          bom = yaml.safe_load(Path("bom.yaml").read_text())
+          for role in ("java", "rust", "sdks", "functions"):
+              sha = bom["sources"][role]["rev"]
+              if not re.fullmatch(r"[a-f0-9]{40}", sha):
+                  raise SystemExit(f"Invalid pin for {role}")
+              print(f"{role}={sha}")
+          PY
+          if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]]; then
+            BASE=$(git rev-parse --verify HEAD^ || git rev-parse HEAD)
+          fi
+          git rev-parse --verify "$BASE^{commit}"
+          files=$(git ls-tree --name-only "$BASE" -- bom.yaml)
+          if [[ -n "$files" ]]; then
+            git show "$BASE:bom.yaml" > "$RUNNER_TEMP/base.yaml"
+          else
+            # Initial adoption only. The core pair remains mandatory in test_bom.py.
+            echo 'profiles: {}' > "$RUNNER_TEMP/base.yaml"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Nanofaas/nanofaas-control-plane-java
+          ref: ${{ steps.pins.outputs.java }}
+          path: java
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Nanofaas/nanofaas-control-plane-rust
+          ref: ${{ steps.pins.outputs.rust }}
+          path: rust
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Nanofaas/nanofaas-sdks
+          ref: ${{ steps.pins.outputs.sdks }}
+          path: sdks
+          persist-credentials: false
+      # Remove this candidate checkout and includeBuild flags when promoting a released plugin.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Nanofaas/nanofaas-gradle-plugin
+          ref: 3d288f2d534bdc92af20c66af4cff861da6b1ea4
+          path: plugin
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e
+        with:
+          version: v3.18.4
+      - name: Build the Rust Helm probes
+        working-directory: rust
+        run: |
+          rustup show active-toolchain
+          cargo run --locked -p xtask -- build --verify --profile dev --preset core --output target/helm-core
+          cargo run --locked -p xtask -- build --verify --profile dev --modules async-queue,sync-queue --output target/helm-queues
+          echo "RUST_CORE_DIR=$PWD/target/helm-core" >> "$GITHUB_ENV"
+          echo "RUST_QUEUES_DIR=$PWD/target/helm-queues" >> "$GITHUB_ENV"
+      - name: Validate deployment and dispatcher
+        run: |
+          helm lint deploy/helm/nanofaas
+          helm template demo deploy/helm/nanofaas >/dev/null
+          docker compose -f deploy/compose/compose.yaml config --quiet
+          uv run --no-project --with pytest --with pyyaml pytest -q tests scripts/tests
+          uv run --no-project --with pyyaml python scripts/run_dispatcher.py ../java ../sdks --plugin ../plugin
+      - name: Assemble every declared pair and both local demos
+        run: |
+          uv run --no-project --with pyyaml python - <<'PY'
+          from pathlib import Path
+          import subprocess, yaml
+          recipes = {"recipes/local-demo.yaml", "recipes/local-demo-rust.yaml"}
+          for pair in yaml.safe_load(Path("bom.yaml").read_text())["profiles"].values():
+              recipes.update([pair["java"], pair["rust"]])
+          for recipe in sorted(recipes):
+              subprocess.run(["./gradlew", f"-PnanofaasPluginDir={Path('../plugin').resolve()}",
+                              "assembleRecipe", f"-Precipe={recipe}"], check=True)
+          PY
+          uv run --no-project --with pytest --with pyyaml pytest -q tests/assembly.py
+      - name: Invoke both demos on the disposable runner
+        run: |
+          docker pull python:3.12-alpine
+          for name in local-demo local-demo-rust; do
+            uv run --no-project --with pyyaml python scripts/smoke_compose.py "build/recipes/$name/distribution.json"
+          done
+      - name: Verify the provider against the dedicated runner daemon
+        env:
+          TEST_DOCKER_SOCKET: /var/run/docker.sock
+        run: |
+          uv run --no-project --with pyyaml python scripts/test-mixed-distribution.py \
+            --plugin-root ../plugin --distribution build/recipes/local-demo-rust/distribution.json
+      - name: Compare every declared Java and Rust profile
+        run: uv run --no-project --with pyyaml python scripts/run_profiles.py --previous-bom "$RUNNER_TEMP/base.yaml"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: platform-reports
+          path: |
+            platform/build/recipes/*/distribution.json
+            platform/build/profiles/*.json
+          if-no-files-found: warn
