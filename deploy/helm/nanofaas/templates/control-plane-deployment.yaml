@@ -1,0 +1,77 @@
+{{- if ne (toString .Values.controlPlane.replicaCount) "1" -}}
+{{- fail "controlPlane.replicaCount must be 1: the control plane owns in-memory execution state" -}}
+{{- end -}}
+{{- range .Values.controlPlane.extraEnv -}}
+{{- if or (eq .name "SERVER_PORT") (eq .name "MANAGEMENT_SERVER_PORT") -}}
+{{- fail "configure listening ports with controlPlane.service.ports; SERVER_PORT and MANAGEMENT_SERVER_PORT are chart-owned" -}}
+{{- end -}}
+{{- end -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nanofaas-control-plane
+  namespace: {{ include "nanofaas.namespace" . | quote }}
+  labels:
+    {{- include "nanofaas.controlPlane.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.controlPlane.replicaCount }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "nanofaas.controlPlane.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "nanofaas.controlPlane.selectorLabels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ .Values.serviceAccount.name | quote }}
+      securityContext:
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+      containers:
+        - name: control-plane
+          image: {{ include "nanofaas.controlPlane.image" . | quote }}
+          imagePullPolicy: {{ .Values.controlPlane.image.pullPolicy }}
+          {{- include "nanofaas.controlPlane.runtimeArgs" . | nindent 10 }}
+          ports:
+            - containerPort: {{ .Values.controlPlane.service.ports.http }}
+            - containerPort: {{ .Values.controlPlane.service.ports.actuator }}
+          env:
+            {{- include "nanofaas.controlPlane.runtimeEnv" . | trim | nindent 12 }}
+            {{- with .Values.controlPlane.extraEnv }}
+            {{- range $env := . }}
+            - name: {{ $env.name | quote }}
+              value: {{ $env.value | quote }}
+            {{- end }}
+            {{- end }}
+          volumeMounts:
+            - name: registry-data
+              mountPath: /var/lib/nanofaas
+          resources:
+            {{- toYaml .Values.controlPlane.resources | nindent 12 }}
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: {{ .Values.controlPlane.service.ports.actuator }}
+            initialDelaySeconds: {{ .Values.controlPlane.probes.readiness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.controlPlane.probes.readiness.periodSeconds }}
+            timeoutSeconds: {{ .Values.controlPlane.probes.readiness.timeoutSeconds }}
+            failureThreshold: {{ .Values.controlPlane.probes.readiness.failureThreshold }}
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: {{ .Values.controlPlane.service.ports.actuator }}
+            initialDelaySeconds: {{ .Values.controlPlane.probes.liveness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.controlPlane.probes.liveness.periodSeconds }}
+            timeoutSeconds: {{ .Values.controlPlane.probes.liveness.timeoutSeconds }}
+            failureThreshold: {{ .Values.controlPlane.probes.liveness.failureThreshold }}
+      volumes:
+        - name: registry-data
+          {{- if .Values.controlPlane.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ .Values.controlPlane.persistence.existingClaim | default "nanofaas-control-plane-data" | quote }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}

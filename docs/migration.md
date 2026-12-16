@@ -60,7 +60,27 @@ in `/openapi.yaml` and Rust omits it. For `GET /v1/functions/missing/replicas`
 both returned 404, with `FUNCTION_NOT_FOUND` in Java and `NOT_FOUND`
 in Rust. The documents also disagree on the maximum for
 `FunctionUpdateRequest.timeoutMs` (300000 in Java, absent in Rust).
-That schema difference alone does not establish a runtime difference.
+Both servers accepted `PATCH /v1/functions/echo` with
+`{"timeoutMs":300001}` and returned 200 with the new value. The Java
+schema disagrees with that behavior.
+
+The matrix runner exited 1 on this candidate. It reported 37 OpenAPI
+paths with differences after excluding documentation metadata and examples,
+the HTTP error-code mismatch for replicas, and the Java timeout violation.
+These are comparison findings, not 39 independent defects. No profile
+has been removed. The seven #389 fixture differences are tested separately.
+
+The two real servers returned the marked 202 response with output `hello`
+and both CLI lists included the same registered function. The Java dispatcher
+test ran with the separate SDK checkout. The platform suite passed 71 tests
+including Helm configuration probes with native Rust core and two-queue
+artifacts. Both Helm deployments rendered the expected server images.
+Both isolated Compose runs invoked the Java Lite word-stats image as
+EXTERNAL and counted three words, two distinct. The Rust demo needs a
+runtime adapter even for this case. Its default CLI was absent from the
+image, so the isolated check supplied an Engine version and empty inventory
+fixture. Managed container startup and recovery still require a dedicated
+daemon. The deployment copies in Java remain in place.
 
 ## Pending release checks
 

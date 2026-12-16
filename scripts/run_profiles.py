@@ -1,0 +1,167 @@
+"""Run the BOM matrix on Linux in a disposable environment with isolated loopback."""
+import argparse
+from hashlib import sha256
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import threading
+import time
+from urllib.error import HTTPError
+from urllib.request import build_opener, ProxyHandler, Request
+
+import yaml
+
+from compare_profile import compare_profile, verify_matrix
+
+
+ROOT = Path(__file__).resolve().parents[1]
+API = "http://127.0.0.1:8080"
+CLIENT = build_opener(ProxyHandler({}))
+MARKER = "X-NanoFaaS-Function-Status"
+
+
+class Echo(BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        self.send_response(202)
+        self.send_header("Content-Type", "text/plain")
+        self.send_header(MARKER, "true")
+        self.end_headers()
+        # The SDK serializes even scalar handler output as JSON.
+        self.wfile.write(json.dumps(body["input"]).encode())
+
+
+def request(path, data=None, method=None):
+    raw = json.dumps(data).encode() if data is not None else None
+    req = Request(API + "/v1/functions" + path, data=raw, method=method, headers={"Content-Type": "application/json"})
+    try:
+        response = CLIENT.open(req, timeout=8)
+    except HTTPError as e:
+        response = e
+    with response:
+        return response.status, json.load(response), response.headers.get(MARKER)
+
+
+def probe(cli, worker):
+    status, items, _ = request("")
+    http = {"list": [status, items]}
+    for key, path in [("missing", "/missing"), ("replicas", "/missing/replicas")]:
+        status, body, _ = request(path)
+        http[key] = [status, body.get("error")]
+    http["register"] = request("", {
+        "name": "echo", "image": "unused", "executionMode": "EXTERNAL",
+        "endpointUrl": f"http://127.0.0.1:{worker.server_port}/invoke",
+    })[0]
+    status, body, marker = request("/echo:invoke", {"input": "hello"})
+    headers = {k.lower(): v for k, v in (body.get("headers") or {}).items()}
+    http["invoke"] = [status, marker, body.get("status"), body.get("statusCode"),
+                      headers.get("content-type"), body.get("output")]
+    status, body, _ = request("/echo", {"timeoutMs": 300001}, method="PATCH")
+    http["patchTimeout"] = [status, body.get("timeoutMs")]
+    result = subprocess.run([cli, "--endpoint", API, "fn", "list"], capture_output=True,
+                            text=True, timeout=20)
+    return http, [result.returncode, result.stdout, result.stderr]
+
+
+def verify_distribution(root, recipe, role, pin, revision):
+    output = root / "build/recipes" / recipe.stem
+    report = json.loads((output / "distribution.json").read_text())
+    source = report["source"]
+    if (source["revision"] != revision or source["dirty"] is not False
+            or report["recipe"]["name"] != recipe.stem
+            or report["recipe"]["sha256"] != sha256(recipe.read_bytes()).hexdigest()):
+        raise ValueError(f"{recipe}: stale distribution")
+    components = report["components"]
+    if sorted(c["kind"] for c in components) != ["cli", "control-plane"]:
+        raise ValueError(f"{recipe}: expected one server and one CLI")
+    files = set()
+    for component in components:
+        src = component["source"]
+        if (component["sdk"] != role or src["revision"] != pin["rev"] or src["dirty"] is not False
+                or src["origin"] != pin["git"] or src["version"] != pin["version"]):
+            raise ValueError(f"{recipe}: unexpected {role} component")
+        for record in component["files"]:
+            path = output / record["path"]
+            if (path.is_symlink() or not path.resolve().is_relative_to(output.resolve())
+                    or sha256(path.read_bytes()).hexdigest() != record["sha256"]):
+                raise ValueError(f"invalid artifact: {path}")
+            files.add(record["path"])
+    cli = next(c for c in components if c["kind"] == "cli")
+    required = ({"control-plane/app.jar", "control-plane/jvm.options", "control-plane/launch.args",
+                 cli["artifact"]} if role == "java" else {"control-plane/nanofaas-control-plane", "cli/nanofaas"})
+    if not required <= files:
+        raise ValueError(f"{recipe}: missing checksums")
+    return output, report["modules"], cli["artifact"]
+
+
+def capture_profile(root, recipe, role, pin, revision):
+    output, modules, artifact = verify_distribution(root, recipe, role, pin, revision)
+    plane = output / "control-plane"
+    with tempfile.TemporaryDirectory() as work, HTTPServer(("127.0.0.1", 0), Echo) as worker:
+        if role == "java":
+            subprocess.run(["jar", "xf", output / artifact], cwd=work, check=True)
+            cli, = Path(work).glob("*/bin/nanofaas")
+            # jar extracts the wrapper and its Gradle launcher without execute bits.
+            cli.chmod(0o700)
+            cli.with_name("nanofaas-cli").chmod(0o700)
+            command = ["java", "@jvm.options", "@launch.args"]
+        else:
+            cli = output / "cli/nanofaas"
+            command = [plane / "nanofaas-control-plane"]
+        env = dict(os.environ, NANOFAAS_REGISTRY_PATH=f"{work}/catalog.json")
+        with subprocess.Popen(command, cwd=plane, env=env) as server:
+            threading.Thread(target=worker.serve_forever, daemon=True).start()
+            try:
+                for _ in range(120):
+                    if server.poll() is not None:
+                        raise RuntimeError(f"{role}: server stopped")
+                    try:
+                        with CLIENT.open(API + "/openapi.yaml", timeout=3) as response:
+                            schema = yaml.safe_load(response)
+                        break
+                    except OSError:
+                        time.sleep(.5)
+                else:
+                    raise TimeoutError(f"{role}: no OpenAPI response")
+                http, result = probe(cli, worker)
+                return dict(role=role, revision=revision, modules=modules, openapi=schema,
+                            http=http, cli=result)
+            finally:
+                server.terminate()
+                worker.shutdown()
+                try:
+                    server.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    server.kill()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--previous-bom", type=Path, required=True)
+    args = parser.parse_args()
+    previous = yaml.safe_load(args.previous_bom.read_text())["profiles"]
+    bom = yaml.safe_load((ROOT / "bom.yaml").read_text())
+    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    results = {}
+    reports = ROOT / "build/profiles"
+    reports.mkdir(parents=True, exist_ok=True)
+    for name, pair in bom["profiles"].items():
+        paths = []
+        for role in ("java", "rust"):
+            recipe = ROOT / pair[role]
+            report = capture_profile(ROOT, recipe, role, bom["sources"][role], revision)
+            path = reports / f"{recipe.stem}.json"
+            path.write_text(json.dumps(report, indent=2))
+            paths.append(path)
+        results[name] = compare_profile(*paths)
+    failures = verify_matrix(previous, bom["profiles"], results)
+    print(json.dumps({"profiles": list(results), "failures": failures}, indent=2))
+    if failures:
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()

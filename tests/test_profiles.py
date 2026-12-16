@@ -1,0 +1,139 @@
+import json
+from pathlib import Path
+import sys
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+
+def evidence(tmp_path, role, /, **changes):
+    report = {
+        "role": role, "modules": [], "revision": "a" * 40,
+        "openapi": {"openapi": "3.0.3", "paths": {"/v1/functions": {"get": {}}}},
+        "http": {"list": [200, []], "missing": [404, "FUNCTION_NOT_FOUND"],
+                 "replicas": [404, "NOT_FOUND"], "register": 201, "patchTimeout": [200, 300001],
+                 "invoke": [202, "true", "success", 202, "text/plain", "hello"]},
+        "cli": [0, "echo\tunused\n", ""],
+        **changes,
+    }
+    file = tmp_path / f"{role}.json"
+    file.write_text(json.dumps(report))
+    return file
+
+
+def test_drift(tmp_path):
+    from compare_profile import compare_profile
+
+    def trace(rust):
+        types = {"type": "integer"} if rust else {}
+        integer = {"type": "integer", **({"format": "int64"} if rust else {})}
+        unit = {"enum": ["requests/s"], **({"type": "string"} if rust else {})}
+        responses = {"200": {}, **({"404": {}} if rust else {})}
+        return {
+            "paths": {"/v1/admin/forecasting/trace": {verb: {"responses": responses}
+                                                    for verb in ["get", "put"]}},
+            "components": {"schemas": {
+                "ForecastTrace": {"properties": {
+                    "schemaVersion": {"enum": [1], **types}, "revision": integer,
+                    "entries": {"items": {"properties": {"unit": unit, "generation": integer}}},
+                }},
+                "P2pConfigPatch": {"additionalProperties": False} if rust else {},
+            }},
+        }
+    diffs = compare_profile(evidence(tmp_path, "java", openapi=trace(False)),
+                            evidence(tmp_path, "rust", openapi=trace(True)))
+    assert len(diffs) == 7
+    for path in ("schemaVersion/type", "revision/format", "generation/format", "unit/type",
+                 "get/responses/404", "put/responses/404",
+                 "P2pConfigPatch/additionalProperties"):
+        assert any(path in d for d in diffs)
+
+
+def test_example():
+    from compare_profile import contract
+    schema = {"type": "string", "example": "sample"}
+    assert contract(schema) == {"type": "string"}
+    assert contract({"properties": {"example": schema}}) == {"properties": {"example": {"type": "string"}}}
+
+
+def test_matrix():
+    from compare_profile import verify_matrix
+    pair = {"java": "core-java", "rust": "core-rust"}
+    current = {"core": pair}
+    assert not verify_matrix(current, current, {"core": []})
+    assert verify_matrix(current, {}, {})
+    assert verify_matrix(current, current, {})
+    assert verify_matrix(current, {"core": {"java": "other", "rust": "core-rust"}}, {"core": []})
+    assert verify_matrix(current, current, {"core": ["drift"]})
+    assert verify_matrix(current, current, {"core": [], "extra": []})
+
+
+def test_protocol(tmp_path):
+    from compare_profile import compare_profile
+    java = evidence(tmp_path, "java")
+    rust = evidence(tmp_path, "rust")
+    assert compare_profile(java, rust) == []
+    for field, value in (("role", "java"), ("revision", "b" * 40), ("modules", ["a"]),
+                         ("cli", [1, "", ""]), ("http", {}), ("openapi", {})):
+        assert compare_profile(java, evidence(tmp_path, "rust", **{field: value}))
+    schema = {"paths": {"/v1/functions": {"get": {}}}, "components": {"schemas": {
+        "FunctionUpdateRequest": {"properties": {"timeoutMs": {"maximum": 300000}}}
+    }}}
+    assert any("timeoutMs" in d for d in compare_profile(
+        evidence(tmp_path, "java", openapi=schema), evidence(tmp_path, "rust", openapi=schema)))
+    for role in ("java", "rust"):
+        path = evidence(tmp_path, role)
+        report = json.loads(path.read_text())
+        report["http"]["invoke"][-1] = "wrong"
+        path.write_text(json.dumps(report))
+    assert compare_profile(java, rust)
+
+
+def test_stale_report(tmp_path):
+    from run_profiles import verify_distribution
+    recipe = tmp_path / "core-java.yaml"
+    recipe.write_bytes(b"recipe")
+    out = tmp_path / "build/recipes/core-java"
+    out.mkdir(parents=True)
+    (out / "distribution.json").write_text(json.dumps({
+        "source": {"revision": "a" * 40, "dirty": False},
+    }))
+    with pytest.raises(ValueError, match="stale distribution"):
+        verify_distribution(tmp_path, recipe, "java", {}, "b" * 40)
+
+
+def test_deploy():
+    compose = ROOT / "deploy/compose"
+    for filename in ["compose.yaml", "offload-loadtest.yaml"]:
+        services = yaml.safe_load((compose / filename).read_text())["services"]
+        for service in services.values():
+            assert "build" not in service
+            for volume in service.get("volumes", []):
+                if volume.startswith("."):
+                    assert (compose / volume.split(":")[0]).is_file()
+    assert (ROOT / "deploy/helm/nanofaas/Chart.yaml").is_file()
+    assert "sdk-java" in (ROOT / "integration/java/build.gradle").read_text()
+
+
+def test_compose_smoke():
+    from smoke_compose import smoke_config
+    config = smoke_config("java", {"java": "server", "java-lite": "worker"}, "checker")
+    services = config["services"]
+    assert services["control-plane"]["image"] == "server"
+    assert services["worker"]["image"] == "worker"
+    assert config["networks"]["default"]["internal"] is True
+    assert all(not {"ports", "volumes", "build", "privileged"} & service.keys()
+               for service in services.values())
+
+
+def test_rust_smoke():
+    from smoke_compose import smoke_config
+    config = smoke_config("rust", {"rust": "server", "java-lite": "worker"}, "checker")
+    server = config["services"]["control-plane"]
+    assert server["environment"]["NANOFAAS_CONTAINERLOCAL_RUNTIMEADAPTER"] == "docker-java"
+    assert server["environment"]["DOCKER_HOST"] == "unix:///fixture/engine.sock"
+    assert server["volumes"] == ["fixture:/fixture:ro"]
+    assert "docker.sock" not in json.dumps(config)

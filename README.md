@@ -31,3 +31,50 @@ The checks in `tests/assembly.py` require a clean platform checkout and the
 four reports from the same commit, with the local images still available.
 They verify artifact bytes, component identities and image IDs. API and
 behavioral compatibility require separate checks.
+
+## Conformance and deployment
+
+Run the platform tests from the repository root with Helm on PATH. The
+[chart instructions](deploy/helm/nanofaas/README.md) describe the two
+additional Rust binaries for the four live configuration checks. Set
+`NANOFAAS_REQUIRE_RUST_HELM_ARTIFACTS=1` to fail when these are absent.
+Use clean Java and SDK clones at their BOM revisions for the dispatcher.
+
+```sh
+uv run --no-project --with pytest --with pyyaml pytest -q tests scripts/tests
+uv run --no-project --with pyyaml python scripts/run_dispatcher.py "$JAVA_REPO" "$SDK_REPO" --plugin "$PLUGIN"
+helm lint deploy/helm/nanofaas
+helm template demo deploy/helm/nanofaas >/dev/null
+docker compose -f deploy/compose/compose.yaml config --quiet
+```
+
+After assembly, use an isolated Linux environment with only loopback, a
+writable build directory and ports 8080 and 8081 free. Use the BOM from
+the base commit to detect removed or replaced pairs. For the first local
+bootstrap, use the candidate BOM as the baseline. Only run trusted builds.
+
+```sh
+uv run --no-project --with pyyaml python scripts/run_profiles.py --previous-bom "$PREVIOUS_BOM"
+```
+
+The runner verifies artifact hashes, runs each declared server and CLI,
+and writes fresh reports under `build/profiles`. A nonzero exit blocks
+promotion. See [current findings](docs/migration.md).
+
+For a local EXTERNAL invocation with Docker Compose, first verify all four
+assembly reports. Have a Python 3.12+ image available locally and supply its
+name with `--probe`. The smoke test uses an internal network, no published
+ports and no host socket. The Rust container provider uses a read-only
+inventory fixture. Each test removes its own project and temporary volume.
+
+```sh
+for recipe in local-demo local-demo-rust
+do
+  uv run --no-project --with pyyaml python scripts/smoke_compose.py \
+    "build/recipes/$recipe/distribution.json" --probe python:3.12-alpine || exit 1
+done
+```
+
+The separate Linux managed-provider check in `scripts/test-mixed-distribution.py`
+requires a dedicated Docker daemon. The regular [Compose deployment](deploy/compose/README.md)
+mounts a host socket and is intended for trusted hosts only.

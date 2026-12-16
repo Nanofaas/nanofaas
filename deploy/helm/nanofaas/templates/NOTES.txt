@@ -1,0 +1,16 @@
+Nanofaas installed.
+
+Control-plane service:
+  {{ .Values.controlPlane.service.name }}.{{ include "nanofaas.namespace" . }}:{{ .Values.controlPlane.service.ports.http }}
+
+Port-forward (from your machine):
+  kubectl -n {{ include "nanofaas.namespace" . }} port-forward svc/{{ .Values.controlPlane.service.name }} 8080:{{ .Values.controlPlane.service.ports.http }} 8081:{{ .Values.controlPlane.service.ports.actuator }}
+
+Invoke a function (example, replace the function name with any registered demo such as `word-stats-java` or `word-stats-go`):
+  curl -X POST http://localhost:8080/v1/functions/word-stats-go:invoke \
+    -H 'Content-Type: application/json' \
+    -d '{"input":{"text":"hello hello world"}}'
+{{- if .Values.controlPlane.callbackUrl }}
+
+WARNING: controlPlane.callbackUrl is no longer used: warm functions answer over HTTP. Remove it from your values.
+{{- end }}

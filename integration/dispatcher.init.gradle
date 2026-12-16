@@ -1,0 +1,10 @@
+// Use the platform test project in the Java build so it can exercise internal dispatcher classes.
+settingsEvaluated { settings ->
+    if (settings.settingsDir.canonicalFile == new File(System.getProperty('platform.java')).canonicalFile) {
+        if (settings.findProject(':dispatcher-contract') == null) {
+            settings.include(':dispatcher-contract')
+        }
+        settings.project(':dispatcher-contract').projectDir = new File(System.getProperty('platform.contract'))
+        settings.includeBuild(System.getProperty('platform.sdk'))
+    }
+}

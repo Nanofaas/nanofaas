@@ -1,0 +1,59 @@
+name: nanofaas
+
+services:
+  control-plane:
+    image: ${NANOFAAS_CONTROL_PLANE_IMAGE:-nanofaas/local-demo/control-plane:local}
+    user: "0:0"
+    environment:
+      NANOFAAS_P2P_SHAREFUNCTIONS: ${NANOFAAS_P2P_SHAREFUNCTIONS:-false}
+      NANOFAAS_P2P_SHAREIMAGES: ${NANOFAAS_P2P_SHAREIMAGES:-false}
+      NANOFAAS_P2P_SHARERESOURCES: ${NANOFAAS_P2P_SHARERESOURCES:-false}
+      NANOFAAS_DEPLOYMENT_DEFAULT_BACKEND: container-local
+      NANOFAAS_CONTAINER_LOCAL_RUNTIME_ADAPTER: docker-java
+      NANOFAAS_CONTAINER_LOCAL_NETWORK_NAME: nanofaas
+      # Empty by default: every function gets its own CPU quota and they never compete. Set it
+      # (e.g. "0-3") to put them all on the same cores, which is the only way a co-tenancy
+      # measurement is about cores rather than about sharing a control plane.
+      NANOFAAS_CONTAINER_LOCAL_CPUSET: ${NANOFAAS_CONTAINER_LOCAL_CPUSET:-}
+      # Empty leaves the BUDGETED default, which scales with the cores the control
+      # plane can see (44 on an 11-core host) and so never binds for a couple of
+      # functions capped at 8 each — the mode would look identical to per-function
+      # control because nothing was ever scarce.
+      NANOFAAS_CONCURRENCY_CONTROL_TOTAL_BUDGET: ${NANOFAAS_CONCURRENCY_CONTROL_TOTAL_BUDGET:-}
+      NANOFAAS_METRICS_PROFILE: advanced
+      NANOFAAS_REGISTRY_PATH: /var/lib/nanofaas/functions.json
+      # Which strategy the composed engine starts on: per-function or shared-queue.
+      # Empty uses the queue modules selected by the image recipe.
+      NANOFAAS_SCHEDULER_STRATEGY: ${NANOFAAS_SCHEDULER_STRATEGY:-}
+    ports:
+      - "8080:8080"
+      - "8081:8081"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - control-plane-data:/var/lib/nanofaas
+    networks:
+      - nanofaas
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.9.1
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    networks:
+      - nanofaas
+    restart: unless-stopped
+
+networks:
+  nanofaas:
+    name: nanofaas
+
+volumes:
+  prometheus-data:
+  control-plane-data:

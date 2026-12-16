@@ -1,0 +1,30 @@
+plugins {
+    id 'java'
+    id 'io.spring.dependency-management'
+}
+
+dependencyManagement {
+    imports {
+        mavenBom "org.springframework.boot:spring-boot-dependencies:${springBootVersion}"
+    }
+}
+
+dependencies {
+    testImplementation("io.github.nanofaas:sdk-java:${platformSdkVersion}") {
+        // The Java server already provides the wire types through :common.
+        exclude group: 'io.github.nanofaas', module: 'invocation-api'
+    }
+    testImplementation project(':common')
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework.boot:spring-boot-webmvc-test'
+    // Exercise the real dispatcher without importing module auto-configurations into SDK contexts.
+    testImplementation files(rootProject.project(':control-plane').tasks.named('compileJava').map { it.destinationDirectory })
+    testImplementation project(':execution-runtime-api')
+    testImplementation project(':execution-runtime')
+    testImplementation 'io.projectreactor.netty:reactor-netty-http'
+    testImplementation 'org.springframework:spring-webflux'
+    testImplementation 'com.squareup.okhttp3:mockwebserver:5.5.1'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') { useJUnitPlatform() }
