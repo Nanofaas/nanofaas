@@ -1,0 +1,7 @@
+schemaVersion: 3
+name: core-java
+controlPlane:
+  modules: []
+  build: {mode: jvm}
+cli:
+  build: {mode: jvm}

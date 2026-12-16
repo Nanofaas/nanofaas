@@ -1,0 +1,8 @@
+plugins { id 'base' }
+
+tasks.register('test', Exec) {
+    group = 'verification'
+    commandLine 'uv', 'run', '--no-project', '--with', 'pytest', '--with', 'pyyaml', 'pytest', '-q', 'tests'
+}
+
+tasks.named('check') { dependsOn 'test' }

@@ -1,0 +1,44 @@
+from pathlib import Path
+import re
+
+import yaml
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def read(path):
+    return yaml.safe_load((ROOT / path).read_text())
+
+
+def test_pin():
+    bom = read("bom.yaml")
+    assert set(bom["sources"]) == {"java", "rust", "functions", "sdks"}
+    for role, pin in bom["sources"].items():
+        assert pin["git"].startswith("https://github.com/Nanofaas/"), role
+        assert re.fullmatch("[0-9a-f]{40}", pin["rev"]), role
+        assert pin["version"]
+    assert all(re.fullmatch("sha256:[0-9a-f]{64}", digest) for digest in bom["images"])
+    assert "nanofaasPluginVersion=" + bom["pluginVersion"] in (ROOT / "gradle.properties").read_text().splitlines()
+
+
+def test_legacy():
+    java = read("recipes/local-demo.yaml")
+    rust = read("recipes/local-demo-rust.yaml")
+    assert java["schemaVersion"] == 1 and rust["schemaVersion"] == 2
+    for recipe, mode in ((java, "jvm"), (rust, "rust")):
+        assert recipe["controlPlane"]["build"]["mode"] == mode
+        assert {(item["name"], item["sdk"]) for item in recipe["functions"]} == {
+            ("word-stats", "python"), ("word-stats", "java-lite")}
+        assert len(recipe["functions"]) == 2
+    assert java["controlPlane"]["modules"] == rust["controlPlane"]["modules"]
+
+
+def test_core_pair():
+    profiles = read("bom.yaml")["profiles"]
+    for role, mode in (("java", "jvm"), ("rust", "rust")):
+        recipe = read(profiles["core"][role])
+        assert recipe["schemaVersion"] == 3
+        assert recipe["controlPlane"]["modules"] == []
+        assert recipe["controlPlane"]["build"]["mode"] == recipe["cli"]["build"]["mode"] == mode
+        assert "functions" not in recipe and "services" not in recipe

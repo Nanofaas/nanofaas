@@ -1,0 +1,7 @@
+schemaVersion: 3
+name: core-rust
+controlPlane:
+  modules: []
+  build: {mode: rust, profile: release}
+cli:
+  build: {mode: rust}

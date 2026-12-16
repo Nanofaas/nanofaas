@@ -1,0 +1,5 @@
+schemaVersion: 2
+name: cli-core
+controlPlane:
+  modules: []
+  build: {mode: jvm}

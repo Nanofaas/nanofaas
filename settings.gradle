@@ -1,0 +1,20 @@
+pluginManagement {
+    def checkout = providers.gradleProperty('nanofaasPluginDir').orNull
+    if (checkout != null) {
+        includeBuild(checkout)
+    } else {
+        def selected = providers.gradleProperty('nanofaasPluginVersion').get()
+        if (selected.endsWith('-SNAPSHOT')) {
+            throw new GradleException('Set -PnanofaasPluginDir to the candidate plugin checkout')
+        }
+        plugins {
+            id 'io.github.nanofaas.build' version selected
+        }
+    }
+}
+
+plugins {
+    id 'io.github.nanofaas.build'
+}
+
+rootProject.name = 'nanofaas-platform'

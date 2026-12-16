@@ -1,0 +1,21 @@
+schemaVersion: 2
+name: local-demo-rust
+
+controlPlane:
+  modules: [async-queue, container-deployment-provider]
+  build: {mode: rust, profile: release}
+  container: {image: control-plane}
+  args:
+    - --listen=0.0.0.0:8080
+    - --management-listen=0.0.0.0:8081
+    - --metrics-profile=basic
+
+functions:
+  - name: word-stats
+    sdk: java-lite
+    build: {mode: jvm}
+    container: {image: word-stats-java-lite}
+
+  - name: word-stats
+    sdk: python
+    container: {image: word-stats-python}
