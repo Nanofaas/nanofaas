@@ -58,9 +58,9 @@ PROBES = [
     Probe("GET", "/v1/functions/{name}", "cli-core", "fn get echo", 200, FUNCTION),
     Probe("PATCH", "/v1/functions/{name}", "cli-core", "fn update echo -f patch.yaml", 200, FUNCTION),
     Probe("DELETE", "/v1/functions/{name}", "cli-core", "fn delete echo", 204),
-    Probe("GET", "/v1/functions/{name}/replicas", "cli-core", "fn replicas get echo", 200,
+    Probe("GET", "/v1/functions/{name}/replicas", "cli-offload", "fn replicas get echo", 200,
           {"name": "echo", "desiredReplicas": 2, "readyReplicas": 2}),
-    Probe("PUT", "/v1/functions/{name}/replicas", "cli-core", "fn replicas set echo 2", 200,
+    Probe("PUT", "/v1/functions/{name}/replicas", "cli-offload", "fn replicas set echo 2", 200,
           {"function": "echo", "replicas": 2}),
     Probe("POST", "/v1/functions/{name}:invoke", "cli-offload",
           "invoke echo -d '{}' --metadata trace=ci --show-routing", 200,
@@ -138,8 +138,12 @@ PROBES = [
 
 
 def load_documents() -> dict[str, dict[str, Any]]:
-    documents = {"core": yaml.safe_load((ROOT / "openapi/core.yaml").read_text())}
-    for path in sorted((ROOT / "platform/modules").glob("*/openapi.yaml")):
+    modules = ROOT / "platform/modules"
+    documents = {
+        "core": yaml.safe_load((ROOT / "openapi/core.yaml").read_text()),
+        "deployment-provider": yaml.safe_load((modules / "deployment-provider/openapi.yaml").read_text()),
+    }
+    for path in sorted(modules.glob("*/openapi.yaml")):
         props = path.parent / "module.properties"
         if not props.is_file():
             continue
@@ -147,6 +151,15 @@ def load_documents() -> dict[str, dict[str, Any]]:
                        if line.startswith("id=")), path.parent.name)
         documents[module] = yaml.safe_load(path.read_text()) or {}
     return documents
+
+
+def selected_documents(recipe: str, documents: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    # Match composeControlPlaneOpenApi. The shared provider fragment is not a selectable module.
+    selected = MODULES[recipe]
+    available = {"core", *selected}
+    if any(module.split("--", 1)[0].endswith("-deployment-provider") for module in selected):
+        available.add("deployment-provider")
+    return {name: doc for name, doc in documents.items() if name in available}
 
 
 def route_keys(documents: dict[str, dict[str, Any]]) -> set[tuple[str, str]]:
@@ -181,10 +194,7 @@ def verify_route_matrix(documents: dict[str, dict[str, Any]]) -> None:
         raise AssertionError(f"CLI/OpenAPI operation mismatch; missing={sorted(missing)}, extra={sorted(extra)}")
 
     for probe in PROBES:
-        selected = MODULES[probe.recipe]
-        available = {"core", *selected}
-        if probe.key not in route_keys({name: document for name, document in documents.items()
-                                        if name in available}):
+        if probe.key not in route_keys(selected_documents(probe.recipe, documents)):
             raise AssertionError(f"{probe.recipe} has no source path for {probe.method} {probe.path}")
     verify_overlays(documents)
 
@@ -219,9 +229,7 @@ def extract_cli(recipe: str, temp: Path) -> Path:
 def capability_document(recipe: str, documents: dict[str, dict[str, Any]]) -> str:
     """Minimal mock capability document assembled from source fragments, never server jars."""
     paths: dict[str, dict[str, Any]] = {}
-    for module, document in documents.items():
-        if module not in {"core", *MODULES[recipe]}:
-            continue
+    for document in selected_documents(recipe, documents).values():
         for path, operations in document.get("paths", {}).items():
             paths.setdefault(path, {}).update(copy.deepcopy(operations))
     if "async-queue" in MODULES[recipe]:
