@@ -258,13 +258,19 @@ def test_native_builder_decodes_the_aot_configuration_byte_for_byte(tmp_path):
     assert not target.exists()
 
 
-def test_java_lite_images_receive_common_sources_from_the_shared_directory():
+def test_java_lite_images_copy_protocol_libraries_and_logging_runtime():
+    required = {
+        "COPY libraries/java/invocation-api/ invocation-api/",
+        "COPY libraries/java/handler-api/ handler-api/",
+        "COPY shared/java/logging-runtime/ logging-runtime/",
+    }
     for name in ("word-stats-lite", "json-transform-lite", "roman-numeral-lite"):
-        text = (REPO_ROOT / "functions/java" / name / "Dockerfile").read_text()
-        assert "COPY shared/java/common/ common/" in text
-        assert "COPY shared/java/logging-runtime/ logging-runtime/" in text
-        for line in text.splitlines():
+        lines = (REPO_ROOT / "functions/java" / name / "Dockerfile").read_text().splitlines()
+        missing = required.difference(lines)
+        assert not missing, f"{name}: missing Docker instructions {sorted(missing)}"
+        for line in lines:
             if line.startswith("COPY ") and "--from=" not in line:
+                assert "shared/java/common/" not in line, f"{name}: unexpected dependency on common"
                 for source in line.split()[1:-1]:
                     assert (REPO_ROOT / source).exists(), f"{name}: missing Docker COPY source {source}"
 
