@@ -16,7 +16,6 @@ class IssueCoverageTest {
     void issue001_structureExists() {
         Path root = repoRoot();
         assertTrue(Files.isDirectory(root.resolve("platform/control-plane")));
-        assertTrue(Files.isDirectory(root.resolve("services/java/warm-echo")));
         assertFalse(Files.exists(root.resolve("platform/function-runtime")));
         assertTrue(Files.isDirectory(root.resolve("shared/java/common")));
     }
@@ -32,7 +31,6 @@ class IssueCoverageTest {
     void issue003_dockerfilesExist() {
         Path root = repoRoot();
         assertTrue(Files.exists(root.resolve("platform/control-plane/app/Dockerfile")));
-        assertTrue(Files.exists(root.resolve("services/java/warm-echo/Dockerfile")));
     }
 
     @Test

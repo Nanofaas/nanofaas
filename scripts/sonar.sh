@@ -21,8 +21,8 @@ usage() {
     cat <<'EOF'
 Usage: scripts/sonar.sh [--rm] [--only java|python|rust|go|javascript] [--dry-run]
 
-Runs SonarQube analysis for nanofaas (Java, Python, Rust, Go and JavaScript
-by default) against an ephemeral SonarQube container on 127.0.0.1:9000.
+Runs Java and Rust analysis plus any bundled SDK analyses
+against an ephemeral SonarQube container on 127.0.0.1:9000.
 
   --rm           remove the container when the run finishes (default:
                  leave it up so issues can be browsed; the next run
@@ -55,6 +55,17 @@ run() {
         "$@"
     fi
 }
+
+languages=(java rust)
+for language in python go javascript; do
+    if [[ -d "sdks/$language" ]]; then
+        languages+=("$language")
+    elif [[ "$ONLY" == "$language" ]]; then
+        echo "Missing sdks/$language in this checkout" >&2
+        exit 1
+    fi
+done
+if [[ -n "$ONLY" ]]; then languages=("$ONLY"); fi
 
 # --- Preconditions -----------------------------------------------------------
 command -v docker >/dev/null || { echo "docker not found on PATH" >&2; exit 1; }
@@ -131,6 +142,9 @@ run_java() {
         fi
         set -- -PcontainerdMavenLocal=true "-Dmaven.repo.local=$CONTAINERD_MAVEN_REPO"
     fi
+    if [[ -f sdks/java/build.gradle ]]; then
+        set -- "$@" -PnanofaasLegacyCatalog=true
+    fi
     run ./gradlew test --no-parallel sonar "$@" \
         -Dsonar.host.url="$SONAR_HOST" -Dsonar.token="$TOKEN" \
         -Dsonar.projectKey=nanofaas-java -Dsonar.projectName="nanofaas Java"
@@ -145,12 +159,20 @@ run_python() {
 }
 
 run_rust() {
+    local manifest sources="" manifests=""
+    for manifest in platform/modules/forecasting-wasm/guest/Cargo.toml runtimes/watchdog/Cargo.toml \
+                    sdks/rust/Cargo.toml functions/rust/*/Cargo.toml; do
+        [[ -f "$manifest" ]] || continue
+        manifests="${manifests:+$manifests,}$manifest"
+        sources="${sources:+$sources,}${manifest%/*}"
+    done
+    [[ -n "$manifests" ]] || { echo "No Rust manifests found" >&2; return 1; }
     run sonar-scanner \
         -Dsonar.host.url="$SONAR_HOST" -Dsonar.token="$TOKEN" \
         -Dsonar.projectKey=nanofaas-rust -Dsonar.projectName="nanofaas Rust" \
-        -Dsonar.sources=runtimes/watchdog,sdks/rust,functions/rust,platform/modules/forecasting-wasm/guest \
+        -Dsonar.sources="$sources" \
         -Dsonar.exclusions="**/target/**" \
-        -Dsonar.rust.cargo.manifestPaths=runtimes/watchdog/Cargo.toml,sdks/rust/Cargo.toml,functions/rust/word-stats/Cargo.toml,functions/rust/json-transform/Cargo.toml,functions/rust/roman-numeral/Cargo.toml,functions/rust/qr-code/Cargo.toml,functions/rust/one-shot-workload/Cargo.toml,platform/modules/forecasting-wasm/guest/Cargo.toml
+        -Dsonar.rust.cargo.manifestPaths="$manifests"
 }
 
 run_go() {
@@ -169,17 +191,9 @@ run_javascript() {
 }
 
 FAILED=""
-if [ -n "$ONLY" ]; then
-    eval "RUN_${ONLY}=true"
-else
-    RUN_java=true; RUN_python=true; RUN_rust=true; RUN_go=true; RUN_javascript=true
-fi
-
-if [ "${RUN_java:-false}" = true ] && ! run_java; then FAILED="${FAILED} java"; fi
-if [ "${RUN_python:-false}" = true ] && ! run_python; then FAILED="${FAILED} python"; fi
-if [ "${RUN_rust:-false}" = true ] && ! run_rust; then FAILED="${FAILED} rust"; fi
-if [ "${RUN_go:-false}" = true ] && ! run_go; then FAILED="${FAILED} go"; fi
-if [ "${RUN_javascript:-false}" = true ] && ! run_javascript; then FAILED="${FAILED} javascript"; fi
+for language in "${languages[@]}"; do
+    if ! "run_$language"; then FAILED="${FAILED} $language"; fi
+done
 # --- Report ------------------------------------------------------------------
 wait_for_analysis() {
     # The scanner exits as soon as the report is uploaded; issues are only
@@ -237,14 +251,9 @@ sys.exit(1)
 
 echo "=== SonarQube results ==="
 REPORT_FAILED=false
-if [ -n "$ONLY" ]; then
-    if ! report "nanofaas-${ONLY}" "${ONLY}"; then REPORT_FAILED=true; fi
-else
-    for pair in "nanofaas-java java" "nanofaas-python python" "nanofaas-rust rust" "nanofaas-go go" "nanofaas-javascript javascript"; do
-        set -- $pair
-        if ! report "$1" "$2"; then REPORT_FAILED=true; fi
-    done
-fi
+for language in "${languages[@]}"; do
+    if ! report "nanofaas-$language" "$language"; then REPORT_FAILED=true; fi
+done
 
 if [ -n "$FAILED" ]; then
     echo "Analyses failed:${FAILED}" >&2

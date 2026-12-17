@@ -1,5 +1,6 @@
 .git
 .gradle
+.nanofaas
 .idea
 .worktrees
 **/build

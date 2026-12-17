@@ -1,0 +1,11 @@
+// Temporary registrations for existing monorepo recipes.
+include 'invocation-api', 'handler-api', 'logging-runtime'
+project(':invocation-api').projectDir = new File(settingsDir, 'libraries/java/invocation-api')
+project(':handler-api').projectDir = new File(settingsDir, 'libraries/java/handler-api')
+project(':logging-runtime').projectDir = new File(settingsDir, 'shared/java/logging-runtime')
+include ':sdks:java', ':sdks:java-lite', ':services:java:warm-echo'
+include ':functions:java:word-stats', ':functions:java:word-stats-lite'
+include ':functions:java:json-transform', ':functions:java:json-transform-lite'
+include ':functions:java:roman-numeral', ':functions:java:roman-numeral-lite'
+include ':functions:java:figlet', ':functions:java:qr-code'
+include ':functions:java:handler-envelope', ':functions:java:binary-envelope'

@@ -97,7 +97,7 @@ gradle.projectsEvaluated {
             failures << "${id} must use :deployment-provider-api"
         }
     }
-    [':sdks:java', ':sdks:java-lite'].each { sdk ->
+    [':sdks:java', ':sdks:java-lite'].findAll { edges.containsKey(it) }.each { sdk ->
         def forbidden = reached(sdk).intersect(allowedContractDependencies.keySet() + ':core-services')
         if (!forbidden.empty) {
             failures << "${sdk} reaches control-plane contracts ${forbidden}"

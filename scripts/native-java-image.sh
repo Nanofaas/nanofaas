@@ -87,6 +87,10 @@ case "$target" in
     ;;
 esac
 
+if [[ "$task" == :functions:* || "$task" == :services:* ]]; then
+  gradle_args="$gradle_args -PnanofaasLegacyCatalog=true"
+fi
+
 image="${image:-$default_image}"
 
 # NATIVE_GC=G1 selects the collector, and pulls in the distribution that has one:

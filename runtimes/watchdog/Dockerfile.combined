@@ -21,7 +21,8 @@ WORKDIR /build
 # Root settings consume the included plugin and shared platform libraries.
 COPY . .
 
-RUN ./gradlew :services:java:warm-echo:bootJar --no-daemon
+RUN apk add --no-cache git
+RUN ./gradlew -PnanofaasLegacyCatalog=true :services:java:warm-echo:bootJar --no-daemon
 
 # Stage 3: jlink a minimal runtime + fetch tini, both glibc (matching the final distroless base) —
 # NOT the alpine/musl java-builder above, whose binaries wouldn't be ABI-compatible here.

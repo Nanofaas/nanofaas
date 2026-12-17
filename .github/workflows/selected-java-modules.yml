@@ -47,9 +47,9 @@ jobs:
             ~/.gradle/caches/modules-2
             !~/.gradle/**/*.lock
             !~/.gradle/**/gc.properties
-          key: selection-v1-${{ runner.os }}-${{ runner.arch }}-jdk25-${{ hashFiles('**/*.gradle*', '**/gradle.properties', '**/module.properties', 'gradle/wrapper/**', 'scripts/verify-java-selection.py', '.github/workflows/selected-java-modules.yml') }}
+          key: selection-v2-${{ runner.os }}-${{ runner.arch }}-jdk25-${{ hashFiles('**/*.gradle*', '**/gradle.properties', '**/module.properties', 'gradle/wrapper/**', 'scripts/verify-java-selection.py', '.github/workflows/selected-java-modules.yml') }}
           restore-keys: |
-            selection-v1-${{ runner.os }}-${{ runner.arch }}-jdk25-
+            selection-v2-${{ runner.os }}-${{ runner.arch }}-jdk25-
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         if: steps.matrix.outputs.selection != '[]' && steps.deps.outputs.cache-hit != 'true'
         with:
@@ -62,7 +62,7 @@ jobs:
           prepare() {
             ./gradlew --no-daemon --max-workers=3 --console=plain \
               -I gradle/ci-dependencies.gradle -PcontrolPlaneModules=all ciPrepareDependencies \
-              :control-plane:collectReachabilityMetadata :services:java:warm-echo:collectReachabilityMetadata
+              :control-plane:collectReachabilityMetadata
           }
           # Only a throttled Maven Central download warrants a second attempt.
           if ! prepare 2>&1 | tee "$RUNNER_TEMP/resolve.log"; then
@@ -93,6 +93,15 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
+      - name: Read the SDK pin for offline builds
+        id: sdk
+        run: echo "revision=$(sed -n 's/^nanofaasSdkCommit=//p' gradle.properties)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Nanofaas/nanofaas-sdks
+          ref: ${{ steps.sdk.outputs.revision }}
+          path: .nanofaas/sdk
+          persist-credentials: false
       - name: Restore exactly the prepared dependency cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

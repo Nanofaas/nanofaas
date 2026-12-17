@@ -8,6 +8,12 @@ The plugin is maintained in [nanofaas-gradle-plugin](https://github.com/Nanofaas
 see [plugin versions and local development](gradle-plugin.md).
 A recipe never starts the control plane, registers functions, or deploys anything.
 
+For a standalone Java server or CLI build, follow the [SDK checkout instructions](gradle-plugin.md)
+and pass `-PnanofaasRole=java`. The mixed examples below still target the original
+monorepo during migration. In that checkout, legacy recipe assembly and publication
+can still use bundled components. Set `-PnanofaasLegacyCatalog=true` to include
+them explicitly in other Gradle tasks.
+
 [`recipes/local-demo.yaml`](../recipes/local-demo.yaml) is a runnable example.
 
 ## Distribution commands

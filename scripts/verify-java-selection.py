@@ -291,7 +291,7 @@ def check_optional_artifacts(root, selected):
 def verify(case, root, flags):
     selected = CASES[case]
     def ignore(directory, names):
-        excluded = {".git", ".gradle", ".gitnexus", ".idea", ".claude", "build", "target", "node_modules"}
+        excluded = {".nanofaas", ".git", ".gradle", ".gitnexus", ".idea", ".claude", "build", "target", "node_modules"}
         if case == "core-absent" and Path(directory) == ROOT / "platform":
             excluded.add("modules")
         for name in names:
@@ -301,6 +301,11 @@ def verify(case, root, flags):
         return excluded
 
     shutil.copytree(ROOT, root, symlinks=True, ignore=ignore)
+    # The fixture excludes Git metadata. Reuse the pinned SDK checkout intact for offline verification.
+    sdk = ROOT / ".nanofaas/sdk"
+    if sdk.is_dir():
+        (root / ".nanofaas").mkdir()
+        (root / ".nanofaas/sdk").symlink_to(sdk, target_is_directory=True)
     if case == "core-absent":
         assert not (root / "platform/modules").exists()
     else:
@@ -321,7 +326,7 @@ def verify(case, root, flags):
     recipe = {"schemaVersion": 2, "name": "sparse-" + case,
               "controlPlane": {"modules": modules, "build": {"mode": "jvm"}}, "cli": {"build": {"mode": "jvm"}}}
     write(root / "selection.yaml", json.dumps(recipe))
-    gradle = ["./gradlew", *flags, "-Precipe=selection.yaml"]
+    gradle = ["./gradlew", *flags, "-PnanofaasRole=java", "-Precipe=selection.yaml"]
     subprocess.run([*gradle, "assembleRecipe"], cwd=root, check=True)
     with_engine = case == "fork" or bool({"async-queue", "sync-queue"} & set(selected))
     check_scheduler_artifact(root, with_engine, with_sync="sync-queue" in selected)

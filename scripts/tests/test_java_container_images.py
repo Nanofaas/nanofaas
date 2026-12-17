@@ -46,13 +46,6 @@ def test_java_container_images_target_java_25():
     jlink_dockerfiles = [
         "platform/control-plane/app/Dockerfile.from-source",
         "platform/control-plane/app/Dockerfile",
-        "services/java/warm-echo/Dockerfile",
-        "runtimes/watchdog/Dockerfile.combined",
-        "functions/java/word-stats/Dockerfile",
-        "functions/java/json-transform/Dockerfile",
-        "functions/java/roman-numeral/Dockerfile",
-        "functions/java/figlet/Dockerfile",
-        "tools/fn-init/src/fn_init/templates/java/Dockerfile.tmpl",
     ]
     for relative_path in jlink_dockerfiles:
         dockerfile = (REPO_ROOT / relative_path).read_text()
@@ -68,30 +61,14 @@ def test_java_container_images_target_java_25():
         control_plane_dockerfile = (REPO_ROOT / relative_path).read_text()
         assert "jdk.httpserver" in control_plane_dockerfile
 
-    native_dockerfiles = [
-        "functions/java/word-stats-lite/Dockerfile",
-        "functions/java/json-transform-lite/Dockerfile",
-        "functions/java/roman-numeral-lite/Dockerfile",
-    ]
-    for relative_path in native_dockerfiles:
-        dockerfile = (REPO_ROOT / relative_path).read_text()
-        assert "scripts/install-graalvm.sh" in dockerfile
-        # `base` and not `cc` here, unlike the shared builder: these are compiled
-        # with the serial collector, which is plain C and loads no libstdc++.
-        assert "gcr.io/distroless/base-debian13:nonroot" in dockerfile
+    build_file = (REPO_ROOT / "platform/control-plane/app/build.gradle").read_text()
+    assert "'BP_NATIVE_IMAGE': 'true'" not in build_file
 
-    native_build_files = [
-        "platform/control-plane/app/build.gradle",
-        "services/java/warm-echo/build.gradle",
-        "functions/java/word-stats/build.gradle",
-        "functions/java/json-transform/build.gradle",
-        "functions/java/roman-numeral/build.gradle",
-        "functions/java/figlet/build.gradle",
-        "tools/fn-init/src/fn_init/templates/java/build.gradle.tmpl",
-    ]
-    for relative_path in native_build_files:
-        build_file = (REPO_ROOT / relative_path).read_text()
-        assert "'BP_NATIVE_IMAGE': 'true'" not in build_file
+
+def test_source_builders_can_fetch_the_protocol_sdk():
+    for path in ("platform/control-plane/app/Dockerfile.from-source", "tools/native-java/Dockerfile"):
+        before_gradle = (REPO_ROOT / path).read_text().split("./gradlew", 1)[0]
+        assert re.search(r"^RUN .*\binstall\b.*\bgit\b", before_gradle, re.MULTILINE)
 
 
 def test_native_java_images_use_the_shared_builder():
@@ -256,30 +233,3 @@ def test_native_builder_decodes_the_aot_configuration_byte_for_byte(tmp_path):
     target.unlink()
     assert run({}) == ""
     assert not target.exists()
-
-
-def test_java_lite_images_copy_protocol_libraries_and_logging_runtime():
-    required = {
-        "COPY libraries/java/invocation-api/ invocation-api/",
-        "COPY libraries/java/handler-api/ handler-api/",
-        "COPY shared/java/logging-runtime/ logging-runtime/",
-    }
-    for name in ("word-stats-lite", "json-transform-lite", "roman-numeral-lite"):
-        lines = (REPO_ROOT / "functions/java" / name / "Dockerfile").read_text().splitlines()
-        missing = required.difference(lines)
-        assert not missing, f"{name}: missing Docker instructions {sorted(missing)}"
-        for line in lines:
-            if line.startswith("COPY ") and "--from=" not in line:
-                assert "shared/java/common/" not in line, f"{name}: unexpected dependency on common"
-                for source in line.split()[1:-1]:
-                    assert (REPO_ROOT / source).exists(), f"{name}: missing Docker COPY source {source}"
-
-
-def test_watchdog_combined_image_copy_sources_exist_in_the_repository():
-    text = (REPO_ROOT / "runtimes/watchdog/Dockerfile.combined").read_text()
-    for line in text.splitlines():
-        if not line.startswith("COPY ") or "--from=" in line:
-            continue
-        for source in line.split()[1:-1]:
-            assert (REPO_ROOT / source).exists() or list(REPO_ROOT.glob(source)), \
-                f"Missing Docker COPY source: {source}"

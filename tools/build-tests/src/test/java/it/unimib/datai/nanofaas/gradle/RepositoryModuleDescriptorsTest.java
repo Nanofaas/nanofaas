@@ -35,12 +35,9 @@ class RepositoryModuleDescriptorsTest {
             Map.entry("runtime-config", "runtime-config"),
             Map.entry("sync-queue", "sync-queue"));
 
-    /** Structural projects, including the bundled protocol and handler libraries. */
+    /** Structural projects owned by the Java host. */
     private static final Map<String, String> PLATFORM_PROJECTS = Map.ofEntries(
             Map.entry(":common", "shared/java/common"),
-            Map.entry(":logging-runtime", "shared/java/logging-runtime"),
-            Map.entry(":invocation-api", "libraries/java/invocation-api"),
-            Map.entry(":handler-api", "libraries/java/handler-api"),
             Map.entry(":control-plane-api", "platform/control-plane/core/api"),
             Map.entry(":scheduler", "platform/libs/scheduler"),
             Map.entry(":scheduler-api", "platform/libs/scheduler/api"),

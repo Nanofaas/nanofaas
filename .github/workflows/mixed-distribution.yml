@@ -125,7 +125,7 @@ jobs:
         env:
           PLUGIN: ${{ matrix.plugin }}
         run: |
-          assembly=(-Precipe="$R/recipes/gradle/local-demo-rust.yaml" -PnanofaasRustDir="$R")
+          assembly=(-PnanofaasLegacyCatalog=true -Precipe="$R/recipes/gradle/local-demo-rust.yaml" -PnanofaasRustDir="$R")
           verify=(--rust-root "$R" --distribution build/recipes/local-demo-rust/distribution.json)
           if [[ "$PLUGIN" == candidate ]]; then
             assembly+=(-PnanofaasGradlePluginDir="$P")

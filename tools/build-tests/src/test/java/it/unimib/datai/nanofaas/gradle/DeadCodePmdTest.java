@@ -23,8 +23,7 @@ class DeadCodePmdTest {
 
     @Test
     void aSourceSetAddedAfterTheScriptGetsAWorkingPmdTask() throws IOException {
-        Path repositoryRoot = Path.of(System.getProperty("nanofaas.warmEchoBuildScript"))
-                .getParent().getParent().getParent().getParent();
+        Path repositoryRoot = Path.of(System.getProperty("nanofaas.repositoryRoot"));
         for (String shared : new String[] {"gradle/dead-code.gradle", "gradle.properties", "config/pmd/dead-code.xml"}) {
             Path target = projectDir.resolve(shared);
             Files.createDirectories(target.getParent());
