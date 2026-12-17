@@ -29,7 +29,7 @@ plugins {
 
 rootProject.name = 'nanofaas'
 
-// During migration, an explicit SDK checkout replaces only the two server libraries.
+// The server libraries and dispatcher contract share one verified SDK checkout.
 def sdkPath = providers.gradleProperty('nanofaasProtocolSdkDir').orNull
 def sdkRevision = providers.gradleProperty('nanofaasProtocolSdkRevision').orNull
 if (sdkPath != null || sdkRevision != null) {

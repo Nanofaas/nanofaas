@@ -10,7 +10,12 @@ dependencyManagement {
 }
 
 dependencies {
-    testImplementation project(':sdks:java')
+    // Keep the dispatcher on the same invocation API as :common.
+    if (gradle.ext.has('protocolSdkVersion')) {
+        testImplementation "io.github.nanofaas:sdk-java:${gradle.ext.protocolSdkVersion}"
+    } else {
+        testImplementation project(':sdks:java')
+    }
     testImplementation project(':common')
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.boot:spring-boot-webmvc-test'
