@@ -22,11 +22,18 @@ REPOSITORIES = {
 }
 
 
-def legacy_java_pins(text):
-    """Report literal legacy coordinates in consumer files selected for review."""
-    # Both the GitHub slug and a sibling checkout can refer to the platform after cutover.
-    pattern = re.compile(r"(?<![\w.-])(?:nanofaas/|\.\.[\\/])nanofaas(?:\.git)?(?![\w.-])", re.I)
+def _legacy_pins(text, repository):
+    """Find GitHub slugs and sibling checkouts without matching registry paths."""
+    pattern = re.compile(
+        r"(?:(?:\bgithub\.com[/:]|\braw\.githubusercontent\.com/|\brepos/|(?<![\w./-]))"
+        r"(?:nanofaas|miciav)/|(?<![\w.-])\.\.[\\/])"
+        + re.escape(repository) + r"(?:\.git)?(?![\w.-])", re.I)
     return [n for n, line in enumerate(text.splitlines(), 1) if pattern.search(line)]
+
+
+def legacy_java_pins(text):
+    """The original Java name will identify the platform after cutover."""
+    return _legacy_pins(text, "nanofaas")
 
 
 def github(path):
@@ -94,10 +101,15 @@ def main():
     rollback.add_argument("manifest", type=Path)
     args = parser.parse_args()
     if args.command == "scan":
-        hits = [f"{file}:{line}" for file in args.files for line in legacy_java_pins(file.read_text())]
-        for hit in hits:
-            print(f"{hit}: legacy Java coordinate")
-        return int(bool(hits))
+        found = False
+        for file in args.files:
+            text = file.read_text()
+            hits = [(line, "Java") for line in legacy_java_pins(text)]
+            hits.extend((line, "Rust") for line in _legacy_pins(text, "nanofaas-rust"))
+            for line, role in sorted(hits):
+                print(f"{file}:{line}: legacy {role} coordinate")
+                found = True
+        return int(found)
     if args.command == "rollback":
         check_rollback(args.digest, args.manifest)
         print("Manifest digest verified. Restore must be tested separately.")

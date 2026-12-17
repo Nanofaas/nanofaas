@@ -3,6 +3,7 @@ from copy import deepcopy
 from hashlib import sha256
 from pathlib import Path
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -80,6 +81,39 @@ class MigrationTest(unittest.TestCase):
             'git -C ../nanofaas-rust status',
         ]
         self.assertEqual(legacy_java_pins("\n".join(commands)), [1, 2, 3, 4])
+
+    def test_legacy_java_owner_and_registry_are_distinct(self):
+        lines = [
+            "repository: miciav/nanofaas",
+            "https://github.com/miciav/nanofaas/blob/main/README.md",
+            "git@github.com:miciav/nanofaas.git",
+            "https://api.github.com/repos/Nanofaas/nanofaas/commits",
+            "ghcr.io/miciav/nanofaas/control-plane:v0.24.0",
+            "ghcr.io/nanofaas/nanofaas/control-plane:latest",
+            "repository: Nanofaas/nanofaas-control-plane-java",
+            "github.com/Nanofaas/nanofaas-sdks/sdks/go",
+        ]
+        self.assertEqual(legacy_java_pins("\n".join(lines)), [1, 2, 3, 4])
+
+    def test_scan_reports_both_hosts_and_preserves_line_numbers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "checkout.txt"
+            path.write_text("repository: miciav/nanofaas\n"
+                            "repository: Nanofaas/nanofaas-rust\n"
+                            "git -C ../nanofaas-rust status\n"
+                            "git@github.com:Nanofaas/nanofaas-rust.git\n"
+                            "repository: Nanofaas/nanofaas-control-plane-rust\n")
+            command = [sys.executable, str(ROOT / "scripts/check_migration.py"), "scan", str(path)]
+            result = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(result.stdout.splitlines(), [
+                f"{path}:1: legacy Java coordinate",
+                f"{path}:2: legacy Rust coordinate",
+                f"{path}:3: legacy Rust coordinate",
+                f"{path}:4: legacy Rust coordinate",
+            ])
+            path.write_text("repository: Nanofaas/nanofaas-control-plane-rust\n")
+            subprocess.run(command, check=True)
 
     def test_remote_lookups(self):
         with self.assertRaisesRegex(ValueError, "inventory"):

@@ -112,9 +112,8 @@ Verify the actual tag against the SDK commit before promotion.
 
 ## Initial Linux results on 2026-12-16
 
-The original pair used Java `69b42e4cd7da3886af261f5e420a807d3792c2d3`
-and Rust `ed294201f39ca452b07f9372ff59ae21b1843f4e`. The demo and
-NanoLab results below refer to that pair.
+The original demo pair used Java `69b42e4cd7da3886af261f5e420a807d3792c2d3`
+and Rust `ed294201f39ca452b07f9372ff59ae21b1843f4e`.
 
 A disposable Git fixture at `db9f8d0112fc48f88047775d77ed45dd0d700449`
 used that initial BOM and local mirrors.
@@ -138,40 +137,53 @@ Both isolated Compose runs invoked the Java Lite word-stats image as
 EXTERNAL and counted three words, two distinct. The Rust demo needs a
 runtime adapter even for this case. Its default CLI was absent from the
 image, so the isolated check supplied an Engine version and empty inventory
-fixture. Managed container startup and recovery still require a dedicated
-daemon. The deployment copies in Java remain in place.
+fixture. The deployment copies in Java remain in place.
+
+## Follow-up deployment checks
+
+The [candidate inputs](#candidate-inputs) passed the Linux ARM64 core and
+forecasting-p2p comparisons on platform `d8fe6d8` with temporary Git URL
+mappings. Both demos passed assembly checks. The Java and Rust servers
+also passed the managed Docker lifecycle on a dedicated daemon using the
+Compose settings from `7e6a405`. The four cycles covered scaling through
+zero, control-plane restart, 20 invocations and worker deletion.
+
+On an isolated single-node k3s cluster, server-only builds from `7e6a405`
+with k8s-deployment-provider and sync-queue passed ten invocations across
+the two implementations. The probes checked ready endpoints, worker and
+volume continuity during Helm upgrades, and deletion. HPA, multi-node
+operation and production restoration remain unverified.
 
 ## Local CLI comparison
 
-The clean macOS ARM64 fixture `3fbbfd1148de8ea9e46f408141702052d3cb7ac9`
-used the original pair above. Both recipes include runtime-config and
-container-deployment-provider. The reference is the Java CLI from the Java
-distribution. The local image ID is specific to this build, and cannot
-serve as a registry digest for rollback.
+On 2026-12-17, platform `56a7149759090e9191221e5f433af2a190c7c8ae`
+and NanoLab `46475cd40e90e2a49602461b1b5498968099f915` ran
+`cli-contract-container.yaml` on macOS ARM64 with Docker Desktop.
+Both recipes selected runtime-config and container-deployment-provider.
+The control planes and catalogs used the [candidate inputs](#candidate-inputs).
+The local image ID cannot serve as a registry digest for rollback.
 
 | Artifact | SHA-256 |
 | --- | --- |
-| Java control plane JAR | `7df21441ac45b55fc66ec85ecac1a39ad63f7602d8faf770ef9b3d974b875228` |
-| Rust control plane | `6ca7ae1446fec543f949f5d293da0644fb6c930f58001f984bf7a545a5942592` |
+| Java control plane JAR | `79120c2b3705568c0048b74ce7e91b92e1d6649c8300c2a993266f0f5468a11f` |
+| Rust control plane | `3b4cde5aa0d15bbffa7144447d922db95da0be21645a0ff359ba38c9561da02e` |
 | Reference CLI ZIP | `d0bff83208bc5517fb6c7be7aed98474249e6ab5459abee869975f8dcc1811e0` |
+| Rust CLI | `63a2b395d1438554898d22cac5f1bec6c4009e6fe6f953465bc3c67674b746ed` |
 | Java word-stats image ID | `7f81392e672121d2c9f435a5e356fae7a7010a06ce8d5a04629737868ad607d4` |
 
-Both servers passed all 19 tasks in `cli-contract-container.yaml` on
-Docker Desktop with the same CLI and function image, including invocation,
-scaling, replacement and teardown. The ordered task IDs matched. The Java
-run used the original contract assertion. The first Rust attempt exposed
-a leaked `NANOFAAS_ROOT` and the second exposed a YAML-only substring check.
-NanoLab now keeps the checkout variable in the parent and checks OpenAPI 3
-and the exact functions path in parsed YAML or JSON. The third Rust run
-passed. The packaged Java OpenAPI document also passed the new assertion
-offline. The Rust CLI passed a separate staging and version probe only.
+Both servers passed all 19 tasks with the same Java CLI and function image.
+The Rust server passed the same 19 tasks with its native CLI. Each run
+released its ports and staging directory and left the Docker container
+inventory unchanged.
 
-The isolated NanoLab changes are in `0ce7a3eb` and `9cf4bae5` on
-`feat/verified-distribution`, based on `85b21b56`. The targeted suite passed
-489 tests with 3 mode-specific skips. The Gradle version reader understands
-the Java property, but release rewriting remains unverified. These results
-apply to the CLI scenario with two selected modules. Rebuild both reports
-before repeating that comparison on the current candidate.
+[NanoLab #124](https://github.com/Nanofaas/nanolab/pull/124) closed #118
+and #121. Its final staging fix preserved all three plans. The three
+local runs above preceded that fix. The release preparation and rollback
+tests covered both Gradle version layouts using temporary fixtures.
+[NanoLab #125](https://github.com/Nanofaas/nanolab/pull/125) moved all 51
+profile validations to the smoke runner. Its [CI](https://github.com/Nanofaas/nanolab/actions/runs/50012524631)
+passed the 24-step Java source workflow and validated the profiles offline.
+These CI runs still use the Java source pin `9cb4b94ce`.
 
 ## Preflight on 2026-12-16
 
@@ -205,25 +217,64 @@ A local result does not establish that the components can be fetched.
 ```sh
 python3 -m unittest discover -s tests -p test_migration.py
 python3 scripts/check_migration.py core "$PLATFORM_BUILD_CLONE"
-python3 scripts/check_migration.py scan \
-  "$RUST_REPO/.github/workflows/cli-api.yml" \
-  "$RUST_REPO"/tools/java-oracles/*/run.sh \
-  "$JAVA_REPO/runtimes/watchdog/Dockerfile" \
-  "$SDK_REPO/runtimes/watchdog/Dockerfile" \
-  "$NANOLAB_REPO/packages/nanolab/src/nanolab/assets/one-shot/contracts/provenance.json"
 python3 scripts/check_migration.py sources
 ```
 
-The initial scan found 23 references. The 20 references in 15 Rust scripts
-have been removed. The remaining three are the two watchdog OCI labels
-and the NanoLab provenance record. Use the actual build source for each
-label. All five NanoLab files and recorded hashes match Java commit
-`b1aa7f65c7ed0a70c2b94f37092fe62b7e877934`. Check the commit again on the
-new host before changing provenance. Review generated URLs and historical
-links separately, including NanoLab references to Java #258, #259 and #262
-and Rust verification records for Java #288, #289 and #291.
+### Source reference audit
 
-The source check requires GitHub CLI. Preserve the Java and Rust IDs in
+Set `JAVA_REPO`, `RUST_REPO`, `SDK_REPO` and `PLUGIN_REPO` to clean
+checkouts at the candidate revisions. Set `NANOLAB_REPO` to the NanoLab
+merge `aef65f3df7ced0ee93ce6b8528f4089be7f53d0f`. The scan reports
+literal references in the supplied files and exits with status 1 when
+any match. Review generated URLs and historical links separately.
+
+```sh
+python3 scripts/check_migration.py scan \
+  "$RUST_REPO/.github/workflows/cli-api.yml" \
+  "$RUST_REPO"/tools/java-oracles/*/run.sh \
+  "$JAVA_REPO/.github/workflows/mixed-distribution.yml" \
+  "$JAVA_REPO/runtimes/watchdog/Dockerfile" \
+  "$JAVA_REPO"/functions/python/*/Dockerfile \
+  "$JAVA_REPO/tools/fn-init/src/fn_init/templates/python/Dockerfile.tmpl" \
+  "$SDK_REPO/runtimes/watchdog/Dockerfile" \
+  "$NANOLAB_REPO/.github/actions/setup-workspace/action.yml" \
+  "$NANOLAB_REPO/packages/nanolab/src/nanolab/assets/one-shot/contracts/provenance.json" \
+  "$NANOLAB_REPO/packages/nanolab/src/nanolab/calibration/runner.py" \
+  "$NANOLAB_REPO"/packages/nanolab/src/nanolab/assets/calibration/probe*.go \
+  "$PLUGIN_REPO/src/main/java/it/unimib/datai/nanofaas/gradle/RecipeRust.java"
+```
+
+On 2026-12-17 this selection produced 15 matching lines in 13 files.
+The earlier Java-only scan omitted the former owner and Rust coordinates.
+The Rust oracle scripts and CLI workflow have no remaining matches.
+
+| Input | Lines | Required action |
+| --- | ---: | --- |
+| Java mixed-distribution workflow | 2 | Change the Rust checkout and its input description together when the new host is reachable. |
+| Watchdog Dockerfiles | 2 | Set the SDK copy's source label to the SDK repository. Keep the Java copy tied to its build source until retirement. |
+| Java Python Dockerfiles and generator | 4 | Retire the three old function copies and generator template after checking their catalog replacements. |
+| NanoLab checkout action | 1 | Replace the former owner's slug and verify the same Java pin against repository ID 1141798325. |
+| NanoLab one-shot provenance | 1 | Recheck the historical Java commit and its five files on the renamed host before updating the URL. |
+| NanoLab calibration | 4 | Move the SDK copy, generated Go module and both probe imports together. Verify the probe against the pinned SDK before removing the Java SDK tree. |
+| Gradle plugin legacy Rust path | 1 | For legacy consumers pass `-PnanofaasRustDir` explicitly when the sibling directory changes. Keep the published 0.1.9 artifact immutable. |
+
+NanoLab calibration currently copies `sdks/go` from Java. The old module is
+`github.com/miciav/nanofaas/function-sdk-go`. The SDK catalog declares
+`github.com/Nanofaas/nanofaas-sdks/sdks/go`. A URL substitution alone
+would leave the build context pointing at the removed tree.
+
+All five one-shot files and their SHA-256 values matched Java commit
+`b1aa7f65c7ed0a70c2b94f37092fe62b7e877934`. Preserve historical issue and
+PR destinations, including NanoLab links to Java #258, #259 and #262 and
+Rust records for Java #288, #289 and #291. Keep previous GHCR image
+coordinates available for rollback.
+
+### Repository identity checks
+
+The seven current GitHub names and numeric IDs matched the runbook on
+2026-12-17. All six published component and NanoLab commits resolved.
+The platform repository was empty. The `sources` check requires GitHub CLI
+and the final control-plane names. Preserve the Java and Rust IDs in
 [repository-ids.json](repository-ids.json) across renames. The SDK and
 functions IDs were recorded from the GitHub API at repository creation.
 A missing ID blocks the check. It requires the canonical name, numeric ID
@@ -258,7 +309,7 @@ backup restore have been demonstrated in the target environment.
 - Repeat the full profile matrix with reachable upstream commits on Linux.
 - Verify the #390 and #391 fixes against published SDK and functions inputs
   before closing either issue.
-- Check integration, deployment, component CI and migration of NanoLab #118.
+- Recheck consumer builds and deployment after retiring duplicate sources.
   Keep multi-platform publication disabled until plugin issue #9 is resolved.
 - Verify reachable component URLs and repository IDs, then record previous
   OCI digests and prove rollback before cutover.

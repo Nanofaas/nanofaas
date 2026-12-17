@@ -1,6 +1,6 @@
 # Repository cutover runbook
 
-Status on 2026-12-16 — **hold**. Use the existing repositories and deployment.
+Status on 2026-12-17 — **hold**. Use the existing repositories and deployment.
 All four [candidate inputs](migration.md#candidate-inputs) are public.
 The control planes still use their original names. Verify the final URLs
 without Git overrides before promotion. The temporary platform repository
@@ -16,7 +16,7 @@ exists and the production deployment is unchanged.
 | nanofaas-functions | Unchanged | 1499351224 | Own functions, services, fixtures, SDK gitlink and native locks. |
 | nanofaas-platform | nanofaas | 1499351215 | Own BOM, combined recipes, cross-repository tests, Helm and Compose. |
 | nanofaas-gradle-plugin | Unchanged | 1428135107 | Own plugin publication and recipe selection. |
-| nanolab | Unchanged | 1311693206 | Consume verified distributions. Reconcile issue [#118](https://github.com/Nanofaas/nanolab/issues/118) separately. |
+| nanolab | Unchanged | 1311693206 | [Verified CLI distributions](migration.md#local-cli-comparison) landed in [#124](https://github.com/Nanofaas/nanolab/pull/124). Migrate the remaining checkout consumers before retirement. |
 
 Do not infer ownership from a GitHub redirect. Before changing any remote,
 check the repository ID, full name and commit. Compare the SDK and function repositories with the
@@ -51,8 +51,10 @@ respective hosts before promotion.
    release tags. If a candidate changes, rebuild the consumers.
 5. **Migrate consumers under their current identities.** Use a temporary
    integration BOM or mirrors while the final names are unavailable.
-   Prove the Java and Rust checks below, update watchdog image provenance,
-   and reconcile NanoLab in isolation. Keep existing copies until the new
+   Prove the Java and Rust checks below and review the [remaining source
+   references](migration.md#source-reference-audit). Verify NanoLab calibration
+   with the separate Go SDK and check the legacy release path against its
+   original checkout before switching the CI pin. Keep existing copies until the new
    consumers build and run. Retire duplicates in separate reviewed PRs
    after inventory, license, CI and release checks. Keep release workflows
    for the previous distribution available.
