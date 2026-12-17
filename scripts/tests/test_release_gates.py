@@ -2,6 +2,7 @@
 from pathlib import Path
 import json
 import os
+import re
 import subprocess
 
 import pytest
@@ -26,6 +27,40 @@ def test_jvm_cluster_runs_in_parallel_and_blocks_release():
     assert any(step.get('if') == 'always()' and 'oneShotE2e' in step.get('with', {}).get('path', '')
                for step in cluster['steps'])
     assert all('one-shot-local-jvm.yaml' not in step.get('run', '') for step in jobs['test-java']['steps'])
+
+
+def test_pinned_one_shot_workload():
+    jobs = workflow()["jobs"]
+    revisions = set()
+    for job in ("test-java", "test-jvm-cluster", "test-native-artifact"):
+        steps = jobs[job]["steps"]
+        checkouts = [(i, s["with"]) for i, s in enumerate(steps)
+                     if s.get("with", {}).get("repository") == "Nanofaas/nanofaas-functions"]
+        assert len(checkouts) == 1, f"{job} must use the external functions catalog"
+        checkout, source = checkouts[0]
+        assert re.fullmatch(r"[a-f0-9]{40}", source["ref"])
+        revisions.add(source["ref"])
+        assert source["submodules"] is True
+        assert source["persist-credentials"] is False
+        root = Path(source["path"])
+        prepare = next(i for i, s in enumerate(steps)
+                       if "scripts/prepare.py one-shot-workload/rust" in s.get("run", ""))
+        assert Path(steps[prepare]["working-directory"]) == root
+        host = job == "test-java"
+        build = next(i for i, s in enumerate(steps) if
+                     ("NANOFAAS_ONE_SHOT_WORKLOAD_BINARY=" if host else "docker build") in s.get("run", ""))
+        consumer = next(i for i, s in enumerate(steps) if
+                        ("./gradlew test " if host else "oneShotE2e") in s.get("run", ""))
+        assert checkout < prepare < build < consumer
+        assert Path(steps[build]["working-directory"]) == root / "functions/one-shot-workload/rust"
+        command = steps[build]["run"]
+        if host:
+            assert "cargo --config .nanofaas/config.toml build --locked --offline --release" in command
+            assert "GITHUB_ENV" in command
+        else:
+            assert "docker build -t nanofaas-one-shot-workload ." in command
+        assert all("functions/rust/one-shot-workload" not in s.get("run", "") for s in steps)
+    assert len(revisions) == 1
 
 
 def test_required_tool_suites_are_scheduled():
