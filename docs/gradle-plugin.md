@@ -48,7 +48,7 @@ policy therefore does not require releasing the Gradle plugin.
 
 `settings.gradle` applies the **settings plugin**
 `io.github.nanofaas.build`. Its version is pinned by
-`nanofaasGradlePluginVersion` in the root `gradle.properties`. This checkout uses `0.1.9`.
+`nanofaasGradlePluginVersion` in the root `gradle.properties`. This checkout uses `0.1.10`.
 Gradle resolves it from the Gradle Plugin Portal, with Maven Central available for
 transitive dependencies. Java package names remain `it.unimib.datai.nanofaas.gradle`.
 
