@@ -7,7 +7,7 @@ removed from the repository.
 
 ## What was checked
 
-The rehearsal on 2026-12-17 used the [candidate revisions](migration.md#candidate-inputs),
+The rehearsal on 2026-12-17 used the [historical revisions](migration.md#historical-inputs),
 platform `a08f3dd`, NanoLab [#126](https://github.com/Nanofaas/nanolab/pull/126),
 JDK 25 and the published Gradle plugin 0.1.9. The SDK checkout was the
 release pin `392fd92`. The watchdog metadata change on main is separate.
