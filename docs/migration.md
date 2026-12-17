@@ -15,11 +15,27 @@ have passed. Revert to the existing Java checkout for the previous workflow.
 
 | Role | Repository after migration | Revision | Version |
 | --- | --- | --- | --- |
-| Java | nanofaas-control-plane-java | b0ef5acc64974e73e25fc15a58c2af1fca9b3942 | 0.24.0 |
-| Rust | nanofaas-control-plane-rust | 5241dc28c1804a08b1b851501fe425404cd85e09 | 0.1.0 |
+| Java | nanofaas-control-plane-java | 1d0ec8684555cc06b493ba9d68fa8fc58b9cf4cb | 0.24.0 |
+| Rust | nanofaas-control-plane-rust | d0e978ccf4dc5ca3ced7bb8380397a121282b149 | 0.1.0 |
 | SDKs | nanofaas-sdks | 392fd9213c0556d3888fd80d18b9914336bc5f67 | 0.24.0 |
-| Functions | nanofaas-functions | 8715d53a23b027792e575533c5591a182d5b998f | 0.1.0 |
-| Gradle plugin | nanofaas-gradle-plugin | 55b2832bfa753e717e17f51519cd178ac2be201e | 0.1.9 |
+| Functions | nanofaas-functions | a24f524d5379fde9aa72475f0ab8349cf55ee394 | 0.1.0 |
+| Gradle plugin | nanofaas-gradle-plugin | f36a86edfe94b6ac0d1d3a24d109286af4cc2389 | 0.1.10 |
+
+The plugin upgrade landed in [Java #396](https://github.com/Nanofaas/nanofaas/pull/396),
+[Rust #27](https://github.com/Nanofaas/nanofaas-rust/pull/27) and
+[functions #5](https://github.com/Nanofaas/nanofaas-functions/pull/5).
+Each merge tree matched its tested PR head. Use the external SDK environment
+in the [build instructions](../README.md) for all Java recipes in the same
+workspace. [Java #397](https://github.com/Nanofaas/nanofaas/issues/397)
+tracks the default checkout conflict.
+
+The Linux ARM64 catalog test used the functions merge
+`e6eb561ef174fb09ad9b25fff3aebe66c6a1fe3b` with a local plugin build whose JAR
+matched the published 0.1.10 checksum in the [runbook](cutover.md).
+All 11 native catalog images passed the executable digest checks and
+36 HTTP cases in total. The subsequent functions PR changed only the plugin
+pin. This test covered local images. Registry publication and the platform
+cutover remain separate checks.
 
 The wrapper, license and seven legacy Java recipes come from the Java
 repository. The v2 Rust demo comes from `recipes/gradle/local-demo-rust.yaml`
@@ -285,7 +301,7 @@ functions IDs were recorded from the GitHub API at repository creation.
 A missing ID blocks the check. It requires the canonical name, numeric ID
 and exact commit at each of the four BOM locations. The temporary mappings
 cannot satisfy that check. The platform and its components use the
-[Gradle Plugin Portal release 0.1.9](https://plugins.gradle.org/plugin/io.github.nanofaas.build/0.1.9).
+[Gradle Plugin Portal release 0.1.10](https://plugins.gradle.org/plugin/io.github.nanofaas.build/0.1.10).
 The plugin revision above identifies the source of the published release.
 
 ### Previous Java image

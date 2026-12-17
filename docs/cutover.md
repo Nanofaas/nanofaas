@@ -30,10 +30,12 @@ respective hosts before promotion.
    digests, ready endpoints, registered function inventory and a consistent
    catalog backup for each installation. Prove restoration in isolation.
    Preserve deployments and historical commits throughout the transition.
-2. **Verify the released plugin.** [Version 0.1.9](https://plugins.gradle.org/plugin/io.github.nanofaas.build/0.1.9)
-   was published by the [release workflow](https://github.com/Nanofaas/nanofaas-gradle-plugin/actions/runs/49808454271).
+2. **Verify the released plugin.** [Version 0.1.10](https://plugins.gradle.org/plugin/io.github.nanofaas.build/0.1.10)
+   was published by the [release workflow](https://github.com/Nanofaas/nanofaas-gradle-plugin/actions/runs/50149810874).
    A fresh Gradle cache and empty local Maven repository resolved the marker
-   and implementation. The JAR contained version 0.1.9 and schema v3.
+   and implementation. The JAR contained version 0.1.10, schema v3 and
+   the native Dockerfile. Its SHA-256 was
+   `df55586728ee54d7a9b9b6107ae2719a93eaca8905075693199d48466123e02f`.
    Keep multi-platform publishing disabled while [plugin #9](https://github.com/Nanofaas/nanofaas-gradle-plugin/issues/9) is open.
 3. **Check plugin consumption.** Keep Java's `nanofaasGradlePluginVersion`,
    `nanofaasPluginVersion` in Rust, functions and platform, and the BOM's
@@ -85,8 +87,10 @@ Java rejects missing, mismatched and dirty inputs before including the SDK
 build. Common consumes `io.github.nanofaas:invocation-api` and the app
 consumes `io.github.nanofaas:logging-runtime`. The dispatcher resolves the published plugin by default.
 An explicit `--plugin` passes `nanofaasGradlePluginDir` to Java. Standalone
-Java still uses the bundled projects when neither SDK property is supplied.
-Migrate the remaining builds before deleting those projects.
+Java fetches the pinned SDK into `.nanofaas/sdk` by default. For repeated
+platform builds, pass both properties through the Gradle environment as
+shown in the [build instructions](../README.md). This keeps the cached
+Java sources clean across recipes.
 
 The platform CI reuses the Rust core from the Helm checks. It verifies
 the source commit, module selection and binary checksum before the warm

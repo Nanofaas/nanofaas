@@ -109,6 +109,10 @@ jobs:
       - name: Check Rust dispatch to the pinned Python SDK
         run: uv run --no-project --with pyyaml python scripts/run_rust_sdk.py ../rust ../sdks "$RUST_CORE_DIR"
       - name: Assemble every declared pair and both local demos
+        env:
+          # Reusing a verified source checkout requires keeping SDK files outside it.
+          ORG_GRADLE_PROJECT_nanofaasProtocolSdkDir: ${{ github.workspace }}/sdks
+          ORG_GRADLE_PROJECT_nanofaasProtocolSdkRevision: ${{ steps.pins.outputs.sdks }}
         run: |
           uv run --no-project --with pyyaml python - <<'PY'
           from pathlib import Path

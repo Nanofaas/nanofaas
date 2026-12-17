@@ -12,7 +12,7 @@ Use Linux with JDK 25, Rust 1.100.1, Python 3.12+, uv, Git and Docker.
 Follow the [temporary Git setup](docs/migration.md#local-validation) to fetch
 both control planes under their current names. The SDK and function
 catalogs are already available at their BOM URLs.
-Gradle resolves plugin `0.1.9` from the Plugin Portal. For local plugin
+Gradle resolves plugin `0.1.10` from the Plugin Portal. For local plugin
 development, use `-PnanofaasPluginDir=/absolute/path` for Gradle and
 `--plugin /absolute/path` for the dispatcher. The plugin version must
 match `pluginVersion` in the BOM.
@@ -31,7 +31,23 @@ same Linux environment and Cargo home that will run Gradle.
 )
 ```
 
+Point `SDK_REPO` at a clean SDK clone at the BOM revision. Run the recipe
+loop in a shell with both Gradle properties below. The Java settings build
+otherwise downloads an SDK inside the verified checkout and the next
+recipe rejects the added files. Use a fresh platform checkout if an
+earlier run already populated that cache. See [Java #397](https://github.com/Nanofaas/nanofaas/issues/397).
+For recipes with JavaScript functions, use the Node version from the
+pinned functions catalog's `.node-version` so SDK archives match the lockfiles.
+
 ```sh
+set -e
+sdk_dir=$(cd "${SDK_REPO:?}" && pwd -P)
+sdk_rev=$(uv run --no-project --with pyyaml python -c '
+import yaml
+print(yaml.safe_load(open("bom.yaml"))["sources"]["sdks"]["rev"])
+')
+export ORG_GRADLE_PROJECT_nanofaasProtocolSdkDir="$sdk_dir"
+export ORG_GRADLE_PROJECT_nanofaasProtocolSdkRevision="$sdk_rev"
 ./gradlew check
 for name in core-java core-rust forecasting-p2p-java forecasting-p2p-rust local-demo local-demo-rust
 do

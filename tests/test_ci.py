@@ -43,6 +43,17 @@ class PlatformWorkflowTest(unittest.TestCase):
             self.assertIn("ref: ${{ steps.pins.outputs." + role + " }}", text)
         self.assertNotIn("ref: main", text)
 
+    def test_recipe_builds_use_the_external_sdk_at_the_bom_revision(self):
+        steps = yaml.safe_load(WORKFLOW.read_text())["jobs"]["verify"]["steps"]
+        sdk = next(step["with"] for step in steps
+                   if step.get("with", {}).get("repository") == "Nanofaas/nanofaas-sdks")
+        assembly = next(step for step in steps if "assembleRecipe" in step.get("run", ""))
+        env = assembly.get("env", {})
+        self.assertEqual(env.get("ORG_GRADLE_PROJECT_nanofaasProtocolSdkDir"),
+                         "${{ github.workspace }}/" + sdk["path"])
+        self.assertEqual(env.get("ORG_GRADLE_PROJECT_nanofaasProtocolSdkRevision"),
+                         sdk["ref"])
+
     def test_published_plugin(self):
         workflow = WORKFLOW.read_text()
         for override in ("nanofaas-gradle-plugin", "nanofaasPluginDir", "nanofaasGradlePluginDir",
