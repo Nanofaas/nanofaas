@@ -1,4 +1,5 @@
 .gradle/
+.nanofaas/sdk/
 .gradle-local/
 **/build/
 **/out/

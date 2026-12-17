@@ -35,10 +35,19 @@ tasks.named('pluginUnderTestMetadata') {
     pluginClasspath.from(configurations.testPluginClasspath)
 }
 
+def legacyCatalog = providers.gradleProperty('nanofaasLegacyCatalog').getOrElse('false').toBoolean()
+if (legacyCatalog) {
+    sourceSets.test.java.srcDir 'src/legacyTest/java'
+}
+
 tasks.withType(Test).configureEach {
     useJUnitPlatform()
     def warmEchoScript = file('../../services/java/warm-echo/build.gradle')
-    inputs.file(warmEchoScript)
+    if (legacyCatalog) {
+        inputs.file(warmEchoScript)
+        systemProperty 'nanofaas.warmEchoBuildScript', warmEchoScript.absolutePath
+    }
+    inputs.file(file('../../gradle.properties'))
     inputs.file(file('../../gradle/jvm-jar-without-aot.gradle'))
     inputs.file(file('../../gradle/spring-aot-native-only.gradle'))
     inputs.file(file('../../gradle/dead-code.gradle'))
@@ -64,5 +73,5 @@ tasks.withType(Test).configureEach {
     }).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.files(file('../../platform/control-plane/app/Dockerfile'),
             file('../../platform/control-plane/app/Dockerfile.from-source'))
-    systemProperty 'nanofaas.warmEchoBuildScript', warmEchoScript.absolutePath
+    systemProperty 'nanofaas.repositoryRoot', file('../..').canonicalPath
 }

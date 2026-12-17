@@ -14,7 +14,7 @@ ARG TARGETARCH
 # the link step after eleven minutes of compiling and dies there. gcc-c++ brings
 # /usr/lib/gcc/x86_64-redhat-linux/11/libstdc++.so, which is what `-lstdc++`
 # resolves against.
-RUN microdnf install -y ca-certificates curl findutils gcc gcc-c++ glibc-devel gzip tar \
+RUN microdnf install -y ca-certificates curl findutils gcc gcc-c++ git glibc-devel gzip tar \
       zlib-devel && microdnf clean all
 
 # `oracle` only where G1 is wanted: Community's Native Image ships a serial

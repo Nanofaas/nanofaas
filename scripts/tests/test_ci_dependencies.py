@@ -28,6 +28,15 @@ def test_dependency_cache_is_shared_by_the_matrix():
     assert "restore-keys" not in restore["with"]
     commands = [s["run"] for s in verify["steps"] if "verify-java-selection.py" in s.get("run", "")]
     assert len(commands) == 1 and "--offline" in commands[0]
+    sdk = next(step for step in verify["steps"]
+               if step.get("with", {}).get("repository") == "Nanofaas/nanofaas-sdks")
+    assert sdk["with"]["path"] == ".nanofaas/sdk"
+    assert sdk["with"]["ref"] == "${{ steps.sdk.outputs.revision }}"
+    assert "nanofaasSdkCommit" in next(step["run"] for step in verify["steps"] if step.get("id") == "sdk")
+    assert "warm-echo" not in prepare["run"]
+    # The included SDK resolves its own compile classpaths outside the host BOM.
+    for library in ("invocation-api", "logging-runtime"):
+        assert f":sdk:{library}:compileJava" in prepare["run"].split()
 
 
 @pytest.mark.parametrize("host,status,recover,attempts", [

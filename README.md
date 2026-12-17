@@ -21,6 +21,24 @@ at build time. A build contains only the modules it needs.
 
 Build composition is provided by the standalone
 [NanoFaaS Gradle plugin](https://github.com/Nanofaas/nanofaas-gradle-plugin).
+
+### Build the Java host
+
+With Git and JDK 25, run `./gradlew :control-plane:bootJar :nanofaas-cli:installDist`.
+The first online run checks out the public [SDK catalog](https://github.com/Nanofaas/nanofaas-sdks)
+under `.nanofaas/sdk`. Gradle checks the version and commit in `gradle.properties`
+and requires a clean checkout before loading it. For offline builds, prefetch
+the SDK and Gradle dependencies with the same command online first. To supply an
+existing checkout, pass both `-PnanofaasProtocolSdkDir=/path/to/sdk` and
+`-PnanofaasProtocolSdkRevision=<full-commit-sha>`. A mismatch stops the build.
+When updating the default pin, move the previous checkout aside before rebuilding.
+
+Server and CLI builds do not need the bundled SDKs, functions or warm-echo.
+Use `-PnanofaasRole=java` to enforce server-only recipe selection. During
+migration the original mixed recipe commands and explicit `:functions:`,
+`:services:` and `:sdks:` tasks still use the bundled projects. To include
+those projects in the full test suite, run `./gradlew test -PnanofaasLegacyCatalog=true`.
+
 See [plugin versions and local development](docs/gradle-plugin.md).
 
 ## Highlights
@@ -233,7 +251,8 @@ With GraalVM Native Image available:
 
 ```bash
 ./gradlew :nanofaas-cli:nativeCompile          # standalone CLI
-scripts/native-build.sh                        # every native Java target, smoke-tested
+scripts/native-build.sh                        # Java control plane and CLI, smoke-tested
+NANOFAAS_LEGACY_CATALOG=true scripts/native-build.sh  # include the bundled targets
 scripts/native-java-image.sh control-plane     # native Distroless image
 ```
 

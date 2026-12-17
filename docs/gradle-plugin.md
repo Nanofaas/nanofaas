@@ -7,12 +7,20 @@ Portal release procedure.
 
 ## Build against the separate protocol libraries
 
-During migration the ordinary build uses the bundled projects. To use
-the SDK repository, pass both the checkout and its full Git revision.
-Use a trusted, clean checkout and obtain the expected SHA independently.
-The settings script checks both before including the build. The server
-consumes `invocation-api` through common and `logging-runtime` directly.
-The CLI inherits the invocation types. Function SDK builds remain separate.
+The Java host uses the [SDK catalog](https://github.com/Nanofaas/nanofaas-sdks)
+as a Gradle included build. The first online invocation requires Git and
+checks out the tag from `nanofaasSdkVersion` in `.nanofaas/sdk`. The settings
+script checks the catalog version, `nanofaasSdkCommit` and working tree
+before loading the build. An offline run requires a prepared checkout.
+Move a stale checkout aside before changing pins. Gradle never resets it.
+
+The server consumes `invocation-api` through common and `logging-runtime`
+directly. The CLI inherits the invocation types. The dispatcher tests use
+`sdk-java` from that same checkout to avoid duplicate protocol classes.
+
+For a platform build or a different SDK release, pass both a trusted, clean
+checkout and its independently verified full Git revision. In this mode the
+catalog at the supplied commit determines the version.
 
 ```sh
 ./gradlew -PnanofaasProtocolSdkDir="$SDK_REPO" \

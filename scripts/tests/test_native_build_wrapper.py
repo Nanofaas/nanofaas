@@ -1,3 +1,6 @@
+import os
+import shutil
+import subprocess
 from pathlib import Path
 
 
@@ -27,21 +30,7 @@ def test_native_build_uses_control_plane_wrapper() -> None:
     properties = (REPO_ROOT / "gradle.properties").read_text(encoding="utf-8")
     root_build = (REPO_ROOT / "build.gradle").read_text(encoding="utf-8")
     assert ":control-plane:nativeCompile" in script
-    assert ":sdks:java:nativeTestCompile" in script
-    assert ":services:java:warm-echo:nativeCompile" in script
-    assert ":nanofaas-cli:nativeCompile" in script
-    for function in (
-        "word-stats",
-        "json-transform",
-        "roman-numeral",
-        "figlet",
-        "word-stats-lite",
-        "json-transform-lite",
-        "roman-numeral-lite",
-    ):
-        assert f":functions:java:{function}:nativeCompile" in script
     assert ":nanofaas-cli:nativeSmoke" in script
-    assert "services/java/warm-echo/build/native/nativeCompile/warm-echo" in script
     assert ":function-runtime:nativeCompile" not in script
     assert "graalvmVersion=25.6.5.1" in properties
     assert "graalvmJavaVersion=25.0.5.1" in properties
@@ -52,16 +41,8 @@ def test_native_build_uses_control_plane_wrapper() -> None:
     # property, so the assertion is on the default the expression falls back to.
     assert "nativeOptimization') ?: '2'" in root_build
 
-    sdk_build = (REPO_ROOT / "sdks" / "java" / "build.gradle").read_text(encoding="utf-8")
-    warm_echo_build = (
-        REPO_ROOT / "services" / "java" / "warm-echo" / "build.gradle"
-    ).read_text(encoding="utf-8")
     cli_build = (REPO_ROOT / "clients" / "cli" / "build.gradle").read_text(encoding="utf-8")
 
-    assert "org.graalvm.buildtools.native" in sdk_build
-    # The level is configured once at the root; a per-project copy would drift.
-    assert "nativeOptimization" not in sdk_build
-    assert "nativeOptimization" not in warm_echo_build
     assert "nativeOptimization" not in cli_build
 
 
@@ -86,3 +67,31 @@ def test_native_cli_smoke_is_wired_to_the_native_binary() -> None:
     assert "nativeCompile" in build
     assert smoke.is_file()
     assert "FunctionDetails" in reflection.read_text(encoding="utf-8")
+
+def test_native_task_selection(tmp_path):
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    shutil.copy(SCRIPT, scripts)
+    shutil.copy(REPO_ROOT / "gradle.properties", tmp_path)
+    init = tmp_path / ".sdkman/bin/sdkman-init.sh"
+    init.parent.mkdir(parents=True)
+    init.write_text("sdk() { return 0; }\n")
+    wrapper = tmp_path / "gradlew"
+    wrapper.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
+    wrapper.chmod(0o755)
+    env = dict(os.environ, HOME=str(tmp_path), RUN_SMOKE="0")
+    env.pop("NANOFAAS_LEGACY_CATALOG", None)
+    command = ["bash", scripts / SCRIPT.name]
+    args = subprocess.check_output(command, env=env, text=True).splitlines()
+    assert [arg for arg in args if arg.startswith(":")] == [
+        ":control-plane:nativeCompile", ":nanofaas-cli:nativeCompile"]
+    assert "-PnanofaasLegacyCatalog=true" not in args
+    env["NANOFAAS_LEGACY_CATALOG"] = "true"
+    legacy = subprocess.check_output(command, env=env, text=True).splitlines()
+    assert set(args) <= set(legacy)
+    assert "-PnanofaasLegacyCatalog=true" in legacy
+    assert ":sdks:java:nativeTestCompile" in legacy
+    assert ":services:java:warm-echo:nativeCompile" in legacy
+    for name in ("word-stats", "json-transform", "roman-numeral", "figlet",
+                 "word-stats-lite", "json-transform-lite", "roman-numeral-lite"):
+        assert f":functions:java:{name}:nativeCompile" in legacy

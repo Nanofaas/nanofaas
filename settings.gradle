@@ -29,30 +29,19 @@ plugins {
 
 rootProject.name = 'nanofaas'
 
-// During migration, an explicit SDK checkout replaces only the two server libraries.
-def sdkPath = providers.gradleProperty('nanofaasProtocolSdkDir').orNull
-def sdkRevision = providers.gradleProperty('nanofaasProtocolSdkRevision').orNull
-if (sdkPath != null || sdkRevision != null) {
-    if (!sdkPath?.trim() || !(sdkRevision ==~ /[0-9a-f]{40}/)) {
-        throw new GradleException('Set nanofaasProtocolSdkDir and a full nanofaasProtocolSdkRevision together')
-    }
-    def sdk = file(sdkPath).canonicalFile
-    def git = { String... args ->
-        providers.exec {
-            workingDir sdk
-            commandLine(['git'] + args.toList())
-        }.standardOutput.asText.get().trim()
-    }
-    if (!new File(sdk, '.git').exists() || git('rev-parse', 'HEAD') != sdkRevision ||
-            git('status', '--porcelain', '--untracked-files=all')) {
-        throw new GradleException("Expected a clean SDK checkout at ${sdkRevision} in ${sdk}")
-    }
-    def catalog = new groovy.json.JsonSlurper().parse(new File(sdk, 'catalog.yaml'))
-    if (catalog.schemaVersion != 1 || !(catalog.version ==~ /[0-9]+\.[0-9]+\.[0-9]+/)) {
-        throw new GradleException("Invalid SDK catalog in ${sdk}")
-    }
-    gradle.ext.protocolSdkVersion = catalog.version
-    includeBuild(sdk)
+apply from: 'gradle/protocol-sdk.gradle'
+
+// Keep the commands used by pre-migration NanoLab until the last mixed recipe moves.
+// A Java-role build never registers the bundled projects.
+def requested = gradle.startParameter.taskNames.collect { it.replaceFirst('^:', '') }
+def catalogTask = requested.any { it ==~ /(functions|services|sdks):.+/ }
+def legacyRecipe = requested.contains('listRecipeFunctions') ||
+        (providers.gradleProperty('recipe').isPresent() &&
+                requested.any { it in ['validateRecipe', 'assembleRecipe', 'publishRecipe'] })
+def legacyDefault = catalogTask || (legacyRecipe && file('sdks/java/build.gradle').isFile())
+if (!providers.gradleProperty('nanofaasRole').isPresent() &&
+        providers.gradleProperty('nanofaasLegacyCatalog').map { it.toBoolean() }.getOrElse(legacyDefault)) {
+    apply from: 'gradle/legacy-catalog.gradle'
 }
 
 includeBuild('tools/build-tests') {
@@ -60,11 +49,8 @@ includeBuild('tools/build-tests') {
 }
 
 include('container-deployment-runtime'); project(':container-deployment-runtime').projectDir = file('platform/libs/deployment/container-runtime')
-include('invocation-api'); project(':invocation-api').projectDir = file('libraries/java/invocation-api')
-include('handler-api'); project(':handler-api').projectDir = file('libraries/java/handler-api')
 include('dispatcher-contract'); project(':dispatcher-contract').projectDir = file('integration/java')
 include('common');            project(':common').projectDir = file('shared/java/common')
-include(':sdks:java');        project(':sdks:java').projectDir = file('sdks/java')
 include('control-plane-api'); project(':control-plane-api').projectDir = file('platform/control-plane/core/api')
 include('execution-runtime-api'); project(':execution-runtime-api').projectDir = file('platform/control-plane/core/execution-runtime/api')
 include('scheduler-api'); project(':scheduler-api').projectDir = file('platform/libs/scheduler/api')
@@ -72,22 +58,8 @@ include('scheduler'); project(':scheduler').projectDir = file('platform/libs/sch
 include('execution-runtime'); project(':execution-runtime').projectDir = file('platform/control-plane/core/execution-runtime')
 include('core-services'); project(':core-services').projectDir = file('platform/control-plane/core/services')
 include('control-plane');     project(':control-plane').projectDir = file('platform/control-plane/app')
-include(':services:java:warm-echo'); project(':services:java:warm-echo').projectDir = file('services/java/warm-echo')
 include('nanofaas-cli');      project(':nanofaas-cli').projectDir = file('clients/cli')
-include(':sdks:java-lite');   project(':sdks:java-lite').projectDir = file('sdks/java-lite')
-include('functions:java:word-stats')
-include('functions:java:json-transform')
-include('functions:java:word-stats-lite')
-include('functions:java:json-transform-lite')
 
-include 'functions:java:roman-numeral'
-include 'functions:java:roman-numeral-lite'
-include 'functions:java:figlet'
-include 'functions:java:qr-code'
-include 'functions:java:handler-envelope'
-include 'functions:java:binary-envelope'
-
-include('logging-runtime'); project(':logging-runtime').projectDir = file('shared/java/logging-runtime')
 include('deployment-provider-api'); project(':deployment-provider-api').projectDir = file('platform/control-plane/core/deployment-api')
 
 // Module roots, including external ones, were resolved by the settings plugin.

@@ -158,7 +158,8 @@ Java functions can be compiled ahead-of-time with GraalVM `native-image`:
 
 The resulting binary embeds SubstrateVM, Spring Boot (AOT-processed), the
 Java SDK, and the handler; typical size 40-80 MB with sub-100 ms startup. The
-repo-wide native build is orchestrated by `scripts/native-build.sh`, and
+native build for the host and bundled examples runs with
+`NANOFAAS_LEGACY_CATALOG=true scripts/native-build.sh`, and
 `scripts/native-java-image.sh <service>` builds Distroless native images.
 
 | Scenario | JVM | Native |

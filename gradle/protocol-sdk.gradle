@@ -1,0 +1,46 @@
+// Included by settings.gradle before any SDK build scripts are evaluated.
+def path = providers.gradleProperty('nanofaasProtocolSdkDir').orNull
+def revision = providers.gradleProperty('nanofaasProtocolSdkRevision').orNull
+def useDefault = path == null && revision == null
+def version = providers.gradleProperty('nanofaasSdkVersion').get()
+if (useDefault) {
+    path = new File(settingsDir, '.nanofaas/sdk').absolutePath
+    revision = providers.gradleProperty('nanofaasSdkCommit').get()
+    if (!file(path).exists()) {
+        if (gradle.startParameter.offline) {
+            throw new GradleException("Missing ${path}. Run ./gradlew help online once or supply a pinned SDK checkout.")
+        }
+        def clone = providers.exec {
+            workingDir settingsDir
+            ignoreExitValue = true
+            commandLine 'git', 'clone', '--quiet', '--depth=1', '--branch', "v${version}",
+                    'https://github.com/Nanofaas/nanofaas-sdks.git', path
+        }
+        if (clone.result.get().exitValue != 0) {
+            throw new GradleException("Cannot fetch SDK v${version}: ${clone.standardError.asText.get().trim()}")
+        }
+    }
+} else if (!path?.trim() || !(revision ==~ /[0-9a-f]{40}/)) {
+    throw new GradleException('Set nanofaasProtocolSdkDir and a full nanofaasProtocolSdkRevision together')
+}
+
+def sdk = settingsDir.toPath().resolve(path).toFile().canonicalFile
+def git = { String... args ->
+    providers.exec {
+        workingDir sdk
+        commandLine(['git'] + args.toList())
+    }.standardOutput.asText.get().trim()
+}
+if (!new File(sdk, '.git').exists() || git('rev-parse', 'HEAD') != revision ||
+        git('status', '--porcelain', '--untracked-files=all')) {
+    throw new GradleException("Expected a clean SDK checkout at ${revision} in ${sdk}")
+}
+def catalog = new groovy.json.JsonSlurper().parse(new File(sdk, 'catalog.yaml'))
+if (catalog.schemaVersion != 1 || !(catalog.version ==~ /[0-9]+\.[0-9]+\.[0-9]+/)) {
+    throw new GradleException("Invalid SDK catalog in ${sdk}")
+}
+if (useDefault && catalog.version != version) {
+    throw new GradleException("Expected SDK catalog version ${version} in ${sdk}")
+}
+gradle.ext.protocolSdkVersion = catalog.version
+includeBuild(sdk)
