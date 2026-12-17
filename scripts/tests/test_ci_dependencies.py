@@ -34,6 +34,9 @@ def test_dependency_cache_is_shared_by_the_matrix():
     assert sdk["with"]["ref"] == "${{ steps.sdk.outputs.revision }}"
     assert "nanofaasSdkCommit" in next(step["run"] for step in verify["steps"] if step.get("id") == "sdk")
     assert "warm-echo" not in prepare["run"]
+    # The included SDK resolves its own compile classpaths outside the host BOM.
+    for library in ("invocation-api", "logging-runtime"):
+        assert f":sdk:{library}:compileJava" in prepare["run"].split()
 
 
 @pytest.mark.parametrize("host,status,recover,attempts", [

@@ -59,9 +59,12 @@ jobs:
         if: steps.matrix.outputs.selection != '[]' && steps.deps.outputs.cache-hit != 'true'
         shell: bash
         run: |
+          # The host init script visits subprojects only. Compile the two included SDK
+          # libraries here so their own dependencies are cached for every offline job.
           prepare() {
             ./gradlew --no-daemon --max-workers=3 --console=plain \
               -I gradle/ci-dependencies.gradle -PcontrolPlaneModules=all ciPrepareDependencies \
+              :sdk:invocation-api:compileJava :sdk:logging-runtime:compileJava \
               :control-plane:collectReachabilityMetadata
           }
           # Only a throttled Maven Central download warrants a second attempt.
