@@ -14,7 +14,3 @@ controlPlane:
       p2p: {enabled: true, admin: {enabled: true}}
       offload:
         one-shot: {enabled: true, auction-budget: 5s, peer-timeout: 500ms, solver-budget: 1s, preparation-budget: 5s, clock-threshold: 100ms, clock-max-age: 5m}
-functions:
-  - name: one-shot-workload
-    sdk: rust
-    container: {image: nanofaas-one-shot-workload}

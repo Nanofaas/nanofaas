@@ -63,12 +63,27 @@ jobs:
           path: .gradle/ci-sources/containerd-java
       - name: Build containerd dependencies
         run: bash scripts/bootstrap-containerd-dependencies.sh .gradle/ci-sources/libcni-java .gradle/ci-sources/containerd-java
-      - name: Set up Rust for the physical proxy test
-        uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # existing pinned toolchain action
+      - &one-shot-rust
+        name: Set up Rust for the one-shot workload
+        uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c
+      - &one-shot-catalog
+        name: Check out the pinned functions catalog and its SDK
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Nanofaas/nanofaas-functions
+          ref: '8715d53a23b027792e575533c5591a182d5b998f'
+          path: .gradle/ci-sources/nanofaas-functions
+          submodules: true
+          persist-credentials: false
+      - &one-shot-prepare
+        name: Verify and vendor the one-shot workload dependencies
+        working-directory: .gradle/ci-sources/nanofaas-functions
+        run: python3 scripts/prepare.py one-shot-workload/rust
       - name: Build host workload for timeout and physical drain verification
+        working-directory: &one-shot-directory .gradle/ci-sources/nanofaas-functions/functions/one-shot-workload/rust
         run: |
-          cargo build --locked --release --manifest-path functions/rust/one-shot-workload/Cargo.toml
-          echo "NANOFAAS_ONE_SHOT_WORKLOAD_BINARY=$PWD/functions/rust/one-shot-workload/target/release/one-shot-workload" >> "$GITHUB_ENV"
+          cargo --config .nanofaas/config.toml build --locked --offline --release --target-dir target
+          echo "NANOFAAS_ONE_SHOT_WORKLOAD_BINARY=$PWD/target/release/one-shot-workload" >> "$GITHUB_ENV"
       - name: Verify recipe CLI contributions and packaged classes
         env:
           DOCKER_HOST: unix:///nonexistent/nanofaas-cli-only.sock
@@ -142,10 +157,15 @@ jobs:
             **/gradle-wrapper.properties
             gradle.properties
             recipes/one-shot-local-jvm.yaml
-      - name: Build the one-shot diagnostic Rust workload
-        run: docker build -f functions/rust/one-shot-workload/Dockerfile -t nanofaas-one-shot-workload .
+      - *one-shot-rust
+      - *one-shot-catalog
+      - *one-shot-prepare
+      - &one-shot-image
+        name: Build the one-shot diagnostic Rust workload
+        working-directory: *one-shot-directory
+        run: docker build -t nanofaas-one-shot-workload .
       - name: Verify the real JVM one-shot cluster
-        run: ./gradlew :control-plane-modules:offload:oneShotE2e -Precipe=recipes/one-shot-local-jvm.yaml
+        run: ./gradlew :control-plane-modules:offload:oneShotE2e -Precipe=recipes/one-shot-local-jvm.yaml -PnanofaasRole=java
       - name: Upload one-shot JVM diagnostics
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -212,14 +232,16 @@ jobs:
       - name: Verify native HTTP management errors
         run: python3 scripts/assert-native-api-errors.py platform/control-plane/app/build/native/nativeCompile/control-plane
 
-      - name: Build the one-shot diagnostic Rust workload
-        run: docker build -f functions/rust/one-shot-workload/Dockerfile -t nanofaas-one-shot-workload .
+      - *one-shot-rust
+      - *one-shot-catalog
+      - *one-shot-prepare
+      - *one-shot-image
       - name: Compile the one-shot native composition
-        run: ./gradlew :control-plane:nativeCompile -Precipe=recipes/one-shot-local-native.yaml -PnativeParallelism=2 -PnativeBuildMemory=4g
+        run: ./gradlew :control-plane:nativeCompile -Precipe=recipes/one-shot-local-native.yaml -PnanofaasRole=java -PnativeParallelism=2 -PnativeBuildMemory=4g
       - name: Assert the one-shot native artifact is an executable
         run: scripts/assert-native-executable.sh platform/control-plane/app/build/native/nativeCompile/control-plane
       - name: Verify the real native one-shot cluster
-        run: ./gradlew :control-plane-modules:offload:oneShotE2e -Precipe=recipes/one-shot-local-native.yaml -DoneShot.controlPlaneBinary="$PWD/platform/control-plane/app/build/native/nativeCompile/control-plane"
+        run: ./gradlew :control-plane-modules:offload:oneShotE2e -Precipe=recipes/one-shot-local-native.yaml -PnanofaasRole=java -DoneShot.controlPlaneBinary="$PWD/platform/control-plane/app/build/native/nativeCompile/control-plane"
       - name: Upload one-shot native diagnostics
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

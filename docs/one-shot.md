@@ -159,13 +159,38 @@ unknown observations and stale attempts do not supply execution attribution.
 The JVM and native recipes select `offload`, `forecasting`, `p2p-discovery`,
 `container-deployment-provider` and `build-metadata`. `controlPlaneModules=all`
 selects the default Kubernetes provider and is a separate compatibility gate.
-Build the Rust fixture image from the repository root, then run the process test:
+
+The two Java recipes build only the server. They no longer package the
+Rust workload with `assembleRecipe`. Build the workload separately from
+[nanofaas-functions](https://github.com/Nanofaas/nanofaas-functions).
+The JVM and native cluster tests use the same local image. The Java physical
+proxy tests run the host binary from the same sources.
+
+From the Java repository root, use a fresh catalog checkout. This requires
+Git, Python 3.12+, Rust with Cargo and Docker. Use the same functions commit as
+the `one-shot-catalog` checkout in `.github/workflows/gitops.yml`.
 
 ```sh
-docker build -f functions/rust/one-shot-workload/Dockerfile -t nanofaas-one-shot-workload .
-./gradlew :control-plane-modules:offload:oneShotE2e -Precipe=recipes/one-shot-local-jvm.yaml
-./gradlew :control-plane:nativeCompile -Precipe=recipes/one-shot-local-native.yaml -PnativeParallelism=2 -PnativeBuildMemory=4g
-./gradlew :control-plane-modules:offload:oneShotE2e -Precipe=recipes/one-shot-local-native.yaml -DoneShot.controlPlaneBinary="$PWD/platform/control-plane/app/build/native/nativeCompile/control-plane"
+catalog=$(mktemp -d)
+git clone --no-checkout https://github.com/Nanofaas/nanofaas-functions.git "$catalog"
+git -C "$catalog" checkout --detach 8715d53a23b027792e575533c5591a182d5b998f
+git -C "$catalog" submodule update --init --depth 1
+python3 "$catalog/scripts/prepare.py" one-shot-workload/rust
+workload="$catalog/functions/one-shot-workload/rust"
+(cd "$workload" && cargo --config .nanofaas/config.toml build --locked --offline --release --target-dir target)
+export NANOFAAS_ONE_SHOT_WORKLOAD_BINARY="$workload/target/release/one-shot-workload"
+./gradlew :container-deployment-runtime:test --tests '*RustPhysicalProxyTest' --rerun
+docker build -t nanofaas-one-shot-workload "$workload"
+```
+
+The preparation step checks the SDK pin and Cargo lockfile, then stages
+dependencies in the workload directory. Keep the checkout until the physical
+proxy tests finish. The cluster tests use the image already built above.
+
+```sh
+./gradlew :control-plane-modules:offload:oneShotE2e -Precipe=recipes/one-shot-local-jvm.yaml -PnanofaasRole=java
+./gradlew :control-plane:nativeCompile -Precipe=recipes/one-shot-local-native.yaml -PnanofaasRole=java -PnativeParallelism=2 -PnativeBuildMemory=4g
+./gradlew :control-plane-modules:offload:oneShotE2e -Precipe=recipes/one-shot-local-native.yaml -PnanofaasRole=java -DoneShot.controlPlaneBinary="$PWD/platform/control-plane/app/build/native/nativeCompile/control-plane"
 ```
 
 Use JDK 25 for JVM execution and the GraalVM version pinned in
@@ -192,8 +217,8 @@ router and returns HTTP 404 from their administrative endpoints, including on
 the terminal cloud using the same binary. A baseline native composition built
 without these features cannot enable them later through a runtime flag.
 
-`assembleRecipe -Precipe=recipes/one-shot-local-native.yaml` uses the container
-builder for a Linux image; an explicit `:control-plane:nativeCompile` compiles a
+`assembleRecipe -Precipe=recipes/one-shot-local-native.yaml -PnanofaasRole=java` uses the container
+builder for a Linux server image. An explicit `:control-plane:nativeCompile` compiles a
 host executable for the process gate. The harness exercises Docker CLI and
 Docker Java adapters in different nodes, with the same physical protocol.
 

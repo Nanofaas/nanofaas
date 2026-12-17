@@ -48,3 +48,15 @@ def test_offline_sdk(tmp_path):
                          cwd=tmp_path, text=True, capture_output=True)
     assert run.returncode != 0
     assert "Expected a clean SDK checkout" in run.stderr
+
+
+def test_one_shot_recipes_only_select_the_java_host():
+    root = Path(__file__).resolve().parents[2]
+    for mode in ("jvm", "native"):
+        graph = subprocess.check_output(
+            ["./gradlew", "--console=plain", "--dry-run", "-PnanofaasRole=java",
+             f"-Precipe=recipes/one-shot-local-{mode}.yaml", ":control-plane-modules:offload:oneShotE2e"],
+            cwd=root, text=True)
+        tasks = {line.split()[0] for line in graph.splitlines() if line.startswith(":")}
+        assert {":control-plane:bootJar", ":control-plane-modules:offload:oneShotE2e"} <= tasks
+        assert not any(task.startswith(":functions:") for task in tasks)

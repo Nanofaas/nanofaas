@@ -130,6 +130,10 @@ Run these commands from the NanoFaaS root with Java 25. The pinned
 ./gradlew assembleRecipe -Precipe=recipes/cli-offload.yaml
 ```
 
+The Java recipes `one-shot-local-jvm` and `one-shot-local-native` assemble
+the control plane only. For cluster tests, [build the Rust workload separately](one-shot.md#real-local-cluster-gate)
+from the pinned functions catalog.
+
 `assembleRecipeCli` accepts existing Java control-plane recipes too, including
 `recipes/one-shot-local-jvm.yaml`. It writes a JVM ZIP and `distribution.json` to
 `build/recipe-cli/<name>/`. Only the CLI and its client dependencies are built.
