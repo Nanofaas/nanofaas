@@ -52,9 +52,9 @@ respective hosts before promotion.
 5. **Migrate consumers under their current identities.** Use a temporary
    integration BOM or mirrors while the final names are unavailable.
    Prove the Java and Rust checks below and review the [remaining source
-   references](migration.md#source-reference-audit). Verify NanoLab calibration
-   with the separate Go SDK and check the legacy release path against its
-   original checkout before switching the CI pin. Keep existing copies until the new
+   references](migration.md#source-reference-audit). Resolve the
+   [Java retirement blockers](java-retirement.md) and check the legacy release
+   path against its original checkout before switching the CI pin. Keep existing copies until the new
    consumers build and run. Retire duplicates in separate reviewed PRs
    after inventory, license, CI and release checks. Keep release workflows
    for the previous distribution available.

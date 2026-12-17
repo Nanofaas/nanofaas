@@ -40,8 +40,9 @@ lockfiles verify the compressed archive, including its gzip representation.
 
 The [SDK](https://github.com/Nanofaas/nanofaas-sdks) and
 [function catalog](https://github.com/Nanofaas/nanofaas-functions) are
-available at their BOM URLs. For the dispatcher, Rust SDK probe and
-migration scan, set `SDK_REPO` to a clean SDK clone at the pinned revision.
+available at their BOM URLs. For the dispatcher and Rust SDK probe, set
+`SDK_REPO` to a clean SDK clone at the pinned revision. The
+[source reference audit](#source-reference-audit) checks newer metadata separately.
 
 The control-plane changes landed on the original repositories through
 [Java #393](https://github.com/Nanofaas/nanofaas/pull/393) and
@@ -222,9 +223,11 @@ python3 scripts/check_migration.py sources
 
 ### Source reference audit
 
-Set `JAVA_REPO`, `RUST_REPO`, `SDK_REPO` and `PLUGIN_REPO` to clean
-checkouts at the candidate revisions. Set `NANOLAB_REPO` to the NanoLab
-merge `aef65f3df7ced0ee93ce6b8528f4089be7f53d0f`. The scan reports
+Set `JAVA_REPO`, `RUST_REPO` and `PLUGIN_REPO` to clean checkouts at
+the candidate revisions. For this scan only, use the merged SDK checkout
+`fed855c70d7f7f68e963806f1c1b430b4e0e22ce` for `SDK_REPO` and NanoLab
+`4ede8708cfc05500a34c19efd0f4fee5b865cf9f` for `NANOLAB_REPO`.
+Keep the SDK revision in the BOM for builds and release checks. The scan reports
 literal references in the supplied files and exits with status 1 when
 any match. Review generated URLs and historical links separately.
 
@@ -244,24 +247,26 @@ python3 scripts/check_migration.py scan \
   "$PLUGIN_REPO/src/main/java/it/unimib/datai/nanofaas/gradle/RecipeRust.java"
 ```
 
-On 2026-12-17 this selection produced 15 matching lines in 13 files.
-The earlier Java-only scan omitted the former owner and Rust coordinates.
-The Rust oracle scripts and CLI workflow have no remaining matches.
+On 2026-12-17 this selection produced 10 matching lines in 9 files, down
+from 15 in 13 at NanoLab #125 and the tagged SDK revision. This list tracks
+coordinates that need attention when the repositories change names.
+It cannot establish that the [Java copies are safe to remove](java-retirement.md).
 
 | Input | Lines | Required action |
 | --- | ---: | --- |
 | Java mixed-distribution workflow | 2 | Change the Rust checkout and its input description together when the new host is reachable. |
-| Watchdog Dockerfiles | 2 | Set the SDK copy's source label to the SDK repository. Keep the Java copy tied to its build source until retirement. |
+| Java watchdog Dockerfile | 1 | Keep the Java copy tied to its build source until retirement. |
 | Java Python Dockerfiles and generator | 4 | Retire the three old function copies and generator template after checking their catalog replacements. |
-| NanoLab checkout action | 1 | Replace the former owner's slug and verify the same Java pin against repository ID 1141798325. |
+| NanoLab checkout action | 1 | Keep the current public Java name until the rename. Verify the same Java pin against repository ID 1141798325 before switching the URL. |
 | NanoLab one-shot provenance | 1 | Recheck the historical Java commit and its five files on the renamed host before updating the URL. |
-| NanoLab calibration | 4 | Move the SDK copy, generated Go module and both probe imports together. Verify the probe against the pinned SDK before removing the Java SDK tree. |
 | Gradle plugin legacy Rust path | 1 | For legacy consumers pass `-PnanofaasRustDir` explicitly when the sibling directory changes. Keep the published 0.1.9 artifact immutable. |
 
-NanoLab calibration currently copies `sdks/go` from Java. The old module is
-`github.com/miciav/nanofaas/function-sdk-go`. The SDK catalog declares
-`github.com/Nanofaas/nanofaas-sdks/sdks/go`. A URL substitution alone
-would leave the build context pointing at the removed tree.
+[NanoLab #126](https://github.com/Nanofaas/nanolab/pull/126) packages the
+local calibration probe with the published Go module at `v0.24.0`.
+The Linux binary built from the wheel carried the expected SDK checksum.
+The public Java checkout resolved the same commit and tree without a personal
+token. [SDK #1](https://github.com/Nanofaas/nanofaas-sdks/pull/1) corrected
+the watchdog image source on main. The published SDK tags have not moved.
 
 All five one-shot files and their SHA-256 values matched Java commit
 `b1aa7f65c7ed0a70c2b94f37092fe62b7e877934`. Preserve historical issue and
