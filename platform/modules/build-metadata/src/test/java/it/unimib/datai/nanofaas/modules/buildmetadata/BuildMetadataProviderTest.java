@@ -165,7 +165,7 @@ class BuildMetadataProviderTest {
         BuildMetadata metadata = new BuildMetadataProvider().get();
 
         assertThat(metadata.version()).isNotBlank();
-        assertThat(metadata.build().type()).isEqualTo("jvm");
+        assertThat(metadata.build().type()).isEqualTo(System.getProperty("nanofaasBuildType"));
     }
 
     @Test
