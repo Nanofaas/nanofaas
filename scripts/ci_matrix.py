@@ -75,6 +75,14 @@ def scope(paths):
     if not modules:
         return "app"
     if all(app_test(p) or ("/src/test/java/" in p and p.endswith("Test.java")) for p in code):
+        # Gradle excludes one-shot-e2e from the normal test task. Queue governor
+        # tests require separate async and sync selections even with all modules loaded.
+        for path in code:
+            if path.startswith("platform/modules/offload/") and Path(path).is_file():
+                if "one-shot-e2e" in Path(path).read_text(encoding="utf-8"):
+                    return "modules"
+        if "concurrency-control" in modules:
+            return "queue-tests"
         return "module-tests"
     return "modules"
 

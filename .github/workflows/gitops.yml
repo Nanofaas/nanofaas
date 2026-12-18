@@ -35,7 +35,7 @@ jobs:
           persist-credentials: false
       - name: Check documentation and prior verification
         id: scope
-        uses: Nanofaas/.github/actions/ci-scope@ef8470b4c3f289512f4efae88c8b8ff0bf7e908e
+        uses: Nanofaas/.github/actions/ci-scope@2367e959e1472d421f33510030565e70b62275d5
         with:
           test-inputs: |
             docs/slo.md
@@ -50,7 +50,7 @@ jobs:
 
   test-java:
     needs: plan
-    if: contains(fromJSON('["full","modules","module-tests","app"]'), needs.plan.outputs.scope)
+    if: contains(fromJSON('["full","modules","module-tests","queue-tests","app"]'), needs.plan.outputs.scope)
     runs-on: ubuntu-latest
     # The real JVM cluster runs independently in test-jvm-cluster.
     timeout-minutes: 60
@@ -144,7 +144,7 @@ jobs:
         run: ./gradlew test --continue -PnanofaasLegacyCatalog=true
 
       - name: Run application tests with all modules
-        if: needs.plan.outputs.scope == 'app' || needs.plan.outputs.scope == 'modules' || needs.plan.outputs.scope == 'module-tests'
+        if: needs.plan.outputs.scope == 'app' || needs.plan.outputs.scope == 'modules' || needs.plan.outputs.scope == 'module-tests' || needs.plan.outputs.scope == 'queue-tests'
         run: ./gradlew :control-plane:test -PcontrolPlaneModules=all
 
       - name: Run release checks
@@ -170,11 +170,11 @@ jobs:
       # Both queues are enabled by default; concurrency-control selects sync
       # when both are present. Run each provider explicitly to cover both governors.
       - name: Run Async-Queue Concurrency Tests
-        if: *runtime
+        if: &queues needs.plan.outputs.scope == 'full' || needs.plan.outputs.scope == 'modules' || needs.plan.outputs.scope == 'queue-tests'
         run: ./gradlew :control-plane-modules:concurrency-control:test -PcontrolPlaneModules=async-queue,concurrency-control,forecasting,runtime-config
 
       - name: Run Sync-Queue Concurrency Tests
-        if: *runtime
+        if: *queues
         run: ./gradlew :control-plane-modules:concurrency-control:test :control-plane-modules:sync-queue:test -PcontrolPlaneModules=sync-queue,concurrency-control,forecasting,runtime-config
 
       # CI-only failures are otherwise undiagnosable: the log carries only the exception class and line.
@@ -474,6 +474,7 @@ jobs:
           required = {
               'docs': {'plan'}, 'reused': {'plan'},
               'app': {'plan', 'test-java'}, 'module-tests': {'plan', 'test-java'},
+              'queue-tests': {'plan', 'test-java'},
               'modules': {'plan', 'test-java', 'test-jvm-cluster', 'test-native-artifact'},
               'full': jobs,
           }[os.environ['SCOPE']]

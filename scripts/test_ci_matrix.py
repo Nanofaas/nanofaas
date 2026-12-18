@@ -109,3 +109,14 @@ class JobScopeTest(unittest.TestCase):
         ]:
             with self.subTest(paths=paths):
                 self.assertEqual(ci.scope(paths), scope)
+
+
+    def test_special_compositions_are_not_ordinary_unit_tests(self):
+        for name, mode in [
+            ("OneShotLocalClusterE2eTest", "modules"),
+            ("RuntimeHttpArtifactE2eTest", "modules"),
+            ("ConcurrencyGovernorE2eTest", "queue-tests"),
+            ("SyncConcurrencyControlE2eTest", "queue-tests"),
+        ]:
+            path, = Path("platform/modules").rglob(name + ".java")
+            self.assertEqual(ci.scope([str(path)]), mode, name)

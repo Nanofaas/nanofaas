@@ -125,6 +125,12 @@ def test_app_test_scope_skips_only_unrelated_jobs():
         assert check(docs, mode)
         assert not check(expected, mode)
     assert check(expected, 'module-tests')
+    assert check(expected, 'queue-tests')
+    for provider in ("Async", "Sync"):
+        task = next(s for s in steps if s.get("name") == f"Run {provider}-Queue Concurrency Tests")
+        assert "== 'queue-tests'" in task["if"]
+    for job in ("test-native-artifact", "test-jvm-cluster"):
+        assert "== 'modules'" in jobs[job]["if"] and "queue-tests" not in jobs[job]["if"]
     modules = {**expected, 'test-jvm-cluster': {'result': 'success'},
                'test-native-artifact': {'result': 'success'}}
     assert check(modules, 'modules')
