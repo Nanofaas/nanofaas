@@ -1,4 +1,4 @@
-"""Check a local release assembly on the worker that built it."""
+"""Check a local release assembly or the distinct migration sample on its worker."""
 import argparse
 import hashlib
 import json
@@ -50,14 +50,19 @@ def check_files(output, row, directory):
 def verify_release(root, revision, arch, flavor, registry, tag, inspect=inspect_image):
     root = root.resolve()
     pins = yaml.safe_load((root / "bom.yaml").read_bytes())["sources"]
-    raw = (root / "recipes/release" / f"{flavor}.yaml").read_bytes()
+    if flavor == "migration-sample":
+        name = flavor
+        raw = (root / "tests/fixtures/migration-sample.yaml").read_bytes()
+    else:
+        name = f"release-{flavor}"
+        raw = (root / "recipes/release" / f"{flavor}.yaml").read_bytes()
     profile = yaml.safe_load(raw)
-    output = root / "build/recipes-by-architecture" / arch / f"release-{flavor}"
+    output = root / "build/recipes-by-architecture" / arch / name
     path = output / "distribution.json"
     if path.resolve() != path:
         raise ValueError(f"Unexpected report path {path}")
     report = json.loads(path.read_bytes())
-    recipe = {"name": f"release-{flavor}", "schemaVersion": 3, "sha256": hashlib.sha256(raw).hexdigest()}
+    recipe = {"name": name, "schemaVersion": 3, "sha256": hashlib.sha256(raw).hexdigest()}
     if (report["schemaVersion"] != 2 or report["recipe"] != recipe
             or report["source"]["revision"] != revision or report["source"]["dirty"] is not False
             or (report["architecture"], report["registry"], report["tag"]) != (arch, registry, tag)
@@ -124,7 +129,7 @@ def verify_release(root, revision, arch, flavor, registry, tag, inspect=inspect_
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("arch", choices=("amd64", "arm64"))
-    parser.add_argument("flavor", choices=("default", "jvm", "native"))
+    parser.add_argument("flavor", choices=("default", "jvm", "native", "migration-sample"))
     parser.add_argument("--registry", required=True)
     parser.add_argument("--tag", required=True)
     parser.add_argument("--checkout", type=Path, default=Path.cwd())

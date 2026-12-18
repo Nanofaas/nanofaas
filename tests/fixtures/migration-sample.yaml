@@ -1,0 +1,51 @@
+schemaVersion: 3
+name: migration-sample
+registry:
+  repository: 127.0.0.1:5000/nanofaas
+  tag: local
+controlPlane:
+  modules:
+  - async-queue
+  - autoscaler
+  - build-metadata
+  - concurrency-control
+  - forecasting
+  - forecasting-wasm
+  - k8s-deployment-provider
+  - offload
+  - p2p-discovery
+  - runtime-config
+  - sync-queue
+  build:
+    mode: jvm
+    variant: jvm-g1-c2
+  jvm:
+    args:
+    - -XX:+UseG1GC
+functions:
+- name: word-stats
+  sdk: bash
+  container:
+    image: bash-word-stats
+- name: word-stats
+  sdk: go
+  container:
+    image: go-word-stats
+- name: word-stats
+  sdk: javascript
+  container:
+    image: javascript-word-stats
+- name: word-stats
+  sdk: python
+  container:
+    image: python-word-stats
+- name: word-stats
+  sdk: rust
+  container:
+    image: rust-word-stats
+services:
+- name: watchdog
+  sdk: dockerfile
+  sdkEntry: bash
+  container:
+    image: watchdog

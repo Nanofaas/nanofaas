@@ -56,6 +56,26 @@ def test_local_release(build):
     assert verify() == {"local/control-plane:v1"}
 
 
+def test_migration_sample_has_separate_recipe_and_output(build, tmp_path):
+    _, report, _, actual = build
+    profile = tmp_path / "tests/fixtures/migration-sample.yaml"
+    profile.parent.mkdir(parents=True)
+    source = tmp_path / "recipes/release/native.yaml"
+    profile.write_text(source.read_text().replace("release-native", "migration-sample"))
+    output = tmp_path / "build/recipes-by-architecture/amd64"
+    (output / "release-native").rename(output / "migration-sample")
+    report["recipe"].update(name="migration-sample", sha256=sha256(profile.read_bytes()).hexdigest())
+    (output / "migration-sample/distribution.json").write_text(json.dumps(report))
+    args = (tmp_path, "a" * 40, "amd64")
+    assert check_release.verify_release(*args, "migration-sample", "local", "v1",
+                                        lambda ref: actual) == {"local/control-plane:v1"}
+    # Even a sample report copied to the official directory cannot qualify default.
+    (output / "migration-sample").rename(output / "release-default")
+    source.rename(source.with_name("default.yaml"))
+    with pytest.raises(ValueError, match="identity"):
+        check_release.verify_release(*args, "default", "local", "v1", lambda ref: actual)
+
+
 def test_rejects_unreported_staged_library(build, tmp_path):
     verify, *_ = build
     directory = tmp_path / "build/recipes-by-architecture/amd64/release-native/control-plane"

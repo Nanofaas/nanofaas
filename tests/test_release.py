@@ -19,6 +19,14 @@ DEFAULT = {
 }
 
 
+def test_migration_sample():
+    default = yaml.safe_load((ROOT / "recipes/release/default.yaml").read_bytes())
+    sample = yaml.safe_load((ROOT / "tests/fixtures/migration-sample.yaml").read_bytes())
+    functions = [item for item in default["functions"] if item["name"] == "word-stats"]
+    assert len(functions) == 5 and {item["sdk"] for item in functions} == set(DEFAULT)
+    assert sample == {**default, "name": "migration-sample", "functions": functions}
+
+
 @pytest.mark.parametrize("flavor,expected,count", [
     ("default", DEFAULT, 33),
     ("jvm", {"java": JAVA}, 9),
