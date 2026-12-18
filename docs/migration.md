@@ -15,10 +15,10 @@ have passed. Revert to the existing Java checkout for the previous workflow.
 
 | Role | Repository after migration | Revision | Version |
 | --- | --- | --- | --- |
-| Java | nanofaas-control-plane-java | dcbf585326b59a865926407d51715f5604b40892 | 0.24.0 |
+| Java | nanofaas-control-plane-java | 16fbca0521084d65024b24fb65aff807fdc2b7c9 | 0.24.0 |
 | Rust | nanofaas-control-plane-rust | 4c37e34403c06754019f13629ca1c7bc5d29bf14 | 0.1.0 |
 | SDKs | nanofaas-sdks | 392fd9213c0556d3888fd80d18b9914336bc5f67 | 0.24.0 |
-| Functions | nanofaas-functions | 2aff61df25dc09d60a34cc3988b91f7e3f44b10e | 0.1.0 |
+| Functions | nanofaas-functions | 13598af5a0b5f13286dc3fa05ece83df68251a3a | 0.1.0 |
 | Gradle plugin | nanofaas-gradle-plugin | 5ab91510f7704b4dbc7730099f6b29a71f7e35e9 | 0.1.11 |
 
 The plugin upgrade landed in [Java #399](https://github.com/Nanofaas/nanofaas/pull/399),
@@ -60,7 +60,8 @@ Keep the NanoLab commit and its six v2 profiles available for recovery.
 The [Gradle instructions](../README.md#java-release-profiles)
 use the three static v3 profiles in this repository.
 
-On 2026-12-18, `validateRecipe` ran for both AMD64 and ARM64 with
+At platform commit `f3615e24adbb7e55e2e876386029652e292bd884`,
+`validateRecipe` ran for both AMD64 and ARM64 with
 published plugin 0.1.11, the pinned SDK checkout and Node 24.22.3. All 108
 planned image references matched the previous inventory, including the
 SDK watchdog once per architecture. The platform tests check component
