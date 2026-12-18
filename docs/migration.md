@@ -15,7 +15,7 @@ have passed. Revert to the existing Java checkout for the previous workflow.
 
 | Role | Repository after migration | Revision | Version |
 | --- | --- | --- | --- |
-| Java | nanofaas-control-plane-java | 16fbca0521084d65024b24fb65aff807fdc2b7c9 | 0.24.0 |
+| Java | nanofaas-control-plane-java | f244bcd3c10b962ec2f44bd7d80959985a26aad7 | 0.24.0 |
 | Rust | nanofaas-control-plane-rust | 4c37e34403c06754019f13629ca1c7bc5d29bf14 | 0.1.0 |
 | SDKs | nanofaas-sdks | 392fd9213c0556d3888fd80d18b9914336bc5f67 | 0.24.0 |
 | Functions | nanofaas-functions | 13598af5a0b5f13286dc3fa05ece83df68251a3a | 0.1.0 |
@@ -67,10 +67,23 @@ planned image references matched the previous inventory, including the
 SDK watchdog once per architecture. The platform tests check component
 identity, mode and native builder independently of the count.
 
-These are selection checks. Before retiring the v2 profiles, run the six assemblies on
-native workers, compare the actual image IDs and reports with the plan,
-and verify the NanoLab consumer and rollback. No images from this check
-have been built, published or promoted.
+The [JVM permission fix](https://github.com/Nanofaas/nanofaas/issues/402)
+was tested on Linux AMD64 with both Dockerfiles and the original staged
+inputs. All nine nonroot images started under each of the two build masks
+(`077` and `022`) and passed 27 HTTP checks per mask. Two additional builds
+verified that the control plane loaded optional configuration. These tests
+reused previously compiled JARs.
+
+Platform commit `2dd4057556456a5395b064230a90f2abd6dca210` repeated
+the six selection checks with the JVM fixes and matched all 108 references.
+Its AMD64 native assembly stopped in a test that assumed JVM metadata.
+[Java #404](https://github.com/Nanofaas/nanofaas/pull/404) checks the build
+type requested by Gradle. The candidate above includes that change.
+
+Before retiring the v2 profiles, run the six assemblies on native workers,
+compare the actual image IDs and reports with the plan, and verify the
+NanoLab consumer and rollback. Selection checks alone cannot authorize
+retirement or promotion.
 
 ## Local validation
 
