@@ -143,6 +143,30 @@ Offline NanoLab checks at `8b0bdecd` parsed both AMD64 reports. The release
 validator rejected copies with the wrong architecture, tag, source revision
 or file contents for each profile. Live consumption is still pending.
 
+### ARM64 migration sample
+
+A clean checkout of `cc2bcae0466521f3f929e75c2080e1426bd84152` used the
+same BOM, registry and temporary Java mapping as the AMD64 builds. Gradle
+ran on macOS with JDK 25 and Node 24.22.3. Docker Desktop built and ran
+the images on Linux ARM64. The [sample](../tests/fixtures/migration-sample.yaml)
+uses tag `migration-arm64-cc2bcae`. It covers six of the 33 images in the
+ARM64 default selection. The official default build remains pending.
+
+- Recipe SHA-256 `4d0daea6f4130eb47b4661df465f1a17dcaa771d99004c1546409999afb9bd2c`.
+- Report `build/recipes-by-architecture/arm64/migration-sample/distribution.json`
+  SHA-256 `84c7870b094559e8df68fdeea3da7f963d1866c22d49fbe3a7b0eb8bf7ea7977`.
+- `validateRecipe` and `assembleRecipe` passed. The worker checked the source
+  revisions, three JVM server files and six local Linux ARM64 image IDs.
+  The server has no image in this profile.
+- All 16 HTTP checks passed using those IDs. Bash, Go, JavaScript, Python
+  and Rust each passed the three catalog cases for `word-stats`. The SDK
+  watchdog ran a test handler in warm STDIO mode.
+- NanoLab `8b0bdecd` verified the staged files offline and returned the same
+  six IDs. It rejected altered architecture, tag, source revision and JAR
+  contents. A live release workflow still needs separate verification.
+
+### Migration acceptance
+
 For migration, require all six selections, the two verified AMD64 assemblies,
 the [ARM64 sample](../README.md#arm64-migration-sample) and a real NanoLab
 release consumer. Use test reports for offline coverage of all six combinations.
@@ -548,7 +572,7 @@ image checks remain evidence only. Published images still require OCI digests.
 
 ## Pending release checks
 
-- Before cutover, verify the migration sample, contract profiles, reference
+- Before cutover, verify the contract profiles, reference
   deployment and artifact consumption. Reuse only results for matching inputs.
 - Before image publication, require the [qualification workflow](../.github/workflows/release-qualification.yml)
   to verify all six official assemblies and the combined inventory on the
