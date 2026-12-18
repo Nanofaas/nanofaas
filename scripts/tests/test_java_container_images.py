@@ -3,8 +3,36 @@ import re
 import subprocess
 from pathlib import Path
 
+import pytest
+
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.mark.parametrize("mask", [0o077, 0o022], ids=["077", "022"])
+def test_jvm_recipe_permissions(tmp_path, mask):
+    """Run the recipe's permission step against both Spring Boot and Java Lite inputs."""
+    dockerfile = (REPO_ROOT / "deploy/recipes/Dockerfile.jvm").read_text()
+    builder, runtime = dockerfile.split("FROM ${RUNTIME_IMAGE}\n")
+    staged, _ = builder.split("FROM staged AS jre-builder\n")
+    after_copy = staged.split("COPY . .\n", 1)[1]
+    chmod = re.search(r"^RUN chmod -R ([ugoa=rwxX,]+) \.$", after_copy, re.MULTILINE)
+    assert chmod
+    assert "COPY --from=staged --chown=0:nonroot /tmp/build/ /app/" in runtime
+    assert "COPY . /app/" not in runtime
+
+    files = ["app.jar", "jvm.options", "launch.args", "lib/function.jar", "config/recipe.yaml"]
+    for name in files:
+        path = tmp_path / name
+        if path.parent != tmp_path:
+            path.parent.mkdir(exist_ok=True)
+            path.parent.chmod(0o777 & ~mask)
+        path.touch()
+        path.chmod(0o666 & ~mask)
+
+    subprocess.run(["chmod", "-R", chmod.group(1), "."], cwd=tmp_path, check=True)
+    for path in tmp_path.rglob("*"):
+        assert path.stat().st_mode & 0o777 == (0o750 if path.is_dir() else 0o640), path
 
 
 def _line_index(lines, needle, start=0):

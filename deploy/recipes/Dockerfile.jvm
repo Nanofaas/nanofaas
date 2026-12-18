@@ -6,9 +6,14 @@
 ARG BUILDER_IMAGE=eclipse-temurin:25-jdk
 ARG RUNTIME_IMAGE=gcr.io/distroless/base-debian13:nonroot
 
-FROM ${BUILDER_IMAGE} AS jre-builder
+FROM ${BUILDER_IMAGE} AS staged
 WORKDIR /tmp/build
 COPY . .
+# A private build umask can leave files at 0600 and directories at 0700.
+# Give the runtime group read/traverse access before extracting anything.
+RUN chmod -R u=rwX,g=rX,o= .
+
+FROM staged AS jre-builder
 # jdk.unsupported, jdk.crypto.ec and jdk.httpserver are loaded reflectively, invisible to jdeps.
 RUN if [ -f app.jar ]; then \
       jar xf app.jar BOOT-INF/lib BOOT-INF/classes && \
@@ -35,7 +40,7 @@ ENV SPRING_CONFIG_ADDITIONALLOCATION=optional:file:/app/config/recipe.yaml
 WORKDIR /app
 COPY --from=jre-builder --chown=nonroot:nonroot /jre /opt/jre
 COPY --from=jre-builder --chown=nonroot:nonroot /var/lib/nanofaas /var/lib/nanofaas
-COPY . /app/
+COPY --from=staged --chown=0:nonroot /tmp/build/ /app/
 EXPOSE 8080 8081
 # jvm.options: the component's fixed flags, then recipe jvm.args or the default tuning (later values win).
 # launch.args: the entry point.
