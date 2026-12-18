@@ -84,7 +84,9 @@ if [ "$flavor" = default ]; then tag=v0.24.0-$arch; fi
 set -- "-Precipe=recipes/release/$flavor.yaml" \
     "-PrecipeArchitecture=$arch" "-PrecipeTag=$tag" \
     "-PrecipeRegistry=127.0.0.1:5000/nanofaas"
-./gradlew validateRecipe "$@" && ./gradlew assembleRecipe "$@"
+./gradlew validateRecipe "$@" && ./gradlew assembleRecipe "$@" &&
+  uv run --no-project --with pyyaml python scripts/check_release.py "$arch" "$flavor" \
+    --tag "$tag" --registry 127.0.0.1:5000/nanofaas
 ```
 
 The tag uses the Java version in the BOM. The profiles select 33 images
@@ -93,6 +95,13 @@ one SDK watchdog and a file-only server. Check
 `build/recipes-by-architecture/<arch>/release-<flavor>/distribution.json` for component
 sources and local image IDs. Use a fresh output and unused tags for each
 trial. These tasks do not publish images or require NanoLab.
+
+Run the last command alone to verify an existing local assembly on its
+original Docker daemon. Use `--checkout PATH` for a separate clean platform
+checkout containing its own outputs. The verifier checks the original Git
+revision, selected BOM pins, recipe digest, component and file inventory,
+native settings, and Linux image IDs and architectures. It does not rebuild
+or pull images. Published images require a separate OCI digest check.
 
 ## Conformance and deployment
 
