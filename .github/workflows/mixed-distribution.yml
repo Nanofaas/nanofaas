@@ -31,7 +31,7 @@ jobs:
           persist-credentials: false
       - name: Check documentation and prior verification
         id: scope
-        uses: Nanofaas/.github/actions/ci-scope@ef8470b4c3f289512f4efae88c8b8ff0bf7e908e
+        uses: Nanofaas/.github/actions/ci-scope@2367e959e1472d421f33510030565e70b62275d5
 
   verify:
     needs: plan
