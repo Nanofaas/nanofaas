@@ -20,6 +20,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -131,22 +132,15 @@ class ReplicaStatusSnapshotTest {
     @Test
     void observe_keepsLastKnownGoodWhenTheRefreshFails_neverZero() {
         MutableInstantSource clock = new MutableInstantSource(0);
-        CountDownLatch failedRefreshDone = new CountDownLatch(1);
-        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
-            ReplicaStatusSnapshot snapshot = snapshot(clock, executor);
-            snapshot.observe(TARGET, t -> new ReplicaStatus(3, 3));
-            awaitValue(snapshot, new ReplicaStatus(3, 3));
+        ReplicaStatusSnapshot snapshot = snapshot(clock, Runnable::run);
+        ReplicaStatus previous = new ReplicaStatus(3, 3);
+        snapshot.observe(TARGET, t -> previous);
+        clock.advanceMillis(TTL.toMillis() + 1);
 
-            clock.advanceMillis(TTL.toMillis() + 1);
-            ReplicaObservation stale = snapshot.observe(TARGET, t -> {
-                failedRefreshDone.countDown();
-                throw new IllegalStateException("provider down");
-            });
-
-            assertThat(statusOf(stale)).isEqualTo(new ReplicaStatus(3, 3));
-            await(failedRefreshDone);
-            assertThat(statusOf(snapshot.observe(TARGET, failingFetcher()))).isEqualTo(new ReplicaStatus(3, 3));
-        }
+        ReplicaObservation stale = snapshot.observe(TARGET, failingFetcher());
+        assertThat(statusOf(stale)).isEqualTo(previous);
+        assertThat(failedRefreshesOf(snapshot, RefreshPath.PERIODIC)).isOne();
+        assertThat(statusOf(snapshot.observe(TARGET, failingFetcher()))).isEqualTo(previous);
     }
 
     // ------------------------------------------------- item 1/acceptance: one slow backend, others move
@@ -158,30 +152,28 @@ class ReplicaStatusSnapshotTest {
         CountDownLatch releaseSlow = new CountDownLatch(1);
         ManagedDeploymentTarget slow = new ManagedDeploymentTarget("slow", "k8s");
         ManagedDeploymentTarget fast = new ManagedDeploymentTarget("fast", "k8s");
-        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
-            ReplicaStatusSnapshot snapshot = snapshot(clock, executor);
-            ConcurrentHashMap<String, AtomicInteger> calls = new ConcurrentHashMap<>();
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        ReplicaStatusSnapshot snapshot = snapshot(clock, executor);
+        try (executor) {
             ReplicaStatusSnapshot.Fetcher fetcher = t -> {
-                calls.computeIfAbsent(t.functionName(), n -> new AtomicInteger()).incrementAndGet();
-                if (t.functionName().equals("slow")) {
+                if (t.equals(slow)) {
                     slowEntered.countDown();
-                    await(releaseSlow);
+                    await(releaseSlow, 10);
                 }
                 return new ReplicaStatus(2, 2);
             };
 
-            // The slow backend's very first observation costs the loop nothing: it is answered
-            // immediately as UNAVAILABLE while the provider call hangs in the background.
-            assertTimeoutPreemptively(Duration.ofSeconds(2), () -> snapshot.observe(slow, fetcher));
-            await(slowEntered);
-
-            // The other backend is visited and completed inside the same period.
-            assertTimeoutPreemptively(Duration.ofSeconds(2), () -> snapshot.observe(fast, fetcher));
-            assertThat(awaitValue(snapshot, fast, new ReplicaStatus(2, 2))).isTrue();
-            assertThat(releaseSlow.getCount()).isEqualTo(1);
-        } finally {
-            releaseSlow.countDown();
+            try {
+                assertTimeoutPreemptively(Duration.ofSeconds(2), () -> snapshot.observe(slow, fetcher));
+                await(slowEntered);
+                assertTimeoutPreemptively(Duration.ofSeconds(2), () -> snapshot.observe(fast, fetcher));
+                assertThat(awaitValue(snapshot, fast, new ReplicaStatus(2, 2))).isTrue();
+            } finally {
+                releaseSlow.countDown();
+            }
         }
+        assertThat(failedRefreshesOf(snapshot, RefreshPath.PERIODIC)).isZero();
+        assertThat(completedRefreshesOf(snapshot, RefreshPath.PERIODIC)).isEqualTo(2);
     }
 
     // ------------------------------------------------------------------ item 1: bounded queue
@@ -260,30 +252,35 @@ class ReplicaStatusSnapshotTest {
         AtomicInteger fetches = new AtomicInteger();
         CountDownLatch refreshEntered = new CountDownLatch(1);
         CountDownLatch releaseRefresh = new CountDownLatch(1);
-        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
-            ReplicaStatusSnapshot snapshot = snapshot(clock, executor);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        ReplicaStatusSnapshot snapshot = snapshot(clock, executor);
+        try (executor) {
             ReplicaStatusSnapshot.Fetcher fetcher = t -> {
-                if (fetches.incrementAndGet() > 1) {
+                int count = fetches.incrementAndGet();
+                if (count > 1) {
                     refreshEntered.countDown();
-                    await(releaseRefresh);
+                    await(releaseRefresh, 10);
                 }
-                return new ReplicaStatus(1, 1);
+                return new ReplicaStatus(count, count);
             };
 
-            snapshot.observe(TARGET, fetcher);
-            awaitValue(snapshot, new ReplicaStatus(1, 1));
-
+            // A visible cache entry can precede completion of the first refresh.
+            assertThat(snapshot.refresh(TARGET, fetcher)).isEqualTo(new ReplicaStatus(1, 1));
             clock.advanceMillis(TTL.toMillis() + 1);
-            snapshot.observe(TARGET, fetcher);
-            await(refreshEntered);
-
-            snapshot.observe(TARGET, fetcher);
-            snapshot.observe(TARGET, fetcher);
-            snapshot.observe(TARGET, fetcher);
-            assertThat(fetches).hasValue(2);
-        } finally {
-            releaseRefresh.countDown();
+            try {
+                snapshot.observe(TARGET, fetcher);
+                await(refreshEntered);
+                for (int i = 0; i < 3; i++) {
+                    assertThat(snapshot.observe(TARGET, fetcher).state()).isEqualTo(ReplicaObservation.State.STALE);
+                }
+            } finally {
+                releaseRefresh.countDown();
+            }
         }
+        assertThat(failedRefreshesOf(snapshot, RefreshPath.PERIODIC)).isZero();
+        assertThat(fetches).hasValue(2);
+        assertThat(snapshot.observe(TARGET, failingFetcher()))
+                .isEqualTo(ReplicaObservation.fresh(new ReplicaStatus(2, 2), clock.instant()));
     }
 
     @Test
@@ -467,29 +464,12 @@ class ReplicaStatusSnapshotTest {
     }
 
     @Test
-    void refresh_doesNotQueueBehindTheSlowPeriodicRefreshPool() {
-        // Wake-up and lifecycle reads are latency-critical: they run on their own bounded pool so a
-        // saturated periodic pool cannot delay them.
-        MutableInstantSource clock = new MutableInstantSource(0);
-        CountDownLatch periodicOccupied = new CountDownLatch(1);
-        CountDownLatch releasePeriodic = new CountDownLatch(1);
-        try (ExecutorService periodic = Executors.newFixedThreadPool(1);
-             ExecutorService freshness = Executors.newFixedThreadPool(1)) {
-            ReplicaStatusSnapshot snapshot = new ReplicaStatusSnapshot(clock.instantSource(), TTL,
-                    periodic, freshness, Duration.ofSeconds(2));
-            periodic.execute(() -> {
-                periodicOccupied.countDown();
-                await(releasePeriodic, 10);
-            });
-            await(periodicOccupied);
-
+    void refresh_doesNotQueueBehindTheSlowPeriodicRefreshPool() throws Exception {
+        withOccupiedPeriodicPool(Duration.ofSeconds(2), snapshot -> {
             ReplicaStatus fresh = assertTimeoutPreemptively(Duration.ofSeconds(2),
                     () -> snapshot.refresh(TARGET, t -> new ReplicaStatus(4, 4)));
-
             assertThat(fresh).isEqualTo(new ReplicaStatus(4, 4));
-        } finally {
-            releasePeriodic.countDown();
-        }
+        });
     }
 
     /**
@@ -498,29 +478,34 @@ class ReplicaStatusSnapshotTest {
      * periodic queue: a refresh nobody has started yet is no reason to queue behind it.
      */
     @Test
-    void refresh_afterAnObservationStartedAPeriodicRefreshDoesNotQueueBehindIt() {
-        MutableInstantSource clock = new MutableInstantSource(0);
-        CountDownLatch periodicOccupied = new CountDownLatch(1);
-        CountDownLatch releasePeriodic = new CountDownLatch(1);
-        try (ExecutorService periodic = Executors.newFixedThreadPool(1);
-             ExecutorService freshness = Executors.newFixedThreadPool(1)) {
-            ReplicaStatusSnapshot snapshot = new ReplicaStatusSnapshot(clock.instantSource(), TTL,
-                    periodic, freshness, Duration.ofSeconds(1));
-            periodic.execute(() -> {
-                periodicOccupied.countDown();
-                await(releasePeriodic, 10);
-            });
-            await(periodicOccupied);
-
-            // What the gate does: observe (no reading yet, a periodic refresh is queued), then read fresh.
+    void refresh_afterAnObservationStartedAPeriodicRefreshDoesNotQueueBehindIt() throws Exception {
+        withOccupiedPeriodicPool(Duration.ofSeconds(1), snapshot -> {
             assertThat(snapshot.observe(TARGET, t -> new ReplicaStatus(4, 4)))
                     .isInstanceOf(ReplicaObservation.Unavailable.class);
             ReplicaStatus fresh = assertTimeoutPreemptively(Duration.ofSeconds(2),
                     () -> snapshot.refresh(TARGET, t -> new ReplicaStatus(4, 4)));
-
             assertThat(fresh).isEqualTo(new ReplicaStatus(4, 4));
-        } finally {
-            releasePeriodic.countDown();
+        });
+    }
+
+    private static void withOccupiedPeriodicPool(Duration deadline, Consumer<ReplicaStatusSnapshot> check)
+            throws Exception {
+        MutableInstantSource clock = new MutableInstantSource(0);
+        CountDownLatch periodicOccupied = new CountDownLatch(1);
+        CountDownLatch releasePeriodic = new CountDownLatch(1);
+        try (ExecutorService periodic = Executors.newSingleThreadExecutor();
+             ExecutorService freshness = Executors.newSingleThreadExecutor()) {
+            Future<?> blocker = periodic.submit(() -> {
+                periodicOccupied.countDown();
+                await(releasePeriodic, 10);
+            });
+            try {
+                await(periodicOccupied);
+                check.accept(new ReplicaStatusSnapshot(clock.instantSource(), TTL, periodic, freshness, deadline));
+            } finally {
+                releasePeriodic.countDown();
+            }
+            blocker.get(2, TimeUnit.SECONDS);
         }
     }
 
