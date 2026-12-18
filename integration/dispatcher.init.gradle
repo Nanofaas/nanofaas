@@ -7,3 +7,20 @@ settingsEvaluated { settings ->
         settings.project(':dispatcher-contract').projectDir = new File(System.getProperty('platform.contract'))
     }
 }
+
+// Compile against the provider's package-private translator and its own test dependencies.
+beforeProject { project ->
+    if (project.path != ':control-plane-modules:k8s-deployment-provider' ||
+            project.rootDir.canonicalFile != new File(System.getProperty('platform.java')).canonicalFile) {
+        return
+    }
+    def integration = new File(System.getProperty('platform.contract')).parentFile
+    def chart = new File(integration.parentFile, 'deploy/helm/nanofaas/values.yaml')
+    project.pluginManager.withPlugin('java') {
+        project.sourceSets.test.java.srcDir(new File(integration, 'k8s/src/test/java'))
+        project.tasks.named('test', Test) {
+            inputs.file(chart)
+            systemProperty 'platform.chartValues', chart.absolutePath
+        }
+    }
+}

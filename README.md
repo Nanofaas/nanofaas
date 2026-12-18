@@ -139,6 +139,8 @@ additional Rust binaries for the four live configuration checks. Set
 `NANOFAAS_REQUIRE_RUST_HELM_ARTIFACTS=1` to fail when these are absent.
 Use clean Java, Rust and SDK checkouts at their BOM revisions. The Java
 dispatcher test uses the SDK checkout for the server protocol libraries.
+The same command checks the invocation classpath and compares the Java
+Kubernetes provider's metric names with this checkout's Helm adapter rules.
 The Rust test uses the verified core artifact from the Helm checks and a
 temporary Python environment. Both check source revisions before and after
 execution. Set `RUST_CORE_DIR` to the artifact directory containing

@@ -36,8 +36,8 @@ respective hosts before promotion.
    reference deploys and NanoLab consumption. Reuse artifacts with matching
    inputs and provenance. Keep the original reports. Get approval for each
    live NanoLab run or retry.
-3. **Preserve the previous setup.** Before removing copies or renaming hosts,
-   obtain approval for the Java recovery tag. Verify the remote tag and the
+3. **Preserve the previous setup.** The approved Java recovery tag
+   `pre-multirepo-2026-12-18` is public. Recheck it and the
    public NanoLab revision using [manual recovery](migration.md#manual-recovery).
    Stop if either is unavailable.
 4. **Switch consumers.** Publish the candidate under the temporary platform
@@ -79,7 +79,7 @@ For an HTTPS organization clone, the update is
 Use the equivalent SSH URL for SSH clones. Verify `git remote -v` again.
 Apply the equivalent ID check for Rust before updating its origin.
 Preserve existing issue numbers on their owning hosts, including Java
-#389–#392. After SDK publication, replace `scripts/fn-init.sh` with
+#389–#392. For projects using the published SDK, replace `scripts/fn-init.sh` with
 `uv tool install "git+https://github.com/Nanofaas/nanofaas-sdks@${SDK_SHA}"`
 using the verified full SDK SHA, then `fn-init greet --sdk python --out ./functions --yes`.
 Use the platform checkout for `deploy/helm/nanofaas` and

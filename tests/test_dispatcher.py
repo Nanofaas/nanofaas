@@ -32,6 +32,12 @@ class DispatcherInputs(unittest.TestCase):
         self.assertIn(f"-PnanofaasProtocolSdkDir={self.sdk}", args)
         self.assertIn(f"-PnanofaasProtocolSdkRevision={self.pin['rev']}", args)
         self.assertIn(f"-PnanofaasGradlePluginDir={self.plugin}", args)
+        start = args.index(":dispatcher-contract:test")
+        self.assertEqual(args[start:start + 4], [
+            ":dispatcher-contract:test",
+            ":control-plane-modules:k8s-deployment-provider:test",
+            "--tests", "*.PlatformAdapterRulesTest",
+        ])
         self.assertEqual(self.verify.call_count, 4)
 
     def test_sdk_version_mismatch(self):

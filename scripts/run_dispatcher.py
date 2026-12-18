@@ -1,4 +1,4 @@
-"""Exercise the platform-owned contract against two pinned, clean source trees."""
+"""Check dispatcher, SDK classpath and Helm adapter rules against the pinned sources."""
 import argparse
 from pathlib import Path
 import subprocess
@@ -28,7 +28,9 @@ def main():
         f"-PnanofaasProtocolSdkRevision={sources['sdks']['rev']}",
         f"-Dplatform.contract={ROOT / 'integration/java'}",
         f"-PplatformSdkVersion={sources['sdks']['version']}",
-        ":dispatcher-contract:test", "--tests", "*DispatcherContractTest",
+        ":dispatcher-contract:test",
+        ":control-plane-modules:k8s-deployment-provider:test",
+        "--tests", "*.PlatformAdapterRulesTest",
     ]
     if args.plugin:
         command.append(f"-PnanofaasGradlePluginDir={args.plugin.resolve()}")

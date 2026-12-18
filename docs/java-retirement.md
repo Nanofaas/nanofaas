@@ -1,105 +1,82 @@
 # Java source retirement audit
 
-**Hold removal.** The server and CLI can build without the bundled SDKs and
-functions after two experimental Gradle changes. Java CI, native builds and
-NanoLab source workflows still consume the old tree. No Java files were
-removed from the repository.
+**Keep the bundled sources until their consumers have moved.** The server
+and CLI build independently at the [candidate revisions](migration.md#candidate-inputs).
+The full Java CI and some NanoLab source workflows still need the old tree.
 
-## What was checked
+## Rehearsal on 2026-12-18
 
-The rehearsal on 2026-12-17 used the [historical revisions](migration.md#historical-inputs),
-platform `a08f3dd`, NanoLab [#126](https://github.com/Nanofaas/nanolab/pull/126),
-JDK 25 and the published Gradle plugin 0.1.9. The SDK checkout was the
-release pin `392fd92`. The watchdog metadata change on main is separate.
+The original experiment at platform `a08f3dd` needed Gradle edits.
+[Java #394](https://github.com/Nanofaas/nanofaas/pull/394) and
+[Java #395](https://github.com/Nanofaas/nanofaas/pull/395) landed before
+the Java pin `f244bcd`. The current rehearsal used unmodified build files,
+JDK 25, plugin 0.1.11, SDK `392fd92` and platform base `db51b16`.
 
-- All 42 implementation directories and the warm-echo service match the
-  paths recorded in the functions catalog's `tests/legacy.json`. Its
-  inventory, recipe, SDK pin and CI suites passed 77 tests. The Java, SDK,
-  functions and platform licenses matched byte for byte.
-- A disposable export omitted 626 tracked files across `sdks`, `functions`,
-  `services/java/warm-echo`, `runtimes/watchdog`, `tools/fn-init`,
-  `scripts/fn-init.sh`, `libraries/java/{invocation-api,handler-api}` and
-  `shared/java/logging-runtime`. The platform dispatcher replaced Java's
-  integration project during the rehearsal.
-- With both SDK properties supplied, unmodified settings still failed on
-  the missing `:functions:java:binary-envelope` directory. Removing local
-  project registrations in the export exposed a second failure at
-  `gradle/module-contracts.gradle:50`. The traversal starts at two missing
-  SDK projects and passes null to `addAll`.
-- In the export only, removing that SDK-specific traversal and using the
-  platform dispatcher allowed `verifyModuleContracts`, `:control-plane:bootJar`,
-  `:nanofaas-cli:installDist` and `DispatcherContractTest` to pass offline.
-  CLI help ran. The server JAR contained one invocation API and one logging
-  runtime at 0.24.0. The release task graph resolved in a dry run. The full
-  release, native images and deployments were not tested in this export.
-- Separately, the platform suites in `tests` and `scripts/tests` passed
-  103 tests and 14 subtests. The four Helm configuration cases ran against
-  verified Rust core and async-queue plus sync-queue binaries at `5241dc28`
-  on macOS ARM64. They render the chart and run `--dump-config` locally.
+- From a clean checkout, module checks, the server JAR, installed CLI,
+  dispatcher and descriptor tests passed. A separate sparse checkout
+  omitted 674 tracked files. The same builds and tests passed there,
+  together with all eight `IssueCoverageTest` cases and CLI help.
+  Both JARs contained exactly one invocation API and one logging runtime
+  at 0.24.0. The dispatcher and SDK shared one `InvocationRequest.class`.
+- Excluding all of `deploy/` instead failed `issue004_k8sManifestsExist`.
+  Adding back only the six raw manifests under `deploy/k8s` fixed it.
+  The platform owns Helm and Compose. Raw manifests, containerd-rootless,
+  observability and deployment recipes have separate consumers. An absent
+  directory in the sparse build does not prove that it can be deleted.
+- The standalone Rust server and CLI built offline without an adjacent SDK
+  or Java checkout. Both `--dump-config` and CLI help ran. This probe uses
+  no optional modules. See [the deployment checks](migration.md#reference-deployments)
+  for provider coverage.
+- The catalog inventory matches 42 Java function paths plus warm-echo and
+  all 45 original payload hashes. All 43 deployment pins match the BOM.
+  With the public SDK submodule initialized, 91 catalog tests passed,
+  including lock and inventory checks. The six component license files
+  (Java, Rust, SDKs, functions, plugin and platform) matched byte for byte.
 
-## Remaining work in dependency order
+## Ownership and remaining consumers
 
-1. **Make the Java build independent of the bundled projects.** Provide a
-   verified SDK checkout to standalone builds, CI, Gradle recipe consumers
-   and native builders. Preserve a documented clean-clone command. Check
-   `nanofaasProtocolSdkDir` and `nanofaasProtocolSdkRevision` together.
-   At the Java BOM pin the dispatcher pulls in local `:sdks:java` and
-   `:handler-api` while `:common` uses the external invocation API. This
-   resolves two copies of the invocation API on the test classpath.
-   The local Java candidate `c58825c` selects `sdk-java` from the same
-   verified checkout. Its regression test found two copies of
-   `InvocationRequest.class` before the fix and one afterwards. The dispatcher
-   passed with both the bundled and external SDK and through the platform
-   init script. The Java BOM pin has not changed.
-   Transfer the SDK dependency boundary checks to the SDK catalog before
-   removing their local traversal. Keep the server module checks intact.
-2. **Move tests to their owners.** On intact Java, all eight
-   `IssueCoverageTest` cases and the dispatcher passed. Without warm-echo,
-   `issue001_structureExists` and `issue003_dockerfilesExist` failed.
-   `tools/build-tests/build.gradle` requires the warm-echo build file even
-   for `RepositoryModuleDescriptorsTest`. Move the warm-echo assertions and
-   AOT test to functions and update the Java descriptor inventory.
-   Of 19 tests in the four script suites below, six failed in the export
-   and all passed on intact Java. Transfer API, lite image and JavaScript
-   assertions to the catalogs and split native checks by artifact owner.
-   Preserve the SDK corpus timeout adjustment documented in
-   [61c9802](https://github.com/Nanofaas/nanofaas-sdks/commit/61c980215a2421dbd490078583e08e2e035259d0).
-3. **Separate release and deployment inputs.** Java's `gitops.yml` builds
-   the Rust one-shot binary for `RustPhysicalProxyTest` and its Docker image
-   for JVM and native offload tests. Prepare the pinned functions catalog's
-   `functions/one-shot-workload/rust` context, including its SDK inputs.
-   Verify both the binary and the image before switching the jobs. Update
-   `selected-java-modules.yml`, native scripts, logging checks, `pytest.ini`
-   and the required CI jobs together. Keep the legacy release path pinned.
-   Replace `scripts/fn-init.sh` with the [installable generator](https://github.com/Nanofaas/nanofaas-sdks/tree/392fd9213c0556d3888fd80d18b9914336bc5f67#generate-a-function).
-4. **Resolve [NanoLab #127](https://github.com/Nanofaas/nanolab/issues/127).**
-   Source discovery found 42 implementations in both the current Java tree
-   and the CI pin, zero in a clean functions export and zero in the stripped
-   Java export. The built-in fixture remained visible in all four cases.
-   Directly reading the deployment manifests recovered every key and payload
-   filename. Check local image selection for `figlet-exec`, `figlet-java`
-   and `mlimage-python`. Migrate source-based validation, payload paths,
-   Azure calibration and release commands before changing the CI pin.
-5. **Repeat the [cutover checks](cutover.md#promotion-order).** Verify
-   standalone builds, both control planes, deployed functions and the
-   previous release recovery path before separate removal PRs. Keep each
-   real NanoLab run subject to explicit approval.
+| Area | Evidence and retirement condition |
+| --- | --- |
+| Java libraries | `:common` uses the external invocation API and the application uses the SDK logging runtime. The dispatcher uses the same SDK checkout. The SDK boundary checks are on SDK main, after the immutable 0.24.0 tag. Keep the Java module checks when removing the legacy traversal. |
+| Integration | The platform runs the whole dispatcher project, including the classpath regression. Keep the Java integration copy until platform CI has exercised the candidate. |
+| Functions and services | The catalog tests check lite images and JavaScript contexts. `scripts/test-warm-echo.py` checks the JVM JAR and native AOT task selection. Keep the legacy Gradle tasks for the existing source workflows. |
+| One-shot workload | Java CI takes the Rust workload from functions `8715d53`. Its Rust context, `scripts/prepare.py` and SDK gitlink match the candidate `13598af`. The Java JVM and native cluster jobs passed in [#405](https://github.com/Nanofaas/nanofaas/pull/405). |
+| Java CI | `gitops.yml` still opts into `nanofaasLegacyCatalog`, runs the bundled language suites and uses `scripts/legacy-tests`. Review `pytest.ini`, native wrapper targets and generator consumers when switching these jobs. Keep the mixed distribution workflow until platform CI passes. |
+| Deployment | Platform tests cover chart storage, non-root settings, JVM and native worker sizing, numeric and string rendering, callback removal, cAdvisor, EndpointSlices and logging. Keep the Java raw-manifest checks. The Java `AdapterRuleCoverageTest` searches ancestor directories for a chart. The platform now compares the provider output with its own chart explicitly. Retire the Java assertion after platform CI passes. Reconcile the Java Compose source-build tests with the platform's image-based Compose tests. |
+| NanoLab | [#128](https://github.com/Nanofaas/nanolab/pull/128) is open. The local candidate `78a4710d` includes it, while the Java CI fixture remains pinned to `9cb4b94c`. Check [#127](https://github.com/Nanofaas/nanolab/issues/127) before switching that fixture. Source paths in `application/functions.py`, `images/plan.py` and `tasks/recipes/kubernetes.py` still request bundled Gradle projects. Verify source validation and Azure calibration separately from distribution consumption. |
 
-## Recheck the Java dependencies
+In an isolated checkout without the Java chart, the old adapter test failed
+to find the repository root. The platform test rejected an incorrect
+`nanofaas_rps` alias in a temporary chart. Restoring the original values
+file made it pass without a clean build. The Gradle task tracks the values
+file as an input. Run the [platform checks](../README.md) with the
+candidate Java and SDK revisions.
 
-Use a clean Java checkout and a separate clean SDK checkout at the BOM
-revision. Compare the standalone test classpath with the platform-owned
-project. Use absolute paths and a Python environment with pytest and PyYAML.
+## Repeat the sparse check
+
+Use a **new** clone outside any other checkout. Select the SDK revision in
+the BOM in a separate clean checkout. Use absolute paths. Run the same
+Gradle tasks in an intact clone for comparison. The first run may require
+online Gradle dependency resolution.
 
 ```bash
-cd "$JAVA_REPO"
-sdk=(-PnanofaasProtocolSdkDir="$SDK_REPO" -PnanofaasProtocolSdkRevision=392fd9213c0556d3888fd80d18b9914336bc5f67)
-task=(:dispatcher-contract:dependencies --configuration testRuntimeClasspath)
-./gradlew "${sdk[@]}" "${task[@]}"
-./gradlew "${sdk[@]}" :dispatcher-contract:test
-./gradlew :dispatcher-contract:test
-./gradlew "${sdk[@]}" -I "$PLATFORM_REPO/integration/dispatcher.init.gradle" \
-  -Dplatform.java="$JAVA_REPO" -Dplatform.contract="$PLATFORM_REPO/integration/java" \
-  -PplatformSdkVersion=0.24.0 "${task[@]}"
-python3 -m pytest scripts/tests/test_{sdk_boundaries,javascript_example_dockerfiles,native_build_wrapper,release_gates}.py
+git clone --no-checkout "$JAVA_REPO" java-minimal
+cd java-minimal
+git sparse-checkout set --no-cone '/*' '!/sdks' '!/functions' \
+  '!/services/java/warm-echo' '!/runtimes/watchdog' '!/tools/fn-init' \
+  '!/scripts/fn-init.sh' '!/libraries/java/invocation-api' \
+  '!/libraries/java/handler-api' '!/shared/java/logging-runtime' \
+  '!/deploy/*' '/deploy/k8s/'
+git checkout --detach f244bcd3c10b962ec2f44bd7d80959985a26aad7
+./gradlew -PnanofaasProtocolSdkDir="$SDK_REPO" \
+  -PnanofaasProtocolSdkRevision=392fd9213c0556d3888fd80d18b9914336bc5f67 \
+  verifyModuleContracts :control-plane:bootJar :nanofaas-cli:installDist \
+  :dispatcher-contract:test :control-plane:test --tests '*IssueCoverageTest' \
+  :nanofaas-build-tests:test --tests '*RepositoryModuleDescriptorsTest'
+clients/cli/build/install/nanofaas-cli/bin/nanofaas --help
+jar tf platform/control-plane/app/build/libs/app.jar | grep -E '/(invocation-api|logging-runtime)-'
 ```
+
+This checks the selected tasks only. Run the full affected CI on each
+removal PR. Follow the [cutover order](cutover.md#promotion-order) and
+keep the [recovery revisions](migration.md#manual-recovery) available.
