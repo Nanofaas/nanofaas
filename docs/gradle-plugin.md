@@ -9,10 +9,11 @@ Portal release procedure.
 
 The Java host uses the [SDK catalog](https://github.com/Nanofaas/nanofaas-sdks)
 as a Gradle included build. The first online invocation requires Git and
-checks out the tag from `nanofaasSdkVersion` in `.nanofaas/sdk`. The settings
+checks out the tag from `nanofaasSdkVersion` in
+`$GRADLE_USER_HOME/nanofaas/protocol/<commit>/sdk`. The settings
 script checks the catalog version, `nanofaasSdkCommit` and working tree
 before loading the build. An offline run requires a prepared checkout.
-Move a stale checkout aside before changing pins. Gradle never resets it.
+Changing pins creates a separate checkout. Gradle never resets a modified checkout.
 
 The server consumes `invocation-api` through common and `logging-runtime`
 directly. The CLI inherits the invocation types. The dispatcher tests use

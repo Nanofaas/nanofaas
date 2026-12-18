@@ -32,6 +32,9 @@ def test_dependency_cache_is_shared_by_the_matrix():
                if step.get("with", {}).get("repository") == "Nanofaas/nanofaas-sdks")
     assert sdk["with"]["path"] == ".nanofaas/sdk"
     assert sdk["with"]["ref"] == "${{ steps.sdk.outputs.revision }}"
+    verify_env = next(s["env"] for s in verify["steps"] if "verify-java-selection.py" in s.get("run", ""))
+    assert verify_env["ORG_GRADLE_PROJECT_nanofaasProtocolSdkDir"] == "${{ github.workspace }}/.nanofaas/sdk"
+    assert verify_env["ORG_GRADLE_PROJECT_nanofaasProtocolSdkRevision"] == sdk["with"]["ref"]
     assert "nanofaasSdkCommit" in next(step["run"] for step in verify["steps"] if step.get("id") == "sdk")
     assert "warm-echo" not in prepare["run"]
     # The included SDK resolves its own compile classpaths outside the host BOM.

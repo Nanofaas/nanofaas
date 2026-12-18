@@ -114,6 +114,8 @@ jobs:
       - name: Verify the selected composition
         env:
           CASE: ${{ matrix.selection }}
+          ORG_GRADLE_PROJECT_nanofaasProtocolSdkDir: ${{ github.workspace }}/.nanofaas/sdk
+          ORG_GRADLE_PROJECT_nanofaasProtocolSdkRevision: ${{ steps.sdk.outputs.revision }}
         run: python3 scripts/verify-java-selection.py "$CASE" --offline --max-workers=3 --console=plain
 
   release-tests:

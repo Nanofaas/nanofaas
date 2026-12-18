@@ -26,12 +26,13 @@ Build composition is provided by the standalone
 
 With Git and JDK 25, run `./gradlew :control-plane:bootJar :nanofaas-cli:installDist`.
 The first online run checks out the public [SDK catalog](https://github.com/Nanofaas/nanofaas-sdks)
-under `.nanofaas/sdk`. Gradle checks the version and commit in `gradle.properties`
+under `$GRADLE_USER_HOME/nanofaas/protocol/<commit>/sdk` (default home
+`~/.gradle`). Gradle checks the version and commit in `gradle.properties`
 and requires a clean checkout before loading it. For offline builds, prefetch
 the SDK and Gradle dependencies with the same command online first. To supply an
 existing checkout, pass both `-PnanofaasProtocolSdkDir=/path/to/sdk` and
 `-PnanofaasProtocolSdkRevision=<full-commit-sha>`. A mismatch stops the build.
-When updating the default pin, move the previous checkout aside before rebuilding.
+Each pin uses its own directory. Existing project-local clones are left untouched.
 
 Server and CLI builds do not need the bundled SDKs, functions or warm-echo.
 Use `-PnanofaasRole=java` to enforce server-only recipe selection. During

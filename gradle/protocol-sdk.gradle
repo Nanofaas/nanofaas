@@ -4,20 +4,35 @@ def revision = providers.gradleProperty('nanofaasProtocolSdkRevision').orNull
 def useDefault = path == null && revision == null
 def version = providers.gradleProperty('nanofaasSdkVersion').get()
 if (useDefault) {
-    path = new File(settingsDir, '.nanofaas/sdk').absolutePath
     revision = providers.gradleProperty('nanofaasSdkCommit').get()
-    if (!file(path).exists()) {
+    if (!(revision ==~ /[0-9a-f]{40}/)) {
+        throw new GradleException('Expected a full nanofaasSdkCommit')
+    }
+    // Keep clones outside verified host sources. Concurrent builds can share the same pin.
+    def cache = new File(gradle.gradleUserHomeDir, "nanofaas/protocol/${revision}")
+    path = new File(cache, 'sdk').absolutePath
+    if (!new File(path).exists()) {
         if (gradle.startParameter.offline) {
             throw new GradleException("Missing ${path}. Run ./gradlew help online once or supply a pinned SDK checkout.")
         }
-        def clone = providers.exec {
-            workingDir settingsDir
-            ignoreExitValue = true
-            commandLine 'git', 'clone', '--quiet', '--depth=1', '--branch', "v${version}",
-                    'https://github.com/Nanofaas/nanofaas-sdks.git', path
-        }
-        if (clone.result.get().exitValue != 0) {
-            throw new GradleException("Cannot fetch SDK v${version}: ${clone.standardError.asText.get().trim()}")
+        java.nio.file.Files.createDirectories(cache.toPath())
+        def staging = java.nio.file.Files.createTempDirectory(cache.toPath(), 'clone-')
+        try {
+            def clone = providers.exec {
+                workingDir settingsDir
+                ignoreExitValue = true
+                commandLine 'git', 'clone', '--quiet', '--depth=1', '--branch', "v${version}",
+                        'https://github.com/Nanofaas/nanofaas-sdks.git', staging.toString()
+            }
+            if (clone.result.get().exitValue != 0) {
+                throw new GradleException("Cannot fetch SDK v${version}: ${clone.standardError.asText.get().trim()}")
+            }
+            // A racing build may already have installed a checkout. Verify the winner below.
+            if (!staging.toFile().renameTo(new File(path)) && !new File(path).isDirectory()) {
+                throw new GradleException("Cannot install SDK in ${path}")
+            }
+        } finally {
+            if (staging.toFile().exists()) staging.toFile().deleteDir()
         }
     }
 } else if (!path?.trim() || !(revision ==~ /[0-9a-f]{40}/)) {
