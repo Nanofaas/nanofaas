@@ -97,13 +97,31 @@ same tree as the [0.1.11 plugin release](https://github.com/Nanofaas/nanofaas-gr
 | Profile | Linux AMD64 | Linux ARM64 |
 | --- | --- | --- |
 | default | Pending (33 images) | Pending (33 images) |
-| jvm | Earlier BOM only (9 images) | Pending (9 images) |
+| jvm | Verified (9 images) | Pending (9 images) |
 | native | Verified (12 images) | Earlier catalog only (11 images) |
 
-The AMD64 native job used a clean checkout of `6dba8f0` with the BOM above,
+Both AMD64 jobs used a clean checkout of `6dba8f0` with the BOM above,
 [Java main after #404](https://github.com/Nanofaas/nanofaas/actions/runs/50295545170),
-the container builder, tag `v0.24.0-amd64-native` and the registry above.
-The job used temporary Git mappings before the repository renames.
+the registry above and temporary Git mappings before the repository renames.
+
+**JVM.** The worker ran `validateRecipe` and `assembleRecipe` with tag
+`v0.24.0-amd64-jvm`, Docker BuildKit and umask `077`. The previous nine
+images were retained under separate local tags. All nine new IDs differed.
+
+- [JVM recipe](../recipes/release/jvm.yaml) SHA-256
+  `4c6b360b0b3915270f2fa6ecb31f2881a80b034c80149fac94397d74ea5c446e`.
+- Worker report `build/recipes-by-architecture/amd64/release-jvm/distribution.json`
+  SHA-256 `57034f7922ea3f0b8ff05277c4637877fb38c9e9a569a1bbb3f7d0b6dc7054a7`.
+  The native report retained its original checksum.
+- The worker verified pins, inventory, image IDs and target platform.
+  All 27 files extracted from the images matched the staged hashes and
+  had owner and group `0:65532` with mode `0640`, covering the regression
+  in [#402](https://github.com/Nanofaas/nanofaas/issues/402).
+- The first HTTP probe misread JVM cgroup warnings as status codes.
+  A probe with an explicit response marker passed 27 checks on the same
+  nine nonroot image IDs, including three control-plane checks.
+
+**Native.** The worker used the container builder and tag `v0.24.0-amd64-native`.
 GraalVM targeted `x86-64-v3` at optimization level 3, with G1 for Java and
 Serial GC for Java Lite. These results cover that CPU target.
 
@@ -120,6 +138,10 @@ Serial GC for Java Lite. These results cover that CPU target.
   liveness, readiness and the empty function list. The other 35 exercised
   functions and services on loopback. Registry publication and verification
   through the final repository URLs remain pending.
+
+Offline NanoLab checks at `8b0bdecd` parsed both AMD64 reports. The release
+validator rejected copies with the wrong architecture, tag, source revision
+or file contents for each profile. Live consumption is still pending.
 
 Before retiring the v2 profiles, complete the matrix above and demonstrate
 the NanoLab consumer. Keep the [verified recovery tag](#manual-recovery).
