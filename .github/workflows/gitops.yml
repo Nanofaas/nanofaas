@@ -1,8 +1,10 @@
 name: nanoFaaS CI
 
+run-name: CI ${{ github.sha }}
 on:
   push:
     branches: ["main"]
+    tags: ["v*"]
   pull_request:
     branches: ["main"]
 
@@ -19,23 +21,36 @@ defaults:
 
 jobs:
   plan:
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      app_tests_only: ${{ steps.matrix.outputs.app_tests_only }}
+      scope: ${{ steps.matrix.outputs.scope }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
           persist-credentials: false
+      - name: Check documentation and prior verification
+        id: scope
+        uses: Nanofaas/.github/actions/ci-scope@ef8470b4c3f289512f4efae88c8b8ff0bf7e908e
+        with:
+          test-inputs: |
+            docs/slo.md
+            docs/quickstart.md
+            docs/example-function.md
       - name: Select verification scope
         id: matrix
         env:
-          PR_BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || '' }}
+          PR_BASE: ${{ steps.scope.outputs.base }}
+          CHANGE_SCOPE: ${{ steps.scope.outputs.scope }}
         run: python3 scripts/ci_matrix.py >> "$GITHUB_OUTPUT"
 
   test-java:
     needs: plan
+    if: contains(fromJSON('["full","modules","module-tests","app"]'), needs.plan.outputs.scope)
     runs-on: ubuntu-latest
     # The real JVM cluster runs independently in test-jvm-cluster.
     timeout-minutes: 60
@@ -82,11 +97,11 @@ jobs:
         run: bash scripts/bootstrap-containerd-dependencies.sh .gradle/ci-sources/libcni-java .gradle/ci-sources/containerd-java
       - &one-shot-rust
         name: Set up Rust for the one-shot workload
-        if: &full needs.plan.outputs.app_tests_only == 'false'
+        if: &runtime needs.plan.outputs.scope == 'full' || needs.plan.outputs.scope == 'modules'
         uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c
       - &one-shot-catalog
         name: Check out the pinned functions catalog and its SDK
-        if: *full
+        if: *runtime
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: Nanofaas/nanofaas-functions
@@ -96,17 +111,17 @@ jobs:
           persist-credentials: false
       - &one-shot-prepare
         name: Verify and vendor the one-shot workload dependencies
-        if: *full
+        if: *runtime
         working-directory: .gradle/ci-sources/nanofaas-functions
         run: python3 scripts/prepare.py one-shot-workload/rust
       - name: Build host workload for timeout and physical drain verification
-        if: *full
+        if: *runtime
         working-directory: &one-shot-directory .gradle/ci-sources/nanofaas-functions/functions/one-shot-workload/rust
         run: |
           cargo --config .nanofaas/config.toml build --locked --offline --release --target-dir target
           echo "NANOFAAS_ONE_SHOT_WORKLOAD_BINARY=$PWD/target/release/one-shot-workload" >> "$GITHUB_ENV"
       - name: Verify recipe CLI contributions and packaged classes
-        if: *full
+        if: *runtime
         env:
           DOCKER_HOST: unix:///nonexistent/nanofaas-cli-only.sock
         run: |
@@ -115,33 +130,33 @@ jobs:
           done
           python3 scripts/verify-recipe-cli.py
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        if: *full
+        if: *runtime
         with:
           enable-cache: true
       - name: Verify packaged CLI API routes
-        if: *full
+        if: *runtime
         run: uv run --python 3.12 --with pyyaml python scripts/verify-cli-api.py
 
       # --continue: one failing module must not hide the others' results.
       # Keep the monorepo test suites active until the last legacy recipe is migrated.
       - name: Run Tests
-        if: *full
+        if: &full needs.plan.outputs.scope == 'full'
         run: ./gradlew test --continue -PnanofaasLegacyCatalog=true
 
       - name: Run application tests with all modules
-        if: needs.plan.outputs.app_tests_only == 'true'
+        if: needs.plan.outputs.scope == 'app' || needs.plan.outputs.scope == 'modules' || needs.plan.outputs.scope == 'module-tests'
         run: ./gradlew :control-plane:test -PcontrolPlaneModules=all
 
       - name: Run release checks
-        if: *full
+        if: *runtime
         run: ./gradlew releaseChecks -PcontrolPlaneModules=all --continue
 
       - name: Check module boundaries with the full composition
-        if: *full
+        if: *runtime
         run: ./gradlew :control-plane:test --tests '*CoreArchitecture*' --tests '*ModuleBoundaryArchitectureTest' -PcontrolPlaneModules=all
 
       - name: Run P2P Tests
-        if: *full
+        if: *runtime
         run: ./gradlew :control-plane-modules:p2p-discovery:test -PcontrolPlaneModules=all
 
       # The suite above now runs with every optional module loaded, which is what
@@ -155,11 +170,11 @@ jobs:
       # Both queues are enabled by default; concurrency-control selects sync
       # when both are present. Run each provider explicitly to cover both governors.
       - name: Run Async-Queue Concurrency Tests
-        if: *full
+        if: *runtime
         run: ./gradlew :control-plane-modules:concurrency-control:test -PcontrolPlaneModules=async-queue,concurrency-control,forecasting,runtime-config
 
       - name: Run Sync-Queue Concurrency Tests
-        if: *full
+        if: *runtime
         run: ./gradlew :control-plane-modules:concurrency-control:test :control-plane-modules:sync-queue:test -PcontrolPlaneModules=sync-queue,concurrency-control,forecasting,runtime-config
 
       # CI-only failures are otherwise undiagnosable: the log carries only the exception class and line.
@@ -176,7 +191,7 @@ jobs:
 
   test-jvm-cluster:
     needs: plan
-    if: *full
+    if: *runtime
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -216,7 +231,7 @@ jobs:
   # Java-lite's unused native target has a separate artifact decision. See ADR 238.
   test-native-artifact:
     needs: plan
-    if: *full
+    if: *runtime
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -447,20 +462,22 @@ jobs:
     steps:
       - name: Check required jobs and planned exclusions
         env:
-          APP_TESTS_ONLY: ${{ needs.plan.outputs.app_tests_only }}
+          SCOPE: ${{ needs.plan.outputs.scope }}
           JOB_RESULTS: ${{ toJSON(needs) }}
         run: |
           python3 - <<'PY'
           import json, os, sys
           results = json.loads(os.environ['JOB_RESULTS'])
-          scope = os.environ['APP_TESTS_ONLY']
-          if scope not in ('true', 'false'):
-              sys.exit('Missing verification scope')
-          required = {'plan', 'test-java'}
-          other = {'test-jvm-cluster', 'test-native-artifact', 'test-python', 'test-watchdog',
-                   'test-rust-sdk', 'test-go', 'test-javascript', 'test-tools'}
-          expected = {name: 'success' for name in required}
-          expected.update(dict.fromkeys(other, 'skipped' if scope == 'true' else 'success'))
+          jobs = {'plan', 'test-java', 'test-jvm-cluster', 'test-native-artifact',
+                  'test-python', 'test-watchdog', 'test-rust-sdk', 'test-go',
+                  'test-javascript', 'test-tools'}
+          required = {
+              'docs': {'plan'}, 'reused': {'plan'},
+              'app': {'plan', 'test-java'}, 'module-tests': {'plan', 'test-java'},
+              'modules': {'plan', 'test-java', 'test-jvm-cluster', 'test-native-artifact'},
+              'full': jobs,
+          }[os.environ['SCOPE']]
+          expected = {key: 'success' if key in required else 'skipped' for key in jobs}
           actual = {name: job['result'] for name, job in results.items()}
           if actual != expected:
               sys.exit(f'Verification mismatch: expected {expected}, got {actual}')

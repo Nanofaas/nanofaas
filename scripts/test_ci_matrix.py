@@ -95,3 +95,17 @@ class MatrixTest(unittest.TestCase):
         self.assertNotIn("docker push", workflow)
         self.assertNotIn("contents: write", workflow)
         self.assertIn("-PcontrolPlaneModules=all test", workflow)
+
+
+class JobScopeTest(unittest.TestCase):
+    def test_merge_job_selection(self):
+        app = "platform/control-plane/app/src/test/java/ExampleTest.java"
+        tests = "platform/modules/offload/src/test/java/ExampleTest.java"
+        for scope, paths in [
+            ("docs", ["README.md"]), ("app", [app, "docs/note.md"]),
+            ("module-tests", [tests, app]), ("modules", [tests, "platform/modules/offload/api/src/main/X.java"]),
+            ("full", ["docs/quickstart.md"]), ("full", ["docs/examples/demo.md"]),
+            ("full", [app, "platform/libs/scheduler/file"]), ("full", []), ("full", None),
+        ]:
+            with self.subTest(paths=paths):
+                self.assertEqual(ci.scope(paths), scope)

@@ -31,4 +31,5 @@ def test_gitops_keeps_the_test_jobs() -> None:
     text = (WORKFLOWS / "gitops.yml").read_text(encoding="utf-8")
     for job in ("test-java:", "test-python:", "test-watchdog:"):
         assert job in text
-    assert 'tags: ["v*"]' not in text, "version tags must not trigger CI publication"
+    assert 'tags: ["v*"]' in text
+    assert "publishRecipe" not in text and "contents: write" not in text
