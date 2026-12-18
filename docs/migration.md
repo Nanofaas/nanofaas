@@ -141,7 +141,8 @@ Serial GC for Java Lite. These results cover that CPU target.
 
 Offline NanoLab checks at `8b0bdecd` parsed both AMD64 reports. The release
 validator rejected copies with the wrong architecture, tag, source revision
-or file contents for each profile. Live consumption is still pending.
+or file contents for each profile. The live consumer check used the ARM64
+sample below.
 
 ### ARM64 migration sample
 
@@ -163,7 +164,28 @@ ARM64 default selection. The official default build remains pending.
   watchdog ran a test handler in warm STDIO mode.
 - NanoLab `8b0bdecd` verified the staged files offline and returned the same
   six IDs. It rejected altered architecture, tag, source revision and JAR
-  contents. A live release workflow still needs separate verification.
+  contents.
+
+### NanoLab distribution consumption
+
+The local NanoLab branch at `78a4710d13dd75ce4d2892685d8bae115f7049d5`
+consumed the ARM64 sample above on 2026-12-18. The trusted input directory
+held only `platform-revision`, `bom.yaml` and the original sample YAML,
+exported from the clean platform commit. The build output stayed separate.
+
+```sh
+set -- --profile-root "$inputs" --profile tests/fixtures/migration-sample.yaml \
+  --architecture arm64 --tag migration-arm64-cc2bcae --distribution "$report"
+nanolab release plan "$@"
+nanolab release run "$@"
+```
+
+The plan succeeded with an empty `PATH`. The single worker run had only
+Docker on `PATH`. It verified the three staged files and inspected all six
+Linux ARM64 image tags. The IDs matched the earlier HTTP probes and the
+report digest was unchanged. No build, container launch or push occurred.
+This covers consumption of a local distribution. The
+[CLI comparison](#local-cli-comparison) has separate historical inputs.
 
 ### Migration acceptance
 
@@ -572,8 +594,9 @@ image checks remain evidence only. Published images still require OCI digests.
 
 ## Pending release checks
 
-- Before cutover, verify the contract profiles, reference
-  deployment and artifact consumption. Reuse only results for matching inputs.
+- Before cutover, verify the contract profiles and reference deployment.
+  Reuse [NanoLab evidence](#nanolab-distribution-consumption) only for
+  matching inputs and the same consumption path.
 - Before image publication, require the [qualification workflow](../.github/workflows/release-qualification.yml)
   to verify all six official assemblies and the combined inventory on the
   release revision. The migration sample cannot satisfy the default profile.
