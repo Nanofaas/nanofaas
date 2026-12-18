@@ -68,6 +68,28 @@ core and demo reports from the same commit, with the local images still availabl
 They verify artifact bytes, component identities and image IDs. API and
 behavioral compatibility require separate checks.
 
+## ARM64 migration sample
+
+On an ARM64 machine with a native Linux ARM64 Docker engine, use the SDK
+and Node setup above and a clean checkout. The [test fixture](tests/fixtures/migration-sample.yaml)
+selects the file-only Java server, five implementations of `word-stats`
+and the SDK watchdog from the default profile. Use a fresh tag for each run.
+
+```sh
+tag=migration-arm64-$(git rev-parse --short HEAD)
+registry=127.0.0.1:5000/nanofaas
+set -- -Precipe=tests/fixtures/migration-sample.yaml -PrecipeArchitecture=arm64 \
+  "-PrecipeTag=$tag" "-PrecipeRegistry=$registry"
+./gradlew validateRecipe "$@" && ./gradlew assembleRecipe "$@" &&
+  uv run --no-project --with pyyaml python scripts/check_release.py arm64 migration-sample \
+    --tag "$tag" --registry "$registry"
+```
+
+Keep the original report in `build/recipes-by-architecture/arm64/migration-sample/`.
+Invoke each function by image ID against the three cases in the pinned
+catalog's `functions/word-stats/tests/correctness.json`. Check the standalone
+watchdog with a test handler. See the [migration criteria](docs/migration.md#static-java-release-profiles).
+
 ## Java release profiles
 
 The three [v3 profiles](recipes/release) share the platform BOM.
@@ -102,6 +124,12 @@ checkout containing its own outputs. The verifier checks the original Git
 revision, selected BOM pins, recipe digest, component and file inventory,
 native settings, and Linux image IDs and architectures. It does not rebuild
 or pull images. Published images require a separate OCI digest check.
+
+Before image publication, require a successful [release qualification](.github/workflows/release-qualification.yml)
+on the exact platform revision. It runs on `v*` tags or by manual dispatch.
+Six native workers check local artifacts and upload their original reports.
+The final job compares their identities and combined inventory. Publishing
+remains a separate operation with explicit approval.
 
 ## Conformance and deployment
 

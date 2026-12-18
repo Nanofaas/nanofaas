@@ -143,9 +143,10 @@ Offline NanoLab checks at `8b0bdecd` parsed both AMD64 reports. The release
 validator rejected copies with the wrong architecture, tag, source revision
 or file contents for each profile. Live consumption is still pending.
 
-Before retiring the v2 profiles, complete the matrix above and demonstrate
-the NanoLab consumer. Keep the [verified recovery tag](#manual-recovery).
-Reuse a distribution when the selected
+For migration, require all six selections, the two verified AMD64 assemblies,
+the [ARM64 sample](../README.md#arm64-migration-sample) and a real NanoLab
+release consumer. Use test reports for offline coverage of all six combinations.
+Keep the [verified recovery tag](#manual-recovery). Reuse a distribution when the selected
 sources, recipe, parameters, target and required provenance match. Preserve
 its original `distribution.json` and check its file hashes and local image
 IDs on the worker. Rebuild only affected or missing outputs. Selection
@@ -547,8 +548,11 @@ image checks remain evidence only. Published images still require OCI digests.
 
 ## Pending release checks
 
-- Verify missing assemblies, contract profiles, reference deployment and
-  artifact consumption. Use existing results only for matching inputs.
+- Before cutover, verify the migration sample, contract profiles, reference
+  deployment and artifact consumption. Reuse only results for matching inputs.
+- Before image publication, require the [qualification workflow](../.github/workflows/release-qualification.yml)
+  to verify all six official assemblies and the combined inventory on the
+  release revision. The migration sample cannot satisfy the default profile.
 - Verify the catalog fixes for #390 and #391 against published inputs.
 - Keep publication separate from verification. Multi-platform publication
   remains blocked by [plugin #9](https://github.com/Nanofaas/nanofaas-gradle-plugin/issues/9).

@@ -1,0 +1,125 @@
+name: Qualify release images
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  assemble:
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [default, jvm, native]
+        target:
+          - {arch: amd64, runner: ubuntu-24.04}
+          - {arch: arm64, runner: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.target.runner }}
+    timeout-minutes: 240
+    env:
+      ARCH: ${{ matrix.target.arch }}
+      PROFILE: ${{ matrix.profile }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: platform
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: platform
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+        with:
+          python-version: '3.12'
+      - name: Confirm the worker target and read pinned inputs
+        id: pins
+        run: |
+          case "$(uname -m)/$(docker info --format '{{.OSType}}/{{.Architecture}}')/$ARCH" in
+            x86_64/linux/x86_64/amd64|aarch64/linux/aarch64/arm64) ;;
+            *) echo "Unexpected worker for $ARCH" >&2; exit 1 ;;
+          esac
+          uv run --no-project --with pyyaml python - <<'PY' >> "$GITHUB_OUTPUT"
+          from pathlib import Path
+          import re, yaml
+          pins = yaml.safe_load(Path("bom.yaml").read_text())["sources"]
+          for role in ("functions", "sdks"):
+              rev = pins[role]["rev"]
+              if not re.fullmatch("[a-f0-9]{40}", rev):
+                  raise SystemExit(f"Invalid {role} pin")
+              print(f"{role}={rev}")
+          version = pins["java"]["version"]
+          if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+              raise SystemExit("Expected a release version")
+          print(f"version={version}")
+          PY
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Nanofaas/nanofaas-sdks
+          ref: ${{ steps.pins.outputs.sdks }}
+          path: sdks
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: matrix.profile == 'default'
+        with:
+          repository: Nanofaas/nanofaas-functions
+          ref: ${{ steps.pins.outputs.functions }}
+          path: functions
+          sparse-checkout: .node-version
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        if: matrix.profile == 'default'
+        with:
+          node-version-file: functions/.node-version
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+      - name: Assemble once and check files and images on this daemon
+        env:
+          ORG_GRADLE_PROJECT_nanofaasProtocolSdkDir: ${{ github.workspace }}/sdks
+          ORG_GRADLE_PROJECT_nanofaasProtocolSdkRevision: ${{ steps.pins.outputs.sdks }}
+          VERSION: ${{ steps.pins.outputs.version }}
+        run: |
+          tag="v$VERSION-$ARCH"
+          if [[ "$PROFILE" != default ]]; then tag+="-$PROFILE"; fi
+          registry=127.0.0.1:5000/nanofaas
+          ./gradlew assembleRecipe "-Precipe=recipes/release/$PROFILE.yaml" \
+            "-PrecipeArchitecture=$ARCH" "-PrecipeTag=$tag" "-PrecipeRegistry=$registry"
+          uv run --no-project --with pyyaml python scripts/check_release.py "$ARCH" "$PROFILE" \
+            --registry "$registry" --tag "$tag"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: release-${{ matrix.target.arch }}-${{ matrix.profile }}
+          path: platform/build/recipes-by-architecture/${{ matrix.target.arch }}/release-${{ matrix.profile }}/distribution.json
+          if-no-files-found: error
+
+  qualify:
+    needs: assemble
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Require all matrix workers
+        env:
+          RESULT: ${{ needs.assemble.result }}
+        run: test "$RESULT" = success
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+        with:
+          python-version: '3.12'
+      - name: Check the six reports from this run against the same checkout
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --pattern 'release-*' --dir "$RUNNER_TEMP/reports"
+          uv run --no-project --with pytest --with pyyaml pytest -q tests/test_bom.py tests/test_release.py
+          uv run --no-project --with pyyaml python scripts/check_release_matrix.py "$RUNNER_TEMP/reports" "$GITHUB_SHA"

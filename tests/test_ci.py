@@ -9,6 +9,28 @@ WORKFLOW = ROOT / ".github/workflows/mixed-distribution.yml"
 
 
 class PlatformWorkflowTest(unittest.TestCase):
+    def test_release_qualification_is_separate_and_requires_all_workers(self):
+        text = WORKFLOW.with_name("release-qualification.yml").read_text()
+        workflow = yaml.safe_load(text)
+        self.assertNotIn("pull_request", workflow[True])
+        self.assertEqual(workflow[True]["push"], {"tags": ["v*"]})
+        self.assertNotIn("publishRecipe", text)
+        self.assertNotIn("docker push", text)
+        self.assertNotIn("migration-sample", text)
+        self.assertNotIn("continue-on-error", text)
+        worker = workflow["jobs"]["assemble"]
+        matrix = worker["strategy"]["matrix"]
+        self.assertEqual(set(matrix["profile"]), {"default", "jvm", "native"})
+        self.assertEqual({row["arch"]: row["runner"] for row in matrix["target"]},
+                         {"amd64": "ubuntu-24.04", "arm64": "ubuntu-24.04-arm"})
+        self.assertEqual(worker["runs-on"], "${{ matrix.target.runner }}")
+        self.assertLess(text.index("assembleRecipe"), text.index("scripts/check_release.py"))
+        self.assertLess(text.index("scripts/check_release.py"), text.index("upload-artifact@"))
+        gate = workflow["jobs"]["qualify"]
+        self.assertEqual(gate["needs"], "assemble")
+        self.assertIn("needs.assemble.result", text)
+        self.assertIn("scripts/check_release_matrix.py", text)
+
     def test_locked_dependencies_are_fetched_before_offline_rust_checks(self):
         steps = yaml.safe_load(WORKFLOW.read_text())["jobs"]["verify"]["steps"]
         commands = [line.strip() for step in steps if step.get("working-directory") == "rust"

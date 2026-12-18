@@ -30,11 +30,12 @@ respective hosts before promotion.
    to the component revisions. Verify the SDK and Go tags, catalog gitlink,
    deployment pins and locks. Check GitHub repository IDs independently.
    Temporary URL mappings support local checks only.
-2. **Verify the candidate.** Review the [assembly matrix](migration.md#static-java-release-profiles),
+2. **Verify the candidate.** Check [all six selections](migration.md#static-java-release-profiles),
+   the AMD64 JVM and native assemblies, the [ARM64 sample](../README.md#arm64-migration-sample),
    [host checks](migration.md#host-specific-checks), both contract profiles,
-   reference deploys and NanoLab consumption. Build each missing recipe and
-   target once. Reuse artifacts when the inputs and required provenance match.
-   Keep the original reports. Get approval for each live NanoLab run or retry.
+   reference deploys and NanoLab consumption. Reuse artifacts with matching
+   inputs and provenance. Keep the original reports. Get approval for each
+   live NanoLab run or retry.
 3. **Preserve the previous setup.** Before removing copies or renaming hosts,
    obtain approval for the Java recovery tag. Verify the remote tag and the
    public NanoLab revision using [manual recovery](migration.md#manual-recovery).
@@ -54,7 +55,9 @@ respective hosts before promotion.
    reference, identity mismatch, missing consumer check or failed job.
 7. **Rename the platform only with separate approval.** Confirm the platform
    retains ID 1499351215, distinct from Java, and recheck clean checkout
-   and source resolution. Image publication needs separate authorization.
+   and source resolution. Image publication requires separate authorization
+   and [full qualification](../README.md#java-release-profiles) of the six
+   official assemblies on the revision to publish.
 
 ### Consumer instructions after the renames
 
