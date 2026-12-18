@@ -277,6 +277,53 @@ run](https://github.com/Nanofaas/nanofaas/actions/runs/50289389736) passed
 on retry. The [next Java run](https://github.com/Nanofaas/nanofaas/actions/runs/50295545170)
 passed on the BOM revision. The race remains open.
 
+## Candidate verification on 2026-12-18
+
+Platform `244f7ab526cadc99317f77ba42d8e56a99871f24` used the
+[candidate inputs](#candidate-inputs), plugin 0.1.11 and the temporary
+[Git URL mappings](#local-validation). The SHA-256 of `bom.yaml` was
+`fe462156ba4da936916902dbf3c0ca96e7121fe80f41c22dac1a2ba31037d902`.
+
+### Contract checks
+
+The host suite passed 134 tests and 14 subtests with both Rust Helm
+artifacts required. The Java dispatcher passed with the separate SDK.
+Rust dispatched to the pinned Python SDK in four callback configurations.
+All 12 combinations of configuration and function status (200, 404, 500)
+preserved the result on keyed replay without another dispatch.
+
+On an isolated Linux ARM64 VM, Gradle assembled the four server and CLI
+recipes from the BOM. `scripts/run_profiles.py --previous-bom` used
+`bom.yaml` from `2dd4057556456a5395b064230a90f2abd6dca210`.
+Both `core` and `forecasting-p2p` passed the module, normalized OpenAPI,
+HTTP and CLI comparisons. Each server returned the marked 202 response
+with `text/plain` and `hello`. Each CLI listed the same function.
+The offline tests detected the seven [#389 differences](https://github.com/Nanofaas/nanofaas/issues/389)
+and rejected missing, substituted, unexecuted and divergent profiles.
+
+### Reference deployments
+
+- All four assembly checks passed across the core and demo
+  recipes, including the six Docker image IDs. Both Compose smoke
+  tests passed. The mixed Rust distribution passed the default and custom
+  ingress limits, restart and read-only catalog checks on a dedicated daemon.
+- The managed Docker lifecycle passed with Compose settings and with
+  minimal settings for each runtime. Each of the four runs invoked
+  Java Lite `word-stats` five times, scaled through 1 → 2 → 1 → 0 → 1,
+  restarted the server and verified that deleting the function removed
+  its workers.
+- Two temporary server recipes selected `k8s-deployment-provider` and
+  `sync-queue`. Helm 3.18.4 linted and rendered both configurations.
+  On single-node k3s v1.37.3+k3s1, each runtime passed five invocations
+  using the same Java Lite worker image. Ready EndpointSlices followed
+  the replica count. Changing ports with Helm replaced each control-plane
+  pod, retained its volume and preserved the function. Deletion returned
+  204 and subsequent lookups returned 404. The probe checked resource
+  cleanup before removing the namespaces and VM.
+
+These checks cover the pinned local candidate. Production restore, HPA,
+multi-node operation and release qualification remain separate checks.
+
 ## Initial Linux results on 2026-12-16
 
 The original demo pair used Java `69b42e4cd7da3886af261f5e420a807d3792c2d3`
@@ -594,7 +641,8 @@ image checks remain evidence only. Published images still require OCI digests.
 
 ## Pending release checks
 
-- Before cutover, verify the contract profiles and reference deployment.
+- Before cutover, confirm the [verified candidate](#candidate-verification-on-2026-12-18)
+  still matches the inputs and deployment paths. Repeat affected checks on changes.
   Reuse [NanoLab evidence](#nanolab-distribution-consumption) only for
   matching inputs and the same consumption path.
 - Before image publication, require the [qualification workflow](../.github/workflows/release-qualification.yml)
