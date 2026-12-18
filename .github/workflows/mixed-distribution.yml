@@ -1,4 +1,5 @@
 name: Platform BOM
+run-name: CI ${{ github.sha }}
 on:
   pull_request:
     branches: [main]
@@ -15,7 +16,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  plan:
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      scope: ${{ steps.scope.outputs.scope }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check documentation and prior verification
+        id: scope
+        uses: Nanofaas/.github/actions/ci-scope@ef8470b4c3f289512f4efae88c8b8ff0bf7e908e
+
   verify:
+    needs: plan
+    if: needs.plan.outputs.scope == 'run' || needs.plan.outputs.scope == 'full'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     defaults:
@@ -39,7 +59,7 @@ jobs:
       - name: Validate pins and extract the base BOM
         id: pins
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || '' }}
         run: |
           uv run --no-project --with pyyaml python - <<'PY' >> "$GITHUB_OUTPUT"
           import re, yaml
@@ -146,3 +166,22 @@ jobs:
             platform/build/recipes/*/distribution.json
             platform/build/profiles/*.json
           if-no-files-found: warn
+
+  required:
+    needs: [plan, verify]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require planned BOM verification
+        env:
+          PLAN: ${{ needs.plan.result }}
+          SCOPE: ${{ needs.plan.outputs.scope }}
+          VERIFY: ${{ needs.verify.result }}
+        run: |
+          test "$PLAN" = success
+          case "$SCOPE" in
+            docs|reused) test "$VERIFY" = skipped ;;
+            full|run) test "$VERIFY" = success ;;
+            *) exit 1 ;;
+          esac

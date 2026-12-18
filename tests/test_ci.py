@@ -82,3 +82,21 @@ class PlatformWorkflowTest(unittest.TestCase):
                          "--plugin", "NANOFAAS_PLUGIN_DIR"):
             with self.subTest(override=override):
                 self.assertNotIn(override, workflow)
+
+
+class RequiredWorkflowTest(unittest.TestCase):
+    def test_scoped_bom_gate(self):
+        import os
+        import subprocess
+        jobs = yaml.safe_load(WORKFLOW.read_text())["jobs"]
+        self.assertIn("Nanofaas/.github/actions/ci-scope@", str(jobs["plan"]))
+        self.assertEqual(jobs["verify"]["needs"], "plan")
+        self.assertEqual(set(jobs["required"]["needs"]), {"plan", "verify"})
+        command = jobs["required"]["steps"][0]["run"]
+        for scope in ("run", "full", "docs", "reused", ""):
+            for outcome in ("cancelled", "skipped", "failure", "success", ""):
+                expected = outcome == ("skipped" if scope in ("docs", "reused") else "success")
+                for plan in ("success", "failure"):
+                    env = dict(os.environ, SCOPE=scope, VERIFY=outcome, PLAN=plan)
+                    result = subprocess.run(["bash", "-e", "-c", command], env=env, capture_output=True)
+                    self.assertEqual(result.returncode == 0, bool(scope) and expected and plan == "success")
