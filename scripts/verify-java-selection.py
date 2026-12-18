@@ -301,11 +301,6 @@ def verify(case, root, flags):
         return excluded
 
     shutil.copytree(ROOT, root, symlinks=True, ignore=ignore)
-    # The fixture excludes Git metadata. Reuse the pinned SDK checkout intact for offline verification.
-    sdk = ROOT / ".nanofaas/sdk"
-    if sdk.is_dir():
-        (root / ".nanofaas").mkdir()
-        (root / ".nanofaas/sdk").symlink_to(sdk, target_is_directory=True)
     if case == "core-absent":
         assert not (root / "platform/modules").exists()
     else:
