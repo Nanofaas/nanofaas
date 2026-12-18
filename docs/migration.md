@@ -87,11 +87,43 @@ forecasting and demo recipes. The release selections matched the original
 108 unique references, SDKs, modes and builders. The release inputs were
 the files above with plugin 0.1.11, registry `127.0.0.1:5000/nanofaas`
 and [the documented architecture and tag arguments](../README.md#java-release-profiles).
-The platform suite passed 107 tests and 14 subtests.
+The platform suite passed 107 tests and 14 subtests. With the new
+[worker verifier](../scripts/check_release.py) at `0d9ade8`, it passed
+123 tests and 14 subtests. All four `PlatformBomTest` cases passed on the
+same tree as the [0.1.11 plugin release](https://github.com/Nanofaas/nanofaas-gradle-plugin/actions/runs/50251789601).
 
-Before retiring the v2 profiles, verify all six native-worker assemblies
-against the inventory, demonstrate the NanoLab consumer and verify the
-[recovery tag](#manual-recovery). Reuse a distribution when the selected
+### Assembly evidence for the candidate
+
+| Profile | Linux AMD64 | Linux ARM64 |
+| --- | --- | --- |
+| default | Pending (33 images) | Pending (33 images) |
+| jvm | Earlier BOM only (9 images) | Pending (9 images) |
+| native | Verified (12 images) | Earlier catalog only (11 images) |
+
+The AMD64 native job used a clean checkout of `6dba8f0` with the BOM above,
+[Java main after #404](https://github.com/Nanofaas/nanofaas/actions/runs/50295545170),
+the container builder, tag `v0.24.0-amd64-native` and the registry above.
+The job used temporary Git mappings before the repository renames.
+GraalVM targeted `x86-64-v3` at optimization level 3, with G1 for Java and
+Serial GC for Java Lite. These results cover that CPU target.
+
+- [Native recipe](../recipes/release/native.yaml) SHA-256
+  `905739788337c2bdb674a6ae2db478b4d762d35e4ec40017d90f8f7d86f40753`.
+- Worker report `build/recipes-by-architecture/amd64/release-native/distribution.json`
+  SHA-256 `0916fc8e47a999460d03361c72043222fdf9a89389fd95b25d06eeaa27a1eba9`.
+  The original report records each local image ID and all 60 file hashes.
+- The worker verified the inventory, source pins, file hashes, image IDs,
+  OS and architecture. All 12 executables extracted from the images matched
+  the staged binaries. The 11 function and service images retained their IDs
+  from the PR build. The control plane had a new ID at the merge revision.
+- HTTP checks passed on all 12 nonroot images. Three covered control-plane
+  liveness, readiness and the empty function list. The other 35 exercised
+  functions and services on loopback. Registry publication and verification
+  through the final repository URLs remain pending.
+
+Before retiring the v2 profiles, complete the matrix above and demonstrate
+the NanoLab consumer. Keep the [verified recovery tag](#manual-recovery).
+Reuse a distribution when the selected
 sources, recipe, parameters, target and required provenance match. Preserve
 its original `distribution.json` and check its file hashes and local image
 IDs on the worker. Rebuild only affected or missing outputs. Selection
