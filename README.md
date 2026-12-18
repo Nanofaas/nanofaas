@@ -4,15 +4,17 @@ This repository assembles components from the revisions in [bom.yaml](bom.yaml).
 The Gradle plugin resolves each selection and verifies its output. Component
 builds still live in the server and catalog repositories.
 
-This is an unpublished development candidate. The target Git URLs in the BOM
-are reserved for the migration. See [migration notes](docs/migration.md) for
-the local setup and release gates.
+The [first public candidate](https://github.com/Nanofaas/nanofaas-platform/commit/a19f2240275a2c588c2657a865024b6de55fba30)
+uses the temporary repository name `nanofaas-platform`. The control-plane
+URLs in the BOM are reserved for the migration. See the [migration notes](docs/migration.md)
+for the local setup and release gates.
 
 Use Linux with JDK 25, Rust 1.100.1, Python 3.12+, uv, Git and Docker.
 Follow the [temporary Git setup](docs/migration.md#local-validation) to fetch
 both control planes under their current names. The SDK and function
 catalogs are already available at their BOM URLs.
-Gradle resolves plugin `0.1.11` from the Plugin Portal. For local plugin
+The platform selects plugin `0.1.12` to forward the local Maven repository
+for Java containerd recipes. For local plugin
 development, use `-PnanofaasPluginDir=/absolute/path` for Gradle and
 `--plugin /absolute/path` for the dispatcher. The plugin version must
 match `pluginVersion` in the BOM.

@@ -3,7 +3,8 @@
 Follow the [cutover runbook](cutover.md) for promotion order, checkout
 migration and the [manual recovery procedure](#manual-recovery).
 
-The platform candidate is still local. The temporary GitHub repository
+The [first platform candidate](https://github.com/Nanofaas/nanofaas-platform/commit/a19f2240275a2c588c2657a865024b6de55fba30)
+is on `audit/verify-retirement-inputs`. The temporary GitHub repository
 [`nanofaas-platform`](https://github.com/Nanofaas/nanofaas-platform)
 has ID 1499351215. Its release checks require both control planes to be
 reachable at the final URLs. The current Java repository still owns the original
@@ -18,10 +19,35 @@ have passed. Revert to the existing Java checkout for the previous workflow.
 | Java | nanofaas-control-plane-java | f244bcd3c10b962ec2f44bd7d80959985a26aad7 | 0.24.0 |
 | Rust | nanofaas-control-plane-rust | 4c37e34403c06754019f13629ca1c7bc5d29bf14 | 0.1.0 |
 | SDKs | nanofaas-sdks | 392fd9213c0556d3888fd80d18b9914336bc5f67 | 0.24.0 |
-| Functions | nanofaas-functions | 13598af5a0b5f13286dc3fa05ece83df68251a3a | 0.1.0 |
-| Gradle plugin | nanofaas-gradle-plugin | 5ab91510f7704b4dbc7730099f6b29a71f7e35e9 | 0.1.11 |
+| Functions | nanofaas-functions | 77ec3325b805a80e6a24e80a2c2ab2df5d7472c2 | 0.1.0 |
+| Platform Gradle plugin | nanofaas-gradle-plugin | 767ee8ca5a784a521881a6d2c727f6f7d9a4c35c | 0.1.12 |
 
-The plugin upgrade landed in [Java #399](https://github.com/Nanofaas/nanofaas/pull/399),
+The platform uses [plugin #16](https://github.com/Nanofaas/nanofaas-gradle-plugin/pull/16)
+to pass `-PcontainerdMavenLocal=true` and `-Dmaven.repo.local=/absolute/path`
+to Java builds that select the built-in containerd provider. The function
+build uses its own repository settings. It reads the platform BOM and
+checks the plugin version. Update the [functions pin](https://github.com/Nanofaas/nanofaas-functions/pull/9)
+alongside the [platform plugin version](https://github.com/Nanofaas/nanofaas-gradle-plugin/pull/17).
+Test with the published plugin. A local plugin checkout overrides both
+versions and can hide a mismatch.
+
+The [tag workflow](https://github.com/Nanofaas/nanofaas-gradle-plugin/actions/runs/50386867258)
+published [0.1.12](https://plugins.gradle.org/plugin/io.github.nanofaas.build/0.1.12).
+With a fresh Gradle cache and an empty local Maven repository, the smoke
+project resolved the marker and implementation from the Portal. The JAR
+matched the isolated build with SHA-256
+`2ced602d6ae59f7bd2db21803591628989f96f4960dbfec2370ff62ee7d37dd3`.
+The [NanoLab containerd check](https://github.com/Nanofaas/nanolab/issues/129)
+still requires a VM run with reachable component URLs.
+
+The six release selections with Node 24.22.3 on the [functions PR](https://github.com/Nanofaas/nanofaas-functions/pull/9)
+matched all 108 expected references, SDKs and build modes across AMD64 and
+ARM64. The merged tree matched the tested tree. Existing image reports
+record the previous functions revision and plugin. Recheck provenance
+before reusing any of those outputs with the updated BOM.
+
+Java and Rust retain the 0.1.11 plugin in their own builds. The components
+first adopted 0.1.11 in [Java #399](https://github.com/Nanofaas/nanofaas/pull/399),
 [Rust #28](https://github.com/Nanofaas/nanofaas-rust/pull/28) and
 [functions #6](https://github.com/Nanofaas/nanofaas-functions/pull/6).
 Each merge tree matched its tested PR head. [Java #398](https://github.com/Nanofaas/nanofaas/pull/398)
@@ -280,8 +306,9 @@ passed on the BOM revision. The race remains open.
 
 ## Candidate verification on 2026-12-18
 
-Platform `244f7ab526cadc99317f77ba42d8e56a99871f24` used the
-[candidate inputs](#candidate-inputs), plugin 0.1.11 and the temporary
+Platform `244f7ab526cadc99317f77ba42d8e56a99871f24` used functions
+`13598af5a0b5f13286dc3fa05ece83df68251a3a`, the [Java, Rust and SDK revisions](#candidate-inputs)
+listed above, plugin 0.1.11 and the temporary
 [Git URL mappings](#local-validation). The SHA-256 of `bom.yaml` was
 `fe462156ba4da936916902dbf3c0ca96e7121fe80f41c22dac1a2ba31037d902`.
 
@@ -512,15 +539,16 @@ Rust records for Java #288, #289 and #291. Keep previous GHCR coordinates as his
 
 The seven current GitHub names and numeric IDs matched the runbook on
 2026-12-18. The four BOM revisions, plugin tag commit and public NanoLab recovery commit resolved.
-The platform repository was empty. The `sources` check requires GitHub CLI
+The platform repository was empty at the time of this check.
+The `sources` check requires GitHub CLI
 and the final control-plane names. Preserve the Java and Rust IDs in
 [repository-ids.json](repository-ids.json) across renames. The SDK and
 functions IDs were recorded from the GitHub API at repository creation.
 A missing ID blocks the check. It requires the canonical name, numeric ID
 and exact commit at each of the four BOM locations. The temporary mappings
-cannot satisfy that check. The platform and its components use the
+cannot satisfy that check. The first public platform candidate and its components used the
 [Gradle Plugin Portal release 0.1.11](https://plugins.gradle.org/plugin/io.github.nanofaas.build/0.1.11).
-The plugin revision above identifies the source of the published release.
+Its source revision was `5ab91510f7704b4dbc7730099f6b29a71f7e35e9`.
 The [release workflow](https://github.com/Nanofaas/nanofaas-gradle-plugin/actions/runs/50251789601)
 published the plugin. A fresh Gradle cache and empty local Maven repository
 resolved its implementation JAR with SHA-256
