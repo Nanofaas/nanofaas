@@ -92,7 +92,7 @@ set -- "-PnanofaasPluginDir=${PLUGIN_REPO:?}" "-Precipe=recipes/release/$flavor.
 The tag uses the Java version in the BOM. The profiles select 33 images
 for `default`, 9 for `jvm` and 12 for `native`. The default group includes
 one SDK watchdog and a file-only server. Check
-`build/recipes/release-<flavor>/<arch>/distribution.json` for component
+`build/recipes-by-architecture/<arch>/release-<flavor>/distribution.json` for component
 sources and local image IDs. Use a fresh output and unused tags for each
 trial. These tasks do not publish images or require NanoLab.
 
