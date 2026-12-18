@@ -35,7 +35,7 @@ jobs:
         id: matrix
         shell: bash
         env:
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || '' }}
         run: python3 scripts/ci_matrix.py | tee -a "$GITHUB_OUTPUT"
       - name: Restore dependency files for the selected builds
         if: steps.matrix.outputs.selection != '[]'
@@ -137,3 +137,31 @@ jobs:
           key: ${{ needs.plan.outputs.cache-key }}
           fail-on-cache-miss: true
       - run: ./gradlew --no-daemon --max-workers=3 -PcontrolPlaneModules=all test
+
+  composition-gate:
+    if: ${{ always() }}
+    needs: [plan, verify, release-tests]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every selected composition and the release suite on tags
+        env:
+          PLAN: ${{ needs.plan.result }}
+          SELECTION: ${{ needs.plan.outputs.selection }}
+          VERIFY: ${{ needs.verify.result }}
+          RELEASE: ${{ needs.release-tests.result }}
+        run: |
+          set -euo pipefail
+          test "$PLAN" = success
+          test -n "$SELECTION"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            test "$SELECTION" != '[]'
+            test "$RELEASE" = success
+          else
+            test "$RELEASE" = skipped
+          fi
+          if [[ "$SELECTION" == '[]' ]]; then
+            test "$VERIFY" = skipped
+          else
+            test "$VERIFY" = success
+          fi

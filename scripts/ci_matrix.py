@@ -8,6 +8,13 @@ import runpy
 # The verifier owns the sparse combinations, including the external fork.
 CASES = runpy.run_path(str(Path(__file__).with_name("verify-java-selection.py")))["CASES"]
 MODULES = {module for modules in CASES.values() for module in modules}
+# Declared as test inputs by platform/control-plane/app/build.gradle.
+TEST_DOCS = {"docs/slo.md", "docs/quickstart.md", "docs/example-function.md"}
+
+
+def app_test(path):
+    return (path.startswith("platform/control-plane/app/src/test/java/")
+            and path.endswith("Test.java"))
 
 
 def changed_paths(base, cwd="."):
@@ -27,7 +34,9 @@ def changed_modules(paths):
         return None
     changed = set()
     for path in paths:
-        if path == "README.md" or (path.startswith("docs/") and path.endswith(".md")):
+        if path in TEST_DOCS:
+            return None
+        if app_test(path) or path == "README.md" or (path.startswith("docs/") and path.endswith(".md")):
             continue
         if not path.startswith("platform/modules/") or path.endswith("/module.properties"):
             return None
@@ -49,7 +58,7 @@ def plan(paths):
     # Only this case builds with the unselected sources still present.
     if changed is None or changed:
         selection.append("direct-selection")
-    return {"selection": selection}
+    return {"selection": selection, "app_tests_only": bool(paths) and all(map(app_test, paths))}
 
 
 if __name__ == "__main__":

@@ -8,6 +8,26 @@ import ci_matrix as ci
 
 
 class MatrixTest(unittest.TestCase):
+    def test_application_tests_need_the_app_suite_without_sparse_builds(self):
+        root = "platform/control-plane/app/src/test/java/it/unimib/datai/nanofaas/controlplane/"
+        test = root + "deployment/ReplicaStatusSnapshotTest.java"
+        result = ci.plan([test, root + "CoreOnlyApiTest.java"])
+        self.assertTrue(result["app_tests_only"])
+        self.assertEqual(result["selection"], [])
+        for path in ["platform/control-plane/app/src/testFixtures/java/SharedTest.java",
+                     "platform/control-plane/app/src/test/resources/case.json",
+                     root + "SharedHelper.java", "recipes/cli-core.yaml", "unknown"]:
+            with self.subTest(path=path):
+                self.assertEqual(ci.plan([path, test]), ci.plan(None))
+        module = "platform/modules/async-queue/src/main/Change.java"
+        self.assertEqual(ci.plan([test, module]), ci.plan([module]))
+        for paths in (None, [], ["README.md"], [module], ["docs/note.md", test]):
+            self.assertFalse(ci.plan(paths)["app_tests_only"])
+
+    def test_docs_used_by_application_tests_are_not_descriptive_only(self):
+        for name in ("slo", "quickstart", "example-function"):
+            self.assertEqual(ci.plan([f"docs/{name}.md"]), ci.plan(None))
+
     def test_unknown_paths_and_shared_changes_run_everything(self):
         for path in ["platform/modules/unknown/src/x", "platform/control-plane/core/x",
                      "platform/libs/scheduler/x", ".github/workflows/ci.yml",
