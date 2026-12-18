@@ -52,6 +52,26 @@ pins the Node version used to compress the JavaScript SDK. Select the version
 in the function catalog's `.node-version` for JavaScript packaging. The
 lockfiles verify the compressed archive, including its gzip representation.
 
+## Static Java release profiles
+
+The inventory baseline is NanoLab `e1d5584bf7d90646e7a5261b90d5a62414a1d34c`
+with the candidate BOM above. Keep that commit and its six v2 profiles
+available for recovery. The [Gradle instructions](../README.md#java-release-profiles)
+use the three static v3 profiles in this repository.
+
+On 2026-12-18, `validateRecipe` ran for both AMD64 and ARM64 with the
+local plugin candidate, the pinned SDK checkout and Node 24.22.3. All 108
+planned image references matched the previous inventory, including the
+SDK watchdog once per architecture. The platform tests check component
+identity, mode and native builder independently of the count.
+
+These are selection checks. The published plugin 0.1.10 lacks SDK service
+selection and architecture evidence. Update all plugin pins together after
+release. Before retiring the v2 profiles, repeat the six assemblies on
+native workers, compare the actual image IDs and reports with the plan,
+and verify the NanoLab consumer and rollback. No images from this check
+have been built, published or promoted.
+
 ## Local validation
 
 The [SDK](https://github.com/Nanofaas/nanofaas-sdks) and

@@ -68,6 +68,34 @@ core and demo reports from the same commit, with the local images still availabl
 They verify artifact bytes, component identities and image IDs. API and
 behavioral compatibility require separate checks.
 
+## Java release profiles
+
+The three [v3 profiles](recipes/release) share the platform BOM.
+Run Gradle from this checkout on a native Linux Docker worker. Use
+`amd64` and `arm64` workers separately. Validation can check both targets
+on the same machine. The candidate plugin with static SDK services and
+architecture verification is required. The published 0.1.10 lacks these
+features. Set `PLUGIN_REPO` to the candidate source directory and export the
+SDK properties above until the Java pin includes the external cache fix.
+
+```sh
+arch=arm64
+flavor=jvm
+tag=v0.24.0-$arch-$flavor
+if [ "$flavor" = default ]; then tag=v0.24.0-$arch; fi
+set -- "-PnanofaasPluginDir=${PLUGIN_REPO:?}" "-Precipe=recipes/release/$flavor.yaml" \
+    "-PrecipeArchitecture=$arch" "-PrecipeTag=$tag" \
+    "-PrecipeRegistry=127.0.0.1:5000/nanofaas"
+./gradlew validateRecipe "$@" && ./gradlew assembleRecipe "$@"
+```
+
+The tag uses the Java version in the BOM. The profiles select 33 images
+for `default`, 9 for `jvm` and 12 for `native`. The default group includes
+one SDK watchdog and a file-only server. Check
+`build/recipes/release-<flavor>/<arch>/distribution.json` for component
+sources and local image IDs. Use a fresh output and unused tags for each
+trial. These tasks do not publish images or require NanoLab.
+
 ## Conformance and deployment
 
 Run the platform tests from the repository root with Helm on PATH. The
