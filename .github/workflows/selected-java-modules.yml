@@ -1,5 +1,6 @@
 name: Java module composition
 
+run-name: CI ${{ github.sha }}
 on:
   pull_request:
     branches: [main]
@@ -17,10 +18,14 @@ concurrency:
 
 jobs:
   plan:
+    permissions:
+      contents: read
+      actions: read
     name: Select checks and prepare Gradle dependencies
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:
+      scope: ${{ steps.matrix.outputs.scope }}
       selection: ${{ steps.matrix.outputs.selection }}
       cache-key: ${{ steps.deps.outputs.cache-primary-key }}
     steps:
@@ -31,11 +36,20 @@ jobs:
           persist-credentials: false
       - name: Test matrix selection
         run: python3 -m unittest discover -s scripts -p 'test_ci_matrix.py'
+      - name: Check documentation and prior verification
+        id: scope
+        uses: Nanofaas/.github/actions/ci-scope@2367e959e1472d421f33510030565e70b62275d5
+        with:
+          test-inputs: |
+            docs/slo.md
+            docs/quickstart.md
+            docs/example-function.md
       - name: Select checks from the merge diff
         id: matrix
         shell: bash
         env:
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_BASE: ${{ steps.scope.outputs.base }}
+          CHANGE_SCOPE: ${{ steps.scope.outputs.scope }}
         run: python3 scripts/ci_matrix.py | tee -a "$GITHUB_OUTPUT"
       - name: Restore dependency files for the selected builds
         if: steps.matrix.outputs.selection != '[]'
@@ -136,4 +150,32 @@ jobs:
           path: *dependencies
           key: ${{ needs.plan.outputs.cache-key }}
           fail-on-cache-miss: true
-      - run: ./gradlew --no-daemon --max-workers=3 -PcontrolPlaneModules=all test
+      - run: ./gradlew --no-daemon --max-workers=3 -PcontrolPlaneModules=all test :control-plane:bootJar :nanofaas-cli:installDist
+
+  composition-gate:
+    if: ${{ always() }}
+    needs: [plan, verify, release-tests]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every selected composition and the release suite on tags
+        env:
+          PLAN: ${{ needs.plan.result }}
+          SELECTION: ${{ needs.plan.outputs.selection }}
+          VERIFY: ${{ needs.verify.result }}
+          RELEASE: ${{ needs.release-tests.result }}
+        run: |
+          set -euo pipefail
+          test "$PLAN" = success
+          test -n "$SELECTION"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            test "$SELECTION" != '[]'
+            test "$RELEASE" = success
+          else
+            test "$RELEASE" = skipped
+          fi
+          if [[ "$SELECTION" == '[]' ]]; then
+            test "$VERIFY" = skipped
+          else
+            test "$VERIFY" = success
+          fi

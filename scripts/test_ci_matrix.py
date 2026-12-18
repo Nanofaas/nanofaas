@@ -8,6 +8,26 @@ import ci_matrix as ci
 
 
 class MatrixTest(unittest.TestCase):
+    def test_application_tests_need_the_app_suite_without_sparse_builds(self):
+        root = "platform/control-plane/app/src/test/java/it/unimib/datai/nanofaas/controlplane/"
+        test = root + "deployment/ReplicaStatusSnapshotTest.java"
+        result = ci.plan([test, root + "CoreOnlyApiTest.java"])
+        self.assertTrue(result["app_tests_only"])
+        self.assertEqual(result["selection"], [])
+        for path in ["platform/control-plane/app/src/testFixtures/java/SharedTest.java",
+                     "platform/control-plane/app/src/test/resources/case.json",
+                     root + "SharedHelper.java", "recipes/cli-core.yaml", "unknown"]:
+            with self.subTest(path=path):
+                self.assertEqual(ci.plan([path, test]), ci.plan(None))
+        module = "platform/modules/async-queue/src/main/Change.java"
+        self.assertEqual(ci.plan([test, module]), ci.plan([module]))
+        for paths in (None, [], ["README.md"], [module], ["docs/note.md", test]):
+            self.assertFalse(ci.plan(paths)["app_tests_only"])
+
+    def test_docs_used_by_application_tests_are_not_descriptive_only(self):
+        for name in ("slo", "quickstart", "example-function"):
+            self.assertEqual(ci.plan([f"docs/{name}.md"]), ci.plan(None))
+
     def test_unknown_paths_and_shared_changes_run_everything(self):
         for path in ["platform/modules/unknown/src/x", "platform/control-plane/core/x",
                      "platform/libs/scheduler/x", ".github/workflows/ci.yml",
@@ -75,3 +95,28 @@ class MatrixTest(unittest.TestCase):
         self.assertNotIn("docker push", workflow)
         self.assertNotIn("contents: write", workflow)
         self.assertIn("-PcontrolPlaneModules=all test", workflow)
+
+
+class JobScopeTest(unittest.TestCase):
+    def test_merge_job_selection(self):
+        app = "platform/control-plane/app/src/test/java/ExampleTest.java"
+        tests = "platform/modules/offload/src/test/java/ExampleTest.java"
+        for scope, paths in [
+            ("docs", ["README.md"]), ("app", [app, "docs/note.md"]),
+            ("module-tests", [tests, app]), ("modules", [tests, "platform/modules/offload/api/src/main/X.java"]),
+            ("full", ["docs/quickstart.md"]), ("full", ["docs/examples/demo.md"]),
+            ("full", [app, "platform/libs/scheduler/file"]), ("full", []), ("full", None),
+        ]:
+            with self.subTest(paths=paths):
+                self.assertEqual(ci.scope(paths), scope)
+
+
+    def test_special_compositions_are_not_ordinary_unit_tests(self):
+        for name, mode in [
+            ("OneShotLocalClusterE2eTest", "modules"),
+            ("RuntimeHttpArtifactE2eTest", "modules"),
+            ("ConcurrencyGovernorE2eTest", "queue-tests"),
+            ("SyncConcurrencyControlE2eTest", "queue-tests"),
+        ]:
+            path, = Path("platform/modules").rglob(name + ".java")
+            self.assertEqual(ci.scope([str(path)]), mode, name)

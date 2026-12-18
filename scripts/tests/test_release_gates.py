@@ -18,7 +18,7 @@ def workflow():
 def test_jvm_cluster_runs_in_parallel_and_blocks_release():
     jobs = workflow()['jobs']
     cluster = jobs['test-jvm-cluster']
-    assert not cluster.get('needs')
+    assert cluster['needs'] == jobs['test-java']['needs'] == 'plan'
     assert 'test-jvm-cluster' in jobs['release-gate']['needs']
     commands = [step.get('run', '') for step in cluster['steps']]
     build = next(i for i, cmd in enumerate(commands) if 'docker build' in cmd)
@@ -87,11 +87,60 @@ def test_aggregate_gate_rejects_unsuccessful_jobs(result):
     assert gate['if'] == '${{ always() }}'
     assert set(gate['needs']) == set(jobs) - {'release-gate'}
     outcomes = {name: {'result': 'success'} for name in gate['needs']}
-    outcomes[gate['needs'][0]]['result'] = result
+    outcomes['test-jvm-cluster']['result'] = result
     step = gate['steps'][0]
-    env = dict(os.environ, JOB_RESULTS=json.dumps(outcomes))
+    env = dict(os.environ, JOB_RESULTS=json.dumps(outcomes), SCOPE='full')
     completed = subprocess.run(['bash', '-euo', 'pipefail', '-c', step['run']], env=env, capture_output=True)
     assert (completed.returncode == 0) == (result == 'success'), completed.stderr.decode()
+
+
+def test_app_test_scope_skips_only_unrelated_jobs():
+    jobs = workflow()['jobs']
+    gate = jobs['release-gate']
+    step = gate['steps'][0]
+    assert 'needs.plan.outputs.scope' in step['env']['SCOPE']
+    assert 'scope' in jobs['plan']['outputs']
+    assert "needs.plan.outputs.scope" in jobs['test-java']['if']
+    steps = jobs['test-java']['steps']
+    assert any(':control-plane:test -PcontrolPlaneModules=all' in s.get('run', '')
+               and "== 'app'" in s.get('if', '') for s in steps)
+    assert not next(s for s in steps if s.get('name') == 'Run Core-Only Tests').get('if')
+    expected = {}
+    for name in gate['needs']:
+        required = name in ('plan', 'test-java')
+        expected[name] = {'result': 'success' if required else 'skipped'}
+        if not required:
+            assert jobs[name]['needs'] == 'plan'
+            assert "needs.plan.outputs.scope" in jobs[name]['if']
+
+    def check(results, scope='app'):
+        env = dict(os.environ, JOB_RESULTS=json.dumps(results), SCOPE=scope)
+        return subprocess.run(['bash', '-euo', 'pipefail', '-c', step['run']],
+                              env=env, capture_output=True).returncode == 0
+
+    assert check(expected)
+    assert not check(expected, '')
+    docs = {**expected, 'test-java': {'result': 'skipped'}}
+    for mode in ('docs', 'reused'):
+        assert check(docs, mode)
+        assert not check(expected, mode)
+    assert check(expected, 'module-tests')
+    assert check(expected, 'queue-tests')
+    for provider in ("Async", "Sync"):
+        task = next(s for s in steps if s.get("name") == f"Run {provider}-Queue Concurrency Tests")
+        assert "== 'queue-tests'" in task["if"]
+    for job in ("test-native-artifact", "test-jvm-cluster"):
+        assert "== 'modules'" in jobs[job]["if"] and "queue-tests" not in jobs[job]["if"]
+    modules = {**expected, 'test-jvm-cluster': {'result': 'success'},
+               'test-native-artifact': {'result': 'success'}}
+    assert check(modules, 'modules')
+    assert not check(expected, 'modules')
+    for name in ('plan', 'test-java'):
+        assert not check({k: v for k, v in expected.items() if k != name})
+        for result in ('cancelled', 'failure', 'skipped'):
+            assert not check({**expected, name: {'result': result}})
+    assert not check({**expected, 'test-go': {'result': 'failure'}})
+    assert not check({k: v for k, v in expected.items() if k != 'test-go'}, 'full')
 
 
 def test_native_gate_prepares_pinned_dependencies_and_checks_http_errors():
@@ -100,6 +149,29 @@ def test_native_gate_prepares_pinned_dependencies_and_checks_http_errors():
     assert 'assert-native-api-errors.py' in commands
     assert 'nativeControlPlaneModules' in commands and 'nativeCompile -PcontrolPlaneModules=all' not in commands
     assert 'sdks/runtime-contract' in '\n'.join(step.get('run', '') for step in workflow()['jobs']['test-tools']['steps'])
+
+
+@pytest.mark.parametrize("selection,verify,release,tag,ok", [
+    ("[]", "skipped", "skipped", False, True),
+    ('["queues"]', "success", "skipped", False, True),
+    ('["queues"]', "skipped", "skipped", False, False),
+    ('["queues"]', "cancelled", "skipped", False, False),
+    ('["queues"]', "failure", "skipped", False, False),
+    ('["queues"]', "success", "success", True, True),
+    ('["queues"]', "success", "skipped", True, False),
+    ("[]", "skipped", "success", True, False),
+    ("", "skipped", "skipped", False, False),
+])
+def test_composition_gate_requires_selected_jobs(selection, verify, release, tag, ok):
+    jobs = yaml.safe_load((ROOT / ".github/workflows/selected-java-modules.yml").read_text())["jobs"]
+    gate = jobs["composition-gate"]
+    assert gate["if"] == "${{ always() }}"
+    assert set(gate["needs"]) == set(jobs) - {"composition-gate"}
+    env = dict(os.environ, PLAN="success", SELECTION=selection, VERIFY=verify,
+               RELEASE=release, GITHUB_REF="refs/tags/v1" if tag else "refs/pull/42/merge")
+    command = gate["steps"][0]["run"]
+    result = subprocess.run(["bash", "-euo", "pipefail", "-c", command], env=env, capture_output=True)
+    assert (result.returncode == 0) == ok, result.stderr.decode()
 
 
 def test_core_only_gate_includes_configured_http_calibration():
