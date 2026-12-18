@@ -1,7 +1,7 @@
 # Migration status
 
 Follow the [cutover runbook](cutover.md) for promotion order, checkout
-migration, the Java and Rust dependency trials and rollback evidence.
+migration and the [manual recovery procedure](#manual-recovery).
 
 The platform candidate is still local. The temporary GitHub repository
 [`nanofaas-platform`](https://github.com/Nanofaas/nanofaas-platform)
@@ -80,10 +80,22 @@ Its AMD64 native assembly stopped in a test that assumed JVM metadata.
 [Java #404](https://github.com/Nanofaas/nanofaas/pull/404) checks the build
 type requested by Gradle. The candidate above includes that change.
 
-Before retiring the v2 profiles, run the six assemblies on native workers,
-compare the actual image IDs and reports with the plan, and verify the
-NanoLab consumer and rollback. Selection checks alone cannot authorize
-retirement or promotion.
+At platform commit `6dba8f0266cc363005b48443cbe7ebfad8a292cd`,
+BOM SHA-256 `fe462156ba4da936916902dbf3c0ca96e7121fe80f41c22dac1a2ba31037d902`,
+a clean checkout validated all six release selections and the six core,
+forecasting and demo recipes. The release selections matched the original
+108 unique references, SDKs, modes and builders. The release inputs were
+the files above with plugin 0.1.11, registry `127.0.0.1:5000/nanofaas`
+and [the documented architecture and tag arguments](../README.md#java-release-profiles).
+The platform suite passed 107 tests and 14 subtests.
+
+Before retiring the v2 profiles, verify all six native-worker assemblies
+against the inventory, demonstrate the NanoLab consumer and verify the
+[recovery tag](#manual-recovery). Reuse a distribution when the selected
+sources, recipe, parameters, target and required provenance match. Preserve
+its original `distribution.json` and check its file hashes and local image
+IDs on the worker. Rebuild only affected or missing outputs. Selection
+checks alone cannot authorize retirement or promotion.
 
 ## Local validation
 
@@ -156,9 +168,13 @@ in the BOM together after committing the catalog changes.
 
 A clean local checkout passed the catalog checks and prepared all 43
 consumers. The six uv locks and five Cargo locks passed native checks.
-The Go SDK content and version are unchanged. The Go release tag was
-simulated in a disposable mirror as described in the functions README.
-Verify the actual tag against the SDK commit before promotion.
+The Go SDK content and version are unchanged. The original Go tag test used a disposable mirror. On 2026-12-18 both
+public SDK tags and the functions gitlink resolved to `392fd92`.
+The [Go handler cleanup race](https://github.com/Nanofaas/nanofaas-sdks/issues/3)
+reproduced in both SDK copies. The failed jobs on the [Java post-merge
+run](https://github.com/Nanofaas/nanofaas/actions/runs/50289389736) passed
+on retry. The [next Java run](https://github.com/Nanofaas/nanofaas/actions/runs/50295545170)
+passed on the BOM revision. The race remains open.
 
 ## Initial Linux results on 2026-12-16
 
@@ -340,8 +356,7 @@ the watchdog image source on main. The published SDK tags have not moved.
 All five one-shot files and their SHA-256 values matched Java commit
 `b1aa7f65c7ed0a70c2b94f37092fe62b7e877934`. Preserve historical issue and
 PR destinations, including NanoLab links to Java #258, #259 and #262 and
-Rust records for Java #288, #289 and #291. Keep previous GHCR image
-coordinates available for rollback.
+Rust records for Java #288, #289 and #291. Keep previous GHCR coordinates as historical references.
 
 ### Repository identity checks
 
@@ -356,6 +371,42 @@ and exact commit at each of the four BOM locations. The temporary mappings
 cannot satisfy that check. The platform and its components use the
 [Gradle Plugin Portal release 0.1.11](https://plugins.gradle.org/plugin/io.github.nanofaas.build/0.1.11).
 The plugin revision above identifies the source of the published release.
+The [release workflow](https://github.com/Nanofaas/nanofaas-gradle-plugin/actions/runs/50251789601)
+published the plugin. A fresh Gradle cache and empty local Maven repository
+resolved its implementation JAR with SHA-256
+`5f6915ddada874b457231e5592bfd2ea06bd66c82cde4707967a75f11625fd35`.
+
+### Host-specific checks
+
+The platform dispatcher passes the SDK path and full revision to Java
+through `nanofaasProtocolSdkDir` and `nanofaasProtocolSdkRevision`.
+Java rejects missing, mismatched and dirty inputs before including the SDK
+build. Common consumes `io.github.nanofaas:invocation-api` and the app
+consumes `io.github.nanofaas:logging-runtime`. The dispatcher resolves the published plugin by default.
+An explicit `--plugin` passes `nanofaasGradlePluginDir` to Java. Standalone
+Java fetches the pinned SDK into `.nanofaas/sdk` by default. For repeated
+platform builds, pass both properties through the Gradle environment as
+shown in the [build instructions](../README.md). This keeps the cached
+Java sources clean across recipes.
+
+The platform CI reuses the Rust core from the Helm checks. It verifies
+the source commit, module selection and binary checksum before the warm
+probe. Run from the platform root with the pinned Rust and SDK checkouts.
+
+```sh
+uv run --no-project --with pyyaml python scripts/run_rust_sdk.py "$RUST_REPO" "$SDK_REPO" "$RUST_CORE_DIR"
+```
+
+All four warm configurations passed with zero callback posts, including
+keyed replays without redispatch. The legacy `--callbacks` check failed as
+expected with this SDK. Warm handlers complete over HTTP. Keep the one-shot
+watchdog callback checks separate.
+
+The 15 Rust reference scripts that assumed a sibling Java checkout now
+require `JAVA_REPO`. Use a clone containing baseline
+`8a681ff4a83badd28f8350f68f227737e8cb5ce8`. All 15 reject an unset path.
+The epoch-timing, flow-units, late-ping and auction probes reproduced seven
+reference outputs using the explicit checkout.
 
 ### Previous Java image
 
@@ -372,18 +423,80 @@ python3 scripts/check_migration.py rollback "$digest" index.json
 docker pull --platform linux/arm64 "$image"
 ```
 
-The raw index hash matched. Both Linux child digests passed the
-[synthetic catalog restore](cutover.md#rollback-rehearsal) with the Java
-and Rust candidates. The original image lacked a source revision label.
-Keep previous release inputs available until the full deployment and
-backup restore have been demonstrated in the target environment.
+The raw index hash matched. A historical synthetic catalog restore
+rehearsal passed on both Linux image variants. The original image lacked
+a source revision label. The rehearsal used host builds from `174b85f`
+and checked them against the BOM at `52e53e8`. It does not certify the
+current candidate.
+
+## Manual recovery
+
+The Java recovery point is `f244bcd3c10b962ec2f44bd7d80959985a26aad7`.
+It still includes SDKs, functions, scaffolding and deployment tools.
+On 2026-12-18, `git ls-remote`, a fresh fetch and an independent clone of
+tag `pre-multirepo-2026-12-18` resolved to this exact commit.
+Compose configuration, Helm lint and template rendering passed in that clone.
+The tag name falls outside the Java release pattern `v*`.
+
+Use public NanoLab commit `4ede8708cfc05500a34c19efd0f4fee5b865cf9f`.
+All six v2 recipe files match the local inventory baseline `e1d5584b`.
+The inventory baseline was local. Use the public commit for a fresh checkout.
+
+After the Java rename, run these commands from a new directory without
+Git URL overrides. Before the rename, set `java_name=Nanofaas/nanofaas`
+instead. Always check the numeric ID, especially after the platform takes
+over the old Java name.
+
+```sh
+set -eu
+java_name=Nanofaas/nanofaas-control-plane-java
+java_sha=f244bcd3c10b962ec2f44bd7d80959985a26aad7
+java_tag=pre-multirepo-2026-12-18
+lab_sha=4ede8708cfc05500a34c19efd0f4fee5b865cf9f
+test "$(gh api "repos/$java_name" --jq .id)" = 1141798325
+test "$(gh api "repos/$java_name" --jq .full_name)" = "$java_name"
+test "$(gh api repos/Nanofaas/nanolab --jq .id)" = 1311693206
+git clone --branch "$java_tag" --single-branch "https://github.com/$java_name.git" java
+test "$(git -C java rev-parse HEAD)" = "$java_sha"
+git clone https://github.com/Nanofaas/nanolab.git lab
+git -C lab checkout --detach "$lab_sha"
+test "$(git -C lab rev-parse HEAD)" = "$lab_sha"
+export NANOFAAS_ROOT="$PWD/java"
+presets="$PWD/lab/packages/nanolab/src/nanolab/assets/presets/recipes"
+for arch in amd64 arm64; do
+  for profile in default jvm native; do
+    test -f "$presets/release-$arch-$profile.yaml"
+  done
+done
+```
+
+For the previous local container setup, use the Compose definition in
+the recovered Java checkout. On a dedicated Docker host the control plane
+mounts the Docker socket and uses the named `nanofaas` network. Select
+the original container provider and build the local image from the tagged
+source. The v2 presets above remain available for the legacy release flow.
+
+```sh
+cd "$NANOFAAS_ROOT"
+export NANOFAAS_BUILD_REVISION="$(git rev-parse HEAD)"
+export NANOFAAS_BUILD_DIRTY=false
+export NANOFAAS_CONTROL_PLANE_MODULES=container-deployment-provider
+export NANOFAAS_CONTROL_PLANE_IMAGE="nanofaas-recovery/control-plane:$java_tag"
+docker compose -f deploy/compose/compose.yaml config --quiet
+docker compose -f deploy/compose/compose.yaml up -d --build
+curl --fail --retry 20 --retry-connrefused --retry-delay 2 http://localhost:8081/actuator/health/readiness
+```
+
+No production installation needs restoring for this migration. The verified
+source tag and manual instructions are the recovery requirement. Historical
+image checks remain evidence only. Published images still require OCI digests.
 
 ## Pending release checks
 
-- Repeat the full profile matrix with reachable upstream commits on Linux.
-- Verify the #390 and #391 fixes against published SDK and functions inputs
-  before closing either issue.
-- Recheck consumer builds and deployment after retiring duplicate sources.
-  Keep multi-platform publication disabled until plugin issue #9 is resolved.
-- Verify reachable component URLs and repository IDs, then record previous
-  OCI digests and prove rollback before cutover.
+- Verify missing assemblies, contract profiles, reference deployment and
+  artifact consumption. Use existing results only for matching inputs.
+- Verify the catalog fixes for #390 and #391 against published inputs.
+- Keep publication separate from verification. Multi-platform publication
+  remains blocked by [plugin #9](https://github.com/Nanofaas/nanofaas-gradle-plugin/issues/9).
+- Follow the [cutover sequence](cutover.md#promotion-order). Verify canonical
+  URLs and repository IDs before assigning the old Java name to the platform.
