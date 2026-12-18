@@ -12,7 +12,7 @@ Use Linux with JDK 25, Rust 1.100.1, Python 3.12+, uv, Git and Docker.
 Follow the [temporary Git setup](docs/migration.md#local-validation) to fetch
 both control planes under their current names. The SDK and function
 catalogs are already available at their BOM URLs.
-Gradle resolves plugin `0.1.10` from the Plugin Portal. For local plugin
+Gradle resolves plugin `0.1.11` from the Plugin Portal. For local plugin
 development, use `-PnanofaasPluginDir=/absolute/path` for Gradle and
 `--plugin /absolute/path` for the dispatcher. The plugin version must
 match `pluginVersion` in the BOM.
@@ -31,11 +31,11 @@ same Linux environment and Cargo home that will run Gradle.
 )
 ```
 
-Point `SDK_REPO` at a clean SDK clone at the BOM revision. Run the recipe
-loop in a shell with both Gradle properties below. The Java settings build
-otherwise downloads an SDK inside the verified checkout and the next
-recipe rejects the added files. Use a fresh platform checkout if an
-earlier run already populated that cache. See [Java #397](https://github.com/Nanofaas/nanofaas/issues/397).
+Point `SDK_REPO` at a clean SDK clone at the BOM revision. The two Gradle
+properties below let Java reuse the same pin as the other components.
+With both properties unset, Java caches its pinned SDK under the Gradle
+user home. Use a fresh checkout if an older build left a nested SDK in
+the Java sources. See [Java #398](https://github.com/Nanofaas/nanofaas/pull/398).
 For recipes with JavaScript functions, use the Node version from the
 pinned functions catalog's `.node-version` so SDK archives match the lockfiles.
 
@@ -73,17 +73,15 @@ behavioral compatibility require separate checks.
 The three [v3 profiles](recipes/release) share the platform BOM.
 Run Gradle from this checkout on a native Linux Docker worker. Use
 `amd64` and `arm64` workers separately. Validation can check both targets
-on the same machine. The candidate plugin with static SDK services and
-architecture verification is required. The published 0.1.10 lacks these
-features. Set `PLUGIN_REPO` to the candidate source directory and export the
-SDK properties above until the Java pin includes the external cache fix.
+on the same machine. Plugin 0.1.11 supports static SDK services and
+architecture verification. Use the same SDK and Node setup as above.
 
 ```sh
 arch=arm64
 flavor=jvm
 tag=v0.24.0-$arch-$flavor
 if [ "$flavor" = default ]; then tag=v0.24.0-$arch; fi
-set -- "-PnanofaasPluginDir=${PLUGIN_REPO:?}" "-Precipe=recipes/release/$flavor.yaml" \
+set -- "-Precipe=recipes/release/$flavor.yaml" \
     "-PrecipeArchitecture=$arch" "-PrecipeTag=$tag" \
     "-PrecipeRegistry=127.0.0.1:5000/nanofaas"
 ./gradlew validateRecipe "$@" && ./gradlew assembleRecipe "$@"

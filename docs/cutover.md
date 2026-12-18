@@ -1,6 +1,6 @@
 # Repository cutover runbook
 
-Status on 2026-12-17 — **hold**. Use the existing repositories and deployment.
+Status on 2026-12-18 — **hold**. Use the existing repositories and deployment.
 All four [candidate inputs](migration.md#candidate-inputs) are public.
 The control planes still use their original names. Verify the final URLs
 without Git overrides before promotion. The temporary platform repository
@@ -30,12 +30,12 @@ respective hosts before promotion.
    digests, ready endpoints, registered function inventory and a consistent
    catalog backup for each installation. Prove restoration in isolation.
    Preserve deployments and historical commits throughout the transition.
-2. **Verify the released plugin.** [Version 0.1.10](https://plugins.gradle.org/plugin/io.github.nanofaas.build/0.1.10)
-   was published by the [release workflow](https://github.com/Nanofaas/nanofaas-gradle-plugin/actions/runs/50149810874).
+2. **Verify the released plugin.** [Version 0.1.11](https://plugins.gradle.org/plugin/io.github.nanofaas.build/0.1.11)
+   was published by the [release workflow](https://github.com/Nanofaas/nanofaas-gradle-plugin/actions/runs/50251789601).
    A fresh Gradle cache and empty local Maven repository resolved the marker
-   and implementation. The JAR contained version 0.1.10, schema v3 and
+   and implementation. The JAR contained version 0.1.11, schema v3 and
    the native Dockerfile. Its SHA-256 was
-   `df55586728ee54d7a9b9b6107ae2719a93eaca8905075693199d48466123e02f`.
+   `5f6915ddada874b457231e5592bfd2ea06bd66c82cde4707967a75f11625fd35`.
    Keep multi-platform publishing disabled while [plugin #9](https://github.com/Nanofaas/nanofaas-gradle-plugin/issues/9) is open.
 3. **Check plugin consumption.** Keep Java's `nanofaasGradlePluginVersion`,
    `nanofaasPluginVersion` in Rust, functions and platform, and the BOM's

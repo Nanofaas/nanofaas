@@ -15,27 +15,27 @@ have passed. Revert to the existing Java checkout for the previous workflow.
 
 | Role | Repository after migration | Revision | Version |
 | --- | --- | --- | --- |
-| Java | nanofaas-control-plane-java | 1d0ec8684555cc06b493ba9d68fa8fc58b9cf4cb | 0.24.0 |
-| Rust | nanofaas-control-plane-rust | d0e978ccf4dc5ca3ced7bb8380397a121282b149 | 0.1.0 |
+| Java | nanofaas-control-plane-java | dcbf585326b59a865926407d51715f5604b40892 | 0.24.0 |
+| Rust | nanofaas-control-plane-rust | 4c37e34403c06754019f13629ca1c7bc5d29bf14 | 0.1.0 |
 | SDKs | nanofaas-sdks | 392fd9213c0556d3888fd80d18b9914336bc5f67 | 0.24.0 |
-| Functions | nanofaas-functions | a24f524d5379fde9aa72475f0ab8349cf55ee394 | 0.1.0 |
-| Gradle plugin | nanofaas-gradle-plugin | f36a86edfe94b6ac0d1d3a24d109286af4cc2389 | 0.1.10 |
+| Functions | nanofaas-functions | 2aff61df25dc09d60a34cc3988b91f7e3f44b10e | 0.1.0 |
+| Gradle plugin | nanofaas-gradle-plugin | 5ab91510f7704b4dbc7730099f6b29a71f7e35e9 | 0.1.11 |
 
-The plugin upgrade landed in [Java #396](https://github.com/Nanofaas/nanofaas/pull/396),
-[Rust #27](https://github.com/Nanofaas/nanofaas-rust/pull/27) and
-[functions #5](https://github.com/Nanofaas/nanofaas-functions/pull/5).
-Each merge tree matched its tested PR head. Use the external SDK environment
-in the [build instructions](../README.md) for all Java recipes in the same
-workspace. [Java #397](https://github.com/Nanofaas/nanofaas/issues/397)
-tracks the default checkout conflict.
+The plugin upgrade landed in [Java #399](https://github.com/Nanofaas/nanofaas/pull/399),
+[Rust #28](https://github.com/Nanofaas/nanofaas-rust/pull/28) and
+[functions #6](https://github.com/Nanofaas/nanofaas-functions/pull/6).
+Each merge tree matched its tested PR head. [Java #398](https://github.com/Nanofaas/nanofaas/pull/398)
+moved the default SDK cache outside the verified checkout. The explicit
+SDK settings in the [build instructions](../README.md) still allow reuse
+of a clean checkout at the BOM revision.
 
 The Linux ARM64 catalog test used the functions merge
 `e6eb561ef174fb09ad9b25fff3aebe66c6a1fe3b` with a local plugin build whose JAR
-matched the published 0.1.10 checksum in the [runbook](cutover.md).
+matched the published 0.1.10 checksum
+`df55586728ee54d7a9b9b6107ae2719a93eaca8905075693199d48466123e02f`.
 All 11 native catalog images passed the executable digest checks and
-36 HTTP cases in total. The subsequent functions PR changed only the plugin
-pin. This test covered local images. Registry publication and the platform
-cutover remain separate checks.
+36 HTTP cases in total. That evidence covers the older local images.
+Registry publication and the platform cutover remain separate checks.
 
 The wrapper, license and seven legacy Java recipes come from the Java
 repository. The v2 Rust demo comes from `recipes/gradle/local-demo-rust.yaml`
@@ -55,19 +55,18 @@ lockfiles verify the compressed archive, including its gzip representation.
 ## Static Java release profiles
 
 The inventory baseline is NanoLab `e1d5584bf7d90646e7a5261b90d5a62414a1d34c`
-with the candidate BOM above. Keep that commit and its six v2 profiles
-available for recovery. The [Gradle instructions](../README.md#java-release-profiles)
+with the BOM from platform commit `b7911bd8a467a6cc719bbabac0d165eeac2e7106`.
+Keep the NanoLab commit and its six v2 profiles available for recovery.
+The [Gradle instructions](../README.md#java-release-profiles)
 use the three static v3 profiles in this repository.
 
-On 2026-12-18, `validateRecipe` ran for both AMD64 and ARM64 with the
-local plugin candidate, the pinned SDK checkout and Node 24.22.3. All 108
+On 2026-12-18, `validateRecipe` ran for both AMD64 and ARM64 with
+published plugin 0.1.11, the pinned SDK checkout and Node 24.22.3. All 108
 planned image references matched the previous inventory, including the
 SDK watchdog once per architecture. The platform tests check component
 identity, mode and native builder independently of the count.
 
-These are selection checks. The published plugin 0.1.10 lacks SDK service
-selection and architecture evidence. Update all plugin pins together after
-release. Before retiring the v2 profiles, repeat the six assemblies on
+These are selection checks. Before retiring the v2 profiles, run the six assemblies on
 native workers, compare the actual image IDs and reports with the plan,
 and verify the NanoLab consumer and rollback. No images from this check
 have been built, published or promoted.
@@ -341,7 +340,7 @@ functions IDs were recorded from the GitHub API at repository creation.
 A missing ID blocks the check. It requires the canonical name, numeric ID
 and exact commit at each of the four BOM locations. The temporary mappings
 cannot satisfy that check. The platform and its components use the
-[Gradle Plugin Portal release 0.1.10](https://plugins.gradle.org/plugin/io.github.nanofaas.build/0.1.10).
+[Gradle Plugin Portal release 0.1.11](https://plugins.gradle.org/plugin/io.github.nanofaas.build/0.1.11).
 The plugin revision above identifies the source of the published release.
 
 ### Previous Java image
