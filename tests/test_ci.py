@@ -9,6 +9,17 @@ WORKFLOW = ROOT / ".github/workflows/mixed-distribution.yml"
 
 
 class PlatformWorkflowTest(unittest.TestCase):
+    def test_rust_helm_requirement_is_scoped_to_the_test_step(self):
+        workflow = yaml.safe_load(WORKFLOW.read_text())
+        verify = workflow["jobs"]["verify"]
+        flag = "NANOFAAS_REQUIRE_RUST_HELM_ARTIFACTS"
+        self.assertNotIn(flag, workflow.get("env", {}))
+        self.assertNotIn(flag, verify.get("env", {}))
+        guarded = [step for step in verify["steps"] if flag in step.get("env", {})]
+        self.assertEqual(len(guarded), 1)
+        self.assertEqual(guarded[0]["env"][flag], "1")
+        self.assertIn("scripts/tests", guarded[0]["run"])
+
     def test_release_qualification_is_separate_and_requires_all_workers(self):
         text = WORKFLOW.with_name("release-qualification.yml").read_text()
         workflow = yaml.safe_load(text)
