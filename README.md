@@ -17,8 +17,9 @@ All four [BOM sources](docs/migration.md#candidate-inputs) are available
 directly. Remove any temporary Git URL mappings from the build environment.
 See [local validation](docs/migration.md#local-validation) for pinned checkouts.
 
-The platform selects plugin `0.1.12` to forward the local Maven repository
-for Java containerd recipes. For local plugin
+The platform and its components use plugin `0.1.13`. The BOM selects
+the Rust checkout. Legacy Java builds of mixed v2 recipes must pass
+`-PnanofaasRustDir` explicitly. For local plugin
 development, use `-PnanofaasPluginDir=/absolute/path` for Gradle and
 `--plugin /absolute/path` for the dispatcher. The plugin version must
 match `pluginVersion` in the BOM.
@@ -101,8 +102,7 @@ watchdog with a test handler. See the [migration criteria](docs/migration.md#sta
 The three [v3 profiles](recipes/release) share the platform BOM.
 Run Gradle from this checkout on a native Linux Docker worker. Use
 `amd64` and `arm64` workers separately. Validation can check both targets
-on the same machine. Plugin 0.1.11 supports static SDK services and
-architecture verification. Use the same SDK and Node setup as above.
+on the same machine. Use the same SDK and Node setup as above.
 
 ```sh
 arch=arm64
