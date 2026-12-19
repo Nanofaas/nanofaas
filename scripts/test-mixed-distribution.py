@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the local Gradle mixed distribution with rendered Helm inputs on Linux."""
+"""Verify Gradle mixed distributions on Linux and exercise the platform build with Helm inputs."""
 
 import argparse
 from contextlib import contextmanager
@@ -21,6 +21,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 CHART = ROOT / 'deploy/helm/nanofaas'
 RECIPE = Path('recipes/local-demo-rust.yaml')
+LEGACY_RECIPE = Path('recipes/gradle/local-demo-rust.yaml')
 CATALOG = 'NANOFAAS_REGISTRY_PATH'
 INGRESS = 'NANOFAAS_INVOCATIONCAPACITY_INGRESSBODYBYTES'
 FUNCTIONS = '/v1/functions'
@@ -137,21 +138,21 @@ def git_revision(root):
     return checked_sha(run(['git', '-C', str(root), 'rev-parse', 'HEAD']).stdout.strip(), 'Git revision')
 
 
-def load_distribution(path, platform_root, platform_sha, rust_sha):
+def load_distribution(path, recipe_path, source_sha, rust_sha, *, source_name='platform'):
     report = read_json(path)
     require(report['schemaVersion'] == 2, 'expected a Gradle distribution with schemaVersion 2')
     recipe = report['recipe']
-    require(recipe['name'] == RECIPE.stem and recipe['schemaVersion'] == 2
-            and recipe['sha256'] == sha256(platform_root / RECIPE), 'distribution recipe does not match the platform checkout')
-    require(report['source']['revision'] == platform_sha and report['source']['dirty'] is False,
-            'distribution must match the clean platform checkout')
+    require(recipe['name'] == recipe_path.stem and recipe['schemaVersion'] == 2
+            and recipe['sha256'] == sha256(recipe_path), 'distribution recipe does not match the input file')
+    require(report['source']['revision'] == source_sha and report['source']['dirty'] is False,
+            f'distribution must match the clean {source_name} checkout')
     components = report['components']
     required_components = [('control-plane', 'rust'), ('function', 'java-lite'), ('function', 'python')]
     require(sorted((item['kind'], item['sdk']) for item in components) == required_components,
             'expected a Rust control plane and Java Lite and Python function images')
     plane = next(item for item in components if item['kind'] == 'control-plane')
     require(plane['source']['revision'] == rust_sha and plane['source']['dirty'] is False,
-            'control-plane source must match the clean rust revision in the BOM')
+            'control-plane source must match the clean rust revision')
     require(plane['mode'] == 'rust' and plane['artifact'] == 'control-plane/'
             and plane['rust']['manifest'] == 'control-plane/artifact-manifest.json', 'invalid Rust artifact paths')
     artifact = path.parent / 'control-plane'
@@ -160,7 +161,7 @@ def load_distribution(path, platform_root, platform_sha, rust_sha):
     require(all(item.resolve().is_relative_to(path.parent.resolve()) for item in (manifest_path, binary)),
             'Rust artifact escapes the distribution directory')
     manifest = read_json(manifest_path)
-    require(manifest['sourceCommit'] == rust_sha, 'artifact Rust revision does not match the BOM')
+    require(manifest['sourceCommit'] == rust_sha, 'artifact Rust revision does not match the expected revision')
     for key in ('sourceCommit', 'profile', 'target', 'binarySha256'):
         require(plane['rust'][key] == manifest[key], f'distribution {key} does not match the Rust manifest')
     digest = checked_sha(manifest['binarySha256'], 'binarySha256', r'[0-9a-f]{64}')
@@ -337,6 +338,13 @@ def check_invocation(response, value):
     require(result['status'] == 'success' and result['output'] == value, 'EXTERNAL invocation did not echo the input')
 
 
+def container_binary_sha256(docker, container):
+    with tempfile.TemporaryDirectory(prefix='nanofaas-binary-') as directory:
+        binary = Path(directory) / 'nanofaas'
+        docker.call('cp', f'{container}:/bin/nanofaas', str(binary))
+        return sha256(binary)
+
+
 def exercise(docker, client_image, distribution, case, case_name):
     network = f'{docker.prefix}-{case_name}'
     deployment = render_deployment(distribution, case, network)
@@ -360,10 +368,7 @@ def exercise(docker, client_image, distribution, case, case_name):
 
         with docker.plane(plane_name, network, volume, deployment, image_id) as plane:
             probes = wait_for_probes(docker, client, plane_name, plane, deployment)
-            with tempfile.TemporaryDirectory(prefix='nanofaas-binary-') as directory:
-                binary = Path(directory) / 'nanofaas'
-                docker.call('cp', f'{plane}:/bin/nanofaas', str(binary))
-                digest = sha256(binary)
+            digest = container_binary_sha256(docker, plane)
             require(digest == distribution.binary_sha256, 'running executable digest does not match the artifact manifest')
             expect_status(request(FUNCTIONS, 'POST', registration('echo')), 201, 'EXTERNAL registration')
             before = request(ECHO)
@@ -409,32 +414,60 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--distribution', required=True, type=Path)
     parser.add_argument('--plugin-root', type=Path, help='checkout used for the candidate assembly')
+    parser.add_argument('--legacy-java-root', type=Path, help='verify the assembly and local image IDs of a Java-root build')
+    parser.add_argument('--rust-root', type=Path, help='explicit Rust checkout used by the legacy Java-root build')
     parser.add_argument('--docker-socket', type=Path, default=os.environ.get('TEST_DOCKER_SOCKET'))
     parser.add_argument('--probe-image', default='python:3.12-alpine', help='locally available Python 3.12+ image')
     args = parser.parse_args()
     if sys.platform != 'linux' or args.docker_socket is None:
         parser.error('this check requires Linux and a dedicated local daemon via TEST_DOCKER_SOCKET or --docker-socket')
+    if bool(args.legacy_java_root) != bool(args.rust_root):
+        parser.error('--legacy-java-root and --rust-root must be used together')
     try:
-        platform_sha = git_revision(ROOT)
-        bom = yaml.safe_load((ROOT / 'bom.yaml').read_text())
-        rust_sha = checked_sha(bom['sources']['rust']['rev'], 'rust revision')
-        distribution = load_distribution(args.distribution.resolve(), ROOT, platform_sha, rust_sha)
+        if args.legacy_java_root:
+            source_root = args.legacy_java_root
+            source_name = 'java'
+            rust_sha = git_revision(args.rust_root)
+            recipe_path = args.rust_root / LEGACY_RECIPE
+            version_key = 'nanofaasGradlePluginVersion'
+        else:
+            source_root = ROOT
+            source_name = 'platform'
+            bom = yaml.safe_load((ROOT / 'bom.yaml').read_text())
+            rust_sha = checked_sha(bom['sources']['rust']['rev'], 'rust revision')
+            recipe_path = ROOT / RECIPE
+            version_key = 'nanofaasPluginVersion'
+        source_sha = git_revision(source_root)
+        distribution = load_distribution(args.distribution.resolve(), recipe_path, source_sha, rust_sha,
+                                         source_name=source_name)
         if args.plugin_root:
             plugin = {'checkoutRevision': git_revision(args.plugin_root)}
         else:
-            version = re.search(r'^nanofaasPluginVersion=(.+)$',
-                                (ROOT / 'gradle.properties').read_text(encoding='utf-8'), re.MULTILINE)
+            version = re.search(rf'^{version_key}=(.+)$',
+                                (source_root / 'gradle.properties').read_text(encoding='utf-8'), re.MULTILINE)
             require(version, 'published Gradle plugin version is missing')
             plugin = {'publishedVersion': version[1]}
         docker = Docker(args.docker_socket)
         for reference, expected in distribution.images.items():
             actual = docker.call('image', 'inspect', '--format', '{{.Id}}', reference)
             require(actual == expected, f'image ID for {reference} differs from distribution.json')
-        probe_image = docker.call('image', 'inspect', '--format', '{{.Id}}', args.probe_image)
-        results = {name: exercise(docker, probe_image, distribution, case, name) for name, case in CASES.items()}
-        print(json.dumps({'platformRevision': platform_sha, 'rustRevision': rust_sha, 'plugin': plugin,
-                          'recipe': distribution.recipe, 'images': distribution.images, 'rustArtifact': distribution.rust,
-                          'effectiveModules': distribution.modules, 'docker': results, 'kubernetes': 'pending'}, indent=2))
+        evidence = {f'{source_name}Revision': source_sha, 'rustRevision': rust_sha, 'plugin': plugin,
+                    'recipe': distribution.recipe, 'images': distribution.images, 'rustArtifact': distribution.rust,
+                    'effectiveModules': distribution.modules}
+        if args.legacy_java_root:
+            container = docker.call('create', '--pull=never', '--network', 'none', distribution.images[distribution.image])
+            try:
+                digest = container_binary_sha256(docker, container)
+                require(digest == distribution.binary_sha256, 'image executable digest does not match the artifact manifest')
+                evidence['imageBinarySha256'] = digest
+            finally:
+                docker.call('rm', container)
+        else:
+            probe_image = docker.call('image', 'inspect', '--format', '{{.Id}}', args.probe_image)
+            evidence['docker'] = {name: exercise(docker, probe_image, distribution, case, name)
+                                  for name, case in CASES.items()}
+            evidence['kubernetes'] = 'pending'
+        print(json.dumps(evidence, indent=2))
     except (OSError, ValueError, RuntimeError, KeyError, TypeError, yaml.YAMLError, subprocess.TimeoutExpired) as error:
         parser.exit(1, f'{parser.prog}: {error}\n')
 

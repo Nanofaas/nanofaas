@@ -3,6 +3,7 @@ import importlib.machinery
 import importlib.util
 import json
 from pathlib import Path
+import sys
 from unittest.mock import MagicMock
 
 import pytest
@@ -61,14 +62,14 @@ def test_wrong_source(distribution, target, field, value):
     owner["source"][field] = value
     distribution.write_text(json.dumps(document))
     with pytest.raises(ValueError, match=target):
-        mixed.load_distribution(distribution, distribution.parent, "a" * 40, "b" * 40)
+        mixed.load_distribution(distribution, distribution.parent / mixed.RECIPE, "a" * 40, "b" * 40)
 
 
 def test_manifest_from_another_binary_fails_before_docker(distribution):
     binary = distribution.parent / 'control-plane/nanofaas-control-plane'
     binary.write_bytes(b'A different executable')
     with pytest.raises(ValueError, match='binarySha256'):
-        mixed.load_distribution(distribution, distribution.parent, 'a' * 40, 'b' * 40)
+        mixed.load_distribution(distribution, distribution.parent / mixed.RECIPE, 'a' * 40, 'b' * 40)
 
 
 def test_manifest_digest_must_match_distribution(distribution):
@@ -76,7 +77,7 @@ def test_manifest_digest_must_match_distribution(distribution):
     document['components'][0]['rust']['binarySha256'] = 'f' * 64
     distribution.write_text(json.dumps(document), encoding='utf-8')
     with pytest.raises(ValueError, match='binarySha256'):
-        mixed.load_distribution(distribution, distribution.parent, 'a' * 40, 'b' * 40)
+        mixed.load_distribution(distribution, distribution.parent / mixed.RECIPE, 'a' * 40, 'b' * 40)
 
 
 def test_readonly_acceptance_is_a_failure():
@@ -100,7 +101,7 @@ def test_readonly_registration_leaves_catalog_unchanged():
 
 @pytest.mark.parametrize('case', ['default', 'override'])
 def test_mixed_distribution(distribution, case):
-    evidence = mixed.load_distribution(distribution, distribution.parent, 'a' * 40, 'b' * 40)
+    evidence = mixed.load_distribution(distribution, distribution.parent / mixed.RECIPE, 'a' * 40, 'b' * 40)
     settings = mixed.CASES[case]
     deployment = mixed.render_deployment(evidence, settings, 'mixed-fixture')
     assert mixed.sha256(evidence.artifact / 'nanofaas-control-plane') == evidence.binary_sha256
@@ -118,7 +119,7 @@ def test_mixed_distribution(distribution, case):
 
 
 def test_probe_mounts_the_shared_catalog_volume(distribution):
-    evidence = mixed.load_distribution(distribution, distribution.parent, 'a' * 40, 'b' * 40)
+    evidence = mixed.load_distribution(distribution, distribution.parent / mixed.RECIPE, 'a' * 40, 'b' * 40)
     docker = MagicMock(spec=mixed.Docker)
     docker.prefix = 'mixed-fixture'
     docker.resource.return_value.__enter__.return_value = 'fixture-catalog'
@@ -129,3 +130,69 @@ def test_probe_mounts_the_shared_catalog_volume(distribution):
 
     args = docker.container.call_args.args
     assert args[args.index('--mount') + 1] == 'type=volume,source=fixture-catalog,target=/catalog'
+
+
+@pytest.mark.parametrize('candidate,image_matches', [(False, True), (True, True), (False, False)])
+def test_legacy_evidence_uses_java_and_explicit_rust_checkouts(distribution, candidate, image_matches, monkeypatch, capsys):
+    root = distribution.parent
+    java = root / 'java'
+    java.mkdir()
+    (java / 'gradle.properties').write_text('nanofaasGradlePluginVersion=0.1.13\n')
+    rust = root / 'rust'
+    recipe = rust / mixed.LEGACY_RECIPE
+    recipe.parent.mkdir(parents=True)
+    recipe.write_text('legacy recipe')
+    plugin = root / 'plugin'
+    revisions = {java: 'a' * 40, rust: 'b' * 40, plugin: 'c' * 40}
+    report = json.loads(distribution.read_text())
+    report['recipe']['sha256'] = mixed.sha256(recipe)
+    distribution.write_text(json.dumps(report))
+    argv = ['test-mixed-distribution.py', '--distribution', str(distribution), '--legacy-java-root', str(java),
+            '--rust-root', str(rust), '--docker-socket', '/tmp/unused.sock']
+    if candidate:
+        argv.extend(['--plugin-root', str(plugin)])
+    monkeypatch.setattr(sys, 'argv', argv)
+    monkeypatch.setattr(sys, 'platform', 'linux')
+    monkeypatch.setattr(mixed, 'git_revision', revisions.__getitem__)
+    docker = MagicMock(spec=mixed.Docker)
+    expected_images = {item['image']['reference']: item['image']['id'] for item in report['components']}
+    expected_binary = (root / 'control-plane/nanofaas-control-plane').read_bytes()
+
+    def docker_call(command, *args):
+        if command == 'image':
+            return expected_images[args[-1]]
+        if command == 'create':
+            assert args == ('--pull=never', '--network', 'none', report['components'][0]['image']['id'])
+            return 'legacy-image-container'
+        if command == 'cp':
+            assert args[0] == 'legacy-image-container:/bin/nanofaas'
+            Path(args[1]).write_bytes(expected_binary if image_matches else b'Wrong image executable')
+            return ''
+        assert command == 'rm' and args == ('legacy-image-container',)
+        return ''
+
+    docker.call.side_effect = docker_call
+    monkeypatch.setattr(mixed, 'Docker', lambda socket: docker)
+
+    if not image_matches:
+        with pytest.raises(SystemExit) as error:
+            mixed.main()
+        assert error.value.code == 1
+        out = capsys.readouterr()
+        assert 'image executable digest does not match' in out.err
+        assert not out.out
+        docker.call.assert_called_with('rm', 'legacy-image-container')
+        return
+
+    mixed.main()
+
+    evidence = json.loads(capsys.readouterr().out)
+    assert evidence['javaRevision'] == revisions[java]
+    assert evidence['rustRevision'] == revisions[rust]
+    assert evidence['plugin'] == ({'checkoutRevision': revisions[plugin]} if candidate
+                                  else {'publishedVersion': '0.1.13'})
+    assert evidence['recipe'] == report['recipe']
+    assert evidence['images'] == expected_images
+    assert evidence['imageBinarySha256'] == report['components'][0]['rust']['binarySha256']
+    assert 'docker' not in evidence
+    assert docker.call.call_count == len(expected_images) + 3
