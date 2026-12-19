@@ -36,7 +36,7 @@ Java si aggiunge il commit esatto dei singoli refactoring e si eseguono i due
 riferimenti in locale. Gli SDK, i formati persistiti, le API, ScaleCube 2.7.12,
 i limiti, le policy di sicurezza e il ciclo di vita dei componenti fanno parte
 del contratto. Le altre correzioni arrivate con il pull e la richiesta Holt
-[#365](https://github.com/Nanofaas/nanofaas/issues/365) hanno tracciamento distinto.
+[#365](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/365) hanno tracciamento distinto.
 
 La consegna usa incrementi separati e testabili. Java precede il corrispondente
 refactoring Rust per ciascun confine. Le prove sono locali con JDK 25 e Rust

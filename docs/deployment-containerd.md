@@ -13,7 +13,7 @@ After preparing this runtime, use [Function lifecycle](function-lifecycle.md)
 for a common HTTP function image, registration, invocation and catalog restart
 checks. The [manifest reference](function-definition.md) lists all function
 fields, credential limitations and the source-built JVM resource-catalog defect
-tracked in [#247](https://github.com/miciav/nanofaas/issues/247). That defect was
+tracked in [#247](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/247). That defect was
 reproduced on k3s, not independently on containerd; this guide does not claim
 containerd makes explicit-resource catalog round trips safe.
 

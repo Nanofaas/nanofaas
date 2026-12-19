@@ -94,7 +94,7 @@ limits. Mapping and enforcement differ by provider.
 **Known restart defect:** the source-built JVM control plane at commit
 `4f3d58b7` writes `resources.requestWithinLimit` into the catalog and rejects
 it on its next startup. Registration and invocation can succeed first. Track
-[issue #247](https://github.com/miciav/nanofaas/issues/247) and verify a fix in
+[issue #247](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/247) and verify a fix in
 your build before relying on this round trip. The native build was not tested
 in that reproduction. WeekPantry omits `resources` and uses a Kubernetes
 `LimitRange`; that does not repair an affected catalog or provide a Docker/
@@ -122,7 +122,7 @@ copy in the catalog.
 
 Application `secretKeyRef`/`envFrom` fields are not supported. Portable
 bindings for Kubernetes, standalone Docker and containerd are requested in
-[issue #248](https://github.com/miciav/nanofaas/issues/248). Protect catalogs
+[issue #248](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/248). Protect catalogs
 containing credentials and do not publish catalog/registration output.
 
 ## Registration and updates
@@ -140,7 +140,7 @@ when immutable fields change. It is not atomic and can cause downtime.
 If deletion reports pending removal, retry cleanup before registering again.
 An identical deployment need not replace the function. Image/env updates
 without deleting registration are requested in
-[issue #249](https://github.com/miciav/nanofaas/issues/249).
+[issue #249](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/249).
 
 ## CLI build metadata
 
@@ -195,4 +195,4 @@ x-cli:
 The image implements the [HTTP contract](function-lifecycle.md#runtime-and-gateway-contracts).
 The caller receives InvocationResponse JSON even for HTML/base64 output.
 Browser-facing HTTP/asset serving is requested in
-[issue #246](https://github.com/miciav/nanofaas/issues/246).
+[issue #246](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/246).

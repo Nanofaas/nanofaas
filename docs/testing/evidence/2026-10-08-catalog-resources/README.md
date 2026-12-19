@@ -1,6 +1,6 @@
 # Resource catalog restart regression — 2026-10-08
 
-Issue: [#247](https://github.com/Nanofaas/nanofaas/issues/247).
+Issue: [#247](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/247).
 Base: `a3722a471b92c67cb2cb335995d2fdc4742f3f7d`; branch `fix/catalog-resources`.
 
 ## Cause and correction
@@ -45,7 +45,7 @@ declares the Jackson annotations dependency, using the existing Spring BOM.
   not claimed to have passed.
 - GitNexus impact reports CRITICAL risk for the shared DTO. The change analysis
   used the explicit correction worktree and the current main index, with neither
-  partial nor truncated results. See [graph-changes.json](https://github.com/Nanofaas/nanofaas/blob/550d8f7a/docs/testing/evidence/2026-10-08-catalog-resources/graph-changes.json).
+  partial nor truncated results. See [graph-changes.json](https://github.com/Nanofaas/nanofaas-control-plane-java/blob/550d8f7a/docs/testing/evidence/2026-10-08-catalog-resources/graph-changes.json).
 
 The HTTP smoke uses `LOCAL` execution to isolate catalog persistence from
 infrastructure. It does not claim verification of managed deployment recovery on
@@ -70,7 +70,7 @@ corresponding smoke; do not overlap Gradle runs that write the same artifacts.
 
 ## PR #252 CI follow-up
 
-The first [CI run](https://github.com/Nanofaas/nanofaas/actions/runs/37802841068)
+The first [CI run](https://github.com/Nanofaas/nanofaas-control-plane-java/actions/runs/37802841068)
 failed in two pre-existing verification paths, while the native-artifact job
 passed:
 
@@ -101,7 +101,7 @@ references the extracted module directories, confirming that the fallback ran.
 
 ### Cluster readiness follow-up
 
-The next [CI run](https://github.com/Nanofaas/nanofaas/actions/runs/37838097860)
+The next [CI run](https://github.com/Nanofaas/nanofaas-control-plane-java/actions/runs/37838097860)
 passed the tools, Java suite and native cluster gates, but the JVM HTTP artifact
 check failed when registering a function: the server returned 503 with
 `Control plane is still restoring the function catalog`. The shared cluster

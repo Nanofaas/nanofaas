@@ -2,7 +2,7 @@
 
 Verified on 2026-10-03 against implementation commit `b659ae15d99866c9ba53beca447afda8e63a2159`, based on `ef856960e99a6c56b93be6a978965535f7a3eba7`. This records the original, pre-rebase verification. Post-rebase verification is recorded below.
 
-All six findings in [issue #237](https://github.com/miciav/nanofaas/issues/237) have regression coverage and passing acceptance checks. The original checkout and its existing local changes were preserved; implementation is on `codex/issue-237` in a managed worktree.
+All six findings in [issue #237](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/237) have regression coverage and passing acceptance checks. The original checkout and its existing local changes were preserved; implementation is on `codex/issue-237` in a managed worktree.
 
 ## Automated checks
 

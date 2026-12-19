@@ -10,7 +10,7 @@ these defects intact. The first architectural change should establish one owner
 for an invocation's terminal transition and for each dispatch attempt's resources.
 
 This review does **not** establish that the RAM increase suspected in
-[issue #207](https://github.com/miciav/nanofaas/issues/207) was caused by any
+[issue #207](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/207) was caused by any
 particular finding below. Several findings require traffic absent from the
 original experiment: idempotent waiters, offload, dynamic removal, or a different
 queue profile. Attribution needs the actual workload and memory measurements.

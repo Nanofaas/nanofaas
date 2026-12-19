@@ -511,18 +511,18 @@ parse — the corrected order is shown to select the `community:25.2.4:25.0.4:<a
 the fetch, and the fetch itself was unexercised, which is why the replay block stops where it does
 rather than at a completed download.
 
-**That limit is now closed by an execution.** PR [#214](https://github.com/miciav/nanofaas/pull/214)
+**That limit is now closed by an execution.** PR [#214](https://github.com/Nanofaas/nanofaas-control-plane-java/pull/214)
 — `feat/208-manual-scheduler-switching` against `main`, at `d6bad273`, still open — ran the job for
 the first time, and it passed. The whole run, from the API and not from an earlier version of this
 file:
 
 | job in PR #214's CI, at `d6bad273` | conclusion | duration |
 |---|---|---|
-| `test-native-artifact` ([job 106911299732](https://github.com/miciav/nanofaas/actions/runs/35776607610/job/106911299732)) | **success** | 15m 58s (19:52:48Z → 20:08:46Z) |
+| `test-native-artifact` ([job 106911299732](https://github.com/Nanofaas/nanofaas-control-plane-java/actions/runs/35776607610/job/106911299732)) | **success** | 15m 58s (19:52:48Z → 20:08:46Z) |
 | `analyze-java` | success | 8m 16s |
 | `test-python` | success | 20s |
 | `test-watchdog` | success | 1m 55s |
-| `test-java` ([job 106911300056](https://github.com/miciav/nanofaas/actions/runs/35776607610/job/106911300056)) | **failure** | 4m 32s |
+| `test-java` ([job 106911300056](https://github.com/Nanofaas/nanofaas-control-plane-java/actions/runs/35776607610/job/106911300056)) | **failure** | 4m 32s |
 
 Nothing in the job was edited to make this happen; the first run is the job as repaired, and it
 shows what the replay could not. `scripts/install-graalvm.sh amd64 <release> <java_version>

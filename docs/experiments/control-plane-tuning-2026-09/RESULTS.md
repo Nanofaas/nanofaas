@@ -472,7 +472,7 @@ Counter-indication: if the candidate needed more memory, it should fail distinct
 sooner than the baseline at 512 MB. It does not.
 
 **Recorded as an open question in
-[#207](https://github.com/miciav/nanofaas/issues/207)**, with the soak design that
+[#207](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/207)**, with the soak design that
 would settle it: ~90 minutes per arm to cross the retention windows (`ttl 5m`,
 `max-lifetime 30m`) several times, sampling heap **after a forced GC** instead of
 the scraped minimum, plus the store's counters and the container's RSS.

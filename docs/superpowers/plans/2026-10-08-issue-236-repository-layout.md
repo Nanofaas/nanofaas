@@ -8,7 +8,7 @@
 
 **Tech Stack:** Java 25, Gradle included build and TestKit, Python 3.12+, existing pytest, Docker/Buildx, Compose, GraalVM native build tooling, NanoLab.
 
-**Spec:** [2026-10-08-module-boundaries-and-layout-design.md](../specs/2026-10-08-module-boundaries-and-layout-design.md), Layout mapping, Naming convention, Consumer compatibility and Acceptance 3–8. Source issue: [#236](https://github.com/Nanofaas/nanofaas/issues/236).
+**Spec:** [2026-10-08-module-boundaries-and-layout-design.md](../specs/2026-10-08-module-boundaries-and-layout-design.md), Layout mapping, Naming convention, Consumer compatibility and Acceptance 3–8. Source issue: [#236](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/236).
 
 ## Global Constraints
 

@@ -2,10 +2,7 @@
 #
 # See the original implementation here: https://github.com/openfaas/store-functions/blob/master/figlet/Dockerfile
 
-# Layer required to build the NanoFaaS watchdog.
-#
-# You can skip this step by using the prebuilt image available
-# here: https://github.com/miciav/nanofaas/pkgs/container/nanofaas%2Fwatchdog
+# Build the watchdog from the same checkout as the function.
 FROM docker.io/library/rust:1.100-alpine AS watchdog-builder
 RUN apk add --no-cache musl-dev
 WORKDIR /build/watchdog

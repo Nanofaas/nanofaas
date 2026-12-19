@@ -8,7 +8,7 @@
 
 **Tech Stack:** Java 25, Gradle, Spring, JUnit/ArchUnit; Python >=3.12 e pytest; SDK Java/Java-lite/Python/Go/JavaScript/Rust; GitHub Actions, SpotBugs, Helm.
 
-**Spec:** [Issue #238](https://github.com/miciav/nanofaas/issues/238), riconvalidata su `ef856960e99a6c56b93be6a978965535f7a3eba7`; coordinamento con [#240](https://github.com/miciav/nanofaas/issues/240) e [#216](https://github.com/miciav/nanofaas/issues/216). Piano redatto il 4 ottobre 2026 sulla stessa revisione locale; le decisioni proposte qui richiedono revisione prima dell'implementazione.
+**Spec:** [Issue #238](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/238), riconvalidata su `ef856960e99a6c56b93be6a978965535f7a3eba7`; coordinamento con [#240](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/240) e [#216](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/216). Piano redatto il 4 ottobre 2026 sulla stessa revisione locale; le decisioni proposte qui richiedono revisione prima dell'implementazione.
 
 ## Global Constraints
 

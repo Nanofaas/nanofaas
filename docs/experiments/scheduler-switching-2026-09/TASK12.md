@@ -1,6 +1,6 @@
 # Task 12 — the consuntivo
 
-**What this is.** Task 12 of the plan for [issue #208](https://github.com/miciav/nanofaas/issues/208)
+**What this is.** Task 12 of the plan for [issue #208](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/208)
 (manual scheduler switching) is the task that measures whether the new scheduler engine is safe and
 fast enough to ship. The plan puts it plainly: if the measured switch pause exceeds the frozen
 budgets, "questa implementazione non supera il gate e va corretta prima della consegna". It was split
@@ -330,7 +330,7 @@ a confident CRITICAL raised from bare-name collisions — not a new one.
 
 ## 8. Reference
 
-- **Issue:** [#208 — manual scheduler switching](https://github.com/miciav/nanofaas/issues/208)
+- **Issue:** [#208 — manual scheduler switching](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/208)
 - **Plan:** `docs/superpowers/plans/2026-09-16-manual-scheduler-switching.md` (Task 12 at line 738,
   Task 13 at line 795)
 - **Contract:** `docs/architecture/0002-manual-scheduler-switching.md`

@@ -58,7 +58,7 @@ Kubernetes renders these as `250m`/`256Mi` requests and `1`/`512Mi` limits.
 The `container-local` backend uses CPU shares/memory reservation for requests
 and CPU quota/memory limit for limits. See [Function definition](function-definition.md)
 for the full contract and the resource-catalog restart defect
-([#247](https://github.com/miciav/nanofaas/issues/247)). The source-built JVM
+([#247](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/247)). The source-built JVM
 reproduction at `4f3d58b7` registers and invokes successfully, then fails to load
 `resources.requestWithinLimit` on restart. Until a fix is verified, omit explicit
 function resources when catalog recovery is required. A namespace `LimitRange`
@@ -94,7 +94,7 @@ it is separate from the chart's `controlPlane.image.pullPolicy`.
   Application `secretKeyRef` and `envFrom` references are not supported. Reading
   a Secret during registration and passing its value as env creates a plaintext
   copy in that catalog. Portable bindings for Kubernetes, Docker and containerd
-  are requested in [#248](https://github.com/miciav/nanofaas/issues/248).
+  are requested in [#248](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/248).
 - `imagePullSecrets` names existing Secrets for private image pulls; it does not
   inject application credentials.
 - The control plane itself has no authentication (project constraint) — do

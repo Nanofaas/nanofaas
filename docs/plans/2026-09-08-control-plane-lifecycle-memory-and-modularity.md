@@ -131,7 +131,7 @@ deploy o un consumatore indipendente. Registrare questa decisione chiude la
 valutazione di quei possibili split; non costituisce lavoro dimenticato.
 
 Il redesign del runtime di esecuzione e degli scheduler selezionabili resta nel
-lavoro successivo della [issue #208](https://github.com/miciav/nanofaas/issues/208).
+lavoro successivo della [issue #208](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/208).
 I port di questa campagna separano modalità di risposta, scheduling e proprietà
 delle risorse, ma non introducono nuove strategie o unificano ora le due queue.
 

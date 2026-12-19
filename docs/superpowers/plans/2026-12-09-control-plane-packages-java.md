@@ -14,7 +14,7 @@
 
 - [ ] Iniziare da `728e5100` o da un fast-forward verificato, in una copia di lavoro distinta dalle modifiche locali. Registrare SHA, JDK e versione Gradle. Confrontare gli SDK con la baseline di esecuzione.
 - [ ] Aggiornare GitNexus e fare impact analysis sui simboli Java prima delle modifiche di prodotto, come richiesto da `AGENTS.md`. L’indice o il runner non risultano disponibili nel checkout usato per scrivere il piano. Riportare gli attraversamenti e le incertezze prima di cambiare i sorgenti.
-- [ ] Eseguire i comandi dei singoli task prima del refactoring per conoscere gli esiti di partenza. Usare loopback e fixture locali. Tenere separati i fix Java già entrati in `728e5100` e il lavoro della [issue Holt #365](https://github.com/Nanofaas/nanofaas/issues/365).
+- [ ] Eseguire i comandi dei singoli task prima del refactoring per conoscere gli esiti di partenza. Usare loopback e fixture locali. Tenere separati i fix Java già entrati in `728e5100` e il lavoro della [issue Holt #365](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/365).
 - [ ] Codex verifica e registra per ogni incremento file di contratto modificati, punti d’ingresso, stato posseduto, test eseguiti e SHA da consegnare a Rust. Versionare fixture sintetiche o già autorizzate con SHA Java, comando generatore e risultato atteso. Preparare una fixture negativa per ciascuna nuova regola architetturale.
 
 ## 1. Package dell’input JSON

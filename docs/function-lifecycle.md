@@ -34,7 +34,7 @@ errors that NanoFaaS may retry.
 The gateway always returns its invocation envelope. A function producing HTML
 does not give the browser a raw HTML response: WeekPantry currently needs an
 HTTP adapter to convert GET to invocation and unwrap the output.
-See [#246](https://github.com/miciav/nanofaas/issues/246) for native page/asset
+See [#246](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/246) for native page/asset
 serving. Images can be represented as base64 output; that is separate from
 hosting an image URL.
 
@@ -230,7 +230,7 @@ Save `$DEMO_DIR/function.json`, substituting your actual image reference:
 }
 ```
 
-The example omits resources because of [#247](https://github.com/miciav/nanofaas/issues/247):
+The example omits resources because of [#247](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/247):
 explicit CPU/memory resources broke catalog restart in the JVM build at
 `4f3d58b7`. A fix must be verified before using that configuration in this
 restart exercise. On Kubernetes a LimitRange can supply pod defaults.
@@ -310,13 +310,13 @@ and component restarts.
 
 The current PATCH can change only concurrency, timeoutMs, maxRetries and
 concurrencyControl; a new timeoutMs restarts the managed replicas. Image/env changes require delete/register (`--replace` in
-the CLI), with possible downtime; [#249](https://github.com/miciav/nanofaas/issues/249)
+the CLI), with possible downtime; [#249](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/249)
 requests deployment updates without removing registration.
 
 Function env is literal and is persisted in plaintext. Kubernetes Secret refs
 are not supported, and Docker standalone/containerd need their own delivery
 mechanisms. Do not register real credentials in this demonstration.
-[#248](https://github.com/miciav/nanofaas/issues/248) requests portable bindings.
+[#248](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/248) requests portable bindings.
 See [Function definition](function-definition.md) for the complete contract.
 
 Remove only the example function after verifying it:

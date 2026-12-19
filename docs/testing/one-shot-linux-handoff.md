@@ -41,7 +41,7 @@ command passed; Gradle reused successful tasks from the same revision and reran
 the failed CLI task. The first reports and log remain retained. Persistent Docker
 configuration was not changed.
 
-The downloaded [complete Linux CI run](https://github.com/miciav/nanofaas/actions/runs/37316494938)
+The downloaded [complete Linux CI run](https://github.com/Nanofaas/nanofaas-control-plane-java/actions/runs/37316494938)
 passed all nine required jobs at baseline `b87b721b`, including the previously
 cancelled Java compositions and JVM gate. Its retained XML includes 233 recipe
 tests, 148 P2P tests and three physical Rust tests without skips. Native executable,
@@ -107,7 +107,7 @@ generate new reports on Linux and retain them with the tested commit SHA.
 
 ### First Linux PR run and CI corrections
 
-The [first PR CI run](https://github.com/miciav/nanofaas/actions/runs/37279269873)
+The [first PR CI run](https://github.com/Nanofaas/nanofaas-control-plane-java/actions/runs/37279269873)
 tested `4d21c7bca21bd6cc753b06c8c5dd62fdfc2b25fe` on Linux. The containerd
 bootstrap succeeded, all 233 recipe plugin tests passed without skips, and both
 native compilations succeeded. Python, Rust, watchdog, Go, JavaScript, tooling
@@ -136,7 +136,7 @@ gate failed because the preceding jobs failed; it was not a fourth independent
 cause. The earlier `ExternalDispatcherTimeoutTest` failure did not recur in
 this first Linux run and remains a separate historical intermittent observation.
 
-The [second Linux CI run](https://github.com/miciav/nanofaas/actions/runs/37295410026)
+The [second Linux CI run](https://github.com/Nanofaas/nanofaas-control-plane-java/actions/runs/37295410026)
 tested the fixes at `e2801a343e965c8a4873ecb830640a17335f69ab`. Its complete
 `./gradlew test --continue` run passed in 20m11s; `releaseChecks` passed in 4m55s
 and the subsequent P2P gate passed. The job then exceeded its total 30-minute

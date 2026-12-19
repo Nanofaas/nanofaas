@@ -142,7 +142,7 @@ better governor: it has to give up more concurrency to survive the same load.
 
 - **Did RAM usage grow?** We do not know. The medians point up but the dispersion
   swamps them, and `heap min` is a noisy proxy for the live set. Recorded in
-  [#207](https://github.com/miciav/nanofaas/issues/207) with the soak design that
+  [#207](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/207) with the soak design that
   would settle it.
 - **512 MB is not enough** for the control plane under the comparison profile:
   `OOMKilled`, verified on the pod. Not new — the earlier campaign already showed
