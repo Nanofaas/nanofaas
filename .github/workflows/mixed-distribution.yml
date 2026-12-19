@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       rust_sha:
-        description: Full commit SHA in Nanofaas/nanofaas-rust
+        description: Full commit SHA in Nanofaas/nanofaas-control-plane-rust
         required: true
         type: string
       plugin_sha:
@@ -63,7 +63,7 @@ jobs:
       - name: Check out Rust
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: Nanofaas/nanofaas-rust
+          repository: Nanofaas/nanofaas-control-plane-rust
           ref: ${{ env.RUST_SHA }}
           path: rust
           persist-credentials: false

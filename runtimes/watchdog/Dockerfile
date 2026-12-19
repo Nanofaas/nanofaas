@@ -22,7 +22,7 @@ FROM scratch
 
 LABEL org.opencontainers.image.title="mcFaas Watchdog"
 LABEL org.opencontainers.image.description="Lightweight Rust process supervisor for function containers"
-LABEL org.opencontainers.image.source="https://github.com/nanofaas/nanofaas"
+LABEL org.opencontainers.image.source="https://github.com/Nanofaas/nanofaas-control-plane-java"
 
 COPY --from=builder /watchdog /watchdog
 
