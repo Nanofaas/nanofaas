@@ -96,6 +96,11 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
         with:
           python-version: '3.12'
+      - name: Fetch locked Rust dependencies for offline verification
+        working-directory: rust
+        run: |
+          cargo fetch --locked
+          cargo fetch --locked --manifest-path tools/architecture/Cargo.toml
       - name: Assemble and verify the legacy mixed distribution
         working-directory: java
         run: |
