@@ -31,7 +31,7 @@ historical Java pin. These checks do not qualify release images.
 [NanoLab `b896ebcf`](https://github.com/Nanofaas/nanolab/commit/b896ebcfdc933a85f357119b649e74decdf747f0)
 ran `deployment-lifecycle-containerd.yaml` once against a clean platform
 checkout at `73bca0c2` on an isolated ARM64 Multipass VM. The source patch
-was empty. The distribution used the [candidate inputs](#candidate-inputs)
+was empty. The distribution used the [previous inputs](#inputs-before-sdk-0241)
 and the VM's loopback registry. All 16 workflow steps and seven provisioning
 and cleanup steps passed. The VM was removed.
 
@@ -49,6 +49,31 @@ The OCI spec reported CPU quota 200000, period 100000 and memory limit
 | Function image in the temporary registry | `0b3d358ef14ae4f46838db0151ad022f1304b0069c5c55f4c758396955e4539d` |
 
 ## Candidate inputs
+
+Use [bom.yaml](../bom.yaml) for exact revisions. The SDK and Java server
+versions are independent. The server and image tags stay at 0.24.0.
+
+- [SDK #5](https://github.com/Nanofaas/nanofaas-sdks/pull/5) released
+  `v0.24.1` and `sdks/go/v0.24.1` at `6645401`. The watchdog now
+  identifies the SDK repository as its source.
+- [Functions #11](https://github.com/Nanofaas/nanofaas-functions/pull/11)
+  pins the same commit in its gitlink and all 43 deployment manifests.
+  Run `python3 -m scripts.update_sdk VERSION` in the functions checkout
+  for future SDK updates. Commit the generated locks with the pins.
+- [Java #411](https://github.com/Nanofaas/nanofaas-control-plane-java/pull/411)
+  uses this SDK for standalone builds and functions `89227ac` in CI.
+- [Rust #30](https://github.com/Nanofaas/nanofaas-control-plane-rust/pull/30)
+  preserves Java issue links on the renamed host. The server, CLI and
+  build sources match the previous Rust pin.
+
+On 2026-12-19 the canonical repository and commit checks passed for all
+four inputs. Gradle validation of the six AMD64 and ARM64 profiles with
+Node 24.22.3 matched all 108 previous image references, SDK selections,
+build modes and builder distributions. Dispatcher, classpath and Helm
+adapter checks passed with the updated Java and SDK checkouts. Existing
+image digests and the containerd report belong to the earlier builds.
+
+### Inputs before SDK 0.24.1
 
 | Role | Repository after migration | Revision | Version |
 | --- | --- | --- | --- |
@@ -105,8 +130,8 @@ in the Rust repository. The core recipes are new. The BOM declares core and fore
 requirement, not a claim that the pair has passed.
 
 The [SDK CI run](https://github.com/Nanofaas/nanofaas-sdks/actions/runs/49819731001)
-passed before tagging. Both `v0.24.0` and `sdks/go/v0.24.0` resolve to the
-SDK commit above. Installing `fn-init` from that public commit generated all
+passed before tagging. Both `v0.24.0` and `sdks/go/v0.24.0` still resolve to
+`392fd92`. Installing `fn-init` from that public commit generated all
 seven runtimes with the same SDK source pin.
 
 The [function catalog fix](https://github.com/Nanofaas/nanofaas-functions/pull/1)
@@ -334,7 +359,7 @@ passed on the BOM revision. The race remains open.
 ## Candidate verification on 2026-12-18
 
 Platform `244f7ab526cadc99317f77ba42d8e56a99871f24` used functions
-`13598af5a0b5f13286dc3fa05ece83df68251a3a`, the [Java, Rust and SDK revisions](#candidate-inputs)
+`13598af5a0b5f13286dc3fa05ece83df68251a3a`, the [Java, Rust and SDK revisions](#inputs-before-sdk-0241)
 listed above, plugin 0.1.11 and the temporary
 [Git URL mappings](#local-validation). The SHA-256 of `bom.yaml` was
 `fe462156ba4da936916902dbf3c0ca96e7121fe80f41c22dac1a2ba31037d902`.
@@ -534,9 +559,14 @@ python3 scripts/check_migration.py scan \
   "$PLUGIN_REPO/src/main/java/it/unimib/datai/nanofaas/gradle/RecipeRust.java"
 ```
 
-The candidate scan reported 11 matching lines in 10 files and exited
+With SDK 0.24.1 the targeted scan found no old Java coordinates. One
+legacy Rust checkout path remains in the published plugin, so the complete
+scan still exits with status 1. For legacy builds set `-PnanofaasRustDir`
+explicitly. Version 3 recipes use a pinned Rust source or an explicit path.
+
+The 2026-12-18 scan reported 11 matching lines in 10 files and exited
 with status 1. The earlier count of 10 lines used SDK main after the
-watchdog fix. The release tag still carries the old image source.
+watchdog fix. The 0.24.0 release tag still carries the old image source.
 This is a targeted scan. See [the retirement audit](java-retirement.md)
 for active build and deployment consumers.
 
