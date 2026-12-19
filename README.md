@@ -1,15 +1,15 @@
-# NanoFaaS platform candidate
+# NanoFaaS platform
 
 This repository assembles components from the revisions in [bom.yaml](bom.yaml).
 The Gradle plugin resolves each selection and verifies its output. Component
 builds still live in the server and catalog repositories.
 
-Use the `main` branch while the default branch still points to the first
-migration audit. Clone the platform in a new directory.
+Clone the platform in a new directory. Java development and historical
+issues are on the [Java control plane repository](https://github.com/Nanofaas/nanofaas-control-plane-java).
 
 ```sh
-git clone --branch main https://github.com/Nanofaas/nanofaas-platform.git
-cd nanofaas-platform
+git clone --branch main https://github.com/Nanofaas/nanofaas.git
+cd nanofaas
 ```
 
 Use Linux with JDK 25, Rust 1.100.1, Python 3.12+, uv, Git and Docker.

@@ -1,9 +1,8 @@
 # Repository cutover runbook
 
-Status on 2026-12-19 — both control planes have their canonical names.
-[Platform CI](migration.md#canonical-source-verification-on-2026-12-19)
-passed on `main`. Keep the old Java name vacant until the consumer audit
-and cleanup are complete. Use `--branch main` for the platform checkout.
+The platform and both control planes use their canonical names.
+Use `--branch main` for the platform checkout. The promotion order below
+records the checks that apply to the move and its recovery points.
 
 ## Identity and ownership
 
