@@ -51,6 +51,16 @@ class PlatformWorkflowTest(unittest.TestCase):
         self.assertIn("cargo fetch --locked --manifest-path tools/architecture/Cargo.toml",
                       commands[:first_build])
 
+    def test_legacy_runner_fetches_locked_rust_dependencies_before_assembly(self):
+        legacy = ROOT / ".github/workflows/legacy-mixed-distribution.yml"
+        steps = yaml.safe_load(legacy.read_text())["jobs"]["assemble"]["steps"]
+        assembly = next(i for i, step in enumerate(steps) if "assembleRecipe" in step.get("run", ""))
+        commands = [line.strip() for step in steps[:assembly]
+                    if step.get("working-directory") == "rust" and "if" not in step
+                    for line in step.get("run", "").splitlines()]
+        self.assertIn("cargo fetch --locked", commands)
+        self.assertIn("cargo fetch --locked --manifest-path tools/architecture/Cargo.toml", commands)
+
     def test_read_only(self):
         workflow = yaml.safe_load(WORKFLOW.read_text())
         self.assertEqual(workflow["permissions"], {"contents": "read"})
