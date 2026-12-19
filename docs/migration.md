@@ -3,21 +3,21 @@
 Follow the [cutover runbook](cutover.md) for promotion order, checkout
 migration and the [manual recovery procedure](#manual-recovery).
 
-The platform uses [main](https://github.com/Nanofaas/nanofaas-platform/tree/main)
-under the temporary name `nanofaas-platform` (ID 1499351215). The default
-branch remains `audit/verify-retirement-inputs`. Keep the old Java name
-vacant until the remaining consumers and historical links have been checked.
+The platform uses [main](https://github.com/Nanofaas/nanofaas/tree/main)
+in `Nanofaas/nanofaas` (ID 1499351215). The Java control plane and its
+historical links belong to `Nanofaas/nanofaas-control-plane-java`
+(ID 1141798325).
 The [Java retirement audit](java-retirement.md) lists the bundled sources still in use.
 
 ## Canonical source verification on 2026-12-19
 
 A clean clone of platform `73bca0c2` passed the seven migration tests and
 `python3 scripts/check_migration.py sources` for all four repositories.
-The [full platform run](https://github.com/Nanofaas/nanofaas-platform/actions/runs/50468426665)
+The [full platform run](https://github.com/Nanofaas/nanofaas/actions/runs/50468426665)
 assembled six recipes and checked 14 components against the BOM. Both
 demos and the provider passed. The four reports agreed across Java and
 Rust on modules, HTTP, CLI and structural OpenAPI for `core` (5 paths) and
-`forecasting-p2p` (13 paths). The [main run](https://github.com/Nanofaas/nanofaas-platform/actions/runs/50471835810)
+`forecasting-p2p` (13 paths). The [main run](https://github.com/Nanofaas/nanofaas/actions/runs/50471835810)
 verified the merge tree and reused those checks.
 
 [Java #408](https://github.com/Nanofaas/nanofaas-control-plane-java/pull/408)
