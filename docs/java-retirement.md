@@ -52,6 +52,29 @@ file made it pass without a clean build. The Gradle task tracks the values
 file as an input. Run the [platform checks](../README.md) with the
 candidate Java and SDK revisions.
 
+## Legacy mixed distribution
+
+The manual [Legacy Java-root mixed distribution workflow](../.github/workflows/legacy-mixed-distribution.yml)
+assembles the explicit Rust checkout's `recipes/gradle/local-demo-rust.yaml`
+from the Java root with the bundled catalog enabled. Supply full Java and
+Rust commit SHAs. Choose a Java revision that still contains the bundled
+catalog and pass a plugin commit SHA to exercise the composite build alongside
+the published plugin declared by that Java revision.
+
+GitHub registers a manual workflow from the repository's default branch.
+Before removing the Java workflow, make the platform workflow available on the
+default branch and retain a successful hosted run with both lanes. Each lane
+must produce `distribution.json`, `artifact-manifest.json` and
+`assembly-result.json`. Check the Java and Rust revisions, recipe hash,
+staged and image-embedded binary hashes and local image IDs, plus the
+published plugin version or candidate checkout SHA for the corresponding lane.
+
+Use the [Platform BOM workflow](../.github/workflows/mixed-distribution.yml)
+for the compiled Helm probes, runtime checks and `docker-result.json` from
+the BOM-built distribution. The Rust component CI exercises the standalone
+core image archive. Keep the corresponding successful hosted evidence with
+the legacy assembly artifacts when reviewing the removal.
+
 ## Repeat the sparse check
 
 Use a **new** clone outside any other checkout. Select the SDK revision in
