@@ -1,14 +1,13 @@
 # Repository cutover runbook
 
-Status on 2026-12-18 — **hold**. Keep the current repository names.
-All four [candidate inputs](migration.md#candidate-inputs) are public.
-The control planes still use their original names. Verify the final URLs
-without Git overrides before promotion. The temporary platform repository
-exists. This migration has no production installations to restore.
+Status on 2026-12-19 — both control planes have their canonical names.
+[Platform CI](migration.md#canonical-source-verification-on-2026-12-19)
+passed on `main`. Keep the old Java name vacant until the consumer audit
+and cleanup are complete. Use `--branch main` for the platform checkout.
 
 ## Identity and ownership
 
-| Current source | Destination under Nanofaas | Identity to retain | Migration work |
+| Source before migration | Destination under Nanofaas | Identity to retain | Migration work |
 | --- | --- | --- | --- |
 | nanofaas | nanofaas-control-plane-java | 1141798325 | Preserve Java issues, tags and releases. Keep the Java CLI here. |
 | nanofaas-rust | nanofaas-control-plane-rust | 1479116423 | Keep the Rust CLI and the ID-based Java CI lookup. |
@@ -26,38 +25,27 @@ respective hosts before promotion.
 
 ## Promotion order
 
-1. **Check the inputs.** Match the [BOM and plugin](migration.md#candidate-inputs)
-   to the component revisions. Verify the SDK and Go tags, catalog gitlink,
-   deployment pins and locks. Check GitHub repository IDs independently.
-   Temporary URL mappings support local checks only.
-2. **Verify the candidate.** Check [all six selections](migration.md#static-java-release-profiles),
-   the AMD64 JVM and native assemblies, the [ARM64 sample](../README.md#arm64-migration-sample),
-   [host checks](migration.md#host-specific-checks), both contract profiles,
-   reference deploys and NanoLab consumption. Reuse artifacts with matching
-   inputs and provenance. Keep the original reports. Get approval for each
-   live NanoLab run or retry.
-3. **Preserve the previous setup.** The approved Java recovery tag
-   `pre-multirepo-2026-12-18` is public. Recheck it and the
-   public NanoLab revision using [manual recovery](migration.md#manual-recovery).
-   Stop if either is unavailable.
-4. **Switch consumers.** Publish the candidate under the temporary platform
-   name only with approval. Keep the Java mixed workflow until platform CI
-   covers its checks. After adoption and the recovery tag, retire duplicates
-   in separate PRs. Verify the affected standalone builds from clean clones.
-   Review the [remaining references](migration.md#source-reference-audit)
-   and [Java retirement checklist](java-retirement.md).
-5. **Rename the two servers with approval.** Leave the old Java name vacant.
-   Follow the [checkout instructions](#consumer-instructions-after-the-renames).
-   Update remotes, CI, badges, image labels and historical links. Check each
-   canonical name, ID, revision and tag without redirects or Git overrides.
-6. **Verify before reusing the name.** Run the [migration checks](migration.md#check-the-migration-inputs)
-   and the BOM CI against the final component URLs. Stop on any legacy Java
+1. Verify [repository identities](#identity-and-ownership), the [BOM and plugin](migration.md#candidate-inputs)
+   and the [Java recovery tag and NanoLab commit](migration.md#manual-recovery).
+   Stop if a source or recovery point is unavailable.
+2. Follow the [checkout instructions](#consumer-instructions-after-the-renames).
+   Check CI, badges, image labels, documentation and historical links against
+   the [source reference audit](migration.md#source-reference-audit).
+3. Confirm [all six selections](migration.md#static-java-release-profiles),
+   the AMD64 JVM and native builds, the [ARM64 sample](../README.md#arm64-migration-sample),
+   both server profiles, reference deployments and NanoLab consumers.
+   Reuse matching evidence and repeat affected checks. Get approval for
+   each live NanoLab run or retry.
+4. Retire duplicates in separate PRs following the [Java checklist](java-retirement.md).
+   Verify affected standalone builds from clean checkouts. Preserve Java CI
+   coverage until equivalent platform checks are in place.
+5. Run the [migration checks](migration.md#check-the-migration-inputs) and
+   confirm platform CI on the selected revision. Stop on any stale Java
    reference, identity mismatch, missing consumer check or failed job.
-7. **Rename the platform only with separate approval.** Confirm the platform
-   retains ID 1499351215, distinct from Java, and recheck clean checkout
-   and source resolution. Image publication requires separate authorization
-   and [full qualification](../README.md#java-release-profiles) of the six
-   official assemblies on the revision to publish.
+6. Only with separate approval, rename the platform to `nanofaas`. Confirm
+   ID 1499351215 and repeat source resolution from a new clone.
+   Publishing images requires separate approval and [full qualification](../README.md#java-release-profiles)
+   of all six assemblies on the release revision.
 
 ### Consumer instructions after the renames
 

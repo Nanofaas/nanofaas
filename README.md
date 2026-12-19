@@ -4,15 +4,19 @@ This repository assembles components from the revisions in [bom.yaml](bom.yaml).
 The Gradle plugin resolves each selection and verifies its output. Component
 builds still live in the server and catalog repositories.
 
-The [first public candidate](https://github.com/Nanofaas/nanofaas-platform/commit/a19f2240275a2c588c2657a865024b6de55fba30)
-uses the temporary repository name `nanofaas-platform`. The control-plane
-URLs in the BOM are reserved for the migration. See the [migration notes](docs/migration.md)
-for the local setup and release gates.
+Use the `main` branch while the default branch still points to the first
+migration audit. Clone the platform in a new directory.
+
+```sh
+git clone --branch main https://github.com/Nanofaas/nanofaas-platform.git
+cd nanofaas-platform
+```
 
 Use Linux with JDK 25, Rust 1.100.1, Python 3.12+, uv, Git and Docker.
-Follow the [temporary Git setup](docs/migration.md#local-validation) to fetch
-both control planes under their current names. The SDK and function
-catalogs are already available at their BOM URLs.
+All four [BOM sources](docs/migration.md#candidate-inputs) are available
+directly. Remove any temporary Git URL mappings from the build environment.
+See [local validation](docs/migration.md#local-validation) for pinned checkouts.
+
 The platform selects plugin `0.1.12` to forward the local Maven repository
 for Java containerd recipes. For local plugin
 development, use `-PnanofaasPluginDir=/absolute/path` for Gradle and
@@ -37,7 +41,7 @@ Point `SDK_REPO` at a clean SDK clone at the BOM revision. The two Gradle
 properties below let Java reuse the same pin as the other components.
 With both properties unset, Java caches its pinned SDK under the Gradle
 user home. Use a fresh checkout if an older build left a nested SDK in
-the Java sources. See [Java #398](https://github.com/Nanofaas/nanofaas/pull/398).
+the Java sources. See [Java #398](https://github.com/Nanofaas/nanofaas-control-plane-java/pull/398).
 For recipes with JavaScript functions, use the Node version from the
 pinned functions catalog's `.node-version` so SDK archives match the lockfiles.
 

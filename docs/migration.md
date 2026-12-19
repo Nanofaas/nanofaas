@@ -3,14 +3,50 @@
 Follow the [cutover runbook](cutover.md) for promotion order, checkout
 migration and the [manual recovery procedure](#manual-recovery).
 
-The [first platform candidate](https://github.com/Nanofaas/nanofaas-platform/commit/a19f2240275a2c588c2657a865024b6de55fba30)
-is on `audit/verify-retirement-inputs`. The temporary GitHub repository
-[`nanofaas-platform`](https://github.com/Nanofaas/nanofaas-platform)
-has ID 1499351215. Its release checks require both control planes to be
-reachable at the final URLs. The current Java repository still owns the original
-recipes, SDKs and deployment assets.
-Do not reuse its URL or retire those copies until the final cutover checks
-have passed. Revert to the existing Java checkout for the previous workflow.
+The platform uses [main](https://github.com/Nanofaas/nanofaas-platform/tree/main)
+under the temporary name `nanofaas-platform` (ID 1499351215). The default
+branch remains `audit/verify-retirement-inputs`. Keep the old Java name
+vacant until the remaining consumers and historical links have been checked.
+The [Java retirement audit](java-retirement.md) lists the bundled sources still in use.
+
+## Canonical source verification on 2026-12-19
+
+A clean clone of platform `73bca0c2` passed the seven migration tests and
+`python3 scripts/check_migration.py sources` for all four repositories.
+The [full platform run](https://github.com/Nanofaas/nanofaas-platform/actions/runs/50468426665)
+assembled six recipes and checked 14 components against the BOM. Both
+demos and the provider passed. The four reports agreed across Java and
+Rust on modules, HTTP, CLI and structural OpenAPI for `core` (5 paths) and
+`forecasting-p2p` (13 paths). The [main run](https://github.com/Nanofaas/nanofaas-platform/actions/runs/50471835810)
+verified the merge tree and reused those checks.
+
+[Java #408](https://github.com/Nanofaas/nanofaas-control-plane-java/pull/408)
+updated mixed builds and image sources. [NanoLab #131](https://github.com/Nanofaas/nanolab/pull/131)
+updated the Java checkout and one-shot provenance. The [NanoLab main run](https://github.com/Nanofaas/nanolab/actions/runs/50471831001)
+passed the CLI smoke test and offline recipe checks while retaining the
+historical Java pin. These checks do not qualify release images.
+
+### Rootless containerd on 2026-12-19
+
+[NanoLab `b896ebcf`](https://github.com/Nanofaas/nanolab/commit/b896ebcfdc933a85f357119b649e74decdf747f0)
+ran `deployment-lifecycle-containerd.yaml` once against a clean platform
+checkout at `73bca0c2` on an isolated ARM64 Multipass VM. The source patch
+was empty. The distribution used the [candidate inputs](#candidate-inputs)
+and the VM's loopback registry. All 16 workflow steps and seven provisioning
+and cleanup steps passed. The VM was removed.
+
+The seven distributed files matched their recorded SHA-256 values. The
+three containerd and CNI dependencies in the server JAR matched the staged
+Maven files. Runtime metadata identified Java `f244bcd3` with
+`build-metadata` and `containerd-deployment-provider`. The invocation
+succeeded and the replica matched the published `word-stats-java` image.
+The OCI spec reported CPU quota 200000, period 100000 and memory limit
+536870912 bytes.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Distribution report | `d95a7139da6ec5546151de215d7a466aa0e34c9739ac072898df467378fa194c` |
+| Function image in the temporary registry | `0b3d358ef14ae4f46838db0151ad022f1304b0069c5c55f4c758396955e4539d` |
 
 ## Candidate inputs
 
@@ -38,7 +74,7 @@ project resolved the marker and implementation from the Portal. The JAR
 matched the isolated build with SHA-256
 `2ced602d6ae59f7bd2db21803591628989f96f4960dbfec2370ff62ee7d37dd3`.
 The [NanoLab containerd check](https://github.com/Nanofaas/nanolab/issues/129)
-still requires a VM run with reachable component URLs.
+passed with the [canonical sources](#rootless-containerd-on-2026-12-19).
 
 The six release selections with Node 24.22.3 on the [functions PR](https://github.com/Nanofaas/nanofaas-functions/pull/9)
 matched all 108 expected references, SDKs and build modes across AMD64 and
@@ -47,10 +83,10 @@ record the previous functions revision and plugin. Recheck provenance
 before reusing any of those outputs with the updated BOM.
 
 Java and Rust retain the 0.1.11 plugin in their own builds. The components
-first adopted 0.1.11 in [Java #399](https://github.com/Nanofaas/nanofaas/pull/399),
-[Rust #28](https://github.com/Nanofaas/nanofaas-rust/pull/28) and
+first adopted 0.1.11 in [Java #399](https://github.com/Nanofaas/nanofaas-control-plane-java/pull/399),
+[Rust #28](https://github.com/Nanofaas/nanofaas-control-plane-rust/pull/28) and
 [functions #6](https://github.com/Nanofaas/nanofaas-functions/pull/6).
-Each merge tree matched its tested PR head. [Java #398](https://github.com/Nanofaas/nanofaas/pull/398)
+Each merge tree matched its tested PR head. [Java #398](https://github.com/Nanofaas/nanofaas-control-plane-java/pull/398)
 moved the default SDK cache outside the verified checkout. The explicit
 SDK settings in the [build instructions](../README.md) still allow reuse
 of a clean checkout at the BOM revision.
@@ -93,7 +129,7 @@ planned image references matched the previous inventory, including the
 SDK watchdog once per architecture. The platform tests check component
 identity, mode and native builder independently of the count.
 
-The [JVM permission fix](https://github.com/Nanofaas/nanofaas/issues/402)
+The [JVM permission fix](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/402)
 was tested on Linux AMD64 with both Dockerfiles and the original staged
 inputs. All nine nonroot images started under each of the two build masks
 (`077` and `022`) and passed 27 HTTP checks per mask. Two additional builds
@@ -103,7 +139,7 @@ reused previously compiled JARs.
 Platform commit `2dd4057556456a5395b064230a90f2abd6dca210` repeated
 the six selection checks with the JVM fixes and matched all 108 references.
 Its AMD64 native assembly stopped in a test that assumed JVM metadata.
-[Java #404](https://github.com/Nanofaas/nanofaas/pull/404) checks the build
+[Java #404](https://github.com/Nanofaas/nanofaas-control-plane-java/pull/404) checks the build
 type requested by Gradle. The candidate above includes that change.
 
 At platform commit `6dba8f0266cc363005b48443cbe7ebfad8a292cd`,
@@ -127,7 +163,7 @@ same tree as the [0.1.11 plugin release](https://github.com/Nanofaas/nanofaas-gr
 | native | Verified (12 images) | Earlier catalog only (11 images) |
 
 Both AMD64 jobs used a clean checkout of `6dba8f0` with the BOM above,
-[Java main after #404](https://github.com/Nanofaas/nanofaas/actions/runs/50295545170),
+[Java main after #404](https://github.com/Nanofaas/nanofaas-control-plane-java/actions/runs/50295545170),
 the registry above and temporary Git mappings before the repository renames.
 
 **JVM.** The worker ran `validateRecipe` and `assembleRecipe` with tag
@@ -142,7 +178,7 @@ images were retained under separate local tags. All nine new IDs differed.
 - The worker verified pins, inventory, image IDs and target platform.
   All 27 files extracted from the images matched the staged hashes and
   had owner and group `0:65532` with mode `0640`, covering the regression
-  in [#402](https://github.com/Nanofaas/nanofaas/issues/402).
+  in [#402](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/402).
 - The first HTTP probe misread JVM cgroup warnings as status codes.
   A probe with an explicit response marker passed 27 checks on the same
   nine nonroot image IDs, including three control-plane checks.
@@ -233,27 +269,18 @@ available at their BOM URLs. For the dispatcher and Rust SDK probe, set
 [source reference audit](#source-reference-audit) uses the same SDK pin.
 SDK main provides the historical comparison only.
 
-The control-plane changes landed on the original repositories through
-[Java #393](https://github.com/Nanofaas/nanofaas/pull/393) and
-[Rust #26](https://github.com/Nanofaas/nanofaas-rust/pull/26).
-While both repositories still have their original names, use a disposable
-shell with no other Git overrides. Confirm the repository IDs in the
-[runbook](cutover.md#identity-and-ownership) before using these mappings.
-Exit this shell before checking canonical sources or running release tasks.
-These builds are for local validation only.
-
-```sh
-export GIT_CONFIG_COUNT=2
-export GIT_CONFIG_KEY_0="url.https://github.com/Nanofaas/nanofaas.git.insteadOf"
-export GIT_CONFIG_VALUE_0=https://github.com/Nanofaas/nanofaas-control-plane-java
-export GIT_CONFIG_KEY_1="url.https://github.com/Nanofaas/nanofaas-rust.git.insteadOf"
-export GIT_CONFIG_VALUE_1=https://github.com/Nanofaas/nanofaas-control-plane-rust
-```
+Fetch the [Java](https://github.com/Nanofaas/nanofaas-control-plane-java)
+and [Rust](https://github.com/Nanofaas/nanofaas-control-plane-rust) sources
+directly. The BOM pins include [Java #393](https://github.com/Nanofaas/nanofaas-control-plane-java/pull/393)
+and [Rust #26](https://github.com/Nanofaas/nanofaas-control-plane-rust/pull/26).
+Run `python3 scripts/check_migration.py sources` with GitHub CLI access
+to verify repository IDs, names and commits. Do not configure `insteadOf`
+rules for the previous repository names.
 
 For checks that take local paths, set `JAVA_REPO` and `RUST_REPO` to the
 absolute paths of clean clones at the BOM revisions.
 
-## Core contract for issue [#392](https://github.com/Nanofaas/nanofaas/issues/392)
+## Core contract for issue [#392](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/392)
 
 The control plane exposes the replica operations only in a managed provider
 build. The CLI derives this capability from the composed OpenAPI document.
@@ -270,7 +297,7 @@ The matrix checks these requirements independently for each server before
 comparing their reports. It still compares the entire normalized core
 document and requires every previously selected profile.
 
-## Forecasting and P2P contract for issue [#389](https://github.com/Nanofaas/nanofaas/issues/389)
+## Forecasting and P2P contract for issue [#389](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/389)
 
 The core pair excludes both modules. The forecasting-p2p pair includes
 them and starts each server twice with fresh local state. With the switches
@@ -286,7 +313,7 @@ returns 400 and preserves the entire P2P configuration before applying a
 valid change. The OpenAPI document must remain structurally identical
 across the two launches and between implementations.
 
-## Catalog alignment for issues [#390](https://github.com/Nanofaas/nanofaas/issues/390) and [#391](https://github.com/Nanofaas/nanofaas/issues/391)
+## Catalog alignment for issues [#390](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/390) and [#391](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/391)
 
 The functions commit includes the word-stats contract fixes and pins the
 SDK commit with versioned Rust vendor directories. Keep the SDK gitlink,
@@ -300,8 +327,8 @@ The Go SDK content and version are unchanged. The original Go tag test used a di
 public SDK tags and the functions gitlink resolved to `392fd92`.
 The [Go handler cleanup race](https://github.com/Nanofaas/nanofaas-sdks/issues/3)
 reproduced in both SDK copies. The failed jobs on the [Java post-merge
-run](https://github.com/Nanofaas/nanofaas/actions/runs/50289389736) passed
-on retry. The [next Java run](https://github.com/Nanofaas/nanofaas/actions/runs/50295545170)
+run](https://github.com/Nanofaas/nanofaas-control-plane-java/actions/runs/50289389736) passed
+on retry. The [next Java run](https://github.com/Nanofaas/nanofaas-control-plane-java/actions/runs/50295545170)
 passed on the BOM revision. The race remains open.
 
 ## Candidate verification on 2026-12-18
@@ -326,7 +353,7 @@ recipes from the BOM. `scripts/run_profiles.py --previous-bom` used
 Both `core` and `forecasting-p2p` passed the module, normalized OpenAPI,
 HTTP and CLI comparisons. Each server returned the marked 202 response
 with `text/plain` and `hello`. Each CLI listed the same function.
-The offline tests detected the seven [#389 differences](https://github.com/Nanofaas/nanofaas/issues/389)
+The offline tests detected the seven [#389 differences](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/389)
 and rejected missing, substituted, unexecuted and divergent profiles.
 
 ### Reference deployments
@@ -451,9 +478,9 @@ These CI runs still use the Java source pin `9cb4b94ce`.
 
 Rust resolves the Java repository by GitHub ID for both the pinned and
 scheduled checks. Both lookups worked against GitHub. The
-[Rust PR workflow](https://github.com/Nanofaas/nanofaas-rust/actions/runs/49861454164)
+[Rust PR workflow](https://github.com/Nanofaas/nanofaas-control-plane-rust/actions/runs/49861454164)
 passed the pinned CLI comparison. The
-[Java PR workflow](https://github.com/Nanofaas/nanofaas/actions/runs/49866167102)
+[Java PR workflow](https://github.com/Nanofaas/nanofaas-control-plane-java/actions/runs/49866167102)
 passed the packaged CLI checks and the full release checks. The merge
 trees match the tested revisions. Recheck the repository IDs after each
 rename before relying on the new URLs.
@@ -513,7 +540,7 @@ watchdog fix. The release tag still carries the old image source.
 This is a targeted scan. See [the retirement audit](java-retirement.md)
 for active build and deployment consumers.
 
-| Input | Lines | Required action |
+| Input | Lines | Action at the time of the 2026-12-18 scan |
 | --- | ---: | --- |
 | Java mixed-distribution workflow | 2 | Change the Rust checkout and its input description together when the new host is reachable. |
 | Tagged SDK watchdog Dockerfile | 1 | Use the corrected image source from SDK #1 at the next SDK release. Verify the new tag, gitlink, manifests and locks together. |
@@ -569,7 +596,7 @@ unit tests use fixtures. They do not prove availability of the future URLs.
 Gradle ran the dispatcher and invocation classpath tests against the
 candidate Java and SDK checkouts. A third test compares the Kubernetes
 provider's translated metric names with the external adapter rules in
-this platform's Helm chart. Platform CI on the final URLs is pending.
+this platform's Helm chart. The [subsequent CI run](#canonical-source-verification-on-2026-12-19) used the final component URLs.
 
 ### Host-specific checks
 
@@ -638,10 +665,8 @@ Use public NanoLab commit `4ede8708cfc05500a34c19efd0f4fee5b865cf9f`.
 All six v2 recipe files match the local inventory baseline `e1d5584b`.
 The inventory baseline was local. Use the public commit for a fresh checkout.
 
-After the Java rename, run these commands from a new directory without
-Git URL overrides. Before the rename, set `java_name=Nanofaas/nanofaas`
-instead. Always check the numeric ID, especially after the platform takes
-over the old Java name.
+Run these commands from a new directory without Git URL overrides.
+Verify the numeric ID before cloning the historical Java tag.
 
 ```sh
 set -eu

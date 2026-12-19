@@ -7,8 +7,8 @@ The full Java CI and some NanoLab source workflows still need the old tree.
 ## Rehearsal on 2026-12-18
 
 The original experiment at platform `a08f3dd` needed Gradle edits.
-[Java #394](https://github.com/Nanofaas/nanofaas/pull/394) and
-[Java #395](https://github.com/Nanofaas/nanofaas/pull/395) landed before
+[Java #394](https://github.com/Nanofaas/nanofaas-control-plane-java/pull/394) and
+[Java #395](https://github.com/Nanofaas/nanofaas-control-plane-java/pull/395) landed before
 the Java pin `f244bcd`. The current rehearsal used unmodified build files,
 JDK 25, plugin 0.1.11, SDK `392fd92` and platform base `db51b16`.
 
@@ -38,12 +38,12 @@ JDK 25, plugin 0.1.11, SDK `392fd92` and platform base `db51b16`.
 | Area | Evidence and retirement condition |
 | --- | --- |
 | Java libraries | `:common` uses the external invocation API and the application uses the SDK logging runtime. The dispatcher uses the same SDK checkout. The SDK boundary checks are on SDK main, after the immutable 0.24.0 tag. Keep the Java module checks when removing the legacy traversal. |
-| Integration | The platform runs the whole dispatcher project, including the classpath regression. Keep the Java integration copy until platform CI has exercised the candidate. |
+| Integration | The platform runs the whole dispatcher project, including the classpath regression. The [platform workflow](https://github.com/Nanofaas/nanofaas-platform/actions/runs/50468426665) exercised the candidate. Confirm coverage of each remaining consumer before removing the Java copy. |
 | Functions and services | The catalog tests check lite images and JavaScript contexts. `scripts/test-warm-echo.py` checks the JVM JAR and native AOT task selection. Keep the legacy Gradle tasks for the existing source workflows. |
-| One-shot workload | Java CI takes the Rust workload from functions `8715d53`. Its Rust context, `scripts/prepare.py` and SDK gitlink match the candidate `13598af`. The Java JVM and native cluster jobs passed in [#405](https://github.com/Nanofaas/nanofaas/pull/405). |
-| Java CI | `gitops.yml` still opts into `nanofaasLegacyCatalog`, runs the bundled language suites and uses `scripts/legacy-tests`. Review `pytest.ini`, native wrapper targets and generator consumers when switching these jobs. Keep the mixed distribution workflow until platform CI passes. |
-| Deployment | Platform tests cover chart storage, non-root settings, JVM and native worker sizing, numeric and string rendering, callback removal, cAdvisor, EndpointSlices and logging. Keep the Java raw-manifest checks. The Java `AdapterRuleCoverageTest` searches ancestor directories for a chart. The platform now compares the provider output with its own chart explicitly. Retire the Java assertion after platform CI passes. Reconcile the Java Compose source-build tests with the platform's image-based Compose tests. |
-| NanoLab | [#128](https://github.com/Nanofaas/nanolab/pull/128) is open. The local candidate `78a4710d` includes it, while the Java CI fixture remains pinned to `9cb4b94c`. Check [#127](https://github.com/Nanofaas/nanolab/issues/127) before switching that fixture. Source paths in `application/functions.py`, `images/plan.py` and `tasks/recipes/kubernetes.py` still request bundled Gradle projects. Verify source validation and Azure calibration separately from distribution consumption. |
+| One-shot workload | Java CI takes the Rust workload from functions `8715d53`. Its Rust context, `scripts/prepare.py` and SDK gitlink match the candidate `13598af`. The Java JVM and native cluster jobs passed in [#405](https://github.com/Nanofaas/nanofaas-control-plane-java/pull/405). |
+| Java CI | `gitops.yml` still opts into `nanofaasLegacyCatalog`, runs the bundled language suites and uses `scripts/legacy-tests`. Review `pytest.ini`, native wrapper targets and generator consumers when switching these jobs. Check for Java-specific coverage before retiring the mixed distribution workflow. |
+| Deployment | Platform tests cover chart storage, non-root settings, JVM and native worker sizing, numeric and string rendering, callback removal, cAdvisor, EndpointSlices and logging. Keep the Java raw-manifest checks. The Java `AdapterRuleCoverageTest` searches ancestor directories for a chart. The platform now compares the provider output with its own chart explicitly. Verify the replacement in the removal PR before retiring the Java assertion. Reconcile the Java Compose source-build tests with the platform's image-based Compose tests. |
+| NanoLab | [#128](https://github.com/Nanofaas/nanolab/pull/128) added standalone catalog discovery. [#130](https://github.com/Nanofaas/nanolab/pull/130) migrated additional consumers. [#131](https://github.com/Nanofaas/nanolab/pull/131) retained the Java fixture at `9cb4b94c` on its new host. Verify [#127](https://github.com/Nanofaas/nanolab/issues/127), including Azure calibration and release paths, before switching that fixture. |
 
 In an isolated checkout without the Java chart, the old adapter test failed
 to find the repository root. The platform test rejected an incorrect
