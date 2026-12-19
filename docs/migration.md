@@ -53,6 +53,28 @@ The OCI spec reported CPU quota 200000, period 100000 and memory limit
 Use [bom.yaml](../bom.yaml) for exact revisions. The SDK and Java server
 versions are independent. The server and image tags stay at 0.24.0.
 
+The platform, both control planes and the functions catalog use
+[plugin 0.1.13](https://plugins.gradle.org/plugin/io.github.nanofaas.build/0.1.13)
+from [commit `4bd0f57`](https://github.com/Nanofaas/nanofaas-gradle-plugin/commit/4bd0f57f9d888d41c9fcbe1bf02a3a4c4c627d15).
+Use the published plugin when checking this combination. A local plugin
+override can hide a version mismatch between the catalog and the BOM.
+
+[Functions #12](https://github.com/Nanofaas/nanofaas-functions/pull/12)
+keeps the SDK gitlink at `6645401`.
+[Java #412](https://github.com/Nanofaas/nanofaas-control-plane-java/pull/412)
+uses that catalog at `2585c38` for one-shot workloads.
+[Rust #32](https://github.com/Nanofaas/nanofaas-control-plane-rust/pull/32)
+documents explicit checkout paths.
+
+With the published plugin, the canonical source checks and targeted
+reference scan passed. Gradle validation of all six AMD64 and ARM64
+release selections preserved all 108 image references, SDKs, modes and
+builder distributions. The dispatcher, SDK classpath and Helm adapter
+checks passed on the pinned sources. These checks do not qualify existing
+image digests for a new combination of sources.
+
+### SDK 0.24.1 adoption before plugin 0.1.13
+
 - [SDK #5](https://github.com/Nanofaas/nanofaas-sdks/pull/5) released
   `v0.24.1` and `sdks/go/v0.24.1` at `6645401`. The watchdog now
   identifies the SDK repository as its source.
@@ -107,7 +129,7 @@ ARM64. The merged tree matched the tested tree. Existing image reports
 record the previous functions revision and plugin. Recheck provenance
 before reusing any of those outputs with the updated BOM.
 
-Java and Rust retain the 0.1.11 plugin in their own builds. The components
+At that point Java and Rust still used 0.1.11 in their own builds. The components
 first adopted 0.1.11 in [Java #399](https://github.com/Nanofaas/nanofaas-control-plane-java/pull/399),
 [Rust #28](https://github.com/Nanofaas/nanofaas-control-plane-rust/pull/28) and
 [functions #6](https://github.com/Nanofaas/nanofaas-functions/pull/6).
@@ -559,10 +581,12 @@ python3 scripts/check_migration.py scan \
   "$PLUGIN_REPO/src/main/java/it/unimib/datai/nanofaas/gradle/RecipeRust.java"
 ```
 
-With SDK 0.24.1 the targeted scan found no old Java coordinates. One
-legacy Rust checkout path remains in the published plugin, so the complete
-scan still exits with status 1. For legacy builds set `-PnanofaasRustDir`
-explicitly. Version 3 recipes use a pinned Rust source or an explicit path.
+Use the SDK revision in the BOM and check out the matching plugin tag
+`v0.1.13` for this scan. SDK 0.24.1 removed the last old Java coordinate
+from these inputs. [Plugin #19](https://github.com/Nanofaas/nanofaas-gradle-plugin/pull/19)
+removed the remaining implicit Rust path. Legacy Java builds of mixed v2
+recipes now require `-PnanofaasRustDir`. Platform builds resolve Rust
+from the BOM unless a local override is supplied.
 
 The 2026-12-18 scan reported 11 matching lines in 10 files and exited
 with status 1. The earlier count of 10 lines used SDK main after the
