@@ -4,9 +4,9 @@
   "testedRevision": "2ef16c16c964611fe7d231869819026cb5db12c0",
   "baseline": {
     "revision": "b87b721beba924a94b9c9340ab82b55f5e2cb349",
-    "ciUrl": "https://github.com/miciav/nanofaas/actions/runs/37316494938",
+    "ciUrl": "https://github.com/Nanofaas/nanofaas-control-plane-java/actions/runs/37316494938",
     "requiredJobsPassed": 9,
-    "codeQlUrl": "https://github.com/miciav/nanofaas/actions/runs/37316494950",
+    "codeQlUrl": "https://github.com/Nanofaas/nanofaas-control-plane-java/actions/runs/37316494950",
     "javaReportArtifactId": 11350401312,
     "nativeReportArtifactId": 11349981376,
     "toolReportArtifactId": 11347199515,

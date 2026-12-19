@@ -1,6 +1,6 @@
 # Issue 238: esecuzione del piano
 
-Data: 2026-10-04. Issue: https://github.com/miciav/nanofaas/issues/238.
+Data: 2026-10-04. Issue: https://github.com/Nanofaas/nanofaas-control-plane-java/issues/238.
 Base: `ef856960e99a6c56b93be6a978965535f7a3eba7`.
 Branch locale: `codex/issue-238-publication-readiness`.
 Worktree: `/private/tmp/nanofaas-238`.

@@ -8,7 +8,7 @@
 
 **Tech Stack:** Java 25, Picocli, Gradle, JUnit, MockWebServer.
 
-**Spec:** [NanoFaaS #367](https://github.com/Nanofaas/nanofaas/issues/367)
+**Spec:** [NanoFaaS #367](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/367)
 
 ## Global Constraints
 

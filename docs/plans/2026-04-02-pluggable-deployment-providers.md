@@ -8,7 +8,7 @@
 
 **Tech Stack:** Java 21, Spring Boot (WebFlux), Gradle multi-module, Fabric8 (k8s module only), Java ServiceLoader SPI, JUnit 5, Mockito, WebTestClient.
 
-**Issue:** [miciav/nanofaas#51](https://github.com/miciav/nanofaas/issues/51)
+**Issue:** [miciav/nanofaas#51](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/51)
 
 ---
 

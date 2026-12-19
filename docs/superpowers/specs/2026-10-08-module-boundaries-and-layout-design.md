@@ -2,7 +2,7 @@
 
 Status: approved specification derived from the 8 October 2026 conversation. Native execution started; architecture safeguards verified before layout migration.
 
-Baseline: NanoFaaS `748ab0d0c85ff5be610a3958fa5c7252a485254b`. The audit covered 35 Java projects, including 12 optional modules; 44 existing architecture/SPI tests passed. Related issue: [#236](https://github.com/Nanofaas/nanofaas/issues/236). Preserve the engine ownership decision in [ADR 238](../../architecture/adr-238-engine-boundaries.md).
+Baseline: NanoFaaS `748ab0d0c85ff5be610a3958fa5c7252a485254b`. The audit covered 35 Java projects, including 12 optional modules; 44 existing architecture/SPI tests passed. Related issue: [#236](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/236). Preserve the engine ownership decision in [ADR 238](../../architecture/adr-238-engine-boundaries.md).
 
 ## Goal and decisions
 

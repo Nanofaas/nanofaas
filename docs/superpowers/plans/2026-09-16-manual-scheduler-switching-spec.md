@@ -1,6 +1,6 @@
 # Specifica di riferimento — issue #208
 
-Fonte: https://github.com/miciav/nanofaas/issues/208
+Fonte: https://github.com/Nanofaas/nanofaas-control-plane-java/issues/208
 
 Snapshot del 16 settembre 2026, prima dell'aggiunta del piano. Le scelte operative del piano precisano questa specifica; non costituiscono implementazione.
 

@@ -8,7 +8,7 @@
 
 **Tech Stack:** Java 25, Gradle, Spring Boot nella composizione HTTP, JUnit Jupiter e AssertJ/Mockito già presenti, ArchUnit, Micrometer, Caffeine esistente, GraalVM; NanoLab per E2E infrastrutturali. Nessuna nuova dipendenza di produzione.
 
-**Spec:** [Snapshot della specifica](2026-09-16-manual-scheduler-switching-spec.md), [issue #208](https://github.com/miciav/nanofaas/issues/208), `docs/architecture/0001-execution-lifecycle-contract.md` e consuntivo finale della campagna lifecycle/memory. Leggere entrambi i documenti del 16 settembre: il piano precisa scelte operative della specifica.
+**Spec:** [Snapshot della specifica](2026-09-16-manual-scheduler-switching-spec.md), [issue #208](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/208), `docs/architecture/0001-execution-lifecycle-contract.md` e consuntivo finale della campagna lifecycle/memory. Leggere entrambi i documenti del 16 settembre: il piano precisa scelte operative della specifica.
 
 ## Global Constraints
 

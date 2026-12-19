@@ -1,6 +1,6 @@
 # Java CLI coverage of the public OpenAPI contract
 
-12 December 2026 · [main at 2c520f9fb](https://github.com/Nanofaas/nanofaas/tree/2c520f9fbfeb8094b6b49baba9187331c0c73b70) · [Issue #367](https://github.com/Nanofaas/nanofaas/issues/367)
+12 December 2026 · [main at 2c520f9fb](https://github.com/Nanofaas/nanofaas-control-plane-java/tree/2c520f9fbfeb8094b6b49baba9187331c0c73b70) · [Issue #367](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/367)
 
 > Historical baseline before the [coverage work](../plans/2026-12-12-cli-coverage.md). See the [current command reference](../recipes.md#commands-by-module) and [executable route check](../../scripts/verify-cli-api.py).
 
@@ -36,7 +36,7 @@ On an isolated Java control plane from `cli-admin`, a registered LOCAL echo func
 | JSON with null input | 400 | 400 |
 | Raw application/octet-stream bytes | 415 | 415 |
 
-[InvocationController](https://github.com/Nanofaas/nanofaas/blob/34007c278c4bb10e774b0c4b6588b4c6939f9676/platform/control-plane/src/main/java/it/unimib/datai/nanofaas/controlplane/api/InvocationController.java#L198) consumes JSON and requires a non-null input. The [specification](../../openapi/core.yaml#L873) omits input from required fields, lists null as an input type, and advertises raw binary requests on both routes. It also advertises raw binary responses for invoke. A synthetic HTTP 200 binary response produced CLI exit 1 and `Failed to parse JSON`. A JSON envelope with base64 data is a separate representation.
+[InvocationController](https://github.com/Nanofaas/nanofaas-control-plane-java/blob/34007c278c4bb10e774b0c4b6588b4c6939f9676/platform/control-plane/src/main/java/it/unimib/datai/nanofaas/controlplane/api/InvocationController.java#L198) consumes JSON and requires a non-null input. The [specification](../../openapi/core.yaml#L873) omits input from required fields, lists null as an input type, and advertises raw binary requests on both routes. It also advertises raw binary responses for invoke. A synthetic HTTP 200 binary response produced CLI exit 1 and `Failed to parse JSON`. A JSON envelope with base64 data is a separate representation.
 
 Decide whether raw bytes are a supported transport before changing the CLI. Align the specification, server and contract tests on input validation, 400, 415 and binary handling. Preserve the existing JSON envelope contract.
 

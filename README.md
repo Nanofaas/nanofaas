@@ -4,8 +4,8 @@
 
 **A minimal, modular Function-as-a-Service control plane.**
 
-[![CI](https://github.com/miciav/nanofaas/actions/workflows/gitops.yml/badge.svg)](https://github.com/miciav/nanofaas/actions/workflows/gitops.yml)
-[![CodeQL](https://github.com/miciav/nanofaas/actions/workflows/codeql.yml/badge.svg)](https://github.com/miciav/nanofaas/actions/workflows/codeql.yml)
+[![CI](https://github.com/Nanofaas/nanofaas-control-plane-java/actions/workflows/gitops.yml/badge.svg)](https://github.com/Nanofaas/nanofaas-control-plane-java/actions/workflows/gitops.yml)
+[![CodeQL](https://github.com/Nanofaas/nanofaas-control-plane-java/actions/workflows/codeql.yml/badge.svg)](https://github.com/Nanofaas/nanofaas-control-plane-java/actions/workflows/codeql.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Java 25](https://img.shields.io/badge/Java-25-orange)
 

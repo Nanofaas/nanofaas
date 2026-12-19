@@ -357,7 +357,7 @@ Verified on Ubuntu 24.04.5 LTS/aarch64 using the pinned GraalVM and runtime comm
   The successful Linux x86_64 CI recipe setting remains 4 GiB/two threads;
   runtime function memory and CI settings were not increased.
 
-The [complete baseline Linux CI run](https://github.com/miciav/nanofaas/actions/runs/37316494938)
+The [complete baseline Linux CI run](https://github.com/Nanofaas/nanofaas-control-plane-java/actions/runs/37316494938)
 passed all nine jobs at `b87b721b`, including the previously cancelled Java gates.
 Unchanged Python/Rust/watchdog/Go/JavaScript/tooling sources retain that CI
 evidence; local Java/native results cover the new runtime commit. Full diagnostic

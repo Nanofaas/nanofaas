@@ -1,6 +1,6 @@
 # Completamento HTTP delle invocazioni warm
 
-**Obiettivo.** Per tutti e sei gli SDK, il risultato di `POST /invoke` viaggia una sola volta nella risposta HTTP. Il watchdog one-shot continua a consegnare il risultato via callback. Questo estende la [issue #371](https://github.com/Nanofaas/nanofaas/issues/371), nata dalla differenza fra Java Spring e Java Lite sul JSON malformato.
+**Obiettivo.** Per tutti e sei gli SDK, il risultato di `POST /invoke` viaggia una sola volta nella risposta HTTP. Il watchdog one-shot continua a consegnare il risultato via callback. Questo estende la [issue #371](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/371), nata dalla differenza fra Java Spring e Java Lite sul JSON malformato.
 
 **Ambito.** Java Spring, Java Lite, Go, JavaScript, Python e Rust, chiamati direttamente oppure dal control plane. I percorsi sotto si riferiscono al checkout con i provider in `platform/modules/deployment-provider/`. Su un ramo precedente seguire i file equivalenti. Per l’esecuzione del piano usare `superpowers:executing-plans` e verificare ogni gruppo di modifiche prima di procedere.
 
