@@ -6,7 +6,7 @@ RUN /uv/bin/uv pip install --system --compile-bytecode --target /deps /tmp/sdk/
 
 # Stage 2: Minimal runtime
 FROM docker.io/library/python:3.12-alpine
-LABEL org.opencontainers.image.source=https://github.com/miciav/nanofaas
+LABEL org.opencontainers.image.source=https://github.com/Nanofaas/nanofaas-control-plane-java
 WORKDIR /app
 COPY --from=builder /deps /usr/local/lib/python3.12/site-packages/
 COPY functions/python/json-transform/ /app/
