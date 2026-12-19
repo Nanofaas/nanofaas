@@ -23,6 +23,21 @@ def test_pin():
     assert "nanofaasPluginVersion=" + bom["pluginVersion"] in (ROOT / "gradle.properties").read_text().splitlines()
 
 
+def test_helm_versions_match_java_pin():
+    java_version = read("bom.yaml")["sources"]["java"]["version"]
+    chart = read("deploy/helm/nanofaas/Chart.yaml")
+    values = read("deploy/helm/nanofaas/values.yaml")
+
+    assert chart["version"] == java_version
+    assert chart["appVersion"] == java_version
+    assert values["controlPlane"]["image"]["tag"] == ""
+
+    for demo in values["demos"]["functions"]:
+        repository, _, tag = demo["image"].rpartition(":")
+        if repository.startswith("ghcr.io/miciav/nanofaas/"):
+            assert tag == f"v{java_version}", demo["name"]
+
+
 def test_legacy():
     java = read("recipes/local-demo.yaml")
     rust = read("recipes/local-demo-rust.yaml")

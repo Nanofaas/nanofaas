@@ -156,8 +156,12 @@ jobs:
         env:
           TEST_DOCKER_SOCKET: /var/run/docker.sock
         run: |
+          mkdir -p build/mixed-evidence
           uv run --no-project --with pyyaml python scripts/test-mixed-distribution.py \
-            --distribution build/recipes/local-demo-rust/distribution.json
+            --distribution build/recipes/local-demo-rust/distribution.json \
+            > build/mixed-evidence/docker-result.json.tmp
+          mv build/mixed-evidence/docker-result.json.tmp build/mixed-evidence/docker-result.json
+          cat build/mixed-evidence/docker-result.json
       - name: Compare every declared Java and Rust profile
         run: uv run --no-project --with pyyaml python scripts/run_profiles.py --previous-bom "$RUNNER_TEMP/base.yaml"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -166,6 +170,8 @@ jobs:
           name: platform-reports
           path: |
             platform/build/recipes/*/distribution.json
+            platform/build/recipes/*/control-plane/artifact-manifest.json
+            platform/build/mixed-evidence/docker-result.json
             platform/build/profiles/*.json
           if-no-files-found: warn
 
