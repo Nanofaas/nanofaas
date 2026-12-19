@@ -46,7 +46,6 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_PROFILE_TEST_DEBUG: '0'
       CARGO_INCREMENTAL: '0'
-      NANOFAAS_REQUIRE_RUST_HELM_ARTIFACTS: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -120,6 +119,9 @@ jobs:
           echo "RUST_CORE_DIR=$PWD/target/helm-core" >> "$GITHUB_ENV"
           echo "RUST_QUEUES_DIR=$PWD/target/helm-queues" >> "$GITHUB_ENV"
       - name: Validate deployment and dispatcher
+        env:
+          # The Rust server rejects unknown NANOFAAS_* inputs during profile checks.
+          NANOFAAS_REQUIRE_RUST_HELM_ARTIFACTS: '1'
         run: |
           helm lint deploy/helm/nanofaas
           helm template demo deploy/helm/nanofaas >/dev/null
