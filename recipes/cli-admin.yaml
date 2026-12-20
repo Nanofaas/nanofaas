@@ -1,4 +1,4 @@
-schemaVersion: 2
+schemaVersion: 3
 name: cli-admin
 controlPlane:
   modules: [async-queue, sync-queue, runtime-config]

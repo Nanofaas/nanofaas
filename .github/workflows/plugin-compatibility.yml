@@ -1,19 +1,11 @@
-name: Legacy Java-root mixed distribution
+name: Platform plugin compatibility
 
 on:
   workflow_dispatch:
     inputs:
-      java_sha:
-        description: Full commit SHA of a Java checkout with the bundled catalog
-        required: true
-        type: string
-      rust_sha:
-        description: Full commit SHA in Nanofaas/nanofaas-control-plane-rust
-        required: true
-        type: string
       plugin_sha:
-        description: Optional full SHA in Nanofaas/nanofaas-gradle-plugin for a candidate lane
-        required: false
+        description: Full SHA in Nanofaas/nanofaas-gradle-plugin for a candidate lane
+        required: true
         type: string
 
 permissions:
@@ -25,49 +17,47 @@ defaults:
 
 jobs:
   assemble:
-    name: Legacy assembly / ${{ matrix.plugin }}
+    name: Platform assembly / ${{ matrix.plugin }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        plugin: ${{ fromJSON(inputs.plugin_sha != '' && '["published","candidate"]' || '["published"]') }}
+        plugin: [published, candidate]
     env:
       DOCKER_HOST: unix:///var/run/docker.sock
       TEST_DOCKER_SOCKET: /var/run/docker.sock
       CARGO_INCREMENTAL: '0'
       CARGO_PROFILE_DEV_DEBUG: '0'
-      JAVA_SHA: ${{ inputs.java_sha }}
-      RUST_SHA: ${{ inputs.rust_sha }}
       PLUGIN_SHA: ${{ inputs.plugin_sha }}
       PLUGIN: ${{ matrix.plugin }}
     steps:
-      - name: Validate checkout revisions
+      - name: Validate plugin revision
         run: |
-          revisions=("$JAVA_SHA" "$RUST_SHA")
-          if [[ -n "$PLUGIN_SHA" ]]; then
-            revisions+=("$PLUGIN_SHA")
-          fi
-          for revision in "${revisions[@]}"; do
-            if [[ ! "$revision" =~ ^[0-9a-f]{40}$ ]]; then
-              echo 'Each checkout revision must be a full lowercase commit SHA.' >&2
-              exit 1
-            fi
-          done
+          [[ "$PLUGIN_SHA" =~ ^[0-9a-f]{40}$ ]]
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           path: platform
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
         with:
-          repository: Nanofaas/nanofaas-control-plane-java
-          ref: ${{ inputs.java_sha }}
-          path: java
-          persist-credentials: false
+          python-version: '3.12'
+      - name: Read the Rust revision from the platform BOM
+        id: pins
+        working-directory: platform
+        run: |
+          uv run --no-project --with pyyaml python - <<'PYTHON' >> "$GITHUB_OUTPUT"
+          import re, yaml
+          from pathlib import Path
+          revision = yaml.safe_load(Path("bom.yaml").read_text())["sources"]["rust"]["rev"]
+          if not re.fullmatch("[0-9a-f]{40}", revision):
+              raise SystemExit("Invalid Rust revision")
+          print(f"rust={revision}")
+          PYTHON
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: Nanofaas/nanofaas-control-plane-rust
-          ref: ${{ inputs.rust_sha }}
+          ref: ${{ steps.pins.outputs.rust }}
           path: rust
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -84,8 +74,7 @@ jobs:
             test -z "$(git -C "$1" status --porcelain --untracked-files=all)"
           }
           verify platform "$GITHUB_SHA"
-          verify java "$JAVA_SHA"
-          verify rust "$RUST_SHA"
+          verify rust "${{ steps.pins.outputs.rust }}"
           if [[ "$PLUGIN" == candidate ]]; then
             verify plugin "$PLUGIN_SHA"
           fi
@@ -93,40 +82,35 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
-        with:
-          python-version: '3.12'
       - name: Fetch locked Rust dependencies for offline verification
         working-directory: rust
         run: |
           cargo fetch --locked
           cargo fetch --locked --manifest-path tools/architecture/Cargo.toml
-      - name: Assemble and verify the legacy mixed distribution
-        working-directory: java
+      - name: Assemble and verify the v3 mixed distribution
+        working-directory: platform
         run: |
-          rust="$GITHUB_WORKSPACE/rust"
           plugin="$GITHUB_WORKSPACE/plugin"
-          evidence="$RUNNER_TEMP/legacy-mixed-evidence"
+          evidence="$RUNNER_TEMP/plugin-evidence"
           distribution=build/recipes/local-demo-rust
           mkdir "$evidence"
 
-          assembly=(-PnanofaasLegacyCatalog=true -Precipe="$rust/recipes/gradle/local-demo-rust.yaml" -PnanofaasRustDir="$rust")
-          verify=(--legacy-java-root "$PWD" --rust-root "$rust" --distribution "$distribution/distribution.json")
+          assembly=(-Precipe=recipes/local-demo-rust.yaml)
+          verify=(--assembly-only --distribution "$distribution/distribution.json")
           if [[ "$PLUGIN" == candidate ]]; then
-            # A missing plugin in the included build must fail instead of using the published marker.
-            assembly+=(-PnanofaasGradlePluginDir="$plugin" "-PnanofaasGradlePluginVersion=0.0.0-unpublished-$PLUGIN_SHA")
+            assembly+=(-PnanofaasPluginDir="$plugin")
             verify+=(--plugin-root "$plugin")
           fi
           unset DOCKER_CONTEXT
           ./gradlew --no-daemon assembleRecipe "${assembly[@]}"
           cp "$distribution/distribution.json" "$evidence/"
           cp "$distribution/control-plane/artifact-manifest.json" "$evidence/"
-          uv run --no-project --with pyyaml python ../platform/scripts/test-mixed-distribution.py \
+          uv run --no-project --with pyyaml python scripts/test-mixed-distribution.py \
             "${verify[@]}" > "$RUNNER_TEMP/assembly-result.json"
           mv "$RUNNER_TEMP/assembly-result.json" "$evidence/"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: legacy-mixed-distribution-${{ matrix.plugin }}
-          path: ${{ runner.temp }}/legacy-mixed-evidence/
+          name: plugin-compatibility-${{ matrix.plugin }}
+          path: ${{ runner.temp }}/plugin-evidence/
           if-no-files-found: warn

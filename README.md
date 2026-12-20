@@ -18,8 +18,7 @@ directly. Remove any temporary Git URL mappings from the build environment.
 See [local validation](docs/migration.md#local-validation) for pinned checkouts.
 
 The platform and its components use plugin `0.1.13`. The BOM selects
-the Rust checkout. Legacy Java builds of mixed v2 recipes must pass
-`-PnanofaasRustDir` explicitly. For local plugin
+the Rust checkout. All platform recipes use schema v3. For local plugin
 development, use `-PnanofaasPluginDir=/absolute/path` for Gradle and
 `--plugin /absolute/path` for the dispatcher. The plugin version must
 match `pluginVersion` in the BOM.
@@ -65,7 +64,7 @@ uv run --no-project --with pytest --with pyyaml pytest -q tests/assembly.py
 
 The two core recipes build the server and its CLI without optional modules.
 The forecasting-p2p pair selects only forecasting and P2P discovery.
-The legacy demo recipes build a server with the asynchronous queue and local
+The demo recipes build a server with the asynchronous queue and local
 container provider plus Java Lite and Python implementations of word-stats.
 Use a dedicated Docker environment with the demo tags available. Assembly
 writes `build/recipes/<name>/distribution.json` and does not publish images.

@@ -38,10 +38,14 @@ def test_helm_versions_match_java_pin():
             assert tag == f"v{java_version}", demo["name"]
 
 
-def test_legacy():
+def test_all_platform_recipes_use_v3():
+    for path in (ROOT / "recipes").rglob("*.yaml"):
+        assert read(path)["schemaVersion"] == 3, path
+
+
+def test_local_demos():
     java = read("recipes/local-demo.yaml")
     rust = read("recipes/local-demo-rust.yaml")
-    assert java["schemaVersion"] == 1 and rust["schemaVersion"] == 2
     for recipe, mode in ((java, "jvm"), (rust, "rust")):
         assert recipe["controlPlane"]["build"]["mode"] == mode
         assert {(item["name"], item["sdk"]) for item in recipe["functions"]} == {
