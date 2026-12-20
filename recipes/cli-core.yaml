@@ -1,5 +1,0 @@
-schemaVersion: 3
-name: cli-core
-controlPlane:
-  modules: []
-  build: {mode: jvm}

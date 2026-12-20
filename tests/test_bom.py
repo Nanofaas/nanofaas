@@ -76,3 +76,8 @@ def test_cli_contract_recipes():
         assert (worker["name"], worker["sdk"]) == ("word-stats", "java")
         functions.append(worker)
     assert functions[0] == functions[1]
+
+
+def test_standalone_cli_recipes_belong_to_the_control_planes():
+    for profile in ("cli-core", "cli-admin", "cli-offload"):
+        assert not (ROOT / "recipes" / f"{profile}.yaml").exists()
