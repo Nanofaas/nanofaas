@@ -66,9 +66,26 @@ def compare_profile(left: Path, right: Path) -> list[str]:
             if report.get("runtimeConfigCli") != 0:
                 failures.append(f"{role}: control-plane config get failed")
             snapshot = http.get("runtimeConfig", {})
-            if type(snapshot.get("revision")) is not int or "control-plane" not in snapshot.get("namespaces", []):
+            namespaces = snapshot.get("namespaces")
+            if (type(snapshot.get("revision")) is not int or not isinstance(namespaces, list)
+                    or "control-plane" not in namespaces):
                 failures.append(f"{role}: invalid runtime config snapshot")
+            strategies = [strategy for module, strategy in (
+                ("async-queue", "per-function"), ("sync-queue", "shared-queue"),
+            ) if module in report["modules"]]
+            if strategies or (isinstance(namespaces, list) and "scheduler" in namespaces):
+                scheduler = snapshot.get("scheduler")
+                available = scheduler.get("available") if isinstance(scheduler, dict) else None
+                if (not isinstance(scheduler, dict) or not isinstance(available, list)
+                        or not available or available != strategies
+                        or scheduler.get("strategy") not in available
+                        or scheduler.get("persistence") != "restart"):
+                    failures.append(f"{role}: invalid runtime config scheduler")
+            if "sync-queue" in report["modules"] and (
+                    not isinstance(namespaces, list) or "sync-queue" not in namespaces):
+                failures.append(f"{role}: missing runtime config sync-queue namespace")
         if "async-queue" in report["modules"]:
+            expected["enqueue"] = [202, "queued", True]
             responses = paths.get("/v1/functions/{name}:enqueue", {}).get("post", {}).get("responses", {})
             if "202" not in responses or "501" in responses:
                 failures.append(f"{role}: async queue responses missing from OpenAPI")

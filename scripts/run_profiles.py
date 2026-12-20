@@ -53,7 +53,7 @@ def send_json(path, data=None, method=None, headers=None):
         return response.status, json.loads(body) if body else None, response.headers.get(MARKER)
 
 
-def probe(cli, worker):
+def probe(cli, worker, modules):
     status, items, _ = request("")
     http = {"list": [status, items]}
     for key, path in [("missing", "/missing"), ("replicas", "/missing/replicas")]:
@@ -77,6 +77,11 @@ def probe(cli, worker):
     http["afterRejectedPatch"] = [status, body.get("timeoutMs")]
     result = subprocess.run([cli, "--endpoint", API, "fn", "list"], capture_output=True,
                             text=True, timeout=20)
+    if "async-queue" in modules:
+        status, body, _ = request("/echo:enqueue", {"input": "hello"})
+        body = body if isinstance(body, dict) else {}
+        execution_id = body.get("executionId")
+        http["enqueue"] = [status, body.get("status"), isinstance(execution_id, str) and bool(execution_id)]
     return http, [result.returncode, result.stdout, result.stderr]
 
 
@@ -172,7 +177,7 @@ def capture_profile(root, recipe, role, pin, revision):
         with running(command, plane, work, role, modules, False) as schema:
             threading.Thread(target=worker.serve_forever, daemon=True).start()
             try:
-                http, result = probe(cli, worker)
+                http, result = probe(cli, worker, modules)
                 http["adminDisabled"] = probe_admin(send_json, modules, False)
             finally:
                 worker.shutdown()
@@ -186,16 +191,20 @@ def capture_profile(root, recipe, role, pin, revision):
                     http["runtimeConfigStatus"] = status
                     report["runtimeConfigResponse"] = body
                     if status == 200 and isinstance(body, dict):
-                        namespaces = body.get("namespaces") or {}
-                        scheduler = namespaces.get("scheduler") or {}
+                        namespaces = body.get("namespaces")
+                        scheduler = namespaces.get("scheduler") if isinstance(namespaces, dict) else None
+                        if isinstance(scheduler, dict):
+                            available = scheduler.get("available")
+                            scheduler = {
+                                "strategy": scheduler.get("strategy"),
+                                "available": sorted(available) if isinstance(available, list)
+                                and all(isinstance(item, str) for item in available) else available,
+                                "persistence": scheduler.get("persistence"),
+                            }
                         http["runtimeConfig"] = {
                             "revision": body.get("revision"),
-                            "namespaces": sorted(namespaces),
-                            "scheduler": {
-                                "strategy": scheduler.get("strategy"),
-                                "available": sorted(scheduler.get("available") or []),
-                                "persistence": scheduler.get("persistence"),
-                            },
+                            "namespaces": sorted(namespaces) if isinstance(namespaces, dict) else None,
+                            "scheduler": scheduler,
                         }
                     config = subprocess.run(
                         [cli, "--endpoint", API, "control-plane", "config", "get"],

@@ -208,6 +208,12 @@ def test_rust_smoke():
     ("disabled", "runtimeConfigStatus"),
     ("async", "async queue"),
     ("sync", "sync queue"),
+    ("enqueue", "enqueue"),
+    ("missingStrategy", "scheduler"),
+    ("emptyStrategies", "scheduler"),
+    ("wrongStrategy", "scheduler"),
+    ("missingPersistence", "scheduler"),
+    ("missingSyncNamespace", "sync-queue namespace"),
     ("replicas", "replica operations"),
     ("cli", "config get"),
 ])
@@ -224,7 +230,7 @@ def test_shared_admin_regressions(tmp_path, regression, message):
         routes["/v1/functions/{name}:invoke"] = {"post": {"responses": {
             "429": {"headers": {"X-Queue-Reject-Reason": {}}}
         }}}
-        report["http"].update(runtimeConfigStatus=200, runtimeConfig={
+        report["http"].update(enqueue=[202, "queued", True], runtimeConfigStatus=200, runtimeConfig={
             "revision": 0, "namespaces": ["control-plane", "scheduler", "sync-queue"],
             "scheduler": {"strategy": "per-function", "available": ["per-function", "shared-queue"],
                           "persistence": "restart"},
@@ -242,6 +248,18 @@ def test_shared_admin_regressions(tmp_path, regression, message):
             routes["/v1/functions/{name}:enqueue"]["post"]["responses"] = {"501": {}}
         elif regression == "sync":
             routes["/v1/functions/{name}:invoke"]["post"]["responses"]["429"] = {}
+        elif regression == "enqueue":
+            report["http"]["enqueue"] = [501, None, False]
+        elif regression == "missingStrategy":
+            del report["http"]["runtimeConfig"]["scheduler"]["strategy"]
+        elif regression == "emptyStrategies":
+            report["http"]["runtimeConfig"]["scheduler"]["available"] = []
+        elif regression == "wrongStrategy":
+            report["http"]["runtimeConfig"]["scheduler"]["strategy"] = "other"
+        elif regression == "missingPersistence":
+            del report["http"]["runtimeConfig"]["scheduler"]["persistence"]
+        elif regression == "missingSyncNamespace":
+            report["http"]["runtimeConfig"]["namespaces"].remove("sync-queue")
         elif regression == "replicas":
             routes["/v1/functions/{name}/replicas"] = {"get": {}, "put": {}}
         elif regression == "cli":
