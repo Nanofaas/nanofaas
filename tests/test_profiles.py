@@ -14,7 +14,9 @@ def evidence(tmp_path, role, /, **changes):
         "role": role, "modules": [], "revision": "a" * 40,
         "openapi": {"openapi": "3.0.3", "paths": {"/v1/functions": {"get": {}}}},
         "http": {"list": [200, []], "missing": [404, "FUNCTION_NOT_FOUND"],
-                 "replicas": [404, "NOT_FOUND"], "register": 201, "patchTimeout": [400, "VALIDATION_ERROR"],
+                 "replicas": [404, "NOT_FOUND"], "register": 201,
+                 "duplicate": [409, "FUNCTION_ALREADY_EXISTS"], "delete": 204,
+                 "afterDelete": [404, "FUNCTION_NOT_FOUND"], "patchTimeout": [400, "VALIDATION_ERROR"],
                  "patchAtLimit": [200, 300000], "afterRejectedPatch": [200, 300000],
                  "setReplicas": [404, "NOT_FOUND"],
                  "invoke": [202, "true", "success", 202, "text/plain", "hello"]},
@@ -92,6 +94,9 @@ def test_protocol(tmp_path):
 
 
 @pytest.mark.parametrize(("key", "invalid"), [
+    ("duplicate", [201, None]),
+    ("delete", 202),
+    ("afterDelete", [200, None]),
     ("patchAtLimit", [400, "VALIDATION_ERROR"]),
     ("patchTimeout", [200, 300001]),
     ("afterRejectedPatch", [200, 300001]),

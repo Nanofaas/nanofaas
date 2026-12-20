@@ -2,16 +2,14 @@
 import argparse
 from contextlib import contextmanager
 from hashlib import sha256
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from functools import partial
 import json
 import os
 from pathlib import Path
 import subprocess
 import tempfile
-import threading
 import time
-from urllib.error import HTTPError
-from urllib.request import build_opener, ProxyHandler, Request
+import core_contract
 
 import yaml
 
@@ -21,68 +19,33 @@ from compare_profile import compare_profile, contract, verify_matrix
 
 ROOT = Path(__file__).resolve().parents[1]
 API = "http://127.0.0.1:8080"
-CLIENT = build_opener(ProxyHandler({}))
-MARKER = "X-NanoFaaS-Function-Status"
+CLIENT = core_contract.CLIENT
+send_json = partial(core_contract.send_json, base_url=API)
 
 
-class Echo(BaseHTTPRequestHandler):
-    def do_POST(self):
-        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        self.send_response(202)
-        self.send_header("Content-Type", "text/plain")
-        self.send_header(MARKER, "true")
-        self.end_headers()
-        # The SDK serializes even scalar handler output as JSON.
-        self.wfile.write(json.dumps(body["input"]).encode())
-
-
-def request(path, data=None, method=None):
-    return send_json("/v1/functions" + path, data, method)
-
-
-def send_json(path, data=None, method=None, headers=None):
-    raw = json.dumps(data).encode() if data is not None else None
-    req = Request(API + path, data=raw, method=method,
-                  headers={"Content-Type": "application/json", **(headers or {})})
-    try:
-        response = CLIENT.open(req, timeout=8)
-    except HTTPError as e:
-        response = e
-    with response:
-        body = response.read()
-        return response.status, json.loads(body) if body else None, response.headers.get(MARKER)
-
-
-def probe(cli, worker, modules):
-    status, items, _ = request("")
+def probe(cli, modules):
+    status, items, _ = send_json("/v1/functions")
     http = {"list": [status, items]}
-    for key, path in [("missing", "/missing"), ("replicas", "/missing/replicas")]:
-        status, body, _ = request(path)
-        http[key] = [status, body.get("error")]
-    status, body, _ = request("/missing/replicas", {"replicas": 1}, method="PUT")
+    replicas = "/v1/functions/missing/replicas"
+    status, body, _ = send_json(replicas)
+    http["replicas"] = [status, body.get("error")]
+    status, body, _ = send_json(replicas, {"replicas": 1}, method="PUT")
     http["setReplicas"] = [status, body.get("error")]
-    http["register"] = request("", {
-        "name": "echo", "image": "unused", "executionMode": "EXTERNAL",
-        "endpointUrl": f"http://127.0.0.1:{worker.server_port}/invoke",
-    })[0]
-    status, body, marker = request("/echo:invoke", {"input": "hello"})
-    headers = {k.lower(): v for k, v in (body.get("headers") or {}).items()}
-    http["invoke"] = [status, marker, body.get("status"), body.get("statusCode"),
-                      headers.get("content-type"), body.get("output")]
-    status, body, _ = request("/echo", {"timeoutMs": 300000}, method="PATCH")
-    http["patchAtLimit"] = [status, body.get("timeoutMs")]
-    status, body, _ = request("/echo", {"timeoutMs": 300001}, method="PATCH")
-    http["patchTimeout"] = [status, body.get("error")]
-    status, body, _ = request("/echo")
-    http["afterRejectedPatch"] = [status, body.get("timeoutMs")]
-    result = subprocess.run([cli, "--endpoint", API, "fn", "list"], capture_output=True,
-                            text=True, timeout=20)
-    if "async-queue" in modules:
-        status, body, _ = request("/echo:enqueue", {"input": "hello"})
-        body = body if isinstance(body, dict) else {}
-        execution_id = body.get("executionId")
-        http["enqueue"] = [status, body.get("status"), isinstance(execution_id, str) and bool(execution_id)]
-    return http, [result.returncode, result.stdout, result.stderr]
+    cli_result = []
+
+    def check_cli_and_queue(name):
+        result = subprocess.run([cli, "--endpoint", API, "fn", "list"], capture_output=True,
+                                text=True, timeout=20)
+        cli_result.extend([result.returncode, result.stdout.replace(name, "echo"), result.stderr])
+        if "async-queue" in modules:
+            status, body, _ = send_json(f"/v1/functions/{name}:enqueue", {"input": "hello"})
+            execution_id = (body or {}).get("executionId")
+            http["enqueue"] = [status, (body or {}).get("status"),
+                               isinstance(execution_id, str) and bool(execution_id)]
+
+    with core_contract.echo_url() as upstream:
+        core_contract.exercise(send_json, upstream, http, check_cli_and_queue)
+    return http, cli_result
 
 
 def verify_distribution(root, recipe, role, pin, revision):
@@ -161,7 +124,7 @@ def capture_profile(root, recipe, role, pin, revision):
     plane = output / "control-plane"
     runtime_config = "runtime-config" in modules
     report = {}
-    with tempfile.TemporaryDirectory() as work, HTTPServer(("127.0.0.1", 0), Echo) as worker:
+    with tempfile.TemporaryDirectory() as work:
         if role == "java":
             subprocess.run(["jar", "xf", output / artifact], cwd=work, check=True)
             cli, = Path(work).glob("*/bin/nanofaas")
@@ -175,12 +138,9 @@ def capture_profile(root, recipe, role, pin, revision):
         if sorted(modules) != sorted(yaml.safe_load(recipe.read_text())["controlPlane"]["modules"]):
             raise ValueError(f"{recipe}: unexpected module selection")
         with running(command, plane, work, role, modules, False) as schema:
-            threading.Thread(target=worker.serve_forever, daemon=True).start()
-            try:
-                http, result = probe(cli, worker, modules)
-                http["adminDisabled"] = probe_admin(send_json, modules, False)
-            finally:
-                worker.shutdown()
+            http, result = probe(cli, modules)
+            report["core"] = core_contract.verdict(http, pin["rev"])
+            http["adminDisabled"] = probe_admin(send_json, modules, False)
         if runtime_config or MODULES.intersection(modules):
             with running(command, plane, work, role, modules, True) as active:
                 if contract(active) != contract(schema):

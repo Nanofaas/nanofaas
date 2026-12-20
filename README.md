@@ -190,6 +190,12 @@ trusted builds.
 uv run --no-project --with pyyaml python scripts/run_profiles.py --previous-bom "$PREVIOUS_BOM"
 ```
 
+Platform BOM runs three parallel Linux AMD64 jobs. Deployment checks Helm and
+both dispatchers. Demos test Compose and the Docker provider. Profiles builds
+every declared Java/Rust pair and checks it against the previous BOM. All
+three jobs must succeed. Native and ARM64 qualification runs separately on
+release tags and manual requests.
+
 The runner verifies artifact hashes, runs each declared server and CLI,
 checks the selected admin APIs with their switches off and on,
 and writes fresh reports under `build/profiles`. A nonzero exit blocks
@@ -234,3 +240,59 @@ Use the two reports with NanoLab's `cli-contract-container.yaml`. The
 server and CLI are local artifacts, and the function is a Docker image.
 The first comparison uses the Java report as the explicit CLI reference
 on Rust. These scenarios remain manual and outside platform CI.
+
+## Adopt a published SDK
+
+Use `scripts/adopt_sdk.py` from this platform checkout. The last checkout
+argument selects the update. Each command previews the changes. Repeat it
+with `--apply` to write only to that last checkout. Review the diff, run
+the repository checks, commit, open a PR and wait for a green merge before
+advancing. The script never commits, pushes, tags or merges.
+
+Use clean clones with canonical HTTPS origins and no URL rewrites. Set
+`VERSION` to the published version without `v`. Check out the SDK at its
+release commit. Both lightweight tags (`vX.Y.Z` and `sdks/go/vX.Y.Z`)
+must point there. Set the other variables to checkout paths at the current
+remote `main`. Create a topic branch for each target, then refresh it to
+the merged `main` before the next step. For functions initialize the SDK
+submodule, install the catalog toolchains and select Node from `.node-version`.
+
+```bash
+adopt() { uv run --no-project --with pyyaml python scripts/adopt_sdk.py "$VERSION" "$SDK" "$FUNCTIONS" "$@"; }
+
+adopt                                   # Preview the existing scripts.update_sdk command
+adopt "$JAVA"                           # Protocol SDK, one-shot workflow and documentation
+adopt "$JAVA" "$PLATFORM"               # Java, functions and SDK pins in bom.yaml
+adopt "$JAVA" "$PLATFORM" "$NANOLAB"    # NanoLab CI and README
+```
+
+For example, `adopt "$JAVA" --apply` requires a merged functions checkout
+whose SDK gitlink and deployment manifests agree with the release. Later
+steps verify each previous consumer before preparing the next patch.
+The script checks Git references and file contents. Verify CI separately.
+
+### Public core contract
+
+Run against a disposable control plane on the same host. The server must
+be able to reach the temporary loopback HTTP echo service. For a remote
+server supply `--upstream-url` pointing to an equivalent controlled echo.
+
+```sh
+python3 scripts/core_contract.py --base-url http://127.0.0.1:8080 \
+  --target-revision "$CONTROL_PLANE_SHA" --output core-result.json
+```
+
+Use a new output file and the full Git SHA of the running server. The
+runner creates a unique name, checks absence and registration, repeats the
+registration, invokes EXTERNAL, verifies valid and invalid timeout patches,
+then deletes its own registration and checks absence again. It performs no
+retries and sets maxRetries to zero. Generated execution IDs and timestamps
+are excluded from matching. Status, error code, function marker, content
+type and payload are matched exactly where applicable. A missing capability
+fails the run. The report identifies the suite by source SHA-256.
+
+The same cases run inside `run_profiles.py`. Platform maintainers review
+changes to these expectations with both control-plane owners. Module,
+CLI and OpenAPI checks remain in the platform matrix. NanoLab owns target
+setup and evidence collection. SDK and packaging tests stay with their
+catalogs. Keep one versioned source here while evaluating the pilot.
