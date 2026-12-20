@@ -37,6 +37,10 @@ jobs:
     needs: plan
     if: needs.plan.outputs.scope == 'run' || needs.plan.outputs.scope == 'full'
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [deployment, demos, profiles]
     timeout-minutes: 120
     defaults:
       run:
@@ -109,18 +113,23 @@ jobs:
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e
         with:
           version: v3.18.4
-      - name: Build the Rust Helm probes
+      - name: Fetch locked Rust dependencies
         working-directory: rust
         run: |
           rustup show active-toolchain
           # The architecture checks resolve Cargo metadata offline.
           cargo fetch --locked
           cargo fetch --locked --manifest-path tools/architecture/Cargo.toml
+      - name: Build the Rust Helm probes
+        if: matrix.suite == 'deployment'
+        working-directory: rust
+        run: |
           cargo run --locked -p xtask -- build --verify --profile dev --preset core --output target/helm-core
           cargo run --locked -p xtask -- build --verify --profile dev --modules async-queue,sync-queue --output target/helm-queues
           echo "RUST_CORE_DIR=$PWD/target/helm-core" >> "$GITHUB_ENV"
           echo "RUST_QUEUES_DIR=$PWD/target/helm-queues" >> "$GITHUB_ENV"
       - name: Validate deployment and dispatcher
+        if: matrix.suite == 'deployment'
         env:
           # The Rust server rejects unknown NANOFAAS_* inputs during profile checks.
           NANOFAAS_REQUIRE_RUST_HELM_ARTIFACTS: '1'
@@ -131,30 +140,39 @@ jobs:
           uv run --no-project --with pytest --with pyyaml pytest -q tests scripts/tests
           uv run --no-project --with pyyaml python scripts/run_dispatcher.py ../java ../sdks
       - name: Check Rust dispatch to the pinned Python SDK
+        if: matrix.suite == 'deployment'
         run: uv run --no-project --with pyyaml python scripts/run_rust_sdk.py ../rust ../sdks "$RUST_CORE_DIR"
-      - name: Assemble every declared pair and both local demos
+      - name: Assemble and verify the selected recipes
+        if: matrix.suite != 'deployment'
         env:
+          SUITE: ${{ matrix.suite }}
           # Reusing a verified source checkout requires keeping SDK files outside it.
           ORG_GRADLE_PROJECT_nanofaasProtocolSdkDir: ${{ github.workspace }}/sdks
           ORG_GRADLE_PROJECT_nanofaasProtocolSdkRevision: ${{ steps.pins.outputs.sdks }}
         run: |
           uv run --no-project --with pyyaml python - <<'PY'
           from pathlib import Path
-          import subprocess, yaml
-          recipes = {"recipes/local-demo.yaml", "recipes/local-demo-rust.yaml"}
-          for pair in yaml.safe_load(Path("bom.yaml").read_text())["profiles"].values():
-              recipes.update([pair["java"], pair["rust"]])
+          import os, subprocess, yaml
+          if os.environ["SUITE"] == "demos":
+              recipes = {"recipes/local-demo.yaml", "recipes/local-demo-rust.yaml"}
+          else:
+              pairs = yaml.safe_load(Path("bom.yaml").read_text())["profiles"].values()
+              recipes = {pair[role] for pair in pairs for role in ("java", "rust")}
           for recipe in sorted(recipes):
               subprocess.run(["./gradlew", "assembleRecipe", f"-Precipe={recipe}"], check=True)
           PY
-          uv run --no-project --with pytest --with pyyaml pytest -q tests/assembly.py
+          filter=core
+          if [[ "$SUITE" == demos ]]; then filter=local-demo; fi
+          uv run --no-project --with pytest --with pyyaml pytest -q tests/assembly.py -k "$filter"
       - name: Invoke both demos on the disposable runner
+        if: matrix.suite == 'demos'
         run: |
           docker pull python:3.12-alpine
           for name in local-demo local-demo-rust; do
             uv run --no-project --with pyyaml python scripts/smoke_compose.py "build/recipes/$name/distribution.json"
           done
       - name: Verify the provider against the dedicated runner daemon
+        if: matrix.suite == 'demos'
         env:
           TEST_DOCKER_SOCKET: /var/run/docker.sock
         run: |
@@ -165,11 +183,12 @@ jobs:
           mv build/mixed-evidence/docker-result.json.tmp build/mixed-evidence/docker-result.json
           cat build/mixed-evidence/docker-result.json
       - name: Compare every declared Java and Rust profile
+        if: matrix.suite == 'profiles'
         run: uv run --no-project --with pyyaml python scripts/run_profiles.py --previous-bom "$RUNNER_TEMP/base.yaml"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: platform-reports
+          name: platform-reports-${{ matrix.suite }}-${{ github.run_attempt }}
           path: |
             platform/build/recipes/*/distribution.json
             platform/build/recipes/*/control-plane/artifact-manifest.json

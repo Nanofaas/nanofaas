@@ -190,6 +190,12 @@ trusted builds.
 uv run --no-project --with pyyaml python scripts/run_profiles.py --previous-bom "$PREVIOUS_BOM"
 ```
 
+Platform BOM runs three parallel Linux AMD64 jobs. Deployment checks Helm and
+both dispatchers. Demos test Compose and the Docker provider. Profiles builds
+every declared Java/Rust pair and checks it against the previous BOM. All
+three jobs must succeed. Native and ARM64 qualification runs separately on
+release tags and manual requests.
+
 The runner verifies artifact hashes, runs each declared server and CLI,
 checks the selected admin APIs with their switches off and on,
 and writes fresh reports under `build/profiles`. A nonzero exit blocks

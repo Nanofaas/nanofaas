@@ -9,6 +9,22 @@ WORKFLOW = ROOT / ".github/workflows/mixed-distribution.yml"
 
 
 class PlatformWorkflowTest(unittest.TestCase):
+    def test_parallel_workers_cover_each_distribution_once(self):
+        verify = yaml.safe_load(WORKFLOW.read_text())["jobs"]["verify"]
+        self.assertEqual(verify["strategy"]["matrix"]["suite"], ["deployment", "demos", "profiles"])
+        self.assertFalse(verify["strategy"]["fail-fast"])
+        steps = verify["steps"]
+        for command, suite in (("helm lint", "deployment"), ("run_dispatcher.py", "deployment"),
+                               ("smoke_compose.py", "demos"), ("test-mixed-distribution.py", "demos"),
+                               ("run_profiles.py", "profiles")):
+            matches = [s.get("if") for s in steps if command in s.get("run", "")]
+            self.assertEqual(matches, [f"matrix.suite == '{suite}'"])
+        assembly, = [s for s in steps if "assembleRecipe" in s.get("run", "")]
+        self.assertEqual(assembly["if"], "matrix.suite != 'deployment'")
+        self.assertIn('tests/assembly.py -k', assembly["run"])
+        upload, = [s for s in steps if "upload-artifact" in s.get("uses", "")]
+        self.assertIn("matrix.suite", upload["with"]["name"])
+
     def test_rust_helm_requirement_is_scoped_to_the_test_step(self):
         workflow = yaml.safe_load(WORKFLOW.read_text())
         verify = workflow["jobs"]["verify"]
