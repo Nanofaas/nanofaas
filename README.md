@@ -55,7 +55,7 @@ print(yaml.safe_load(open("bom.yaml"))["sources"]["sdks"]["rev"])
 export ORG_GRADLE_PROJECT_nanofaasProtocolSdkDir="$sdk_dir"
 export ORG_GRADLE_PROJECT_nanofaasProtocolSdkRevision="$sdk_rev"
 ./gradlew check
-for name in core-java core-rust forecasting-p2p-java forecasting-p2p-rust local-demo local-demo-rust
+for name in core-java core-rust managed-java managed-rust admin-java admin-rust forecasting-p2p-java forecasting-p2p-rust local-demo local-demo-rust
 do
   ./gradlew assembleRecipe -Precipe="recipes/$name.yaml" || exit 1
 done
@@ -63,6 +63,8 @@ uv run --no-project --with pytest --with pyyaml pytest -q tests/assembly.py
 ```
 
 The two core recipes build the server and its CLI without optional modules.
+The managed pair adds only the local container provider to check the replica routes
+with and without a provider. The admin pair enables both queues and runtime configuration.
 The forecasting-p2p pair selects only forecasting and P2P discovery.
 The demo recipes build a server with the asynchronous queue and local
 container provider plus Java Lite and Python implementations of word-stats.

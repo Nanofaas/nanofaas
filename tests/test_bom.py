@@ -64,6 +64,15 @@ def test_core_pair():
         assert "functions" not in recipe and "services" not in recipe
 
 
+def test_managed_pair_adds_only_the_provider_to_core():
+    profiles = read("bom.yaml")["profiles"]
+    for role in ("java", "rust"):
+        expected = read(profiles["core"][role])
+        expected["name"] = f"managed-{role}"
+        expected["controlPlane"]["modules"] = ["container-deployment-provider"]
+        assert read(profiles["managed"][role]) == expected
+
+
 def test_cli_contract_recipes():
     functions = []
     for role, mode in (("java", "jvm"), ("rust", "rust")):
