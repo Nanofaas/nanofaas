@@ -55,6 +55,19 @@ class CompareModulesTest(unittest.TestCase):
         self.module(self.rust, "offload", "offload", active=True, alternatives="queue,missing")
         self.assertIn("unknown module missing", "\n".join(compare_modules(self.java, self.rust)))
 
+    def test_duplicate_dependency_is_rejected(self):
+        self.module(self.java, "offload", "offload", active=True, alternatives="queue,queue")
+        self.module(self.rust, "offload", "offload", active=True, alternatives="queue")
+        self.assertIn("requires.oneOf contains duplicate module IDs",
+                      "\n".join(compare_modules(self.java, self.rust)))
+
+    def test_rust_dependency_whitespace_is_rejected(self):
+        for alternatives in ("queue, config", " queue,config", "queue ,config"):
+            with self.subTest(alternatives=alternatives):
+                self.module(self.rust, "offload", "offload", active=True, alternatives=alternatives)
+                self.assertIn("requires.oneOf contains whitespace around a module ID",
+                              "\n".join(compare_modules(self.java, self.rust)))
+
     def test_missing_or_conflicting_cli_metadata(self):
         descriptor = self.java / "platform/modules/queue/cli.properties"
         descriptor.unlink()

@@ -13,17 +13,18 @@ FIELDS = ("defaultEnabled", *DEPENDENCY_FIELDS, "cli")
 PROFILES = ("cli-core", "cli-admin", "cli-offload")
 
 
-def properties(path):
+def properties(path, *, trim_fields=True):
     result = {}
     for number, line in enumerate(path.read_text().splitlines(), 1):
         line = line.strip()
         if not line or line.startswith(("#", "!")):
             continue
         key, separator, value = line.partition("=")
-        key = key.strip()
+        if trim_fields:
+            key, value = key.strip(), value.strip()
         if not separator or not key or key in result:
             raise ValueError(f"{path}:{number}: malformed or duplicate property {key!r}")
-        result[key] = value.strip()
+        result[key] = value
     return result
 
 
@@ -50,7 +51,7 @@ def inventory(root, role):
     errors = []
     for path in sorted(directory.rglob("module.properties")):
         try:
-            descriptor = properties(path)
+            descriptor = properties(path, trim_fields=role == "java")
             module_id = descriptor.get("id")
             if not module_id:
                 raise ValueError(f"{path}: missing module ID")
@@ -61,7 +62,13 @@ def inventory(root, role):
                 if key not in descriptor:
                     raise ValueError(f"{path}: missing {key}")
                 # Each requires.oneOf value is one group of CSV alternatives.
-                fields[key] = tuple(sorted({part.strip() for part in descriptor[key].split(",") if part.strip()}))
+                values = [part for part in descriptor[key].split(",") if part]
+                normalized = [value.strip() for value in values]
+                if role == "rust" and values != normalized:
+                    raise ValueError(f"{path}: {key} contains whitespace around a module ID")
+                if len(normalized) != len(set(normalized)):
+                    raise ValueError(f"{path}: {key} contains duplicate module IDs")
+                fields[key] = tuple(sorted(normalized))
             if role == "java":
                 fields["cli"] = java_cli(path.with_name("cli.properties"))
             else:
