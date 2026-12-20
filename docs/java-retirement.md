@@ -52,30 +52,19 @@ file made it pass without a clean build. The Gradle task tracks the values
 file as an input. Run the [platform checks](../README.md) with the
 candidate Java and SDK revisions.
 
-## Legacy mixed distribution
+## Mixed distribution
 
-The manual [Legacy Java-root mixed distribution workflow](../.github/workflows/legacy-mixed-distribution.yml)
-assembles the explicit Rust checkout's `recipes/gradle/local-demo-rust.yaml`
-from the Java root with the bundled catalog enabled. Supply full Java and
-Rust commit SHAs. Choose a Java revision that still contains the bundled
-catalog and pass a plugin commit SHA to exercise the composite build alongside
-the published plugin declared by that Java revision.
+Use the [plugin compatibility workflow](../.github/workflows/plugin-compatibility.yml)
+with a full plugin commit SHA. Both jobs assemble the same
+[v3 Rust demo](../recipes/local-demo-rust.yaml) from the platform BOM.
+One uses the published plugin, the other uses the supplied plugin checkout.
+Compare the recipe hash, component revisions, image IDs and executable
+hashes in the uploaded reports. The [Platform BOM workflow](../.github/workflows/mixed-distribution.yml)
+also exercises the demo and checks the provider.
 
-Both plugin configurations passed in the
-[hosted Linux run](https://github.com/Nanofaas/nanofaas/actions/runs/50545948793).
-That run used Java `8092c600`, Rust `8cdf928`, the published plugin 0.1.13
-and candidate plugin `2d88b1f`. Each configuration produced
-`distribution.json`, `artifact-manifest.json` and `assembly-result.json`.
-The evidence records the Java and Rust revisions, recipe hash, staged
-and image-embedded binary hashes, local image IDs and the plugin version
-or checkout SHA for the corresponding configuration.
-
-Use the [Platform BOM workflow](../.github/workflows/mixed-distribution.yml)
-for the compiled Helm probes, runtime checks and `docker-result.json` from
-the BOM-built distribution. The Rust component CI exercises the standalone
-core image archive. The
-[post-merge platform run](https://github.com/Nanofaas/nanofaas/actions/runs/50549808204)
-covered assembly, both demos, the provider and the Java/Rust profile comparisons.
+The [historical Linux run](https://github.com/Nanofaas/nanofaas/actions/runs/50545948793)
+verified the previous Java-root assembly with both plugin configurations
+before Java #415. Its inputs and workflow are available in the Git history.
 
 ## Repeat the sparse check
 

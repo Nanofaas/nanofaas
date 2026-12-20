@@ -1,4 +1,4 @@
-schemaVersion: 2
+schemaVersion: 3
 name: cli-core
 controlPlane:
   modules: []

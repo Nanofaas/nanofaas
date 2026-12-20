@@ -146,9 +146,8 @@ All 11 native catalog images passed the executable digest checks and
 36 HTTP cases in total. That evidence covers the older local images.
 Registry publication and the platform cutover remain separate checks.
 
-The wrapper, license and seven legacy Java recipes come from the Java
-repository. The v2 Rust demo comes from `recipes/gradle/local-demo-rust.yaml`
-in the Rust repository. The core recipes are new. The BOM declares core and forecasting-p2p pairs. A listed profile is a verification
+The original wrapper, license and seven recipes came from Java. The Rust
+demo originated in the Rust repository. The platform owns the v3 demos. The core recipes are new. The BOM declares core and forecasting-p2p pairs. A listed profile is a verification
 requirement, not a claim that the pair has passed.
 
 The [SDK CI run](https://github.com/Nanofaas/nanofaas-sdks/actions/runs/49819731001)
@@ -583,8 +582,7 @@ python3 scripts/check_migration.py scan \
 Use the SDK revision in the BOM and check out the matching plugin tag
 `v0.1.13` for this scan. SDK 0.24.1 removed the last old Java coordinate
 from these inputs. [Plugin #19](https://github.com/Nanofaas/nanofaas-gradle-plugin/pull/19)
-removed the remaining implicit Rust path. Legacy Java builds of mixed v2
-recipes now require `-PnanofaasRustDir`. Platform builds resolve Rust
+removed the remaining implicit Rust path. Platform builds resolve Rust
 from the BOM unless a local override is supplied.
 
 The 2026-12-18 scan reported 11 matching lines in 10 files and exited
@@ -593,7 +591,7 @@ watchdog fix. The 0.24.0 release tag still carries the old image source.
 That scan included Java's `.github/workflows/mixed-distribution.yml`.
 [Java #415](https://github.com/Nanofaas/nanofaas-control-plane-java/pull/415)
 removed the workflow after the
-[platform replacement](java-retirement.md#legacy-mixed-distribution) passed
+[platform replacement](java-retirement.md#mixed-distribution) passed
 in both plugin configurations. The command above omits the retired file.
 It found no legacy repository coordinates with either the Java BOM pin
 or Java `c601b2a65`, and NanoLab `cc2c1e59`.
@@ -755,7 +753,7 @@ For the previous local container setup, use the Compose definition in
 the recovered Java checkout. On a dedicated Docker host the control plane
 mounts the Docker socket and uses the named `nanofaas` network. Select
 the original container provider and build the local image from the tagged
-source. The v2 presets above remain available for the legacy release flow.
+source. Use the archived NanoLab revision to reproduce the historical v2 flow.
 
 ```sh
 cd "$NANOFAAS_ROOT"

@@ -48,10 +48,18 @@ def distribution(tmp_path):
     path = tmp_path / 'distribution.json'
     path.write_text(json.dumps({
         'schemaVersion': 2, 'source': {'revision': 'a' * 40, 'dirty': False},
-        'recipe': {'name': 'local-demo-rust', 'schemaVersion': 2, 'sha256': mixed.sha256(recipe)},
+        'recipe': {'name': 'local-demo-rust', 'schemaVersion': 3, 'sha256': mixed.sha256(recipe)},
         'modules': modules, 'components': components,
     }), encoding='utf-8')
     return path
+
+
+def test_refuse_v2_recipe_in_v2_report(distribution):
+    document = json.loads(distribution.read_text())
+    document['recipe']['schemaVersion'] = 2
+    distribution.write_text(json.dumps(document))
+    with pytest.raises(ValueError, match="distribution recipe"):
+        mixed.load_distribution(distribution, distribution.parent / mixed.RECIPE, "a" * 40, "b" * 40)
 
 
 @pytest.mark.parametrize("target", ["platform", "rust"])
@@ -133,22 +141,17 @@ def test_probe_mounts_the_shared_catalog_volume(distribution):
 
 
 @pytest.mark.parametrize('candidate,image_matches', [(False, True), (True, True), (False, False)])
-def test_legacy_evidence_uses_java_and_explicit_rust_checkouts(distribution, candidate, image_matches, monkeypatch, capsys):
+def test_platform_assembly_evidence(distribution, candidate, image_matches, monkeypatch, capsys):
     root = distribution.parent
-    java = root / 'java'
-    java.mkdir()
-    (java / 'gradle.properties').write_text('nanofaasGradlePluginVersion=0.1.13\n')
-    rust = root / 'rust'
-    recipe = rust / mixed.LEGACY_RECIPE
-    recipe.parent.mkdir(parents=True)
-    recipe.write_text('legacy recipe')
+    monkeypatch.setattr(mixed, 'ROOT', root)
+    (root / 'gradle.properties').write_text('nanofaasPluginVersion=0.1.13\n')
+    rust_sha = 'b' * 40
+    (root / 'bom.yaml').write_text(f'sources:\n  rust:\n    rev: {rust_sha}\n')
     plugin = root / 'plugin'
-    revisions = {java: 'a' * 40, rust: 'b' * 40, plugin: 'c' * 40}
+    revisions = {root: 'a' * 40, plugin: 'c' * 40}
     report = json.loads(distribution.read_text())
-    report['recipe']['sha256'] = mixed.sha256(recipe)
-    distribution.write_text(json.dumps(report))
-    argv = ['test-mixed-distribution.py', '--distribution', str(distribution), '--legacy-java-root', str(java),
-            '--rust-root', str(rust), '--docker-socket', '/tmp/unused.sock']
+    argv = ['test-mixed-distribution.py', '--distribution', str(distribution),
+            '--assembly-only', '--docker-socket', '/tmp/unused.sock']
     if candidate:
         argv.extend(['--plugin-root', str(plugin)])
     monkeypatch.setattr(sys, 'argv', argv)
@@ -163,12 +166,12 @@ def test_legacy_evidence_uses_java_and_explicit_rust_checkouts(distribution, can
             return expected_images[args[-1]]
         if command == 'create':
             assert args == ('--pull=never', '--network', 'none', report['components'][0]['image']['id'])
-            return 'legacy-image-container'
+            return 'image-container'
         if command == 'cp':
-            assert args[0] == 'legacy-image-container:/bin/nanofaas'
+            assert args[0] == 'image-container:/bin/nanofaas'
             Path(args[1]).write_bytes(expected_binary if image_matches else b'Wrong image executable')
             return ''
-        assert command == 'rm' and args == ('legacy-image-container',)
+        assert command == 'rm' and args == ('image-container',)
         return ''
 
     docker.call.side_effect = docker_call
@@ -181,14 +184,14 @@ def test_legacy_evidence_uses_java_and_explicit_rust_checkouts(distribution, can
         out = capsys.readouterr()
         assert 'image executable digest does not match' in out.err
         assert not out.out
-        docker.call.assert_called_with('rm', 'legacy-image-container')
+        docker.call.assert_called_with('rm', 'image-container')
         return
 
     mixed.main()
 
     evidence = json.loads(capsys.readouterr().out)
-    assert evidence['javaRevision'] == revisions[java]
-    assert evidence['rustRevision'] == revisions[rust]
+    assert evidence['platformRevision'] == revisions[root]
+    assert evidence['rustRevision'] == rust_sha
     assert evidence['plugin'] == ({'checkoutRevision': revisions[plugin]} if candidate
                                   else {'publishedVersion': '0.1.13'})
     assert evidence['recipe'] == report['recipe']

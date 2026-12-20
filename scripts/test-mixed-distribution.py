@@ -21,7 +21,6 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 CHART = ROOT / 'deploy/helm/nanofaas'
 RECIPE = Path('recipes/local-demo-rust.yaml')
-LEGACY_RECIPE = Path('recipes/gradle/local-demo-rust.yaml')
 CATALOG = 'NANOFAAS_REGISTRY_PATH'
 INGRESS = 'NANOFAAS_INVOCATIONCAPACITY_INGRESSBODYBYTES'
 FUNCTIONS = '/v1/functions'
@@ -138,14 +137,14 @@ def git_revision(root):
     return checked_sha(run(['git', '-C', str(root), 'rev-parse', 'HEAD']).stdout.strip(), 'Git revision')
 
 
-def load_distribution(path, recipe_path, source_sha, rust_sha, *, source_name='platform'):
+def load_distribution(path, recipe_path, source_sha, rust_sha):
     report = read_json(path)
     require(report['schemaVersion'] == 2, 'expected a Gradle distribution with schemaVersion 2')
     recipe = report['recipe']
-    require(recipe['name'] == recipe_path.stem and recipe['schemaVersion'] == 2
+    require(recipe['name'] == recipe_path.stem and recipe['schemaVersion'] == 3
             and recipe['sha256'] == sha256(recipe_path), 'distribution recipe does not match the input file')
     require(report['source']['revision'] == source_sha and report['source']['dirty'] is False,
-            f'distribution must match the clean {source_name} checkout')
+            'distribution must match the clean platform checkout')
     components = report['components']
     required_components = [('control-plane', 'rust'), ('function', 'java-lite'), ('function', 'python')]
     require(sorted((item['kind'], item['sdk']) for item in components) == required_components,
@@ -414,47 +413,32 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--distribution', required=True, type=Path)
     parser.add_argument('--plugin-root', type=Path, help='checkout used for the candidate assembly')
-    parser.add_argument('--legacy-java-root', type=Path, help='verify the assembly and local image IDs of a Java-root build')
-    parser.add_argument('--rust-root', type=Path, help='explicit Rust checkout used by the legacy Java-root build')
+    parser.add_argument('--assembly-only', action='store_true', help='check images without running the provider')
     parser.add_argument('--docker-socket', type=Path, default=os.environ.get('TEST_DOCKER_SOCKET'))
     parser.add_argument('--probe-image', default='python:3.12-alpine', help='locally available Python 3.12+ image')
     args = parser.parse_args()
     if sys.platform != 'linux' or args.docker_socket is None:
         parser.error('this check requires Linux and a dedicated local daemon via TEST_DOCKER_SOCKET or --docker-socket')
-    if bool(args.legacy_java_root) != bool(args.rust_root):
-        parser.error('--legacy-java-root and --rust-root must be used together')
     try:
-        if args.legacy_java_root:
-            source_root = args.legacy_java_root
-            source_name = 'java'
-            rust_sha = git_revision(args.rust_root)
-            recipe_path = args.rust_root / LEGACY_RECIPE
-            version_key = 'nanofaasGradlePluginVersion'
-        else:
-            source_root = ROOT
-            source_name = 'platform'
-            bom = yaml.safe_load((ROOT / 'bom.yaml').read_text())
-            rust_sha = checked_sha(bom['sources']['rust']['rev'], 'rust revision')
-            recipe_path = ROOT / RECIPE
-            version_key = 'nanofaasPluginVersion'
-        source_sha = git_revision(source_root)
-        distribution = load_distribution(args.distribution.resolve(), recipe_path, source_sha, rust_sha,
-                                         source_name=source_name)
+        bom = yaml.safe_load((ROOT / 'bom.yaml').read_text())
+        rust_sha = checked_sha(bom['sources']['rust']['rev'], 'rust revision')
+        source_sha = git_revision(ROOT)
+        distribution = load_distribution(args.distribution.resolve(), ROOT / RECIPE, source_sha, rust_sha)
         if args.plugin_root:
             plugin = {'checkoutRevision': git_revision(args.plugin_root)}
         else:
-            version = re.search(rf'^{version_key}=(.+)$',
-                                (source_root / 'gradle.properties').read_text(encoding='utf-8'), re.MULTILINE)
+            version = re.search(r'^nanofaasPluginVersion=(.+)$',
+                                (ROOT / 'gradle.properties').read_text(encoding='utf-8'), re.MULTILINE)
             require(version, 'published Gradle plugin version is missing')
             plugin = {'publishedVersion': version[1]}
         docker = Docker(args.docker_socket)
         for reference, expected in distribution.images.items():
             actual = docker.call('image', 'inspect', '--format', '{{.Id}}', reference)
             require(actual == expected, f'image ID for {reference} differs from distribution.json')
-        evidence = {f'{source_name}Revision': source_sha, 'rustRevision': rust_sha, 'plugin': plugin,
+        evidence = {'platformRevision': source_sha, 'rustRevision': rust_sha, 'plugin': plugin,
                     'recipe': distribution.recipe, 'images': distribution.images, 'rustArtifact': distribution.rust,
                     'effectiveModules': distribution.modules}
-        if args.legacy_java_root:
+        if args.assembly_only:
             container = docker.call('create', '--pull=never', '--network', 'none', distribution.images[distribution.image])
             try:
                 digest = container_binary_sha256(docker, container)

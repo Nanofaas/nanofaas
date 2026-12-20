@@ -51,10 +51,16 @@ class PlatformWorkflowTest(unittest.TestCase):
         self.assertIn("cargo fetch --locked --manifest-path tools/architecture/Cargo.toml",
                       commands[:first_build])
 
-    def test_legacy_runner_fetches_locked_rust_dependencies_before_assembly(self):
-        legacy = ROOT / ".github/workflows/legacy-mixed-distribution.yml"
-        steps = yaml.safe_load(legacy.read_text())["jobs"]["assemble"]["steps"]
+    def test_plugin_matrix_assembles_the_platform_demo(self):
+        compatibility = ROOT / ".github/workflows/plugin-compatibility.yml"
+        job = yaml.safe_load(compatibility.read_text())["jobs"]["assemble"]
+        self.assertEqual(job["strategy"]["matrix"]["plugin"], ["published", "candidate"])
+        steps = job["steps"]
         assembly = next(i for i, step in enumerate(steps) if "assembleRecipe" in step.get("run", ""))
+        self.assertEqual(steps[assembly]["working-directory"], "platform")
+        self.assertIn("-Precipe=recipes/local-demo-rust.yaml", steps[assembly]["run"])
+        self.assertIn("-PnanofaasPluginDir=", steps[assembly]["run"])
+        self.assertIn("--plugin-root", steps[assembly]["run"])
         commands = [line.strip() for step in steps[:assembly]
                     if step.get("working-directory") == "rust" and "if" not in step
                     for line in step.get("run", "").splitlines()]
