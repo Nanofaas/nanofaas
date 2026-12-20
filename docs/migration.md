@@ -54,24 +54,17 @@ Use [bom.yaml](../bom.yaml) for exact revisions. The SDK and Java server
 versions are independent. The server and image tags stay at 0.24.0.
 
 The platform, both control planes and the functions catalog use
-[plugin 0.1.13](https://plugins.gradle.org/plugin/io.github.nanofaas.build/0.1.13)
-from [commit `4bd0f57`](https://github.com/Nanofaas/nanofaas-gradle-plugin/commit/4bd0f57f9d888d41c9fcbe1bf02a3a4c4c627d15).
+[plugin 0.1.14](https://plugins.gradle.org/plugin/io.github.nanofaas.build/0.1.14)
+from [commit `832a0cd`](https://github.com/Nanofaas/nanofaas-gradle-plugin/commit/832a0cd3c4ee8e77a58772099772fe1224710ad8).
 Use the published plugin when checking this combination. A local plugin
 override can hide a version mismatch between the catalog and the BOM.
 
-[Functions #12](https://github.com/Nanofaas/nanofaas-functions/pull/12)
-keeps the SDK gitlink at `6645401`.
-[Java #412](https://github.com/Nanofaas/nanofaas-control-plane-java/pull/412)
-uses that catalog at `2585c38` for one-shot workloads.
-[Rust #32](https://github.com/Nanofaas/nanofaas-control-plane-rust/pull/32)
-documents explicit checkout paths.
-
-With the published plugin, the canonical source checks and targeted
-reference scan passed. Gradle validation of all six AMD64 and ARM64
-release selections preserved all 108 image references, SDKs, modes and
-builder distributions. The dispatcher, SDK classpath and Helm adapter
-checks passed on the pinned sources. These checks do not qualify existing
-image digests for a new combination of sources.
+The functions catalog keeps the SDK gitlink at `6645401`. Both control
+planes pin the same catalog for one-shot workloads. Gradle reads the v3
+recipes and passes explicit module selectors to Rust for the server and CLI.
+Recheck the current BOM before publishing images. The 0.1.13 checks
+covered all 108 image references across six AMD64 and ARM64 selections
+and cannot qualify new image digests.
 
 ### SDK 0.24.1 adoption before plugin 0.1.13
 
@@ -308,24 +301,20 @@ checks alone cannot authorize retirement or promotion.
 
 ## One-shot queue comparison on 2026-12-20
 
-The Java and Rust candidates start at Java `a5dbc03d` and Rust `489edd9`.
-These are review branches, separate from the published BOM inputs. Both
-cases select build-metadata, container-deployment-provider, forecasting,
-offload and p2p-discovery. Only the second case adds sync-queue.
+The minimal Docker profile selects build-metadata, container-deployment-provider,
+forecasting, offload and p2p-discovery. CI adds sync-queue for the second
+case. Both implementations used the Rust diagnostic workload from functions
+`2585c385` with the same input.
 
-- Java `48a92b3b0` compiled the JVM test suite for each selection. Generated
-  module lists matched. The Linux jobs run the manual and scheduled cluster
-  tests for both selections with the JVM and native executables.
-- Rust `489edd9` passed both the manual and scheduled HTTP activation tests
-  with each feature set. Those tests use a simulated Docker provider.
-  The Linux job checks the manifest of each assembled server, then runs
-  manual, scheduled and two-node forwarding probes against the diagnostic
-  Rust workload from functions `2585c385` with the same input as Java.
+- Java `5d5488d06` passed the [JVM](https://github.com/Nanofaas/nanofaas-control-plane-java/actions/runs/50600108684/job/156133392853)
+  and [native](https://github.com/Nanofaas/nanofaas-control-plane-java/actions/runs/50600108684/job/156133392875)
+  cluster checks for both selections.
+- Rust `f6fcfdb` passed the [Linux Docker checks](https://github.com/Nanofaas/nanofaas-control-plane-rust/actions/runs/50598778877/job/156128784133).
+  Manual, scheduled and two-node forwarding probes returned
+  `3141142004419441389` for both selections.
 
-Keep the Rust recipe's queue selection until Linux confirms the same workload
-response, activation and forwarding with both selections. Record any runtime
-failure separately from build duration. These checks do not qualify images
-for publication.
+The Rust recipe now defaults to the same minimal selection as Java.
+These workload checks do not qualify images for publication.
 
 ## Local validation
 

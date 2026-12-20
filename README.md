@@ -17,7 +17,7 @@ All four [BOM sources](docs/migration.md#candidate-inputs) are available
 directly. Remove any temporary Git URL mappings from the build environment.
 See [local validation](docs/migration.md#local-validation) for pinned checkouts.
 
-The platform and its components use plugin `0.1.13`. The BOM selects
+The platform and its components use plugin `0.1.14`. The BOM selects
 the Rust checkout. All platform recipes use schema v3. For local plugin
 development, use `-PnanofaasPluginDir=/absolute/path` for Gradle and
 `--plugin /absolute/path` for the dispatcher. The plugin version must
