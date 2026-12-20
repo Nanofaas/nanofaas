@@ -41,7 +41,7 @@ JDK 25, plugin 0.1.11, SDK `392fd92` and platform base `db51b16`.
 | Integration | The platform runs the whole dispatcher project, including the classpath regression. The [platform workflow](https://github.com/Nanofaas/nanofaas/actions/runs/50468426665) exercised the candidate. Confirm coverage of each remaining consumer before removing the Java copy. |
 | Functions and services | The catalog tests check lite images and JavaScript contexts. `scripts/test-warm-echo.py` checks the JVM JAR and native AOT task selection. Keep the legacy Gradle tasks for the existing source workflows. |
 | One-shot workload | [Java #412](https://github.com/Nanofaas/nanofaas-control-plane-java/pull/412) selects functions `2585c38` for the host and both cluster jobs. Its gitlink matches SDK 0.24.1. The release binary built offline after preparing the workload from a clean checkout. |
-| Java CI | `gitops.yml` still opts into `nanofaasLegacyCatalog`, runs the bundled language suites and uses `scripts/legacy-tests`. Review `pytest.ini`, native wrapper targets and generator consumers when switching these jobs. Check for Java-specific coverage before retiring the mixed distribution workflow. |
+| Java CI | `gitops.yml` still opts into `nanofaasLegacyCatalog`, runs the bundled language suites and uses `scripts/legacy-tests`. Review `pytest.ini`, native wrapper targets and generator consumers when switching these jobs. [Java #415](https://github.com/Nanofaas/nanofaas-control-plane-java/pull/415) retired the manual mixed distribution workflow after the platform replacement passed. |
 | Deployment | Platform tests cover chart storage, non-root settings, JVM and native worker sizing, numeric and string rendering, callback removal, cAdvisor, EndpointSlices and logging. Keep the Java raw-manifest checks. The Java `AdapterRuleCoverageTest` searches ancestor directories for a chart. The platform now compares the provider output with its own chart explicitly. Verify the replacement in the removal PR before retiring the Java assertion. Reconcile the Java Compose source-build tests with the platform's image-based Compose tests. |
 | NanoLab | [#128](https://github.com/Nanofaas/nanolab/pull/128) added standalone catalog discovery. [#130](https://github.com/Nanofaas/nanolab/pull/130) migrated additional consumers. [#131](https://github.com/Nanofaas/nanolab/pull/131) retained the Java fixture at `9cb4b94c` on its new host. Verify [#127](https://github.com/Nanofaas/nanolab/issues/127), including Azure calibration and release paths, before switching that fixture. |
 
@@ -61,19 +61,21 @@ Rust commit SHAs. Choose a Java revision that still contains the bundled
 catalog and pass a plugin commit SHA to exercise the composite build alongside
 the published plugin declared by that Java revision.
 
-GitHub registers a manual workflow from the repository's default branch.
-Before removing the Java workflow, make the platform workflow available on the
-default branch and retain a successful hosted run with both lanes. Each lane
-must produce `distribution.json`, `artifact-manifest.json` and
-`assembly-result.json`. Check the Java and Rust revisions, recipe hash,
-staged and image-embedded binary hashes and local image IDs, plus the
-published plugin version or candidate checkout SHA for the corresponding lane.
+Both plugin configurations passed in the
+[hosted Linux run](https://github.com/Nanofaas/nanofaas/actions/runs/50545948793).
+That run used Java `8092c600`, Rust `8cdf928`, the published plugin 0.1.13
+and candidate plugin `2d88b1f`. Each configuration produced
+`distribution.json`, `artifact-manifest.json` and `assembly-result.json`.
+The evidence records the Java and Rust revisions, recipe hash, staged
+and image-embedded binary hashes, local image IDs and the plugin version
+or checkout SHA for the corresponding configuration.
 
 Use the [Platform BOM workflow](../.github/workflows/mixed-distribution.yml)
 for the compiled Helm probes, runtime checks and `docker-result.json` from
 the BOM-built distribution. The Rust component CI exercises the standalone
-core image archive. Keep the corresponding successful hosted evidence with
-the legacy assembly artifacts when reviewing the removal.
+core image archive. The
+[post-merge platform run](https://github.com/Nanofaas/nanofaas/actions/runs/50549808204)
+covered assembly, both demos, the provider and the Java/Rust profile comparisons.
 
 ## Repeat the sparse check
 
