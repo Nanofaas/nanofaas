@@ -81,3 +81,15 @@ def test_cli_contract_recipes():
 def test_standalone_cli_recipes_belong_to_the_control_planes():
     for profile in ("cli-core", "cli-admin", "cli-offload"):
         assert not (ROOT / "recipes" / f"{profile}.yaml").exists()
+
+
+def test_admin_pair():
+    profiles = read("bom.yaml")["profiles"]
+    for role in ("java", "rust"):
+        admin = read(profiles["admin"][role])
+        core = read(profiles["core"][role])
+        assert admin["name"] == f"admin-{role}"
+        assert admin["controlPlane"]["modules"] == ["async-queue", "runtime-config", "sync-queue"]
+        assert admin["controlPlane"]["build"] == core["controlPlane"]["build"]
+        assert admin["cli"] == core["cli"]
+        assert "functions" not in admin and "services" not in admin

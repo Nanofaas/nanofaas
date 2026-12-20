@@ -118,6 +118,8 @@ def running(command, plane, work, role, modules, enabled):
     env = dict(os.environ, NANOFAAS_REGISTRY_PATH=f"{work}/{mode}.json")
     flags = []
     switch = str(enabled).lower()
+    if "runtime-config" in modules:
+        flags.append(f"--nanofaas.admin.runtime-config.enabled={switch}")
     if "forecasting" in modules:
         flags += [f"--nanofaas.forecasting.enabled={switch}", "--nanofaas.forecasting.node-id=edge",
                   "--nanofaas.forecasting.window=10s", "--nanofaas.forecasting.max-age=1m",
@@ -152,6 +154,8 @@ def running(command, plane, work, role, modules, enabled):
 def capture_profile(root, recipe, role, pin, revision):
     output, modules, artifact = verify_distribution(root, recipe, role, pin, revision)
     plane = output / "control-plane"
+    runtime_config = "runtime-config" in modules
+    report = {}
     with tempfile.TemporaryDirectory() as work, HTTPServer(("127.0.0.1", 0), Echo) as worker:
         if role == "java":
             subprocess.run(["jar", "xf", output / artifact], cwd=work, check=True)
@@ -172,13 +176,35 @@ def capture_profile(root, recipe, role, pin, revision):
                 http["adminDisabled"] = probe_admin(send_json, modules, False)
             finally:
                 worker.shutdown()
-        if MODULES.intersection(modules):
+        if runtime_config or MODULES.intersection(modules):
             with running(command, plane, work, role, modules, True) as active:
                 if contract(active) != contract(schema):
                     raise ValueError(f"{role}: runtime switches changed the compiled OpenAPI")
                 http["adminEnabled"] = probe_admin(send_json, modules, True)
+                if runtime_config:
+                    status, body, _ = send_json("/v1/admin/runtime-config")
+                    http["runtimeConfigStatus"] = status
+                    report["runtimeConfigResponse"] = body
+                    if status == 200 and isinstance(body, dict):
+                        namespaces = body.get("namespaces") or {}
+                        scheduler = namespaces.get("scheduler") or {}
+                        http["runtimeConfig"] = {
+                            "revision": body.get("revision"),
+                            "namespaces": sorted(namespaces),
+                            "scheduler": {
+                                "strategy": scheduler.get("strategy"),
+                                "available": sorted(scheduler.get("available") or []),
+                                "persistence": scheduler.get("persistence"),
+                            },
+                        }
+                    config = subprocess.run(
+                        [cli, "--endpoint", API, "control-plane", "config", "get"],
+                        capture_output=True, text=True, timeout=20,
+                    )
+                    report["runtimeConfigCli"] = config.returncode
+                    report["runtimeConfigCliOutput"] = [config.stdout, config.stderr]
         return dict(role=role, revision=revision, modules=modules, openapi=schema,
-                    http=http, cli=result)
+                    http=http, cli=result, **report)
 
 
 def main():
