@@ -1,0 +1,7 @@
+schemaVersion: 3
+name: managed-java
+controlPlane:
+  modules: [container-deployment-provider]
+  build: {mode: jvm}
+cli:
+  build: {mode: jvm}

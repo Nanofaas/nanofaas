@@ -1,0 +1,7 @@
+schemaVersion: 3
+name: managed-rust
+controlPlane:
+  modules: [container-deployment-provider]
+  build: {mode: rust, profile: release}
+cli:
+  build: {mode: rust}
