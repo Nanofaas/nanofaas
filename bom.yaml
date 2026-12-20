@@ -1,18 +1,18 @@
 schemaVersion: 1
 version: 0.1.0
-pluginVersion: 0.1.13
+pluginVersion: 0.1.14
 sources:
   java:
     git: https://github.com/Nanofaas/nanofaas-control-plane-java
-    rev: '8092c600f72924e87dc7f7210ee73ce3c735016d'
+    rev: '6fb3d15935efa40c34a29b4792ccb052280d67a7'
     version: 0.24.0
   rust:
     git: https://github.com/Nanofaas/nanofaas-control-plane-rust
-    rev: '8cdf92839bc61b708261a4552954a38d05aab06e'
+    rev: '101d4c4db892d800f8070d2fbff334156e5a16bc'
     version: 0.1.0
   functions:
     git: https://github.com/Nanofaas/nanofaas-functions
-    rev: '2585c385126e2cc1c172e40ab62e7effa1989f7b'
+    rev: '8ac73b9dc2c68ab13058b047af2579ff79944d48'
     version: 0.1.0
   sdks:
     git: https://github.com/Nanofaas/nanofaas-sdks
