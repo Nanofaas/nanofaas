@@ -61,6 +61,10 @@ class CompareModulesTest(unittest.TestCase):
         self.assertIn("requires.oneOf contains duplicate module IDs",
                       "\n".join(compare_modules(self.java, self.rust)))
 
+    def test_java_ignores_blank_dependency_entries(self):
+        self.module(self.java, "offload", "offload", active=True, alternatives="queue, , config")
+        self.assertEqual(compare_modules(self.java, self.rust), [])
+
     def test_rust_dependency_whitespace_is_rejected(self):
         for alternatives in ("queue, config", " queue,config", "queue ,config"):
             with self.subTest(alternatives=alternatives):

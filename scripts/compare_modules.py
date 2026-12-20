@@ -66,6 +66,7 @@ def inventory(root, role):
                 normalized = [value.strip() for value in values]
                 if role == "rust" and values != normalized:
                     raise ValueError(f"{path}: {key} contains whitespace around a module ID")
+                normalized = [value for value in normalized if value]
                 if len(normalized) != len(set(normalized)):
                     raise ValueError(f"{path}: {key} contains duplicate module IDs")
                 fields[key] = tuple(sorted(normalized))
