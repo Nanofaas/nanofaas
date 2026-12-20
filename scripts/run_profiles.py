@@ -53,7 +53,7 @@ def send_json(path, data=None, method=None, headers=None):
         return response.status, json.loads(body) if body else None, response.headers.get(MARKER)
 
 
-def probe(cli, worker):
+def probe(cli, worker, modules):
     status, items, _ = request("")
     http = {"list": [status, items]}
     for key, path in [("missing", "/missing"), ("replicas", "/missing/replicas")]:
@@ -77,6 +77,11 @@ def probe(cli, worker):
     http["afterRejectedPatch"] = [status, body.get("timeoutMs")]
     result = subprocess.run([cli, "--endpoint", API, "fn", "list"], capture_output=True,
                             text=True, timeout=20)
+    if "async-queue" in modules:
+        status, body, _ = request("/echo:enqueue", {"input": "hello"})
+        body = body if isinstance(body, dict) else {}
+        execution_id = body.get("executionId")
+        http["enqueue"] = [status, body.get("status"), isinstance(execution_id, str) and bool(execution_id)]
     return http, [result.returncode, result.stdout, result.stderr]
 
 
@@ -118,6 +123,8 @@ def running(command, plane, work, role, modules, enabled):
     env = dict(os.environ, NANOFAAS_REGISTRY_PATH=f"{work}/{mode}.json")
     flags = []
     switch = str(enabled).lower()
+    if "runtime-config" in modules:
+        flags.append(f"--nanofaas.admin.runtime-config.enabled={switch}")
     if "forecasting" in modules:
         flags += [f"--nanofaas.forecasting.enabled={switch}", "--nanofaas.forecasting.node-id=edge",
                   "--nanofaas.forecasting.window=10s", "--nanofaas.forecasting.max-age=1m",
@@ -152,6 +159,8 @@ def running(command, plane, work, role, modules, enabled):
 def capture_profile(root, recipe, role, pin, revision):
     output, modules, artifact = verify_distribution(root, recipe, role, pin, revision)
     plane = output / "control-plane"
+    runtime_config = "runtime-config" in modules
+    report = {}
     with tempfile.TemporaryDirectory() as work, HTTPServer(("127.0.0.1", 0), Echo) as worker:
         if role == "java":
             subprocess.run(["jar", "xf", output / artifact], cwd=work, check=True)
@@ -168,17 +177,43 @@ def capture_profile(root, recipe, role, pin, revision):
         with running(command, plane, work, role, modules, False) as schema:
             threading.Thread(target=worker.serve_forever, daemon=True).start()
             try:
-                http, result = probe(cli, worker)
+                http, result = probe(cli, worker, modules)
                 http["adminDisabled"] = probe_admin(send_json, modules, False)
             finally:
                 worker.shutdown()
-        if MODULES.intersection(modules):
+        if runtime_config or MODULES.intersection(modules):
             with running(command, plane, work, role, modules, True) as active:
                 if contract(active) != contract(schema):
                     raise ValueError(f"{role}: runtime switches changed the compiled OpenAPI")
                 http["adminEnabled"] = probe_admin(send_json, modules, True)
+                if runtime_config:
+                    status, body, _ = send_json("/v1/admin/runtime-config")
+                    http["runtimeConfigStatus"] = status
+                    report["runtimeConfigResponse"] = body
+                    if status == 200 and isinstance(body, dict):
+                        namespaces = body.get("namespaces")
+                        scheduler = namespaces.get("scheduler") if isinstance(namespaces, dict) else None
+                        if isinstance(scheduler, dict):
+                            available = scheduler.get("available")
+                            scheduler = {
+                                "strategy": scheduler.get("strategy"),
+                                "available": sorted(available) if isinstance(available, list)
+                                and all(isinstance(item, str) for item in available) else available,
+                                "persistence": scheduler.get("persistence"),
+                            }
+                        http["runtimeConfig"] = {
+                            "revision": body.get("revision"),
+                            "namespaces": sorted(namespaces) if isinstance(namespaces, dict) else None,
+                            "scheduler": scheduler,
+                        }
+                    config = subprocess.run(
+                        [cli, "--endpoint", API, "control-plane", "config", "get"],
+                        capture_output=True, text=True, timeout=20,
+                    )
+                    report["runtimeConfigCli"] = config.returncode
+                    report["runtimeConfigCliOutput"] = [config.stdout, config.stderr]
         return dict(role=role, revision=revision, modules=modules, openapi=schema,
-                    http=http, cli=result)
+                    http=http, cli=result, **report)
 
 
 def main():

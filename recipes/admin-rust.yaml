@@ -1,0 +1,7 @@
+schemaVersion: 3
+name: admin-rust
+controlPlane:
+  modules: [async-queue, runtime-config, sync-queue]
+  build: {mode: rust, profile: release}
+cli:
+  build: {mode: rust}

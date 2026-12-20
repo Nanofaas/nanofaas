@@ -21,4 +21,5 @@ sources:
 profiles:
   core: {java: recipes/core-java.yaml, rust: recipes/core-rust.yaml}
   forecasting-p2p: {java: recipes/forecasting-p2p-java.yaml, rust: recipes/forecasting-p2p-rust.yaml}
+  admin: {java: recipes/admin-java.yaml, rust: recipes/admin-rust.yaml}
 images: {}

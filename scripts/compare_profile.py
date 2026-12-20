@@ -58,10 +58,45 @@ def compare_profile(left: Path, right: Path) -> list[str]:
             "patchTimeout": [400, "VALIDATION_ERROR"],
             "afterRejectedPatch": [200, 300000],
         }
+        paths = report["openapi"].get("paths", {})
+        if "runtime-config" in report["modules"]:
+            expected["runtimeConfigStatus"] = 200
+            if "get" not in paths.get("/v1/admin/runtime-config", {}):
+                failures.append(f"{role}: runtime config GET missing from OpenAPI")
+            if report.get("runtimeConfigCli") != 0:
+                failures.append(f"{role}: control-plane config get failed")
+            snapshot = http.get("runtimeConfig", {})
+            namespaces = snapshot.get("namespaces")
+            if (type(snapshot.get("revision")) is not int or not isinstance(namespaces, list)
+                    or "control-plane" not in namespaces):
+                failures.append(f"{role}: invalid runtime config snapshot")
+            strategies = [strategy for module, strategy in (
+                ("async-queue", "per-function"), ("sync-queue", "shared-queue"),
+            ) if module in report["modules"]]
+            if strategies or (isinstance(namespaces, list) and "scheduler" in namespaces):
+                scheduler = snapshot.get("scheduler")
+                available = scheduler.get("available") if isinstance(scheduler, dict) else None
+                if (not isinstance(scheduler, dict) or not isinstance(available, list)
+                        or not available or available != strategies
+                        or scheduler.get("strategy") not in available
+                        or scheduler.get("persistence") != "restart"):
+                    failures.append(f"{role}: invalid runtime config scheduler")
+            if "sync-queue" in report["modules"] and (
+                    not isinstance(namespaces, list) or "sync-queue" not in namespaces):
+                failures.append(f"{role}: missing runtime config sync-queue namespace")
+        if "async-queue" in report["modules"]:
+            expected["enqueue"] = [202, "queued", True]
+            responses = paths.get("/v1/functions/{name}:enqueue", {}).get("post", {}).get("responses", {})
+            if "202" not in responses or "501" in responses:
+                failures.append(f"{role}: async queue responses missing from OpenAPI")
+        if "sync-queue" in report["modules"]:
+            responses = paths.get("/v1/functions/{name}:invoke", {}).get("post", {}).get("responses", {})
+            if "X-Queue-Reject-Reason" not in responses.get("429", {}).get("headers", {}):
+                failures.append(f"{role}: sync queue rejection header missing from OpenAPI")
         for key, value in expected.items():
             if http.get(key) != value:
                 failures.append(f"{role}: unexpected {key} result {http.get(key)!r}")
-        routes = report["openapi"].get("paths", {}).get("/v1/functions/{name}/replicas", {})
+        routes = paths.get("/v1/functions/{name}/replicas", {})
         if any((method in routes) != managed for method in ("get", "put")):
             failures.append(f"{role}: replica operations disagree with provider selection")
         if http.get("list") != [200, []] or http.get("register") != 201:

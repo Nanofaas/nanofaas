@@ -306,6 +306,27 @@ its original `distribution.json` and check its file hashes and local image
 IDs on the worker. Rebuild only affected or missing outputs. Selection
 checks alone cannot authorize retirement or promotion.
 
+## One-shot queue comparison on 2026-12-20
+
+The Java and Rust candidates start at Java `a5dbc03d` and Rust `489edd9`.
+These are review branches, separate from the published BOM inputs. Both
+cases select build-metadata, container-deployment-provider, forecasting,
+offload and p2p-discovery. Only the second case adds sync-queue.
+
+- Java `48a92b3b0` compiled the JVM test suite for each selection. Generated
+  module lists matched. The Linux jobs run the manual and scheduled cluster
+  tests for both selections with the JVM and native executables.
+- Rust `489edd9` passed both the manual and scheduled HTTP activation tests
+  with each feature set. Those tests use a simulated Docker provider.
+  The Linux job checks the manifest of each assembled server, then runs
+  manual, scheduled and two-node forwarding probes against the diagnostic
+  Rust workload from functions `2585c385` with the same input as Java.
+
+Keep the Rust recipe's queue selection until Linux confirms the same workload
+response, activation and forwarding with both selections. Record any runtime
+failure separately from build duration. These checks do not qualify images
+for publication.
+
 ## Local validation
 
 The [SDK](https://github.com/Nanofaas/nanofaas-sdks) and

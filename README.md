@@ -74,6 +74,22 @@ core and demo reports from the same commit, with the local images still availabl
 They verify artifact bytes, component identities and image IDs. API and
 behavioral compatibility require separate checks.
 
+## Local CLI profiles
+
+Build a standalone CLI from the Java or Rust control-plane checkout. Use a
+revision that has Gradle v3 recipes. Both repositories own their local
+`cli-core`, `cli-admin`, and `cli-offload` profiles. Choose Java for the JVM
+CLI or Rust for the Rust CLI and run from that repository:
+
+```sh
+./gradlew validateRecipe -Precipe=recipes/cli-admin.yaml
+./gradlew assembleRecipeCli -Precipe=recipes/cli-admin.yaml
+```
+
+Run mixed distribution assembly from the platform checkout instead. Its
+`cli-contract-java` and `cli-contract-rust` recipes include a workload for
+cross-implementation checks.
+
 ## ARM64 migration sample
 
 On an ARM64 machine with a native Linux ARM64 Docker engine, use the SDK
