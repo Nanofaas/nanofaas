@@ -569,7 +569,6 @@ any match. Review generated URLs and historical links separately.
 python3 scripts/check_migration.py scan \
   "$RUST_REPO/.github/workflows/cli-api.yml" \
   "$RUST_REPO"/tools/java-oracles/*/run.sh \
-  "$JAVA_REPO/.github/workflows/mixed-distribution.yml" \
   "$JAVA_REPO/runtimes/watchdog/Dockerfile" \
   "$JAVA_REPO"/functions/python/*/Dockerfile \
   "$JAVA_REPO/tools/fn-init/src/fn_init/templates/python/Dockerfile.tmpl" \
@@ -591,6 +590,13 @@ from the BOM unless a local override is supplied.
 The 2026-12-18 scan reported 11 matching lines in 10 files and exited
 with status 1. The earlier count of 10 lines used SDK main after the
 watchdog fix. The 0.24.0 release tag still carries the old image source.
+That scan included Java's `.github/workflows/mixed-distribution.yml`.
+[Java #415](https://github.com/Nanofaas/nanofaas-control-plane-java/pull/415)
+removed the workflow after the
+[platform replacement](java-retirement.md#legacy-mixed-distribution) passed
+in both plugin configurations. The command above omits the retired file.
+It found no legacy repository coordinates with either the Java BOM pin
+or Java `c601b2a65`, and NanoLab `cc2c1e59`.
 This is a targeted scan. See [the retirement audit](java-retirement.md)
 for active build and deployment consumers.
 
