@@ -99,6 +99,8 @@ jobs:
           ref: ${{ steps.pins.outputs.sdks }}
           path: sdks
           persist-credentials: false
+      - name: Compare module and CLI selections at the BOM revisions
+        run: uv run --no-project --with pyyaml python scripts/compare_modules.py --bom bom.yaml --java ../java --rust ../rust
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
           distribution: temurin

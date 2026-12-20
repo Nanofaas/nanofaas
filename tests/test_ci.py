@@ -86,6 +86,16 @@ class PlatformWorkflowTest(unittest.TestCase):
         self.assertNotIn("continue-on-error", workflow)
         self.assertIn("if: always()", workflow)
 
+    def test_module_parity_checks_the_bom_checkouts_before_building(self):
+        steps = yaml.safe_load(WORKFLOW.read_text())["jobs"]["verify"]["steps"]
+        parity = next(i for i, step in enumerate(steps) if "compare_modules.py" in step.get("run", ""))
+        for role in ("java", "rust"):
+            checkout = next(i for i, step in enumerate(steps) if step.get("with", {}).get("path") == role)
+            self.assertLess(checkout, parity)
+        self.assertIn("--bom bom.yaml --java ../java --rust ../rust", steps[parity]["run"])
+        first_build = next(i for i, step in enumerate(steps) if "xtask -- build" in step.get("run", ""))
+        self.assertLess(parity, first_build)
+
     def test_checkout_pins(self):
         text = WORKFLOW.read_text()
         for role in ("java", "rust", "sdks"):
