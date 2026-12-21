@@ -297,3 +297,17 @@ changes to these expectations with both control-plane owners. Module,
 CLI and OpenAPI checks remain in the platform matrix. NanoLab owns target
 setup and evidence collection. SDK and packaging tests stay with their
 catalogs. Keep one versioned source here while evaluating the pilot.
+
+## Gradle dependencies in platform CI
+
+The BOM workflow resolves the platform plugin and the pinned Java and SDK
+dependencies before the six workers start. Only the plan job saves the
+wrapper and module caches. The key covers the BOM, Gradle inputs, workflow,
+runner architecture and JDK. A previous cache can seed preparation, but
+each worker must restore the exact prepared key.
+
+Java's `all` selection uses Kubernetes. A separate resolution includes the
+Docker provider for the managed profile and local demo. Preparation retries
+once on HTTP 429. New artifacts, platform-specific tools and the initial
+cache population can still require network access. No build outputs or
+Gradle user configuration are shared.
