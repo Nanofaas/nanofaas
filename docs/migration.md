@@ -54,8 +54,8 @@ Use [bom.yaml](../bom.yaml) for exact revisions. The SDK and Java server
 versions are independent. The server and image tags stay at 0.24.0.
 
 The platform, both control planes and the functions catalog use
-[plugin 0.2.0](https://plugins.gradle.org/plugin/io.github.nanofaas.build/0.2.0)
-from the [v0.2.0 tag](https://github.com/Nanofaas/nanofaas-gradle-plugin/tree/v0.2.0).
+[plugin 0.2.1](https://plugins.gradle.org/plugin/io.github.nanofaas.build/0.2.1)
+from the [v0.2.1 tag](https://github.com/Nanofaas/nanofaas-gradle-plugin/tree/v0.2.1).
 Use the published plugin when checking this combination. A local plugin
 override can hide a version mismatch between the catalog and the BOM.
 
@@ -66,7 +66,7 @@ Recheck the current BOM before publishing images. The 0.1.13 checks
 covered all 108 image references across six AMD64 and ARM64 selections
 and cannot qualify new image digests.
 
-### Upgrade checks for plugin 0.2.0 and SDK 0.25.0
+### Upgrade checks for plugin 0.2.1 and SDK 0.25.0
 
 - Set `nanofaasRole` in each build. Use fresh output directories when an old
   distribution report cannot establish ownership. Only v2 reports qualify.
