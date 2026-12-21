@@ -271,3 +271,16 @@ def test_shared_admin_regressions(tmp_path, regression, message):
             report["runtimeConfigCli"] = 1
         path.write_text(json.dumps(report))
     assert any(message in item for item in compare_profile(*paths))
+
+
+def test_profile_worker_checks_the_full_baseline_and_exact_results():
+    from compare_profile import verify_matrix
+
+    current = {"core": {"java": "a", "rust": "b"}, "admin": {"java": "c", "rust": "d"}}
+    results = {"core": []}
+    assert not verify_matrix(current, current, results, profile="core")
+    assert verify_matrix(current, current, {}, profile="core")
+    assert verify_matrix(current, current, {"other": []}, profile="other")
+    assert verify_matrix(current, {"core": current["core"]}, results, profile="core")
+    assert verify_matrix(current, dict(current, admin={}), results, profile="core")
+    assert verify_matrix(current, current, {"core": ["bad status"]}, profile="core")

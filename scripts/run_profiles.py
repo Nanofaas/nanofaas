@@ -179,14 +179,19 @@ def capture_profile(root, recipe, role, pin, revision):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--previous-bom", type=Path, required=True)
+    parser.add_argument("--profile", help="Run one declared pair while checking the entire baseline")
     args = parser.parse_args()
     previous = yaml.safe_load(args.previous_bom.read_text())["profiles"]
     bom = yaml.safe_load((ROOT / "bom.yaml").read_text())
+    if args.profile is not None and args.profile not in bom["profiles"]:
+        parser.error(f"unknown profile: {args.profile}")
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     results = {}
     reports = ROOT / "build/profiles"
     reports.mkdir(parents=True, exist_ok=True)
     for name, pair in bom["profiles"].items():
+        if args.profile is not None and name != args.profile:
+            continue
         paths = []
         for role in ("java", "rust"):
             recipe = ROOT / pair[role]
@@ -195,7 +200,7 @@ def main():
             path.write_text(json.dumps(report, indent=2))
             paths.append(path)
         results[name] = compare_profile(*paths)
-    failures = verify_matrix(previous, bom["profiles"], results)
+    failures = verify_matrix(previous, bom["profiles"], results, profile=args.profile)
     print(json.dumps({"profiles": list(results), "failures": failures}, indent=2))
     if failures:
         raise SystemExit(1)
