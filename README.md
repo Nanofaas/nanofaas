@@ -156,6 +156,8 @@ remains a separate operation with explicit approval.
 
 ## Conformance and deployment
 
+See [versioned Helm installs and upgrades](docs/helm-releases.md) for Kubernetes.
+
 Run the platform tests from the repository root with Helm on PATH. The
 [chart instructions](deploy/helm/nanofaas/README.md) describe the two
 additional Rust binaries for the four live configuration checks. Set
