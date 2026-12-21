@@ -54,17 +54,32 @@ Use [bom.yaml](../bom.yaml) for exact revisions. The SDK and Java server
 versions are independent. The server and image tags stay at 0.24.0.
 
 The platform, both control planes and the functions catalog use
-[plugin 0.1.14](https://plugins.gradle.org/plugin/io.github.nanofaas.build/0.1.14)
-from [commit `832a0cd`](https://github.com/Nanofaas/nanofaas-gradle-plugin/commit/832a0cd3c4ee8e77a58772099772fe1224710ad8).
+[plugin 0.2.0](https://plugins.gradle.org/plugin/io.github.nanofaas.build/0.2.0)
+from the [v0.2.0 tag](https://github.com/Nanofaas/nanofaas-gradle-plugin/tree/v0.2.0).
 Use the published plugin when checking this combination. A local plugin
 override can hide a version mismatch between the catalog and the BOM.
 
-The functions catalog keeps the SDK gitlink at `6645401`. Both control
+The functions catalog pins the SDK 0.25.0 revision from the BOM. Both control
 planes pin the same catalog for one-shot workloads. Gradle reads the v3
 recipes and passes explicit module selectors to Rust for the server and CLI.
 Recheck the current BOM before publishing images. The 0.1.13 checks
 covered all 108 image references across six AMD64 and ARM64 selections
 and cannot qualify new image digests.
+
+### Upgrade checks for plugin 0.2.0 and SDK 0.25.0
+
+- Set `nanofaasRole` in each build. Use fresh output directories when an old
+  distribution report cannot establish ownership. Only v2 reports qualify.
+- Regenerate function locks with the [SDK update procedure](../README.md).
+  Use `NANOFAAS_BODY_READ_TIMEOUT` and `NANOFAAS_SHUTDOWN_TIMEOUT` in
+  milliseconds. Python modules must register a handler on import.
+- Back up function catalogs. Check explicit `timeoutMs` values are between
+  1 and 300000. Remove derived `requestWithinLimit` fields. Recreate Docker
+  deployments with unhashed names and retire old Rust containerd ownership
+  records using the previous release before switching servers.
+- Rebuild Java extensions against the staged runtime configuration interfaces
+  and the optional routing decision. Verify the pair using the core contract
+  before moving NanoLab to the new platform revision.
 
 ### SDK 0.24.1 adoption before plugin 0.1.13
 

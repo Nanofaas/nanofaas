@@ -17,7 +17,7 @@ All four [BOM sources](docs/migration.md#candidate-inputs) are available
 directly. Remove any temporary Git URL mappings from the build environment.
 See [local validation](docs/migration.md#local-validation) for pinned checkouts.
 
-The platform and its components use plugin `0.1.14`. The BOM selects
+The platform and its components use plugin `0.2.0`. The BOM selects
 the Rust checkout. All platform recipes use schema v3. For local plugin
 development, use `-PnanofaasPluginDir=/absolute/path` for Gradle and
 `--plugin /absolute/path` for the dispatcher. The plugin version must
@@ -260,10 +260,11 @@ submodule, install the catalog toolchains and select Node from `.node-version`.
 ```bash
 adopt() { uv run --no-project --with pyyaml python scripts/adopt_sdk.py "$VERSION" "$SDK" "$FUNCTIONS" "$@"; }
 
-adopt                                   # Preview the existing scripts.update_sdk command
-adopt "$JAVA"                           # Protocol SDK, one-shot workflow and documentation
-adopt "$JAVA" "$PLATFORM"               # Java, functions and SDK pins in bom.yaml
-adopt "$JAVA" "$PLATFORM" "$NANOLAB"    # NanoLab CI and README
+adopt                                        # Preview the catalog updater
+adopt "$JAVA"                                # Protocol SDK and one-shot workload
+adopt "$JAVA" "$RUST"                        # Same workload on Rust
+adopt "$JAVA" "$RUST" "$PLATFORM"            # All four BOM revisions
+adopt "$JAVA" "$RUST" "$PLATFORM" "$NANOLAB" # NanoLab CI and README
 ```
 
 For example, `adopt "$JAVA" --apply` requires a merged functions checkout
