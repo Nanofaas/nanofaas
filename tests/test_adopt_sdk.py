@@ -55,6 +55,10 @@ def chain(tmp_path, monkeypatch):
             f"repository: Nanofaas/nanofaas-functions\nref: '{OLD}'\n",
         "docs/one-shot.md": f'git -C "$catalog" checkout --detach {OLD}\n',
     })
+    rust = repo("nanofaas-control-plane-rust", {
+        ".github/workflows/ci.yml":
+            f"repository: Nanofaas/nanofaas-functions\nref: '{OLD}'\n",
+    })
     platform = repo("nanofaas", {"bom.yaml": f"""sources:
   sdks:
     git: https://github.com/Nanofaas/nanofaas-sdks
@@ -67,13 +71,14 @@ def chain(tmp_path, monkeypatch):
     git: https://github.com/Nanofaas/nanofaas-functions
     rev: '{OLD}'
   rust:
+    git: https://github.com/Nanofaas/nanofaas-control-plane-rust
     rev: '{OLD}'
 """})
     lab = repo("nanolab", {
         "README.md": f"Use `Nanofaas/nanofaas` at `{OLD}`.\n",
         ".github/workflows/ci.yml": f"  NANOFAAS_PLATFORM_REV: {OLD}\n",
     })
-    return sdk, functions, java, platform, lab
+    return sdk, functions, java, rust, platform, lab
 
 
 def invoke(*repos, apply=False, error=None):
@@ -100,7 +105,7 @@ def pin_catalog(sdk, functions):
 
 
 def test_rollout(chain):
-    sdk, functions, java, platform, lab = chain
+    sdk, functions, java, rust, platform, lab = chain
     assert "updater" not in invoke(sdk, functions)
     assert "updater 1.2.3" in invoke(sdk, functions, apply=True)
     fn = pin_catalog(sdk, functions)
@@ -109,12 +114,19 @@ def test_rollout(chain):
     invoke(sdk, functions, java, apply=True)
     assert fn in (java / "docs/one-shot.md").read_text()
     server = save(java)
+    invoke(*chain[:5], apply=True, error="rust")
+    assert not git(platform, "status", "--porcelain")
+    assert fn in invoke(*chain[:4])
+    assert not git(rust, "status", "--porcelain")
     invoke(*chain[:4], apply=True)
+    assert fn in (rust / ".github/workflows/ci.yml").read_text()
+    rust_rev = save(rust)
+    invoke(*chain[:5], apply=True)
     pins = yaml.safe_load((platform / "bom.yaml").read_text())["sources"]
     assert pins["sdks"]["rev"] == git(sdk, "rev-parse", "HEAD")
     assert pins["sdks"]["version"] == "1.2.3"
     assert pins["functions"]["rev"] == fn and pins["java"]["rev"] == server
-    assert pins["rust"]["rev"] == OLD
+    assert pins["rust"]["rev"] == rust_rev
     platform_rev = save(platform)
     invoke(*chain, apply=True)
     assert platform_rev in (lab / "README.md").read_text()
@@ -122,7 +134,7 @@ def test_rollout(chain):
 
 
 def test_refuse_unverified_inputs(chain):
-    sdk, functions, java, platform, lab = chain
+    sdk, functions, java, rust, platform, lab = chain
     invoke(sdk, functions, java, apply=True, error="gitlink")
     pin_catalog(sdk, functions)
     invoke(*chain, apply=True, error="java")

@@ -12,7 +12,8 @@ from pinned_sources import verify_checkout, verify_sdk_version
 
 
 NAMES = {"sdks": "nanofaas-sdks", "functions": "nanofaas-functions",
-         "java": "nanofaas-control-plane-java", "platform": "nanofaas", "nanolab": "nanolab"}
+         "java": "nanofaas-control-plane-java", "rust": "nanofaas-control-plane-rust",
+         "platform": "nanofaas", "nanolab": "nanolab"}
 URLS = {role: f"https://github.com/Nanofaas/{name}" for role, name in NAMES.items()}
 SHA = r"[0-9a-f]{40}"
 VERSION = r"\d+\.\d+\.\d+"
@@ -73,17 +74,19 @@ def stage_updates(role, root, revisions, version):
     if role == "java":
         patch_pin("gradle.properties", "^nanofaasSdkVersion=", VERSION, version, "$")
         patch_pin("gradle.properties", "^nanofaasSdkCommit=", SHA, revisions["sdks"], "$")
-        patch_pin(".github/workflows/gitops.yml", r"^ *repository: Nanofaas/nanofaas-functions\n *ref: '",
-                  SHA, revisions["functions"], "'$")
         patch_pin("docs/one-shot.md", r'^git -C "\$catalog" checkout --detach ', SHA, revisions["functions"], "$")
+    if role in ("java", "rust"):
+        workflow = "gitops.yml" if role == "java" else "ci.yml"
+        patch_pin(f".github/workflows/{workflow}", r"^ *repository: Nanofaas/nanofaas-functions\n *ref: '",
+                  SHA, revisions["functions"], "'$")
     elif role == "platform":
-        for key in ("functions", "java", "sdks"):
+        for key in ("functions", "java", "rust", "sdks"):
             prefix = rf"^  {key}:\n    git: {re.escape(URLS[key])}\n    rev: '"
             patch_pin("bom.yaml", prefix, SHA, revisions[key], "'$")
             if key == "sdks":
                 patch_pin("bom.yaml", prefix + SHA + r"'\n    version: ", VERSION, version, "$")
         pins = yaml.safe_load(edits[root / "bom.yaml"])["sources"]
-        for key in ("functions", "java", "sdks"):
+        for key in ("functions", "java", "rust", "sdks"):
             if pins[key]["rev"] != revisions[key] or pins[key]["git"] != URLS[key]:
                 raise ValueError(f"Inconsistent BOM source {key}")
         if pins["sdks"]["version"] != version:
@@ -104,7 +107,7 @@ def adopt(paths, version, apply):
             subprocess.run([sys.executable, "-m", "scripts.update_sdk", version], cwd=root, check=True)
         return
     check_catalog_pin(paths["functions"], {"git": URLS["sdks"], "version": version, "rev": revisions["sdks"]})
-    for role in ("java", "platform", "nanolab"):
+    for role in ("java", "rust", "platform", "nanolab"):
         edits = stage_updates(role, paths[role], revisions, version)
         if role == target:
             break
