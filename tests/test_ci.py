@@ -122,10 +122,59 @@ class PlatformWorkflowTest(unittest.TestCase):
         first_build = next(i for i, step in enumerate(steps) if "xtask -- build" in step.get("run", ""))
         self.assertLess(parity, first_build)
 
+    def test_one_gradle_cache_writer_before_matrix(self):
+        jobs = yaml.safe_load(WORKFLOW.read_text())["jobs"]
+        plan = jobs["plan"]
+        workers = jobs["verify"]["steps"]
+        restore, = [s for s in plan["steps"] if "actions/cache/restore@" in s.get("uses", "")]
+        save, = [s for s in plan["steps"] if "actions/cache/save@" in s.get("uses", "")]
+        prepare, = [s for s in plan["steps"] if "ciPrepareDependencies" in s.get("run", "")]
+        self.assertIn("steps.scope.outputs.scope", restore["if"])
+        self.assertIn("bom.yaml", restore["with"]["key"])
+        self.assertIn("gradle.properties", restore["with"]["key"])
+        # "all" selects Kubernetes, which excludes the Docker provider in managed.
+        for command in ("--no-daemon help", "-PcontrolPlaneModules=all",
+                        "-PcontrolPlaneModules=container-deployment-provider", "-p ../sdks"):
+            self.assertIn(command, prepare["run"])
+        self.assertIn("cache-hit", prepare["if"])
+        self.assertEqual(prepare["if"], save["if"])
+        self.assertLess(plan["steps"].index(prepare), plan["steps"].index(save))
+        self.assertIn("cache-primary-key", save["with"]["key"])
+        self.assertEqual(plan["outputs"]["gradle-key"], save["with"]["key"])
+        read, = [s for s in workers if "actions/cache/" in s.get("uses", "")]
+        self.assertIn("actions/cache/restore@", read["uses"])
+        self.assertEqual(read["with"]["key"], "${{ needs.plan.outputs.gradle-key }}")
+        self.assertTrue(read["with"]["fail-on-cache-miss"])
+        for step in (restore, save, read):
+            self.assertEqual(step["with"]["path"], restore["with"]["path"])
+        self.assertFalse(any(s.get("with", {}).get("cache") == "gradle" for s in workers))
+
+    def test_preparation_retries_only_throttling_once(self):
+        import os
+        import subprocess
+        import tempfile
+
+        steps = yaml.safe_load(WORKFLOW.read_text())["jobs"]["plan"]["steps"]
+        command, = [s["run"] for s in steps if "ciPrepareDependencies" in s.get("run", "")]
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            wrapper = root / "gradlew"
+            wrapper.write_text('#!/bin/sh\necho attempt >> attempts\necho "$FAILURE"\nexit 1\n')
+            wrapper.chmod(0o755)
+            for failure, attempts in [("Received status code 429", 2), ("Compilation failed", 1)]:
+                with self.subTest(failure=failure):
+                    log = root / "attempts"
+                    log.write_text("")
+                    result = subprocess.run(["bash", "-c", "sleep() { :; }\n" + command],
+                                            cwd=work, capture_output=True,
+                                            env=dict(os.environ, RUNNER_TEMP=work, FAILURE=failure))
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(len(log.read_text().splitlines()), attempts)
+
     def test_checkout_pins(self):
         text = WORKFLOW.read_text()
         for role in ("java", "rust", "sdks"):
-            self.assertIn("ref: ${{ steps.pins.outputs." + role + " }}", text)
+            self.assertIn("ref: ${{ needs.plan.outputs." + role + " }}", text)
         self.assertNotIn("ref: main", text)
 
     def test_recipe_builds_use_the_external_sdk_at_the_bom_revision(self):

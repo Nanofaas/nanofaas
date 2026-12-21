@@ -21,17 +21,103 @@ jobs:
       contents: read
       actions: read
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 20
     outputs:
       scope: ${{ steps.scope.outputs.scope }}
+      gradle-key: ${{ steps.deps.outputs.cache-primary-key }}
+      java: ${{ steps.pins.outputs.java }}
+      sdks: ${{ steps.pins.outputs.sdks }}
+      rust: ${{ steps.pins.outputs.rust }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          path: platform
           fetch-depth: 2
           persist-credentials: false
       - name: Check documentation and prior verification
         id: scope
         uses: Nanofaas/.github/actions/ci-scope@2367e959e1472d421f33510030565e70b62275d5
+        with:
+          directory: platform
+      - name: Restore shared Gradle dependencies
+        if: &build steps.scope.outputs.scope == 'run' || steps.scope.outputs.scope == 'full'
+        id: deps
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: &gradle-cache |
+            ~/.gradle/wrapper/dists
+            ~/.gradle/caches/modules-2
+            !~/.gradle/**/*.lock
+            !~/.gradle/**/gc.properties
+          key: platform-v1-${{ runner.os }}-${{ runner.arch }}-jdk25-${{ hashFiles('platform/bom.yaml', 'platform/gradle.properties', 'platform/*.gradle*', 'platform/gradle/wrapper/**', 'platform/.github/workflows/mixed-distribution.yml') }}
+          restore-keys: platform-v1-${{ runner.os }}-${{ runner.arch }}-jdk25-
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+        if: *build
+        with:
+          python-version: '3.12'
+      - name: Validate source revisions
+        if: *build
+        working-directory: platform
+        id: pins
+        run: |
+          uv run --no-project --with pyyaml python - <<'PY' >> "$GITHUB_OUTPUT"
+          import re, yaml
+          from pathlib import Path
+          bom = yaml.safe_load(Path("bom.yaml").read_text())
+          for role in ("java", "rust", "sdks", "functions"):
+              sha = bom["sources"][role]["rev"]
+              if not re.fullmatch(r"[a-f0-9]{40}", sha):
+                  raise SystemExit(f"Invalid pin for {role}")
+              print(f"{role}={sha}")
+          PY
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: &cold steps.deps.outcome == 'success' && steps.deps.outputs.cache-hit != 'true'
+        with:
+          repository: Nanofaas/nanofaas-control-plane-java
+          ref: ${{ steps.pins.outputs.java }}
+          path: java
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: *cold
+        with:
+          repository: Nanofaas/nanofaas-sdks
+          ref: ${{ steps.pins.outputs.sdks }}
+          path: sdks
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        if: *cold
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Resolve Gradle dependencies once before fan-out
+        if: *cold
+        working-directory: platform
+        shell: bash
+        env:
+          ORG_GRADLE_PROJECT_nanofaasProtocolSdkDir: ${{ github.workspace }}/sdks
+          ORG_GRADLE_PROJECT_nanofaasProtocolSdkRevision: ${{ steps.pins.outputs.sdks }}
+        run: |
+          set -euo pipefail
+          prepare() {
+            ./gradlew --no-daemon help &&
+            (cd ../java && ./gradlew --no-daemon --max-workers=3 \
+              -I gradle/ci-dependencies.gradle -PcontrolPlaneModules=all ciPrepareDependencies) &&
+            (cd ../java && ./gradlew --no-daemon --max-workers=3 \
+              -I gradle/ci-dependencies.gradle -PcontrolPlaneModules=container-deployment-provider ciPrepareDependencies) &&
+            ./gradlew --no-daemon --max-workers=3 -p ../sdks \
+              -I "$PWD/../java/gradle/ci-dependencies.gradle" ciPrepareDependencies
+          }
+          log="$RUNNER_TEMP/gradle-prepare.log"
+          if ! prepare 2>&1 | tee "$log"; then
+            grep -Eq 'Received status code 429|HTTP 429' "$log" || exit 1
+            sleep 30
+            prepare
+          fi
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        if: *cold
+        with:
+          path: *gradle-cache
+          key: ${{ steps.deps.outputs.cache-primary-key }}
 
   verify:
     needs: plan
@@ -66,21 +152,10 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
         with:
           python-version: '3.12'
-      - name: Validate pins and extract the base BOM
-        id: pins
+      - name: Extract the base BOM
         env:
           BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || '' }}
         run: |
-          uv run --no-project --with pyyaml python - <<'PY' >> "$GITHUB_OUTPUT"
-          import re, yaml
-          from pathlib import Path
-          bom = yaml.safe_load(Path("bom.yaml").read_text())
-          for role in ("java", "rust", "sdks", "functions"):
-              sha = bom["sources"][role]["rev"]
-              if not re.fullmatch(r"[a-f0-9]{40}", sha):
-                  raise SystemExit(f"Invalid pin for {role}")
-              print(f"{role}={sha}")
-          PY
           if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]]; then
             BASE=$(git rev-parse --verify HEAD^ || git rev-parse HEAD)
           fi
@@ -95,19 +170,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: Nanofaas/nanofaas-control-plane-java
-          ref: ${{ steps.pins.outputs.java }}
+          ref: ${{ needs.plan.outputs.java }}
           path: java
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: Nanofaas/nanofaas-control-plane-rust
-          ref: ${{ steps.pins.outputs.rust }}
+          ref: ${{ needs.plan.outputs.rust }}
           path: rust
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: Nanofaas/nanofaas-sdks
-          ref: ${{ steps.pins.outputs.sdks }}
+          ref: ${{ needs.plan.outputs.sdks }}
           path: sdks
           persist-credentials: false
       - name: Compare module and CLI selections at the BOM revisions
@@ -116,7 +191,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: gradle
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: *gradle-cache
+          key: ${{ needs.plan.outputs.gradle-key }}
+          fail-on-cache-miss: true
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e
         with:
           version: v3.18.4
@@ -156,7 +235,7 @@ jobs:
           SUITE: ${{ matrix.suite }}
           # Reusing a verified source checkout requires keeping SDK files outside it.
           ORG_GRADLE_PROJECT_nanofaasProtocolSdkDir: ${{ github.workspace }}/sdks
-          ORG_GRADLE_PROJECT_nanofaasProtocolSdkRevision: ${{ steps.pins.outputs.sdks }}
+          ORG_GRADLE_PROJECT_nanofaasProtocolSdkRevision: ${{ needs.plan.outputs.sdks }}
         run: |
           uv run --no-project --with pyyaml python - <<'PY'
           from pathlib import Path
