@@ -40,7 +40,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [deployment, demos, profiles]
+        # tests/test_ci.py checks exact coverage against bom.yaml, including duplicates.
+        include:
+          - {suite: deployment}
+          - {suite: demos}
+          - {suite: profiles, profile: core}
+          - {suite: profiles, profile: managed}
+          - {suite: profiles, profile: forecasting-p2p}
+          - {suite: profiles, profile: admin}
     timeout-minutes: 120
     defaults:
       run:
@@ -145,6 +152,7 @@ jobs:
       - name: Assemble and verify the selected recipes
         if: matrix.suite != 'deployment'
         env:
+          PROFILE: ${{ matrix.profile }}
           SUITE: ${{ matrix.suite }}
           # Reusing a verified source checkout requires keeping SDK files outside it.
           ORG_GRADLE_PROJECT_nanofaasProtocolSdkDir: ${{ github.workspace }}/sdks
@@ -156,11 +164,12 @@ jobs:
           if os.environ["SUITE"] == "demos":
               recipes = {"recipes/local-demo.yaml", "recipes/local-demo-rust.yaml"}
           else:
-              pairs = yaml.safe_load(Path("bom.yaml").read_text())["profiles"].values()
-              recipes = {pair[role] for pair in pairs for role in ("java", "rust")}
+              pair = yaml.safe_load(Path("bom.yaml").read_text())["profiles"][os.environ["PROFILE"]]
+              recipes = {pair[role] for role in ("java", "rust")}
           for recipe in sorted(recipes):
               subprocess.run(["./gradlew", "assembleRecipe", f"-Precipe={recipe}"], check=True)
           PY
+          if [[ "$SUITE" == profiles && "$PROFILE" != core ]]; then exit 0; fi
           filter=core
           if [[ "$SUITE" == demos ]]; then filter=local-demo; fi
           uv run --no-project --with pytest --with pyyaml pytest -q tests/assembly.py -k "$filter"
@@ -182,13 +191,15 @@ jobs:
             > build/mixed-evidence/docker-result.json.tmp
           mv build/mixed-evidence/docker-result.json.tmp build/mixed-evidence/docker-result.json
           cat build/mixed-evidence/docker-result.json
-      - name: Compare every declared Java and Rust profile
+      - name: Compare the selected Java and Rust profile
         if: matrix.suite == 'profiles'
-        run: uv run --no-project --with pyyaml python scripts/run_profiles.py --previous-bom "$RUNNER_TEMP/base.yaml"
+        env:
+          PROFILE: ${{ matrix.profile }}
+        run: uv run --no-project --with pyyaml python scripts/run_profiles.py --previous-bom "$RUNNER_TEMP/base.yaml" --profile "$PROFILE"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: platform-reports-${{ matrix.suite }}-${{ github.run_attempt }}
+          name: platform-reports-${{ matrix.suite }}-${{ matrix.profile || 'all' }}-${{ github.run_attempt }}
           path: |
             platform/build/recipes/*/distribution.json
             platform/build/recipes/*/control-plane/artifact-manifest.json

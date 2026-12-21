@@ -115,7 +115,7 @@ def compare_profile(left: Path, right: Path) -> list[str]:
     return failures
 
 
-def verify_matrix(previous, current, results):
+def verify_matrix(previous, current, results, *, profile=None):
     failures = []
     if not current:
         failures.append("empty profile matrix")
@@ -124,7 +124,10 @@ def verify_matrix(previous, current, results):
     for name in sorted(current.keys() & previous.keys()):
         if current[name] != previous[name]:
             failures.append(f"{name}: replaced recipe pair")
-    for name in sorted(current.keys() ^ results.keys()):
+    expected = current.keys() if profile is None else {profile}
+    if profile is not None and profile not in current:
+        failures.append(f"{profile}: undeclared profile")
+    for name in sorted(expected ^ results.keys()):
         failures.append(f"{name}: mismatch between declared and executed profiles")
     for name in sorted(results):
         failures.extend(f"{name}: {item}" for item in results[name])

@@ -11,7 +11,11 @@ WORKFLOW = ROOT / ".github/workflows/mixed-distribution.yml"
 class PlatformWorkflowTest(unittest.TestCase):
     def test_parallel_workers_cover_each_distribution_once(self):
         verify = yaml.safe_load(WORKFLOW.read_text())["jobs"]["verify"]
-        self.assertEqual(verify["strategy"]["matrix"]["suite"], ["deployment", "demos", "profiles"])
+        rows = verify["strategy"]["matrix"]["include"]
+        profiles = yaml.safe_load((ROOT / "bom.yaml").read_text())["profiles"]
+        expected = [{"suite": "deployment"}, {"suite": "demos"}]
+        expected.extend({"suite": "profiles", "profile": name} for name in profiles)
+        self.assertCountEqual(rows, expected)
         self.assertFalse(verify["strategy"]["fail-fast"])
         steps = verify["steps"]
         for command, suite in (("helm lint", "deployment"), ("run_dispatcher.py", "deployment"),
@@ -23,6 +27,12 @@ class PlatformWorkflowTest(unittest.TestCase):
         self.assertEqual(assembly["if"], "matrix.suite != 'deployment'")
         self.assertIn('tests/assembly.py -k', assembly["run"])
         upload, = [s for s in steps if "upload-artifact" in s.get("uses", "")]
+        self.assertIn("matrix.profile", upload["with"]["name"])
+        self.assertIn('["profiles"][os.environ["PROFILE"]]', assembly["run"])
+        comparison, = [s for s in steps if "run_profiles.py" in s.get("run", "")]
+        for step in (assembly, comparison):
+            self.assertEqual(step["env"]["PROFILE"], "${{ matrix.profile }}")
+        self.assertIn('--profile "$PROFILE"', comparison["run"])
         self.assertIn("matrix.suite", upload["with"]["name"])
 
     def test_rust_helm_requirement_is_scoped_to_the_test_step(self):
