@@ -4,7 +4,7 @@ pluginVersion: 0.2.1
 sources:
   java:
     git: https://github.com/Nanofaas/nanofaas-control-plane-java
-    rev: '67e11b361f02cd6ff35156c532783d599bdf5b70'
+    rev: 'e5e32d6ed7fba8c0c67ff35f229f39ad42318018'
     version: 0.24.0
   rust:
     git: https://github.com/Nanofaas/nanofaas-control-plane-rust
