@@ -19,7 +19,9 @@ EXPECTED = {
     "invoke": [202, "true", "success", 202, "text/plain", "hello"],
     "patchAtLimit": [200, 300000],
     "patchTimeout": [400, "VALIDATION_ERROR"],
-    "afterRejectedPatch": [200, 300000],
+    "patchExternalImage": [400, "BAD_REQUEST"],
+    "patchExternalEnv": [400, "BAD_REQUEST"],
+    "afterRejectedPatch": [200, 300000, "false"],
     "delete": 204,
     "afterDelete": [404, "FUNCTION_NOT_FOUND"],
 }
@@ -33,7 +35,7 @@ class NoRedirect(HTTPRedirectHandler):
 CLIENT = build_opener(ProxyHandler({}), NoRedirect())
 
 
-def send_json(path, data=None, method=None, headers=None, *, base_url):
+def send_json(path, data=None, method=None, headers=None, *, base_url, response_header=MARKER):
     raw = json.dumps(data).encode() if data is not None else None
     req = Request(base_url.rstrip("/") + path, data=raw, method=method,
                   headers={"Content-Type": "application/json", **(headers or {})})
@@ -43,7 +45,7 @@ def send_json(path, data=None, method=None, headers=None, *, base_url):
         response = error
     with response:
         raw = response.read()
-        return response.status, json.loads(raw) if raw else None, response.headers.get(MARKER)
+        return response.status, json.loads(raw) if raw else None, response.headers.get(response_header)
 
 
 class Echo(BaseHTTPRequestHandler):
@@ -96,8 +98,12 @@ def exercise(send, upstream, actual, while_registered=None):
         actual["patchAtLimit"] = [status, (body or {}).get("timeoutMs")]
         status, body, _ = send(path, {"timeoutMs": 300001}, method="PATCH")
         actual["patchTimeout"] = [status, (body or {}).get("error")]
-        status, body, _ = send(path)
-        actual["afterRejectedPatch"] = [status, (body or {}).get("timeoutMs")]
+        for key, patch in (("patchExternalImage", {"image": "example:v2"}),
+                           ("patchExternalEnv", {"env": {}})):
+            status, body, _ = send(path, {**patch, "timeoutMs": 1}, method="PATCH")
+            actual[key] = [status, (body or {}).get("error")]
+        status, body, pending = send(path, response_header="X-Nanofaas-Update-Pending")
+        actual["afterRejectedPatch"] = [status, (body or {}).get("timeoutMs"), pending]
         if while_registered:
             while_registered(name)
     finally:
