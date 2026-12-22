@@ -5,6 +5,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import pytest
 import yaml
 
 
@@ -71,18 +72,19 @@ def test_control_plane_runs_as_distroless_nonroot_with_fsgroup():
     assert "fsGroup: 65532" in out
 
 
-def test_extra_env_preserves_string_values():
+@pytest.mark.parametrize("value", ["false", "9999"])
+def test_extra_env_preserves_string_values(value):
     deployment = yaml.safe_load(
         render(
             "templates/control-plane-deployment.yaml",
             "--set-string",
             "controlPlane.extraEnv[0].name=EXAMPLE_FLAG",
             "--set-string",
-            "controlPlane.extraEnv[0].value=false",
+            f"controlPlane.extraEnv[0].value={value}",
         )
     )
     env = deployment["spec"]["template"]["spec"]["containers"][0]["env"]
-    assert [entry["value"] for entry in env if entry["name"] == "EXAMPLE_FLAG"] == ["false"]
+    assert [entry["value"] for entry in env if entry["name"] == "EXAMPLE_FLAG"] == [value]
 
 
 def test_invocation_capacity_env_values_render_as_integers():
@@ -196,3 +198,13 @@ def test_control_plane_may_watch_endpointslices():
         )
 
     assert grants_endpointslice_watch(render("templates/rbac.yaml"))
+
+
+def test_chart_guide_commands():
+    guide = (CHART / "README.md").read_text()
+    for link in re.findall(r"\]\(([^)#:\s]+)\)", guide):
+        assert (CHART / link).is_file(), link
+    for block in re.findall(r"^```(?:bash|sh)\n(.*?)^```", guide, re.MULTILINE | re.DOTALL):
+        subprocess.run(["bash", "-n"], input=block, text=True, check=True)
+        for chart in re.findall(r"^helm (?:install|upgrade(?: --install)?) nanofaas ((?:deploy|helm)/\S+)", block, re.MULTILINE):
+            assert (REPO_ROOT / chart / "Chart.yaml").is_file(), chart
