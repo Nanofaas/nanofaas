@@ -1,8 +1,8 @@
 # Repository cutover runbook
 
 The platform and both control planes use their canonical names.
-Use `--branch main` for the platform checkout. The promotion order below
-records the checks that apply to the move and its recovery points.
+Use `--branch main` for the platform checkout. The repository moves are complete.
+The checks below apply to new source revisions and recovery exercises.
 
 ## Identity and ownership
 
@@ -14,7 +14,7 @@ records the checks that apply to the move and its recovery points.
 | nanofaas-functions | Unchanged | 1499351224 | Own functions, services, fixtures, SDK gitlink and native locks. |
 | nanofaas-platform | nanofaas | 1499351215 | Own BOM, combined recipes, cross-repository tests, Helm and Compose. |
 | nanofaas-gradle-plugin | Unchanged | 1428135107 | Own plugin publication and recipe selection. |
-| nanolab | Unchanged | 1311693206 | [Verified CLI distributions](migration.md#local-cli-comparison) landed in [#124](https://github.com/Nanofaas/nanolab/pull/124). Migrate the remaining checkout consumers before retirement. |
+| nanolab | Unchanged | 1311693206 | [Verified CLI distributions](migration.md#local-cli-comparison) landed in [#124](https://github.com/Nanofaas/nanolab/pull/124). Use the platform chart and a separate Java CLI checkout for [provisioned CLI validation](https://github.com/Nanofaas/nanolab/pull/153). |
 
 Do not infer ownership from a GitHub redirect. Before changing any remote,
 check the repository ID, full name and commit. Compare the SDK and function repositories with the
@@ -35,15 +35,14 @@ respective hosts before promotion.
    both server profiles, reference deployments and NanoLab consumers.
    Reuse matching evidence and repeat affected checks. Get approval for
    each live NanoLab run or retry.
-4. Retire duplicates in separate PRs following the [Java checklist](java-retirement.md).
-   Verify affected standalone builds from clean checkouts. Preserve Java CI
-   coverage until equivalent platform checks are in place.
+4. Check [source ownership](java-retirement.md#current-ownership) and
+   the affected standalone builds from clean checkouts. Platform CI covers
+   the dispatcher, chart and Compose stack. Java tests cover its raw manifests.
 5. Run the [migration checks](migration.md#check-the-migration-inputs) and
    confirm platform CI on the selected revision. Stop on any stale Java
    reference, identity mismatch, missing consumer check or failed job.
-6. Only with separate approval, rename the platform to `nanofaas`. Confirm
-   ID 1499351215 and repeat source resolution from a new clone.
-   Publishing images requires separate approval and [full qualification](../README.md#java-release-profiles)
+6. Verify that a new platform clone resolves as ID 1499351215. Keep
+   publication separate. It requires approval and [full qualification](../README.md#java-release-profiles)
    of all six assemblies on the release revision.
 
 ### Consumer instructions after the renames

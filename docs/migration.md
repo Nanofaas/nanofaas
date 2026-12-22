@@ -1,13 +1,16 @@
 # Migration status
 
-Follow the [cutover runbook](cutover.md) for promotion order, checkout
+Follow the [cutover runbook](cutover.md) for repository identities, checkout
 migration and the [manual recovery procedure](#manual-recovery).
 
 The platform uses [main](https://github.com/Nanofaas/nanofaas/tree/main)
 in `Nanofaas/nanofaas` (ID 1499351215). The Java control plane and its
 historical links belong to `Nanofaas/nanofaas-control-plane-java`
 (ID 1141798325).
-The [Java retirement audit](java-retirement.md) lists the bundled sources still in use.
+The [Java retirement audit](java-retirement.md#current-ownership) maps each
+component to its owner. Helm and Compose now live only in the platform.
+For current builds use the [BOM](../bom.yaml) and [checkout instructions](../README.md).
+Dated results below describe their original commits and architectures.
 
 ## Canonical source verification on 2026-12-19
 
@@ -797,15 +800,15 @@ image checks remain evidence only. Published images still require OCI digests.
 
 ## Pending release checks
 
-- Before cutover, confirm the [verified candidate](#candidate-verification-on-2026-12-18)
-  still matches the inputs and deployment paths. Repeat affected checks on changes.
-  Reuse [NanoLab evidence](#nanolab-distribution-consumption) only for
-  matching inputs and the same consumption path.
-- Before image publication, require the [qualification workflow](../.github/workflows/release-qualification.yml)
-  to verify all six official assemblies and the combined inventory on the
-  release revision. The migration sample cannot satisfy the default profile.
-- Verify the catalog fixes for #390 and #391 against published inputs.
-- Keep publication separate from verification. Multi-platform publication
-  remains blocked by [plugin #9](https://github.com/Nanofaas/nanofaas-gradle-plugin/issues/9).
-- Follow the [cutover sequence](cutover.md#promotion-order). Verify canonical
-  URLs and repository IDs before assigning the old Java name to the platform.
+Repository separation and image promotion have separate acceptance criteria.
+
+- Repeat affected checks on source or deployment changes. Reuse
+  [NanoLab evidence](#nanolab-distribution-consumption) only for matching
+  revisions and the same consumption path.
+- Before image publication, run [release qualification](../.github/workflows/release-qualification.yml)
+  for all six official assemblies and the combined inventory on the release
+  revision. The packaged function contracts and migration sample cover
+  different selections.
+- Verify registry digests and catalog fixes against published inputs.
+  [Plugin #9](https://github.com/Nanofaas/nanofaas-gradle-plugin/issues/9)
+  tracks coordinated publication separately from these checks.

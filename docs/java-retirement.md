@@ -1,8 +1,25 @@
 # Java source retirement audit
 
-**Keep the bundled sources until their consumers have moved.** The server
-and CLI build independently at the [candidate revisions](migration.md#candidate-inputs).
-The full Java CI and some NanoLab source workflows still need the old tree.
+The [Java repository](https://github.com/Nanofaas/nanofaas-control-plane-java)
+builds the Java control plane and CLI. Use the [platform BOM](../bom.yaml)
+for compatible source revisions. The rehearsal below records the former
+monorepo and the recovery point.
+
+## Current ownership
+
+| Owner | Sources and checks |
+| --- | --- |
+| Java | Control plane, CLI, modules, source Dockerfile, raw Kubernetes manifests, rootless containerd, observability and Java recipes. The manifest regression checks prevent Helm and Compose from returning. |
+| SDKs | Invocation API, logging runtime, language SDKs, watchdog and fn-init. Java resolves the pinned SDK in an external checkout. |
+| Functions | Function implementations, warm-echo, workloads, fixtures, SDK gitlink and native locks. [Java #421](https://github.com/Nanofaas/nanofaas-control-plane-java/pull/421) retired the bundled catalog. |
+| Platform | BOM, combined recipes, dispatcher and adapter integration tests, Helm and Compose. [Platform #26](https://github.com/Nanofaas/nanofaas/pull/26) covers deployment regressions before [Java #433](https://github.com/Nanofaas/nanofaas-control-plane-java/pull/433) removes the duplicates. |
+| NanoLab | Operational workflows, provisioning and validation. [NanoLab #153](https://github.com/Nanofaas/nanolab/pull/153) separates the Java CLI build from the platform chart and supports historical release trees. |
+
+For local Java development, build the image from the Java checkout and
+set `NANOFAAS_CONTROL_PLANE_IMAGE` for [platform Compose](../deploy/compose/README.md).
+Use [the platform chart](../deploy/helm/nanofaas/README.md) for Helm.
+The [manual recovery procedure](migration.md#manual-recovery) retains
+the original combined checkout for reproducing older deployments.
 
 ## Rehearsal on 2026-12-18
 
@@ -33,25 +50,6 @@ JDK 25, plugin 0.1.11, SDK `392fd92` and platform base `db51b16`.
   including lock and inventory checks. The six component license files
   (Java, Rust, SDKs, functions, plugin and platform) matched byte for byte.
 
-## Ownership and remaining consumers
-
-| Area | Evidence and retirement condition |
-| --- | --- |
-| Java libraries | `:common` uses the external invocation API and the application uses the SDK logging runtime. The dispatcher uses the same SDK checkout. SDK 0.24.1 includes the boundary checks. Keep the Java module checks when removing the legacy traversal. |
-| Integration | The platform runs the whole dispatcher project, including the classpath regression. The [platform workflow](https://github.com/Nanofaas/nanofaas/actions/runs/50468426665) exercised the candidate. Confirm coverage of each remaining consumer before removing the Java copy. |
-| Functions and services | The catalog tests check lite images and JavaScript contexts. `scripts/test-warm-echo.py` checks the JVM JAR and native AOT task selection. Keep the legacy Gradle tasks for the existing source workflows. |
-| One-shot workload | [Java #412](https://github.com/Nanofaas/nanofaas-control-plane-java/pull/412) selects functions `2585c38` for the host and both cluster jobs. Its gitlink matches SDK 0.24.1. The release binary built offline after preparing the workload from a clean checkout. |
-| Java CI | `gitops.yml` still opts into `nanofaasLegacyCatalog`, runs the bundled language suites and uses `scripts/legacy-tests`. Review `pytest.ini`, native wrapper targets and generator consumers when switching these jobs. [Java #415](https://github.com/Nanofaas/nanofaas-control-plane-java/pull/415) retired the manual mixed distribution workflow after the platform replacement passed. |
-| Deployment | Platform tests cover chart storage, non-root settings, JVM and native worker sizing, numeric and string rendering, callback removal, cAdvisor, EndpointSlices and logging. Keep the Java raw-manifest checks. The Java `AdapterRuleCoverageTest` searches ancestor directories for a chart. The platform now compares the provider output with its own chart explicitly. Verify the replacement in the removal PR before retiring the Java assertion. Reconcile the Java Compose source-build tests with the platform's image-based Compose tests. |
-| NanoLab | [#128](https://github.com/Nanofaas/nanolab/pull/128) added standalone catalog discovery. [#130](https://github.com/Nanofaas/nanolab/pull/130) migrated additional consumers. [#131](https://github.com/Nanofaas/nanolab/pull/131) retained the Java fixture at `9cb4b94c` on its new host. Verify [#127](https://github.com/Nanofaas/nanolab/issues/127), including Azure calibration and release paths, before switching that fixture. |
-
-In an isolated checkout without the Java chart, the old adapter test failed
-to find the repository root. The platform test rejected an incorrect
-`nanofaas_rps` alias in a temporary chart. Restoring the original values
-file made it pass without a clean build. The Gradle task tracks the values
-file as an input. Run the [platform checks](../README.md) with the
-candidate Java and SDK revisions.
-
 ## Mixed distribution
 
 Use the [plugin compatibility workflow](../.github/workflows/plugin-compatibility.yml)
@@ -67,6 +65,8 @@ verified the previous Java-root assembly with both plugin configurations
 before Java #415. Its inputs and workflow are available in the Git history.
 
 ## Repeat the sparse check
+
+This reproduces the December 18 rehearsal against the historical revisions.
 
 Use a **new** clone outside any other checkout. Select the SDK revision in
 the BOM in a separate clean checkout. Use absolute paths. Run the same
