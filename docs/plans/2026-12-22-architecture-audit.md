@@ -60,4 +60,8 @@ Con cataloghi temporanei e server locali sono passati gli 11 controlli HTTP del 
 
 Il test sul limite zero ha ricevuto una volta 400 anziché 201 durante build concorrenti. L’intera suite isolata è passata senza modifiche. La causa non è confermata. Un conflitto di porta nei test Docker non si è ripresentato in serie. Il test Kubernetes sui permessi è stato eseguito come utente senza privilegi.
 
-Integrare prima i due control plane. Aggiornare la BOM con i commit pubblici e ripetere il confronto prima del merge della piattaforma. La BOM corrente non identifica i binari locali usati per queste verifiche. Plugin e NanoLab sono indipendenti.
+### Integrazione
+
+La BOM aggiornata punta ai merge di [Java #432](https://github.com/Nanofaas/nanofaas-control-plane-java/pull/432) e [Rust #43](https://github.com/Nanofaas/nanofaas-control-plane-rust/pull/43). La CI Rust ha verificato anche le correzioni delle fixture di riavvio Docker e Kubernetes in `ee1362f`. I test locali precedenti usavano le revisioni della tabella.
+
+[Plugin #29](https://github.com/Nanofaas/nanofaas-gradle-plugin/pull/29) e [NanoLab #151](https://github.com/Nanofaas/nanolab/pull/151) sono indipendenti. La versione pubblicata del plugin nella BOM resta invariata.
