@@ -1,0 +1,11 @@
+schemaVersion: 3
+name: offload-loadtest
+
+registry:
+  repository: nanofaas
+  tag: local
+
+controlPlane:
+  modules: [container-deployment-provider, offload, sync-queue]
+  build: {mode: jvm}
+  container: {image: offload-loadtest-control-plane}

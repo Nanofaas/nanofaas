@@ -20,9 +20,17 @@ NANOFAAS_CONTROL_PLANE_IMAGE=nanofaas/local-demo-rust/control-plane:local \
 ```
 
 Set `NANOFAAS_CONTROL_PLANE_IMAGE` to select another compatible image with
-the local container provider. The optional offload load test expects
-`nanofaas/offload-loadtest-control-plane:local` prebuilt with the container
-provider, offload and sync-queue modules.
+the local container provider. For the optional offload load test, assemble the
+image with the container provider, offload and sync-queue modules from the Java
+revision in the BOM.
+
+```bash
+./gradlew assembleRecipe -Precipe=recipes/offload-loadtest.yaml
+docker compose -f deploy/compose/offload-loadtest.yaml up -d
+```
+
+Both Compose services use `nanofaas/offload-loadtest-control-plane:local`.
+Verify its ID in `build/recipes/offload-loadtest/distribution.json`.
 
 The API is available on `http://localhost:8080`, management endpoints on
 `http://localhost:8081`, and Prometheus on `http://localhost:9090`.
