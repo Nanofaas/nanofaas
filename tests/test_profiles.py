@@ -171,6 +171,35 @@ def test_deploy():
     assert "sdk-java" in (ROOT / "integration/java/build.gradle").read_text()
 
 
+def test_compose_deployment():
+    root = ROOT / "deploy/compose"
+    compose = yaml.safe_load((root / "compose.yaml").read_text())
+    services = compose["services"]
+    assert "registry" not in services
+    control = services["control-plane"]
+    assert control["image"] == "${NANOFAAS_CONTROL_PLANE_IMAGE:-nanofaas/local-demo/control-plane:local}"
+    assert control["user"] == "0:0"
+    assert "/var/run/docker.sock:/var/run/docker.sock" in control["volumes"]
+    assert control["networks"] == ["nanofaas"]
+    assert compose["networks"]["nanofaas"]["name"] == "nanofaas"
+    env = control["environment"]
+    assert not any("CALLBACK_URL" in key for key in env)
+    assert env["NANOFAAS_METRICS_PROFILE"] == "advanced"
+    assert env["NANOFAAS_REGISTRY_PATH"] == "/var/lib/nanofaas/functions.json"
+    assert "control-plane-data:/var/lib/nanofaas" in control["volumes"]
+    assert "control-plane-data" in compose["volumes"]
+
+    prometheus = services["prometheus"]
+    assert prometheus["image"] == "prom/prometheus:v3.9.1"
+    assert "./prometheus.yml:/etc/prometheus/prometheus.yml:ro" in prometheus["volumes"]
+    assert "nanofaas" in prometheus["networks"]
+    jobs = yaml.safe_load((root / "prometheus.yml").read_text())["scrape_configs"]
+    job = next(job for job in jobs if job["job_name"] == "nanofaas-control-plane")
+    assert job["metrics_path"] == "/actuator/prometheus"
+    assert any("control-plane:8081" in cfg["targets"] and cfg["labels"]["app"] == "nanofaas-control-plane"
+               for cfg in job["static_configs"])
+
+
 @pytest.mark.parametrize("role", ["java", "rust"])
 def test_smoke_uses_shared_compose_defaults(role):
     from smoke_compose import smoke_config

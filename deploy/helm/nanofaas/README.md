@@ -4,7 +4,8 @@ This chart deploys the Nanofaas control-plane and (optionally) registers demo fu
 
 ## Install
 
-Run the examples from the platform repository root. A managed Kubernetes
+For a published chart, follow the [versioned installation guide](../../../docs/helm-releases.md).
+Run the source examples below from the platform repository root. A managed Kubernetes
 function requires a control plane built with `k8s-deployment-provider`.
 The two local Docker demo images select a different provider.
 
