@@ -1,7 +1,19 @@
 from pathlib import Path
 
+import yaml
 
-COMPOSE = Path(__file__).resolve().parents[2] / "deploy" / "compose" / "offload-loadtest.yaml"
+ROOT = Path(__file__).resolve().parents[2]
+COMPOSE = ROOT / "deploy" / "compose" / "offload-loadtest.yaml"
+
+
+def test_offload_recipe_builds_the_compose_image():
+    recipe = yaml.safe_load((ROOT / "recipes/offload-loadtest.yaml").read_text())
+    services = yaml.safe_load(COMPOSE.read_text())["services"]
+    plane = recipe["controlPlane"]
+    assert set(plane["modules"]) == {"container-deployment-provider", "offload", "sync-queue"}
+    assert plane["build"]["mode"] == "jvm"
+    image = f'{recipe["registry"]["repository"]}/{plane["container"]["image"]}:{recipe["registry"]["tag"]}'
+    assert {service["image"] for service in services.values()} == {image}
 
 
 def test_offload_loadtest_compose_has_isolated_edge_and_cloud_control_planes():
