@@ -158,6 +158,30 @@ remains a separate operation with explicit approval.
 
 See [versioned Helm installs and upgrades](docs/helm-releases.md) for Kubernetes.
 
+Use the [shared log collector](deploy/observability/README.md) and
+[rootless containerd launcher](deploy/containerd-rootless/start-control-plane.sh)
+with either control plane. Set `NANOFAAS_CONTROL_PLANE_MODE` to `jvm`, `native` or
+`rust` and `NANOFAAS_CONTROL_PLANE_ARTIFACT` to an absolute path on the host.
+Pass executable arguments individually. Set explicit Rust listen addresses
+when the service must be reachable outside the VM.
+
+To render the six resources of a standalone Kubernetes deployment, use a
+verified single-platform distribution containing `k8s-deployment-provider`.
+The converter selects the server image, runtime and modules. For an external
+module supply its capabilities with `--module-capabilities FILE`.
+
+```sh
+out=$(mktemp -d)
+python3 scripts/helm_values.py "$REPORT" --report-sha256 "$REPORT_SHA256" --output "$out/values.json" &&
+  helm template nanofaas deploy/helm/nanofaas -f deploy/helm/values-raw.yaml -f "$out/values.json"
+```
+
+This profile uses Recreate, UID/GID 65532 and ephemeral `emptyDir` storage.
+It disables demos, the PVC and Prometheus. Adding `--set rbac.nodeImageInventory=true`
+creates a ClusterRole and ClusterRoleBinding named `nanofaas-nanofaas-p2p-images`.
+Review resource ownership and migrate persistent state before replacing any
+existing installation. The regular chart defaults are unchanged.
+
 Run the platform tests from the repository root with Helm on PATH. The
 [chart instructions](deploy/helm/nanofaas/README.md) describe the two
 additional Rust binaries for the four live configuration checks. Set
