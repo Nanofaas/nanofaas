@@ -1,0 +1,135 @@
+name: Check image startup on the candidate BOM
+on:
+  push:
+    branches: [verify/control-plane-delivery]
+    paths: [.github/workflows/verify-images.yml]
+permissions:
+  contents: read
+
+jobs:
+  startup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        plugin: [published, candidate]
+        server: [rust, java]
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      PLUGIN: ${{ matrix.plugin }}
+      SERVER: ${{ matrix.server }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: platform
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: matrix.plugin == 'candidate'
+        with:
+          repository: Nanofaas/nanofaas-gradle-plugin
+          ref: 6bfb75daccc4f0066875457f99b007717d63b9cd
+          path: plugin
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: matrix.server == 'java'
+        with:
+          repository: Nanofaas/nanofaas-sdks
+          ref: 2dfcf116793a517b6fd3da2fcc9ecfc1dd6412cd
+          path: sdks
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: matrix.server == 'java'
+        with:
+          repository: Nanofaas/nanofaas-control-plane-java
+          ref: b6d6bbad536e79a00c77cc0bea7568a21d5e4363
+          path: java
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: matrix.server == 'rust'
+        with:
+          repository: Nanofaas/nanofaas-control-plane-rust
+          ref: ea600c9223ef9c0a2c1882c13d750a9e1b730fdc
+          path: rust
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '25'
+      - if: matrix.server == 'java'
+        working-directory: java
+        run: |
+          sudo sh scripts/install-graalvm.sh amd64 \
+            "$(sed -n 's/^graalvmVersion=//p' gradle.properties)" \
+            "$(sed -n 's/^graalvmJavaVersion=//p' gradle.properties)" community
+          echo "JAVA_HOME=/opt/graalvm" >> "$GITHUB_ENV"
+          echo "/opt/graalvm/bin" >> "$GITHUB_PATH"
+          echo "ORG_GRADLE_PROJECT_nanofaasProtocolSdkDir=$GITHUB_WORKSPACE/sdks" >> "$GITHUB_ENV"
+          echo "ORG_GRADLE_PROJECT_nanofaasProtocolSdkRevision=$(git -C ../sdks rev-parse HEAD)" >> "$GITHUB_ENV"
+      - if: matrix.server == 'rust'
+        working-directory: rust
+        run: |
+          cargo fetch --locked
+          cargo fetch --locked --manifest-path tools/architecture/Cargo.toml
+      - name: Assemble local images and verify startup with the image command
+        working-directory: platform
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker pull python:3.12-alpine
+          override=()
+          if [[ $PLUGIN == candidate ]]; then override+=("-PnanofaasPluginDir=$GITHUB_WORKSPACE/plugin"); fi
+          check_server() (
+            name=$1
+            if [[ "$name" == one-shot-local-native ]]; then
+              recipe="recipes/$name.yaml"
+            else
+              recipe="$RUNNER_TEMP/$name.yaml"
+              printf 'schemaVersion: 3\nname: %s\ncontrolPlane:\n  modules: []\n  container: {image: control-plane}\n  build: %s\n' "$name" "$2" > "$recipe"
+              if [[ $# == 3 ]]; then printf '  args: %s\n' "$3" >> "$recipe"; fi
+            fi
+            ./gradlew --no-daemon assembleRecipe "-Precipe=$recipe" "${override[@]}"
+            report="build/recipes/$name/distribution.json"
+            jq -e --arg sha "$(sha256sum "$recipe" | cut -d' ' -f1)" --arg rev "$GITHUB_SHA" \
+              '.recipe.sha256 == $sha and .source.revision == $rev and .source.dirty == false' "$report"
+            image=$(jq -er '.components[] | select(.kind=="control-plane") | .image | select(.status=="built") | .id' "$report")
+            ref=$(jq -er '.components[] | select(.kind=="control-plane") | .image.reference' "$report")
+            test "$(docker image inspect -f '{{.Id}}' "$ref")" = "$image"
+            if [[ $name == rust-dump ]]; then
+              timeout 30 docker run --rm "$image" | jq -e '.metrics_profile == "basic"'
+              timeout 30 docker run --rm "$image" --help
+              exit 0
+            fi
+            ports="8080 8081"
+            if [[ $name == rust-custom ]]; then ports="18080 18081"; fi
+            cid=$(docker run -d "$image")
+            trap 'docker logs "$cid" --tail 20; docker rm -f "$cid"' EXIT
+            docker run --rm --network "container:$cid" python:3.12-alpine python -c '
+          import sys, time, urllib.request
+          for port, path in zip(sys.argv[1:], ["/v1/functions", "/actuator/health"], strict=True):
+              url = "http://127.0.0.1:" + port + path
+              for attempt in range(60):
+                  try:
+                      with urllib.request.urlopen(url, timeout=2) as response:
+                          assert response.status == 200
+                          break
+                  except OSError:
+                      if attempt == 59:
+                          raise
+                      time.sleep(1)
+          ' $ports
+          )
+          if [[ $SERVER == rust ]]; then
+            build='{mode: rust, profile: dev}'
+            check_server rust-dump "$build" '["--dump-config", "--metrics-profile=basic"]'
+            check_server rust-default "$build"
+            check_server rust-empty "$build" '[]'
+            check_server rust-custom "$build" '["--listen=0.0.0.0:18080", "--management-listen=0.0.0.0:18081"]'
+          else
+            check_server probe-jvm '{mode: jvm}'
+            check_server probe-native '{mode: native, builder: host}'
+            check_server one-shot-local-native
+          fi
