@@ -18,7 +18,7 @@ class PlatformWorkflowTest(unittest.TestCase):
         self.assertCountEqual(rows, expected)
         self.assertFalse(verify["strategy"]["fail-fast"])
         steps = verify["steps"]
-        for command, suite in (("helm lint", "deployment"), ("run_dispatcher.py", "deployment"),
+        for command, suite in (("helm_java.py", "deployment"), ("helm lint", "deployment"), ("run_dispatcher.py", "deployment"),
                                ("smoke_compose.py", "demos"), ("test-mixed-distribution.py", "demos"),
                                ("run_profiles.py", "profiles")):
             matches = [s.get("if") for s in steps if command in s.get("run", "")]
@@ -87,6 +87,9 @@ class PlatformWorkflowTest(unittest.TestCase):
         self.assertIn("-Precipe=recipes/local-demo-rust.yaml", steps[assembly]["run"])
         self.assertIn("-PnanofaasPluginDir=", steps[assembly]["run"])
         self.assertIn("--plugin-root", steps[assembly]["run"])
+        probe, = (s for s in steps[assembly+1:] if "test_rust_recipe_image_arguments" in s.get("run", ""))
+        self.assertEqual(probe["if"], "matrix.plugin == 'candidate'")
+        self.assertEqual(probe["working-directory"], "platform")
         commands = [line.strip() for step in steps[:assembly]
                     if step.get("working-directory") == "rust" and "if" not in step
                     for line in step.get("run", "").splitlines()]

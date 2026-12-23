@@ -197,3 +197,24 @@ def test_external_only_does_not_grant_official_capabilities(tmp_path, sdk, mode)
     assert cp["modules"] == [identity]
     _, env = deployment_inputs(render_deployment(tmp_path, cp))
     assert "NANOFAAS_SCHEDULER_STRATEGY" not in env
+
+
+def test_generate_from_verified_report(tmp_path):
+    path = write_report(tmp_path, distribution(tmp_path))
+    output = tmp_path / "values.json"
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    cmd = [sys.executable, SCRIPT, path, "--report-sha256", digest, "--output", output]
+    assert subprocess.check_output(cmd) == b""
+    assert json.loads(output.read_text()) == distribution_values(path, None)
+    output.unlink()
+    path.write_bytes(path.read_bytes() + b" ")
+    failed = subprocess.run(cmd, capture_output=True)
+    assert failed.returncode and not output.exists()
+    assert b"does not match" in failed.stderr
+
+
+def test_output_refuses_to_replace_unowned_file(tmp_path):
+    path = write_report(tmp_path, distribution(tmp_path))
+    original = path.read_bytes()
+    result = subprocess.run([sys.executable, SCRIPT, path, "--output", path], capture_output=True)
+    assert result.returncode and path.read_bytes() == original

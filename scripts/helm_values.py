@@ -172,8 +172,8 @@ def rust_modules(root, component, modules):
     return effective
 
 
-def distribution_values(report_path: Path, capabilities_path: Path | None) -> dict:
-    report = read_object(report_path)
+def distribution_values(report_path: Path, capabilities_path: Path | None, expected_digest: str | None = None) -> dict:
+    report = read_object(report_path, expected_digest)
     if type(report.get("schemaVersion")) is not int or report["schemaVersion"] != 2:
         raise ValueError("distribution.json must use schemaVersion 2")
     components = report.get("components")
@@ -216,12 +216,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("report", type=Path)
     parser.add_argument("--module-capabilities", type=Path, help="JSON mapping for external module identities")
+    parser.add_argument("--report-sha256", help="expected SHA-256 of the distribution report")
+    parser.add_argument("--output", type=Path, help="write JSON to a new file instead of stdout")
     args = parser.parse_args()
     try:
-        values = distribution_values(args.report, args.module_capabilities)
+        values = distribution_values(args.report, args.module_capabilities, args.report_sha256)
+        rendered = json.dumps(values, indent=2)
+        if args.output is None:
+            print(rendered)
+        else:
+            with args.output.open("x", encoding="utf-8") as stream:
+                stream.write(rendered + "\n")
     except (OSError, ValueError) as error:
         parser.exit(1, f"{parser.prog}: {error}\n")
-    print(json.dumps(values, indent=2))
 
 
 if __name__ == "__main__":
