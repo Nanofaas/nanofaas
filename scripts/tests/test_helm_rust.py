@@ -158,6 +158,44 @@ def test_rust_chart_inputs(tmp_path, modules, http, management, ingress):
     ]
 
 
+@pytest.mark.parametrize("runtime", ["java", "rust"])
+def test_scheduler_by_modules(tmp_path, runtime):
+    cp = rust_values(["async-queue", "k8s-deployment-provider"]) | {"runtime": runtime}
+    assert helm(tmp_path, cp | {"scheduler": {"strategy": "per-function"}}).returncode == 0
+    shared = cp | {"scheduler": {"strategy": "shared-queue"}}
+    bad = helm(tmp_path, shared)
+    assert bad.returncode != 0 and "shared-queue" in bad.stderr
+    assert helm(tmp_path, shared | {"modules": ["sync-queue"]}).returncode == 0
+
+
+def test_java_without_modules_keeps_legacy_inputs(tmp_path):
+    deployment = render_deployment(tmp_path, {"scheduler": {"strategy": "custom"}})
+    args, env = deployment_inputs(deployment)
+    assert env["NANOFAAS_SCHEDULER_STRATEGY"] == "custom"
+    assert env["NANOFAAS_P2P_SHAREFUNCTIONS"] == "false"
+    assert args == [env["JAVA_TOOL_OPTIONS"]] == ["-Dreactor.netty.ioWorkerCount=1"]
+
+
+@pytest.mark.parametrize("runtime", ["java", "rust"])
+def test_external_capabilities_require_selected_identity(tmp_path, runtime):
+    identity = "async-queue@vendor"
+    cp = rust_values([identity]) | {"runtime": runtime}
+    assert helm(tmp_path, cp).returncode != 0
+    cp["moduleCapabilities"] = {identity: {"p2pDiscovery": True}}
+    args, env = deployment_inputs(render_deployment(tmp_path, cp))
+    assert "NANOFAAS_P2P_SHAREFUNCTIONS" in env
+    assert "NANOFAAS_SCHEDULER_STRATEGY" not in env
+    assert helm(tmp_path, cp | {"modules": []}).returncode != 0
+    assert helm(tmp_path, cp | {"scheduler": {"strategy": "per-function"}}).returncode != 0
+
+
+@pytest.mark.parametrize("environment", ["NANOFAAS_SCHEDULER_STRATEGY", "NANOFAAS_P2P_SHAREFUNCTIONS"])
+def test_java_extra_env_cannot_bypass_selected_modules(tmp_path, environment):
+    cp = {"modules": [], "extraEnv": [{"name": environment, "value": "anything"}]}
+    bad = helm(tmp_path, cp)
+    assert bad.returncode != 0 and environment in bad.stderr
+
+
 @pytest.mark.parametrize("modules,strategy", [([], "per-function"), (["async-queue"], "shared-queue"),
                                                (["sync-queue"], "per-function"), (QUEUES, "unknown")])
 def test_rust_rejects_strategy_absent_from_distribution(tmp_path, modules, strategy):
@@ -190,8 +228,9 @@ def test_rust_requires_explicit_module_selection(tmp_path):
     assert "controlPlane.modules" in result.stderr
 
 
-def test_rust_p2p_inputs_require_matching_module(tmp_path):
-    p2p = {"p2p": {"shareFunctions": True, "shareImages": True, "shareResources": True}}
+@pytest.mark.parametrize("runtime", ["java", "rust"])
+def test_rust_p2p_inputs_require_matching_module(tmp_path, runtime):
+    p2p = {"runtime": runtime, "p2p": {"shareFunctions": True, "shareImages": True, "shareResources": True}}
     for modules in ([], ["p2p-discovery"]):
         pod = render_deployment(tmp_path, rust_values(modules) | p2p)["spec"]["template"]["spec"]
         env = {entry["name"]: entry.get("value") for entry in pod["containers"][0]["env"]}

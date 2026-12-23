@@ -33,40 +33,84 @@ args:
 {{- end -}}
 
 {{- define "nanofaas.controlPlane.runtimeEnv" -}}
-{{- if eq .Values.controlPlane.runtime "rust" -}}
+{{- include "nanofaas.controlPlane.capabilityEnv" . | trim }}
+{{ if eq .Values.controlPlane.runtime "rust" -}}
 {{- include "nanofaas.controlPlane.rustEnv" . -}}
 {{- else -}}
 {{- include "nanofaas.controlPlane.javaEnv" . -}}
 {{- end -}}
 {{- end -}}
 
-{{- define "nanofaas.controlPlane.javaEnv" -}}
-{{- $ioWorkerCount := .Values.controlPlane.jvm.ioWorkerCount | default (include "nanofaas.controlPlane.ioWorkerCount" .) -}}
+{{- define "nanofaas.controlPlane.capabilityEnv" -}}
+{{- $cp := .Values.controlPlane -}}
+{{- $legacy := not (hasKey $cp "modules") -}}
+{{- if and $legacy (eq $cp.runtime "rust") -}}
+{{- fail "Rust requires controlPlane.modules; use [] for a core artifact" -}}
+{{- end -}}
+{{- $modules := $cp.modules | default (list) -}}
+{{- $strategies := list -}}
+{{- if has "async-queue" $modules -}}
+{{- $strategies = append $strategies "per-function" -}}
+{{- end -}}
+{{- if has "sync-queue" $modules -}}
+{{- $strategies = append $strategies "shared-queue" -}}
+{{- end -}}
+{{- $p2p := or $legacy (has "p2p-discovery" $modules) -}}
+{{- range $module := $modules -}}
+{{- if hasKey $cp.moduleCapabilities $module -}}
+{{- $capability := index $cp.moduleCapabilities $module -}}
+{{- $p2p = or $p2p $capability.p2pDiscovery -}}
+{{- $strategies = concat $strategies ($capability.schedulerStrategies | default (list)) -}}
+{{- else if contains "@" $module -}}
+{{- fail (printf "controlPlane.moduleCapabilities must describe selected module %q" $module) -}}
+{{- end -}}
+{{- end -}}
+{{- range $module, $_ := $cp.moduleCapabilities -}}
+{{- if or (not (contains "@" $module)) (not (has $module $modules)) -}}
+{{- fail (printf "controlPlane.moduleCapabilities must reference a selected external module: %q" $module) -}}
+{{- end -}}
+{{- end -}}
+{{- $strategy := $cp.scheduler.strategy -}}
+{{- if and (not $legacy) $strategy (not (has $strategy $strategies)) -}}
+{{- fail (printf "controlPlane.scheduler.strategy %q is unavailable with the selected modules" $strategy) -}}
+{{- end -}}
+{{- range $cp.extraEnv -}}
+{{- if and (hasPrefix "NANOFAAS_P2P_" .name) (not $p2p) -}}
+{{- fail (printf "controlPlane.extraEnv %s requires P2P support" .name) -}}
+{{- else if and (not $legacy) (eq .name "NANOFAAS_SCHEDULER_STRATEGY") -}}
+{{- fail "configure NANOFAAS_SCHEDULER_STRATEGY through controlPlane.scheduler.strategy" -}}
+{{- end -}}
+{{- end -}}
 {{- if .Values.observability.logs.enabled }}
 - name: NANOFAAS_LOG_FORMAT
   value: json
 {{- end }}
+{{- if $p2p }}
 - name: NANOFAAS_P2P_SHAREFUNCTIONS
-  value: {{ .Values.controlPlane.p2p.shareFunctions | quote }}
+  value: {{ $cp.p2p.shareFunctions | quote }}
 - name: NANOFAAS_P2P_SHAREIMAGES
-  value: {{ .Values.controlPlane.p2p.shareImages | quote }}
+  value: {{ $cp.p2p.shareImages | quote }}
 - name: NANOFAAS_P2P_SHARERESOURCES
-  value: {{ .Values.controlPlane.p2p.shareResources | quote }}
-- name: SERVER_PORT
-  value: {{ .Values.controlPlane.service.ports.http | quote }}
-- name: MANAGEMENT_SERVER_PORT
-  value: {{ .Values.controlPlane.service.ports.actuator | quote }}
+  value: {{ $cp.p2p.shareResources | quote }}
+{{- end }}
 - name: POD_NAMESPACE
   valueFrom:
     fieldRef:
       fieldPath: metadata.namespace
 - name: NANOFAAS_REGISTRY_PATH
   value: /var/lib/nanofaas/functions.json
-# Rendered even when empty: the empty string is the documented "no
-# explicit selection" case, not an unset one, and application.yml
-# resolves ${NANOFAAS_SCHEDULER_STRATEGY:} to whatever lands here.
+{{- if or $legacy $strategies }}
 - name: NANOFAAS_SCHEDULER_STRATEGY
-  value: {{ .Values.controlPlane.scheduler.strategy | quote }}
+  value: {{ $strategy | quote }}
+{{- end }}
+{{- end -}}
+
+{{- define "nanofaas.controlPlane.javaEnv" -}}
+{{- $ioWorkerCount := .Values.controlPlane.jvm.ioWorkerCount | default (include "nanofaas.controlPlane.ioWorkerCount" .) -}}
+- name: SERVER_PORT
+  value: {{ .Values.controlPlane.service.ports.http | quote }}
+- name: MANAGEMENT_SERVER_PORT
+  value: {{ .Values.controlPlane.service.ports.actuator | quote }}
 - name: NANOFAAS_INVOCATION_CAPACITY_INGRESS_BODY_BYTES
   value: {{ .Values.controlPlane.invocationCapacity.ingressBodyBytes | int64 | quote }}
 - name: NANOFAAS_INVOCATION_CAPACITY_EXECUTIONS_GLOBAL
@@ -103,66 +147,11 @@ args:
 
 {{- define "nanofaas.controlPlane.rustEnv" -}}
 {{- $cp := .Values.controlPlane -}}
-{{- if not (hasKey $cp "modules") -}}
-{{- fail "Rust requires controlPlane.modules; use [] for a core artifact" -}}
-{{- end -}}
-{{- $strategies := list -}}
-{{- if has "async-queue" $cp.modules -}}
-{{- $strategies = append $strategies "per-function" -}}
-{{- end -}}
-{{- if has "sync-queue" $cp.modules -}}
-{{- $strategies = append $strategies "shared-queue" -}}
-{{- end -}}
-{{- $p2p := has "p2p-discovery" $cp.modules -}}
-{{- range $module := $cp.modules -}}
-{{- if hasKey $cp.moduleCapabilities $module -}}
-{{- $capability := index $cp.moduleCapabilities $module -}}
-{{- $p2p = or $p2p $capability.p2pDiscovery -}}
-{{- $strategies = concat $strategies ($capability.schedulerStrategies | default (list)) -}}
-{{- else if contains "@" $module -}}
-{{- fail (printf "controlPlane.moduleCapabilities must describe selected module %q" $module) -}}
-{{- end -}}
-{{- end -}}
-{{- range $module, $_ := $cp.moduleCapabilities -}}
-{{- if or (not (contains "@" $module)) (not (has $module $cp.modules)) -}}
-{{- fail (printf "controlPlane.moduleCapabilities must reference a selected external module: %q" $module) -}}
-{{- end -}}
-{{- end -}}
-{{- $strategy := $cp.scheduler.strategy -}}
-{{- if and $strategy (not (has $strategy $strategies)) -}}
-{{- fail (printf "controlPlane.scheduler.strategy %q is unavailable with the selected Rust modules" $strategy) -}}
-{{- end -}}
 {{- range $cp.extraEnv -}}
-{{- if and (hasPrefix "NANOFAAS_P2P_" .name) (not $p2p) -}}
-{{- fail (printf "controlPlane.extraEnv %s requires Rust P2P support" .name) -}}
-{{- else if eq .name "NANOFAAS_SCHEDULER_STRATEGY" -}}
-{{- fail "configure NANOFAAS_SCHEDULER_STRATEGY through controlPlane.scheduler.strategy" -}}
-{{- else if has .name (list "JAVA_TOOL_OPTIONS" "JDK_JAVA_OPTIONS" "_JAVA_OPTIONS") -}}
+{{- if has .name (list "JAVA_TOOL_OPTIONS" "JDK_JAVA_OPTIONS" "_JAVA_OPTIONS") -}}
 {{- fail (printf "controlPlane.extraEnv %s is a Java runtime option" .name) -}}
 {{- end -}}
 {{- end -}}
-{{- if .Values.observability.logs.enabled }}
-- name: NANOFAAS_LOG_FORMAT
-  value: json
-{{- end }}
-{{- if $p2p }}
-- name: NANOFAAS_P2P_SHAREFUNCTIONS
-  value: {{ $cp.p2p.shareFunctions | quote }}
-- name: NANOFAAS_P2P_SHAREIMAGES
-  value: {{ $cp.p2p.shareImages | quote }}
-- name: NANOFAAS_P2P_SHARERESOURCES
-  value: {{ $cp.p2p.shareResources | quote }}
-{{- end }}
-- name: POD_NAMESPACE
-  valueFrom:
-    fieldRef:
-      fieldPath: metadata.namespace
-- name: NANOFAAS_REGISTRY_PATH
-  value: /var/lib/nanofaas/functions.json
-{{- if $strategies }}
-- name: NANOFAAS_SCHEDULER_STRATEGY
-  value: {{ $strategy | quote }}
-{{- end }}
 {{- range $name, $value := $cp.invocationCapacity }}
 - name: NANOFAAS_INVOCATIONCAPACITY_{{ upper $name }}
   value: {{ $value | int64 | quote }}

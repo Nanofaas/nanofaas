@@ -6,7 +6,8 @@ namespace:
 
 controlPlane:
   runtime: java
-  # Rust requires the artifact's effective module identities. The core value is [].
+  # Set the effective module identities for either runtime. [] selects core only.
+  # Rust requires this list. Omit it for legacy Java images with unknown modules.
   # modules: []
   # The values generator populates this map for selected external modules.
   moduleCapabilities: {}
