@@ -228,6 +228,38 @@ jobs:
       - name: Check Rust dispatch to the pinned Python SDK
         if: matrix.suite == 'deployment'
         run: uv run --no-project --with pyyaml python scripts/run_rust_sdk.py ../rust ../sdks "$RUST_CORE_DIR"
+      - name: Verify Java Helm configuration on JVM and native
+        if: matrix.suite == 'deployment'
+        env:
+          ORG_GRADLE_PROJECT_nanofaasProtocolSdkDir: ${{ github.workspace }}/sdks
+          ORG_GRADLE_PROJECT_nanofaasProtocolSdkRevision: ${{ needs.plan.outputs.sdks }}
+        run: |
+          cd ../java
+          sudo sh scripts/install-graalvm.sh amd64 \
+            "$(sed -n 's/^graalvmVersion=//p' gradle.properties)" \
+            "$(sed -n 's/^graalvmJavaVersion=//p' gradle.properties)" community
+          export JAVA_HOME=/opt/graalvm PATH="/opt/graalvm/bin:$PATH"
+          probe=$(mktemp -d)
+          echo 'nanofaas.admin.runtime-config.enabled: true' > "$probe/queues.yml"
+          app=platform/control-plane/app/build
+          for tier in core queues; do
+            modules=none
+            aot=()
+            if [[ "$tier" == queues ]]; then
+              modules=async-queue,sync-queue,runtime-config
+              aot=("-PnanofaasAotConfig=$probe/queues.yml")
+            fi
+            ./gradlew :control-plane:bootJar -PcontrolPlaneModules="$modules"
+            cp "$app/libs/app.jar" "$probe/$tier.jar"
+            ./gradlew :control-plane:nativeCompile -PcontrolPlaneModules="$modules" "${aot[@]}" \
+              -PnativeBuildMemory=4g -PnativeParallelism=3 -PnativeOptimization=b
+            cp "$app/native/nativeCompile/control-plane" "$probe/$tier.native"
+          done
+          cd ../platform
+          for ext in jar native; do
+            JAVA_CORE="$probe/core.$ext" JAVA_QUEUES="$probe/queues.$ext" \
+              uv run --no-project --with pytest --with pyyaml python -m pytest --import-mode=prepend -q scripts/tests/helm_java.py
+          done
       - name: Assemble and verify the selected recipes
         if: matrix.suite != 'deployment'
         env:
@@ -250,7 +282,7 @@ jobs:
           PY
           if [[ "$SUITE" == profiles && "$PROFILE" != core ]]; then exit 0; fi
           filter=core
-          if [[ "$SUITE" == demos ]]; then filter=local-demo; fi
+          if [[ "$SUITE" == demos ]]; then filter="local-demo or test_rust_recipe_image_arguments"; fi
           uv run --no-project --with pytest --with pyyaml pytest -q tests/assembly.py -k "$filter"
       - name: Invoke both demos on the disposable runner
         if: matrix.suite == 'demos'

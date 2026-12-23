@@ -42,18 +42,26 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
         with:
           python-version: '3.12'
-      - name: Read the Rust revision from the platform BOM
+      - name: Read the Rust and SDK revisions from the platform BOM
         id: pins
         working-directory: platform
         run: |
           uv run --no-project --with pyyaml python - <<'PYTHON' >> "$GITHUB_OUTPUT"
           import re, yaml
           from pathlib import Path
-          revision = yaml.safe_load(Path("bom.yaml").read_text())["sources"]["rust"]["rev"]
-          if not re.fullmatch("[0-9a-f]{40}", revision):
-              raise SystemExit("Invalid Rust revision")
-          print(f"rust={revision}")
+          sources = yaml.safe_load(Path("bom.yaml").read_text())["sources"]
+          for name in ("rust", "sdks"):
+              revision = sources[name]["rev"]
+              if not re.fullmatch("[0-9a-f]{40}", revision):
+                  raise SystemExit(f"Invalid {name} revision")
+              print(f"{name}={revision}")
           PYTHON
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Nanofaas/nanofaas-sdks
+          ref: ${{ steps.pins.outputs.sdks }}
+          path: sdks
+          persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: Nanofaas/nanofaas-control-plane-rust
@@ -74,6 +82,7 @@ jobs:
             test -z "$(git -C "$1" status --porcelain --untracked-files=all)"
           }
           verify platform "$GITHUB_SHA"
+          verify sdks "${{ steps.pins.outputs.sdks }}"
           verify rust "${{ steps.pins.outputs.rust }}"
           if [[ "$PLUGIN" == candidate ]]; then
             verify plugin "$PLUGIN_SHA"
@@ -89,25 +98,42 @@ jobs:
           cargo fetch --locked --manifest-path tools/architecture/Cargo.toml
       - name: Assemble and verify the v3 mixed distribution
         working-directory: platform
+        env:
+          ORG_GRADLE_PROJECT_nanofaasProtocolSdkDir: ${{ github.workspace }}/sdks
+          ORG_GRADLE_PROJECT_nanofaasProtocolSdkRevision: ${{ steps.pins.outputs.sdks }}
         run: |
           plugin="$GITHUB_WORKSPACE/plugin"
           evidence="$RUNNER_TEMP/plugin-evidence"
           distribution=build/recipes/local-demo-rust
           mkdir "$evidence"
 
-          assembly=(-Precipe=recipes/local-demo-rust.yaml)
+          assembly=()
           verify=(--assembly-only --distribution "$distribution/distribution.json")
           if [[ "$PLUGIN" == candidate ]]; then
             assembly+=(-PnanofaasPluginDir="$plugin")
             verify+=(--plugin-root "$plugin")
           fi
           unset DOCKER_CONTEXT
-          ./gradlew --no-daemon assembleRecipe "${assembly[@]}"
+          for name in core-java core-rust local-demo local-demo-rust ; do
+            ./gradlew --no-daemon assembleRecipe "-Precipe=recipes/$name.yaml" "${assembly[@]}"
+            cp "build/recipes/$name/distribution.json" "$evidence/$name.json"
+          done
+          uv run --no-project --with pytest --with pyyaml pytest -q tests/assembly.py -k test_reports
+          docker pull python:3.12-alpine
+          for name in local-demo local-demo-rust; do
+            report="build/recipes/$name/distribution.json"
+            python3 scripts/helm_values.py "$report" --output "$evidence/$name-values.json"
+            uv run --no-project --with pyyaml python scripts/smoke_compose.py "$report"
+          done
           cp "$distribution/distribution.json" "$evidence/"
           cp "$distribution/control-plane/artifact-manifest.json" "$evidence/"
           uv run --no-project --with pyyaml python scripts/test-mixed-distribution.py \
             "${verify[@]}" > "$RUNNER_TEMP/assembly-result.json"
           mv "$RUNNER_TEMP/assembly-result.json" "$evidence/"
+      - name: Verify the candidate Rust image command and embedded arguments
+        if: matrix.plugin == 'candidate'
+        working-directory: platform
+        run: uv run --no-project --with pytest --with pyyaml pytest -q tests/assembly.py -k test_rust_recipe_image_arguments
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:

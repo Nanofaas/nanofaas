@@ -34,6 +34,44 @@ controlPlane:
       value: IfNotPresent
 ```
 
+## Generate values from a distribution
+
+Use Python 3.12 or later and the complete distribution from the recipe build.
+For JVM, GraalVM native and Rust, run the following from the platform checkout.
+
+```bash
+python3 scripts/helm_values.py "$DISTRIBUTION_DIR/distribution.json" > control-plane-values.json &&
+  helm template nanofaas deploy/helm/nanofaas -f control-plane-values.json --set demos.enabled=false
+```
+
+The converter reads a schema v2 report with one control plane and a tagged,
+single-platform image. It requires a local image ID for `built` and `published`,
+plus a registry digest for `published`. The output preserves the tag. Verify
+the image identity on the deployment node before use.
+
+For Rust, keep the `control-plane/` directory beside the report. The converter
+checks the recorded manifest and binary hashes, source revision and module IDs
+before reading the qualified module identities from the manifest. Set namespace,
+resources and secrets separately when deploying.
+
+## Module selection
+
+For Java and Rust, set `controlPlane.modules` to the effective module identities.
+Use `[]` for a core image without queues or P2P. Omitting the list is supported
+only for legacy Java images and keeps their scheduler and P2P environment settings.
+The P2P sharing values apply when the artifact supports P2P. The built-in
+`async-queue` and `sync-queue` modules support `per-function` and
+`shared-queue` respectively. An empty `controlPlane.scheduler.strategy` lets
+the binary select its default. Set an explicit strategy only when the image
+provides it.
+
+For external modules, pass `--module-capabilities FILE` with a JSON object keyed
+by their full `id@origin` identities. Each entry can declare
+`p2pDiscovery: true` and a list of supported `schedulerStrategies`. Use an empty
+object for an external module that provides neither input. For example, an
+external queue that exposes `external-fifo` can declare
+`{"example-queue@/path/to/module":{"schedulerStrategies":["external-fifo"]}}`.
+
 ## Rust control plane
 
 For a fresh Rust installation use the following command in place of the
@@ -57,20 +95,6 @@ selections, and the source entry for each identity before emitting values. The
 Rust profile requires an explicit image repository, tag and module list. Use
 `[]` for the core artifact. Enable the demo hook when the Rust image includes
 the Kubernetes deployment provider and the demo images are available.
-
-The chart renders Rust startup environment from `controlPlane.modules`.
-The P2P sharing values apply when the artifact supports P2P. The built-in
-`async-queue` and `sync-queue` modules support `per-function` and
-`shared-queue` respectively. An empty `controlPlane.scheduler.strategy` lets
-the binary select its default. Set an explicit strategy only when the image
-provides it.
-
-For external modules, pass `--module-capabilities FILE` with a JSON object keyed
-by their full `id@origin` identities. Each entry can declare
-`p2pDiscovery: true` and a list of supported `schedulerStrategies`. Use an empty
-object for an external module that provides neither input. For example, an
-external queue that exposes `external-fifo` can declare
-`{"example-queue@/path/to/module":{"schedulerStrategies":["external-fifo"]}}`.
 
 To check the actual startup inputs without starting a service, point the test
 at executable Rust artifacts for the current host. Supply a core artifact and

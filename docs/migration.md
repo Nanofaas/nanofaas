@@ -56,9 +56,10 @@ The OCI spec reported CPU quota 200000, period 100000 and memory limit
 Use [bom.yaml](../bom.yaml) for exact revisions. The SDK and Java server
 versions are independent. The server and image tags stay at 0.24.0.
 
-The platform, both control planes and the functions catalog use
-[plugin 0.2.1](https://plugins.gradle.org/plugin/io.github.nanofaas.build/0.2.1)
-from the [v0.2.1 tag](https://github.com/Nanofaas/nanofaas-gradle-plugin/tree/v0.2.1).
+The platform and both control planes use
+[plugin 0.3.0](https://plugins.gradle.org/plugin/io.github.nanofaas.build/0.3.0)
+from the [v0.3.0 tag](https://github.com/Nanofaas/nanofaas-gradle-plugin/tree/v0.3.0).
+Platform builds pass the BOM plugin version to the pinned functions catalog.
 Use the published plugin when checking this combination. A local plugin
 override can hide a version mismatch between the catalog and the BOM.
 
@@ -68,6 +69,14 @@ recipes and passes explicit module selectors to Rust for the server and CLI.
 Recheck the current BOM before publishing images. The 0.1.13 checks
 covered all 108 image references across six AMD64 and ARM64 selections
 and cannot qualify new image digests.
+
+### Upgrade checks for plugin 0.3.0
+
+- Keep the server pins together with the plugin version. Image builds use
+  `packaging/Dockerfile.jvm`, `packaging/Dockerfile.native` or
+  `packaging/Dockerfile.rust` from the selected checkout.
+- Verify the Rust default command and its embedded JSON file on the build
+  daemon with `pytest -q tests/assembly.py -k test_rust_recipe_image_arguments`.
 
 ### Upgrade checks for plugin 0.2.1 and SDK 0.25.0
 

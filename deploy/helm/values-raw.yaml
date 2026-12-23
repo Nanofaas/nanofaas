@@ -1,0 +1,12 @@
+# Match the historical six-object kubectl installation.
+demos:
+  enabled: false
+prometheus:
+  create: false
+controlPlane:
+  persistence:
+    enabled: false
+  resources:
+    limits:
+      cpu: 500m
+      memory: 1Gi

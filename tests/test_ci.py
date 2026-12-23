@@ -18,7 +18,7 @@ class PlatformWorkflowTest(unittest.TestCase):
         self.assertCountEqual(rows, expected)
         self.assertFalse(verify["strategy"]["fail-fast"])
         steps = verify["steps"]
-        for command, suite in (("helm lint", "deployment"), ("run_dispatcher.py", "deployment"),
+        for command, suite in (("helm_java.py", "deployment"), ("helm lint", "deployment"), ("run_dispatcher.py", "deployment"),
                                ("smoke_compose.py", "demos"), ("test-mixed-distribution.py", "demos"),
                                ("run_profiles.py", "profiles")):
             matches = [s.get("if") for s in steps if command in s.get("run", "")]
@@ -26,6 +26,7 @@ class PlatformWorkflowTest(unittest.TestCase):
         assembly, = [s for s in steps if "assembleRecipe" in s.get("run", "")]
         self.assertEqual(assembly["if"], "matrix.suite != 'deployment'")
         self.assertIn('tests/assembly.py -k', assembly["run"])
+        self.assertIn('filter="local-demo or test_rust_recipe_image_arguments"', assembly["run"])
         upload, = [s for s in steps if "upload-artifact" in s.get("uses", "")]
         self.assertIn("matrix.profile", upload["with"]["name"])
         self.assertIn('["profiles"][os.environ["PROFILE"]]', assembly["run"])
@@ -84,9 +85,16 @@ class PlatformWorkflowTest(unittest.TestCase):
         steps = job["steps"]
         assembly = next(i for i, step in enumerate(steps) if "assembleRecipe" in step.get("run", ""))
         self.assertEqual(steps[assembly]["working-directory"], "platform")
-        self.assertIn("-Precipe=recipes/local-demo-rust.yaml", steps[assembly]["run"])
+        for recipe in ("core-java", "core-rust", "local-demo", "local-demo-rust"):
+            self.assertIn(recipe, steps[assembly]["run"].split())
+        self.assertIn("tests/assembly.py -k test_reports", steps[assembly]["run"])
+        self.assertIn("scripts/smoke_compose.py", steps[assembly]["run"])
+        self.assertIn("scripts/helm_values.py", steps[assembly]["run"])
         self.assertIn("-PnanofaasPluginDir=", steps[assembly]["run"])
         self.assertIn("--plugin-root", steps[assembly]["run"])
+        probe, = (s for s in steps[assembly+1:] if "test_rust_recipe_image_arguments" in s.get("run", ""))
+        self.assertEqual(probe["if"], "matrix.plugin == 'candidate'")
+        self.assertEqual(probe["working-directory"], "platform")
         commands = [line.strip() for step in steps[:assembly]
                     if step.get("working-directory") == "rust" and "if" not in step
                     for line in step.get("run", "").splitlines()]

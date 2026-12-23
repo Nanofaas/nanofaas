@@ -54,3 +54,24 @@ def test_reports(role, recipe):
                                             image["reference"]], text=True).strip() == image["id"]
         else:
             assert image is None
+
+
+def test_rust_recipe_image_arguments(tmp_path):
+    recipe = yaml.safe_load((ROOT / "recipes/local-demo-rust.yaml").read_text())
+    output = ROOT / "build/recipes/local-demo-rust"
+    report = json.loads((output / "distribution.json").read_text())
+    server, = (c for c in report["components"] if c["kind"] == "control-plane")
+    image = server["image"]["id"]
+    inspected, = json.loads(subprocess.check_output(["docker", "image", "inspect", image]))
+    assert inspected["Id"] == image
+    config = inspected["Config"]
+    assert config["Entrypoint"] == ["/bin/nanofaas"]
+    assert config["Cmd"] == ["@/app/launch-args.json"]
+    container = subprocess.check_output(["docker", "create", image], text=True).strip()
+    try:
+        embedded = tmp_path / "launch-args.json"
+        subprocess.run(["docker", "cp", f"{container}:/app/launch-args.json", embedded], check=True)
+        assert json.loads(embedded.read_bytes()) == recipe["controlPlane"]["args"]
+    finally:
+        subprocess.run(["docker", "rm", container], check=True)
+    subprocess.run(["docker", "run", "--rm", image, "--help"], check=True, timeout=30)
