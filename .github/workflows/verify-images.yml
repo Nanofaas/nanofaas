@@ -14,7 +14,7 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        plugin: [published, candidate]
+        plugin: [published]
         server: [rust, java]
     env:
       CARGO_INCREMENTAL: '0'
@@ -45,14 +45,14 @@ jobs:
         if: matrix.server == 'java'
         with:
           repository: Nanofaas/nanofaas-control-plane-java
-          ref: b6d6bbad536e79a00c77cc0bea7568a21d5e4363
+          ref: 2c387a4ba35fe839010838392d3b55911f35ba64
           path: java
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         if: matrix.server == 'rust'
         with:
           repository: Nanofaas/nanofaas-control-plane-rust
-          ref: ea600c9223ef9c0a2c1882c13d750a9e1b730fdc
+          ref: 8a5149a5792c4c0ff04d85323ed312f8402ed0c7
           path: rust
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
