@@ -84,7 +84,11 @@ class PlatformWorkflowTest(unittest.TestCase):
         steps = job["steps"]
         assembly = next(i for i, step in enumerate(steps) if "assembleRecipe" in step.get("run", ""))
         self.assertEqual(steps[assembly]["working-directory"], "platform")
-        self.assertIn("-Precipe=recipes/local-demo-rust.yaml", steps[assembly]["run"])
+        for recipe in ("core-java", "core-rust", "local-demo", "local-demo-rust"):
+            self.assertIn(recipe, steps[assembly]["run"].split())
+        self.assertIn("tests/assembly.py -k test_reports", steps[assembly]["run"])
+        self.assertIn("scripts/smoke_compose.py", steps[assembly]["run"])
+        self.assertIn("scripts/helm_values.py", steps[assembly]["run"])
         self.assertIn("-PnanofaasPluginDir=", steps[assembly]["run"])
         self.assertIn("--plugin-root", steps[assembly]["run"])
         probe, = (s for s in steps[assembly+1:] if "test_rust_recipe_image_arguments" in s.get("run", ""))
