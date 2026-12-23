@@ -34,6 +34,26 @@ controlPlane:
       value: IfNotPresent
 ```
 
+## Generate values from a distribution
+
+Use Python 3.12 or later and the complete distribution from the recipe build.
+For JVM, GraalVM native and Rust, run the following from the platform checkout.
+
+```bash
+python3 scripts/helm_values.py "$DISTRIBUTION_DIR/distribution.json" > control-plane-values.json &&
+  helm template nanofaas deploy/helm/nanofaas -f control-plane-values.json --set demos.enabled=false
+```
+
+The converter reads a schema v2 report with one control plane and a tagged,
+single-platform image. It requires a local image ID for `built` and `published`,
+plus a registry digest for `published`. The output preserves the tag. Verify
+the image identity on the deployment node before use.
+
+For Rust, keep the `control-plane/` directory beside the report. The converter
+checks the recorded manifest and binary hashes, source revision and module IDs
+before reading the qualified module identities from the manifest. Set namespace,
+resources and secrets separately when deploying.
+
 ## Module selection
 
 For Java and Rust, set `controlPlane.modules` to the effective module identities.
