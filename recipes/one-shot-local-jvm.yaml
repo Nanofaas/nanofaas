@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/Nanofaas/nanofaas-gradle-plugin/v0.2.1/src/main/resources/recipes/recipe-v3.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Nanofaas/nanofaas-gradle-plugin/v0.3.0/src/main/resources/recipes/recipe-v3.schema.json
 schemaVersion: 3
 name: one-shot-local-jvm
 controlPlane:

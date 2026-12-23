@@ -26,6 +26,7 @@ class PlatformWorkflowTest(unittest.TestCase):
         assembly, = [s for s in steps if "assembleRecipe" in s.get("run", "")]
         self.assertEqual(assembly["if"], "matrix.suite != 'deployment'")
         self.assertIn('tests/assembly.py -k', assembly["run"])
+        self.assertIn('filter="local-demo or test_rust_recipe_image_arguments"', assembly["run"])
         upload, = [s for s in steps if "upload-artifact" in s.get("uses", "")]
         self.assertIn("matrix.profile", upload["with"]["name"])
         self.assertIn('["profiles"][os.environ["PROFILE"]]', assembly["run"])

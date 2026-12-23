@@ -282,7 +282,7 @@ jobs:
           PY
           if [[ "$SUITE" == profiles && "$PROFILE" != core ]]; then exit 0; fi
           filter=core
-          if [[ "$SUITE" == demos ]]; then filter=local-demo; fi
+          if [[ "$SUITE" == demos ]]; then filter="local-demo or test_rust_recipe_image_arguments"; fi
           uv run --no-project --with pytest --with pyyaml pytest -q tests/assembly.py -k "$filter"
       - name: Invoke both demos on the disposable runner
         if: matrix.suite == 'demos'
