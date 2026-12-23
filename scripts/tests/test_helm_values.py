@@ -218,3 +218,22 @@ def test_output_refuses_to_replace_unowned_file(tmp_path):
     original = path.read_bytes()
     result = subprocess.run([sys.executable, SCRIPT, path, "--output", path], capture_output=True)
     assert result.returncode and path.read_bytes() == original
+
+
+@pytest.mark.parametrize("key,value", [
+    ("profile", "debug"), ("target", " "), ("lockfileSha256", None), ("lockfileSha256", "XYZ"),
+])
+def test_bad_rust_build_metadata_even_when_report_matches_manifest(tmp_path, key, value):
+    report = distribution(tmp_path, "rust", "rust")
+    component = report["components"][0]
+    path = tmp_path / "control-plane" / MANIFEST
+    manifest = json.loads(path.read_bytes())
+    for record in (manifest, component["rust"]):
+        if value is None:
+            del record[key]
+        else:
+            record[key] = value
+    write_manifest(path.parent, manifest)
+    component["files"][0]["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    with pytest.raises(ValueError, match="Rust build metadata"):
+        distribution_values(write_report(tmp_path, report), None)

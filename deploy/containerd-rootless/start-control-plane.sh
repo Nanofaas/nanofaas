@@ -39,6 +39,12 @@ if [[ $mode == jvm ]]; then
     java --enable-native-access=ALL-UNNAMED "-Duser.home=$HOME" -jar "$artifact"
 fi
 
+# Rust rejects unknown NANOFAAS_* settings. Keep runtime validation strict.
+if [[ $mode == rust ]]; then
+  unset NANOFAAS_ROOT NANOFAAS_PLATFORM_ROOT NANOFAAS_CONTROL_PLANE_MODE \
+    NANOFAAS_CONTROL_PLANE_ARTIFACT NANOFAAS_CONTROL_PLANE_NATIVE_ARGS NANOFAAS_CONTAINERD_BINDHOST
+fi
+
 # Preserve argv exactly for both executables. Only older native units use a string.
 if [[ $mode == native && -n ${NANOFAAS_CONTROL_PLANE_NATIVE_ARGS:-} ]]; then
   (( $# == 0 )) || die "choose either positional arguments or NANOFAAS_CONTROL_PLANE_NATIVE_ARGS"

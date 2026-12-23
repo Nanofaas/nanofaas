@@ -157,6 +157,10 @@ def rust_modules(root, component, modules):
     if (not isinstance(revision, str) or not re.fullmatch("[0-9a-f]{40}", revision)
             or not isinstance(source, dict) or source.get("revision") != revision):
         raise ValueError("invalid Rust source revision")
+    target, lockfile = rust.get("target"), rust.get("lockfileSha256")
+    if (rust.get("profile") not in ("dev", "release") or not isinstance(target, str)
+            or not target.strip() or not isinstance(lockfile, str) or not SHA256.fullmatch(lockfile)):
+        raise ValueError("invalid Rust build metadata")
     for key in ("sourceCommit", "binarySha256", "profile", "target", "lockfileSha256"):
         if rust.get(key) != manifest.get(key):
             raise ValueError(f"Rust {key} does not match the distribution")

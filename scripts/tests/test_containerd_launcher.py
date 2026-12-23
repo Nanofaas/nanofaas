@@ -45,6 +45,7 @@ import json, os, sys
 from pathlib import Path
 Path(os.environ['FINAL']).write_text(json.dumps({
     'argv': sys.argv, 'cwd': os.getcwd(),
+    'keys': sorted(k for k in os.environ if k.startswith('NANOFAAS_')),
     'home': os.environ.get('HOME'), 'xdg': os.environ.get('XDG_RUNTIME_DIR'),
     'socket': os.environ.get('NANOFAAS_CONTAINERD_SOCKETPATH'),
     'state': os.environ.get('NANOFAAS_CONTAINERD_STATEDIRECTORY'),
@@ -89,6 +90,7 @@ def test_jvm_enters_namespaces_and_runs_from_checkout_with_preserved_environment
                        "java", "--enable-native-access=ALL-UNNAMED",
                        f"-Duser.home={tmp_path / 'home'}", "-jar",
                        str(tmp_path / "checkout/platform/control-plane/app/build/libs/app.jar")]
+    assert "NANOFAAS_ROOT" in final.pop("keys")
     assert final == {
         "argv": [str(tmp_path / "bin/java"), "--enable-native-access=ALL-UNNAMED",
                  f"-Duser.home={tmp_path / 'home'}", "-jar",
@@ -155,3 +157,17 @@ def test_rust_uses_exact_argv_without_interpreting_shell_text(tmp_path):
     assert result.returncode == 0, result.stderr
     assert entered[-len(args):] == args
     assert final["argv"] == [str(tmp_path / "native-control-plane"), *args]
+
+
+def test_rust_receives_only_runtime_settings(tmp_path):
+    launch_only = {
+        "NANOFAAS_PLATFORM_ROOT": str(REPO),
+        "NANOFAAS_CONTAINERD_BINDHOST": "127.0.0.1",
+        "NANOFAAS_CONTROL_PLANE_NATIVE_ARGS": "--legacy",
+    }
+    result, _, final = _run(tmp_path, "rust", "native", {**launch_only, "NANOFAAS_UNKNOWN": "reject"})
+    assert result.returncode == 0, result.stderr
+    keys = set(final["keys"])
+    assert {"NANOFAAS_UNKNOWN", "NANOFAAS_CONTAINERD_SOCKETPATH"} <= keys
+    assert keys.isdisjoint(launch_only)
+    assert keys.isdisjoint({"NANOFAAS_ROOT", "NANOFAAS_CONTROL_PLANE_MODE", "NANOFAAS_CONTROL_PLANE_ARTIFACT"})
