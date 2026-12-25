@@ -4,20 +4,20 @@ pluginVersion: 0.3.0
 sources:
   java:
     git: https://github.com/Nanofaas/nanofaas-control-plane-java
-    rev: 'dba70f551ca9468b593195b3c4de5fd3e6216196'
+    rev: 'ace684e8b8cf1f83edac668ca20aa8df089976d7'
     version: 0.24.0
   rust:
     git: https://github.com/Nanofaas/nanofaas-control-plane-rust
-    rev: 'd49d6a269902ed5d978590f8e1f500d4d21bfd3f'
+    rev: '8a721c21261b60954fa98ea314165c35fa377bfa'
     version: 0.1.0
   functions:
     git: https://github.com/Nanofaas/nanofaas-functions
-    rev: '314d6dac41107b4a13db32a39fcad28ac3322caf'
+    rev: '99840008332303605a9227cbb712785ac7ffb62f'
     version: 0.1.0
   sdks:
     git: https://github.com/Nanofaas/nanofaas-sdks
-    rev: '2dfcf116793a517b6fd3da2fcc9ecfc1dd6412cd'
-    version: 0.25.0
+    rev: '4933a7a7e64b3331ee82fbe38a7bde9222ce4e25'
+    version: 0.25.1
 profiles:
   core: {java: recipes/core-java.yaml, rust: recipes/core-rust.yaml}
   managed: {java: recipes/managed-java.yaml, rust: recipes/managed-rust.yaml}
