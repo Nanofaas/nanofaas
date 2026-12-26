@@ -220,6 +220,14 @@ with the intended provider. If the provider is unavailable, new registrations
 return HTTP 503 even with an endpoint. Existing catalog entries keep their
 recorded execution mode.
 
+### After 0.24.0: the CPU of a running function can change
+
+`PUT /v1/functions/{name}/cpu` resizes the pods of a function in place, without
+restarting them. The control plane needs `patch` on `pods/resize`, which the
+chart's Role grants; a Role managed outside the chart must add it. The cluster
+must run Kubernetes 1.33 or newer. Without either, that request answers 503 and
+says what is missing; everything else keeps working.
+
 ### After 0.23.0: function Services become headless
 
 The control plane now picks the pod of every invocation itself, from the ready
