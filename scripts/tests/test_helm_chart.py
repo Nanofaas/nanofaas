@@ -200,6 +200,16 @@ def test_control_plane_may_watch_endpointslices():
     assert grants_endpointslice_watch(render("templates/rbac.yaml"))
 
 
+def test_control_plane_may_resize_pods_and_nothing_more_on_them():
+    """PUT /v1/functions/{name}/cpu patches the pods' resize subresource, never the pods themselves."""
+    role = next(document for document in yaml.safe_load_all(render("templates/rbac.yaml"))
+                if document and document.get("kind") == "Role")
+    verbs = {resource: rule["verbs"] for rule in role["rules"] for resource in rule["resources"]}
+
+    assert verbs["pods/resize"] == ["patch"]
+    assert "patch" not in verbs["pods"]
+
+
 def test_chart_guide_commands():
     guide = (CHART / "README.md").read_text()
     for link in re.findall(r"\]\(([^)#:\s]+)\)", guide):

@@ -11,6 +11,10 @@ rules:
   - apiGroups: [""]
     resources: ["pods"]
     verbs: ["create", "delete", "get", "list", "watch"]
+  # Changes the CPU of running pods in place (Kubernetes 1.33 or newer).
+  - apiGroups: [""]
+    resources: ["pods/resize"]
+    verbs: ["patch"]
   - apiGroups: ["apps"]
     resources: ["deployments", "deployments/scale"]
     verbs: ["create", "get", "list", "watch", "update", "patch", "delete"]
