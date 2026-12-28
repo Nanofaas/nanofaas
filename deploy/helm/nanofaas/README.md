@@ -148,6 +148,21 @@ If you are using Prometheus Operator, you can enable a `ServiceMonitor` (require
 helm upgrade nanofaas deploy/helm/nanofaas --namespace nanofaas --reuse-values --set prometheus.serviceMonitor.enabled=true
 ```
 
+### CPU and memory of functions
+
+With `nanofaas.metrics.profile=advanced`, or with their names in `nanofaas.metrics.keep`, the
+control plane reports the CPU and memory of each function (`function_cpu_seconds_total` and the
+others). On Kubernetes it reads them from the kubelets, which needs a permission of its own:
+
+```bash
+helm upgrade nanofaas deploy/helm/nanofaas --namespace nanofaas --reuse-values --set rbac.nodeMetrics=true
+```
+
+This creates a ClusterRole with `get` on `nodes/metrics`. It is off by default because it covers
+the whole cluster: it shows the usage of every pod, not only functions. Without it the control
+plane works as before and its log names the missing permission. The certificate of the kubelets
+must be signed by the authority of the cluster, as in k3s.
+
 ### Container Metrics (cAdvisor)
 
 Per-function CPU/RAM comparisons (for example in runtime A/B experiments) should use container metrics.

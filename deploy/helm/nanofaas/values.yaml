@@ -126,6 +126,9 @@ controlPlane:
 rbac:
   # Grants list on cluster Nodes for kubelet image inventory, including runtime enablement.
   nodeImageInventory: false
+  # Grants get on nodes/metrics, to read from the kubelets the CPU and memory that functions use.
+  # The permission is for the whole cluster: it shows the usage of every pod, not only functions.
+  nodeMetrics: false
   create: true
 
 serviceAccount:
