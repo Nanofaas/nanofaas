@@ -210,6 +210,23 @@ def test_control_plane_may_resize_pods_and_nothing_more_on_them():
     assert "patch" not in verbs["pods"]
 
 
+def test_reading_the_kubelets_is_a_permission_of_its_own():
+    """Without it the control plane reports no CPU and memory of functions, and says why."""
+    def cluster_rules(*settings):
+        return [rule for document in yaml.safe_load_all(render_all("--set", "prometheus.create=false", *settings))
+                if document and document["kind"] == "ClusterRole" for rule in document["rules"]]
+
+    assert cluster_rules() == []
+    assert cluster_rules("--set", "rbac.nodeMetrics=true,rbac.create=false") == []
+    assert cluster_rules("--set", "rbac.nodeMetrics=true") == [
+        {"apiGroups": [""], "resources": ["nodes/metrics"], "verbs": ["get"]}]
+    role, binding = yaml.safe_load_all(render(
+        "templates/node-metrics-rbac.yaml", "--set", "rbac.nodeMetrics=true,serviceAccount.name=mine", "--namespace", "lab"))
+    assert binding["roleRef"]["name"] == role["metadata"]["name"]
+    assert role["metadata"]["name"].endswith("-nanofaas-node-metrics")
+    assert binding["subjects"] == [{"kind": "ServiceAccount", "name": "mine", "namespace": "nanofaas"}]
+
+
 def test_chart_guide_commands():
     guide = (CHART / "README.md").read_text()
     for link in re.findall(r"\]\(([^)#:\s]+)\)", guide):

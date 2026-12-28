@@ -11,6 +11,10 @@
         "nodeImageInventory": {
           "type": "boolean",
           "default": false
+        },
+        "nodeMetrics": {
+          "type": "boolean",
+          "default": false
         }
       }
     },
