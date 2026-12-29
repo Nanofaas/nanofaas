@@ -11,10 +11,10 @@ dependencyManagement {
 
 dependencies {
     testImplementation("io.github.nanofaas:sdk-java:${platformSdkVersion}") {
-        // The Java server already provides the wire types through :common.
+        // The Java server already provides the wire types through :protocol.
         exclude group: 'io.github.nanofaas', module: 'invocation-api'
     }
-    testImplementation project(':common')
+    testImplementation project(':protocol')
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.boot:spring-boot-webmvc-test'
     // Exercise the real dispatcher without importing module auto-configurations into SDK contexts.

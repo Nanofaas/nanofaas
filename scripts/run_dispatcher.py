@@ -33,7 +33,7 @@ def main():
         "--tests", "*.PlatformAdapterRulesTest",
     ]
     if args.plugin:
-        command.append(f"-PnanofaasGradlePluginDir={args.plugin.resolve()}")
+        command.append(f"-PnanofaasPluginDir={args.plugin.resolve()}")
     subprocess.run(command, cwd=java, check=True)
     verify_checkout(java, sources["java"])
     verify_checkout(sdks, sources["sdks"])

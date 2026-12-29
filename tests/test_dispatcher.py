@@ -31,7 +31,7 @@ class DispatcherInputs(unittest.TestCase):
         args = self.run.call_args.args[0]
         self.assertIn(f"-PnanofaasProtocolSdkDir={self.sdk}", args)
         self.assertIn(f"-PnanofaasProtocolSdkRevision={self.pin['rev']}", args)
-        self.assertIn(f"-PnanofaasGradlePluginDir={self.plugin}", args)
+        self.assertIn(f"-PnanofaasPluginDir={self.plugin}", args)
         start = args.index(":dispatcher-contract:test")
         self.assertEqual(args[start:start + 4], [
             ":dispatcher-contract:test",

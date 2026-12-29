@@ -34,15 +34,16 @@ def boolean(value, path, key):
     return value == "true"
 
 
-def java_cli(path):
+def java_cli(path, enabled):
+    if not enabled:
+        if path.exists():
+            raise ValueError(f"{path}: cli=false forbids cli.properties")
+        return
     if not path.is_file():
         raise ValueError(f"{path.parent}: missing cli.properties")
     metadata = properties(path)
-    if metadata == {"noop": "true"}:
-        return False
-    if len(metadata) == 1 and any(metadata.get(key) for key in ("command", "extension")):
-        return True
-    raise ValueError(f"{path}: invalid CLI contribution")
+    if len(metadata) != 1 or not any(metadata.get(key) for key in ("command", "extension")):
+        raise ValueError(f"{path}: invalid CLI contribution")
 
 
 def inventory(root, role):
@@ -70,10 +71,9 @@ def inventory(root, role):
                 if len(normalized) != len(set(normalized)):
                     raise ValueError(f"{path}: {key} contains duplicate module IDs")
                 fields[key] = tuple(sorted(normalized))
+            fields["cli"] = boolean(descriptor.get("cli"), path, "cli")
             if role == "java":
-                fields["cli"] = java_cli(path.with_name("cli.properties"))
-            else:
-                fields["cli"] = boolean(descriptor.get("cli"), path, "cli")
+                java_cli(path.with_name("cli.properties"), fields["cli"])
             modules[module_id] = fields
         except (OSError, ValueError) as exc:
             errors.append(f"{role}: {exc}")

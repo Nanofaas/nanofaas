@@ -57,18 +57,26 @@ Use [bom.yaml](../bom.yaml) for exact revisions. The SDK and Java server
 versions are independent. The server and image tags stay at 0.24.0.
 
 The platform and both control planes use
-[plugin 0.3.0](https://plugins.gradle.org/plugin/io.github.nanofaas.build/0.3.0)
-from the [v0.3.0 tag](https://github.com/Nanofaas/nanofaas-gradle-plugin/tree/v0.3.0).
+[plugin 0.4.0](https://plugins.gradle.org/plugin/io.github.nanofaas.build/0.4.0)
+from the [v0.4.0 tag](https://github.com/Nanofaas/nanofaas-gradle-plugin/tree/v0.4.0).
 Platform builds pass the BOM plugin version to the pinned functions catalog.
 Use the published plugin when checking this combination. A local plugin
 override can hide a version mismatch between the catalog and the BOM.
 
-The functions catalog pins the SDK 0.25.0 revision from the BOM. Both control
+The functions catalog pins the SDK 0.25.1 revision from the BOM. Both control
 planes pin the same catalog for one-shot workloads. Gradle reads the v3
 recipes and passes explicit module selectors to Rust for the server and CLI.
 Recheck the current BOM before publishing images. The 0.1.13 checks
 covered all 108 image references across six AMD64 and ARM64 selections
 and cannot qualify new image digests.
+
+### Upgrade checks for plugin 0.4.0
+
+- Compare both pinned module catalogs with `scripts/compare_modules.py`.
+  Both hosts declare `cli` in `module.properties`. Only Java modules with
+  `cli=true` supply a `cli.properties` command or extension.
+- Use the Java `:protocol` project for the dispatcher contract and the Rust
+  `tools/xtask` location for recipe builds.
 
 ### Upgrade checks for plugin 0.3.0
 
@@ -698,9 +706,10 @@ this platform's Helm chart. The [subsequent CI run](#canonical-source-verificati
 The platform dispatcher passes the SDK path and full revision to Java
 through `nanofaasProtocolSdkDir` and `nanofaasProtocolSdkRevision`.
 Java rejects missing, mismatched and dirty inputs before including the SDK
-build. Common consumes `io.github.nanofaas:invocation-api` and the app
-consumes `io.github.nanofaas:logging-runtime`. The dispatcher resolves the published plugin by default.
-An explicit `--plugin` passes `nanofaasGradlePluginDir` to Java. Standalone
+build. `:protocol` consumes `io.github.nanofaas:invocation-api` and the app
+consumes `io.github.nanofaas:logging-runtime`. Use a checkout without a
+sibling `nanofaas-gradle-plugin` directory to test the published plugin.
+An explicit `--plugin` passes `nanofaasPluginDir` to Java. Standalone
 Java caches the pinned SDK at `$GRADLE_USER_HOME/nanofaas/protocol/<commit>/sdk`
 by default. The functions catalog uses the `.nanofaas/sdk` gitlink. For repeated
 platform builds, pass both properties through the Gradle environment as
