@@ -30,12 +30,11 @@ class CompareModulesTest(unittest.TestCase):
         descriptor = (
             f"id={module_id}\ndefaultEnabled=false\nrequires.strong=\n"
             f"requires.oneOf={alternatives}\nrequires.weak=\nconflicts=\n"
+            f"cli={str(active).lower()}\n"
         )
-        if root == self.java:
+        if root == self.java and active:
             contribution = "extension=example.Command" if module_id == "offload" else "command=example.Command"
-            (path / "cli.properties").write_text((contribution if active else "noop=true") + "\n")
-        else:
-            descriptor += f"cli={str(active).lower()}\n"
+            (path / "cli.properties").write_text(contribution + "\n")
         (path / "module.properties").write_text(descriptor)
         return path
 
@@ -77,6 +76,16 @@ class CompareModulesTest(unittest.TestCase):
         descriptor.unlink()
         self.assertIn("missing cli.properties", "\n".join(compare_modules(self.java, self.rust)))
         descriptor.write_text("command=example.Command\nnoop=true\n")
+        self.assertIn("invalid CLI contribution", "\n".join(compare_modules(self.java, self.rust)))
+
+    def test_disabled_cli_forbids_metadata(self):
+        descriptor = self.java / "platform/modules/providers/provider/cli.properties"
+        descriptor.write_text("noop=true\n")
+        self.assertIn("cli=false forbids cli.properties", "\n".join(compare_modules(self.java, self.rust)))
+
+    def test_enabled_cli_requires_a_real_contribution(self):
+        descriptor = self.java / "platform/modules/queue/cli.properties"
+        descriptor.write_text("noop=true\n")
         self.assertIn("invalid CLI contribution", "\n".join(compare_modules(self.java, self.rust)))
 
     def test_profile_drift(self):
