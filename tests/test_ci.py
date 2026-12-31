@@ -64,6 +64,16 @@ class PlatformWorkflowTest(unittest.TestCase):
         self.assertEqual(worker["runs-on"], "${{ matrix.target.runner }}")
         self.assertLess(text.index("assembleRecipe"), text.index("scripts/check_release.py"))
         self.assertLess(text.index("scripts/check_release.py"), text.index("upload-artifact@"))
+        export, upload = worker["steps"][-2:]
+        self.assertEqual(export["if"], "github.ref_type == 'tag' && vars.RELEASE_IMAGE_RECIPIENT != ''")
+        self.assertIn("--encrypt", export["run"])
+        self.assertTrue(upload["with"]["path"].endswith(".tar.gz.gpg"))
+        self.assertEqual(upload["if"], export["if"])
+        self.assertIn("docker image save", export["run"])
+        self.assertIn("encrypt files", export["run"])
+        self.assertIn("encrypt images", export["run"])
+        self.assertTrue(upload["with"]["name"].startswith("images-"))
+        self.assertIn("Release tag differs", text)
         gate = workflow["jobs"]["qualify"]
         self.assertEqual(gate["needs"], "assemble")
         self.assertIn("needs.assemble.result", text)

@@ -124,8 +124,8 @@ on the same machine. Use the same SDK and Node setup as above.
 ```sh
 arch=arm64
 flavor=jvm
-tag=v0.24.0-$arch-$flavor
-if [ "$flavor" = default ]; then tag=v0.24.0-$arch; fi
+tag=v0.25.0-$arch-$flavor
+if [ "$flavor" = default ]; then tag=v0.25.0-$arch; fi
 set -- "-Precipe=recipes/release/$flavor.yaml" \
     "-PrecipeArchitecture=$arch" "-PrecipeTag=$tag" \
     "-PrecipeRegistry=127.0.0.1:5000/nanofaas"
@@ -151,8 +151,13 @@ or pull images. Published images require a separate OCI digest check.
 Before image publication, require a successful [release qualification](.github/workflows/release-qualification.yml)
 on the exact platform revision. It runs on `v*` tags or by manual dispatch.
 Six native workers check local artifacts and upload their original reports.
-The final job compares their identities and combined inventory. Publishing
-remains a separate operation with explicit approval.
+The final job compares their identities and combined inventory. To keep the
+verified images for promotion, set the Actions variable `RELEASE_IMAGE_RECIPIENT`
+to an ASCII-armored GPG public encryption key before tagging. Only tagged runs
+with this variable export the images and staged files. Download the encrypted
+`images-<arch>-<flavor>` artifacts within one day and decrypt them locally.
+Compare image IDs and file checksums with the same run's reports before publishing.
+Publishing remains a separate operation with explicit approval.
 
 ## Conformance and deployment
 
