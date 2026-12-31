@@ -9,7 +9,7 @@ candidate on a pull request is not a stable release.
 helm repo add nanofaas https://nanofaas.github.io/charts
 helm repo update nanofaas
 helm search repo nanofaas/nanofaas --versions
-helm install nanofaas nanofaas/nanofaas --version 0.24.0 \
+helm install nanofaas nanofaas/nanofaas --version 0.25.0 \
   --namespace nanofaas --create-namespace --set namespace.create=false --wait
 ```
 
@@ -19,7 +19,7 @@ the function catalog first. For example, to upgrade a release installed
 as above with an additional operator values file, run
 
 ```sh
-helm upgrade nanofaas nanofaas/nanofaas --version 0.24.0 \
+helm upgrade nanofaas nanofaas/nanofaas --version 0.25.0 \
   --namespace nanofaas --set namespace.create=false -f overrides.yaml --wait
 kubectl -n nanofaas rollout status deployment/nanofaas-control-plane
 helm history nanofaas -n nanofaas
@@ -28,8 +28,8 @@ helm history nanofaas -n nanofaas
 Use `helm rollback nanofaas REVISION -n nanofaas --wait` to restore a
 previous Helm revision. This does not restore persistent data.
 
-Chart 0.24.0 targets Java control plane 0.24.0. Its default image is
-`ghcr.io/miciav/nanofaas/control-plane:v0.24.0@sha256:0e1d4e1bbed608dbcc0cb7ad95d346272216c0fcc260b4cf05c7281d33eebbae`.
+Chart 0.25.0 targets Java control plane 0.25.0. Its default image is
+`ghcr.io/miciav/nanofaas/control-plane:v0.25.0@sha256:1309d86ad0ca8a33b7bc9b988c4b6e9ae142824079262ca74e7b9e13444f2780`.
 The digest selects the image. Overriding it requires checking the provider
 and module selection again. Demos and bundled Prometheus are off in the
 package. The archive includes the two optional dependencies from
@@ -47,8 +47,8 @@ packaging. Keep the lock file and vendored archives together.
 
 ```sh
 uv run --no-project --with pyyaml python scripts/package_chart.py \
-  ../nanofaas.github.io/charts --version 0.24.0 \
-  --image ghcr.io/miciav/nanofaas/control-plane@sha256:0e1d4e1bbed608dbcc0cb7ad95d346272216c0fcc260b4cf05c7281d33eebbae
+  ../nanofaas.github.io/charts --version 0.25.0 \
+  --image ghcr.io/miciav/nanofaas/control-plane@sha256:1309d86ad0ca8a33b7bc9b988c4b6e9ae142824079262ca74e7b9e13444f2780
 ```
 
 The command stages files only and refuses an existing version. Review
