@@ -42,7 +42,7 @@ jobs:
           esac
           uv run --no-project --with pyyaml python - <<'PY' >> "$GITHUB_OUTPUT"
           from pathlib import Path
-          import re, yaml
+          import os, re, yaml
           pins = yaml.safe_load(Path("bom.yaml").read_text())["sources"]
           for role in ("functions", "sdks"):
               rev = pins[role]["rev"]
@@ -52,6 +52,8 @@ jobs:
           version = pins["java"]["version"]
           if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
               raise SystemExit("Expected a release version")
+          if os.environ["GITHUB_REF_TYPE"] == "tag" and os.environ["GITHUB_REF_NAME"] != f"v{version}":
+              raise SystemExit("Release tag differs from the Java version in bom.yaml")
           print(f"version={version}")
           PY
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -96,6 +98,32 @@ jobs:
           name: release-${{ matrix.target.arch }}-${{ matrix.profile }}
           path: platform/build/recipes-by-architecture/${{ matrix.target.arch }}/release-${{ matrix.profile }}/distribution.json
           if-no-files-found: error
+      - name: Save verified images for promotion
+        if: github.ref_type == 'tag' && vars.RELEASE_IMAGE_RECIPIENT != ''
+        env:
+          PUBLIC_KEY: ${{ vars.RELEASE_IMAGE_RECIPIENT }}
+        run: |
+          printf '%s\n' "$PUBLIC_KEY" > "$RUNNER_TEMP/recipient.asc"
+          dir="build/recipes-by-architecture/$ARCH/release-$PROFILE"
+          mkdir "$RUNNER_TEMP/verified"
+          encrypt() {
+            gzip -1 | gpg --batch --no-options --compress-algo none \
+              --recipient-file "$RUNNER_TEMP/recipient.asc" \
+              --output "$RUNNER_TEMP/verified/$1.tar.gz.gpg" --encrypt
+          }
+          jq -er '.components[].image | select(. != null) | .reference' "$dir/distribution.json" > "$RUNNER_TEMP/refs"
+          mapfile -t refs < "$RUNNER_TEMP/refs"
+          docker image save "${refs[@]}" | encrypt images
+          jq -er '.components[].files[]?.path' "$dir/distribution.json" |
+            tar -C "$dir" -cf - --verbatim-files-from -T - | encrypt files
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: github.ref_type == 'tag' && vars.RELEASE_IMAGE_RECIPIENT != ''
+        with:
+          name: images-${{ matrix.target.arch }}-${{ matrix.profile }}
+          path: ${{ runner.temp }}/verified/*.tar.gz.gpg
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
 
   qualify:
     needs: assemble

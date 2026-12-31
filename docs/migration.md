@@ -54,7 +54,7 @@ The OCI spec reported CPU quota 200000, period 100000 and memory limit
 ## Candidate inputs
 
 Use [bom.yaml](../bom.yaml) for exact revisions. The SDK and Java server
-versions are independent. The server and image tags stay at 0.24.0.
+versions are independent. The server and image tags for this candidate use 0.25.0.
 
 The platform and both control planes use
 [plugin 0.4.0](https://plugins.gradle.org/plugin/io.github.nanofaas.build/0.4.0)
