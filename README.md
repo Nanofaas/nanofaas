@@ -153,8 +153,12 @@ on the exact platform revision. It runs on `v*` tags or by manual dispatch.
 Six native workers check local artifacts and upload their original reports.
 The final job compares their identities and combined inventory. To keep the
 verified images for promotion, set the Actions variable `RELEASE_IMAGE_RECIPIENT`
-to an ASCII-armored GPG public encryption key before tagging. Only tagged runs
-with this variable export the images and staged files. Download the encrypted
+to an ASCII-armored GPG public encryption key before tagging. Only runs for
+a release tag with this variable export the images and staged files.
+To retry an existing tag with a fixed workflow, dispatch the workflow from
+main with `release_tag` set to the tag. Both assembly and verification use
+the tagged source. Leave the input empty to check the selected revision.
+Download the encrypted
 `images-<arch>-<flavor>` artifacts within one day and decrypt them locally.
 Compare image IDs and file checksums with the same run's reports before publishing.
 Publishing remains a separate operation with explicit approval.

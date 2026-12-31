@@ -3,6 +3,11 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing release tag to qualify with this workflow
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -29,12 +34,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           path: platform
+          ref: &source ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.sha }}
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
         with:
           python-version: '3.12'
       - name: Confirm the worker target and read pinned inputs
         id: pins
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
         run: |
           case "$(uname -m)/$(docker info --format '{{.OSType}}/{{.Architecture}}')/$ARCH" in
             x86_64/linux/x86_64/amd64|aarch64/linux/aarch64/arm64) ;;
@@ -52,7 +60,8 @@ jobs:
           version = pins["java"]["version"]
           if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
               raise SystemExit("Expected a release version")
-          if os.environ["GITHUB_REF_TYPE"] == "tag" and os.environ["GITHUB_REF_NAME"] != f"v{version}":
+          tag = os.environ["RELEASE_TAG"]
+          if tag and tag != f"v{version}":
               raise SystemExit("Release tag differs from the Java version in bom.yaml")
           print(f"version={version}")
           PY
@@ -99,13 +108,14 @@ jobs:
           path: platform/build/recipes-by-architecture/${{ matrix.target.arch }}/release-${{ matrix.profile }}/distribution.json
           if-no-files-found: error
       - name: Save verified images for promotion
-        if: github.ref_type == 'tag' && vars.RELEASE_IMAGE_RECIPIENT != ''
+        if: (github.ref_type == 'tag' || inputs.release_tag != '') && vars.RELEASE_IMAGE_RECIPIENT != ''
         env:
           PUBLIC_KEY: ${{ vars.RELEASE_IMAGE_RECIPIENT }}
         run: |
           printf '%s\n' "$PUBLIC_KEY" > "$RUNNER_TEMP/recipient.asc"
           dir="build/recipes-by-architecture/$ARCH/release-$PROFILE"
-          mkdir "$RUNNER_TEMP/verified"
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -m 700 "$GNUPGHOME" "$RUNNER_TEMP/verified"
           encrypt() {
             gzip -1 | gpg --batch --no-options --compress-algo none \
               --recipient-file "$RUNNER_TEMP/recipient.asc" \
@@ -117,7 +127,7 @@ jobs:
           jq -er '.components[].files[]?.path' "$dir/distribution.json" |
             tar -C "$dir" -cf - --verbatim-files-from -T - | encrypt files
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: github.ref_type == 'tag' && vars.RELEASE_IMAGE_RECIPIENT != ''
+        if: (github.ref_type == 'tag' || inputs.release_tag != '') && vars.RELEASE_IMAGE_RECIPIENT != ''
         with:
           name: images-${{ matrix.target.arch }}-${{ matrix.profile }}
           path: ${{ runner.temp }}/verified/*.tar.gz.gpg
@@ -140,6 +150,7 @@ jobs:
         run: test "$RESULT" = success
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: *source
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
         with:
@@ -150,4 +161,4 @@ jobs:
         run: |
           gh run download "$GITHUB_RUN_ID" --pattern 'release-*' --dir "$RUNNER_TEMP/reports"
           uv run --no-project --with pytest --with pyyaml pytest -q tests/test_bom.py tests/test_release.py
-          uv run --no-project --with pyyaml python scripts/check_release_matrix.py "$RUNNER_TEMP/reports" "$GITHUB_SHA"
+          uv run --no-project --with pyyaml python scripts/check_release_matrix.py "$RUNNER_TEMP/reports" "$(git rev-parse HEAD)"

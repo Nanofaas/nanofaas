@@ -65,7 +65,9 @@ class PlatformWorkflowTest(unittest.TestCase):
         self.assertLess(text.index("assembleRecipe"), text.index("scripts/check_release.py"))
         self.assertLess(text.index("scripts/check_release.py"), text.index("upload-artifact@"))
         export, upload = worker["steps"][-2:]
-        self.assertEqual(export["if"], "github.ref_type == 'tag' && vars.RELEASE_IMAGE_RECIPIENT != ''")
+        self.assertEqual(export["if"], "(github.ref_type == 'tag' || inputs.release_tag != '') && vars.RELEASE_IMAGE_RECIPIENT != ''")
+        self.assertIn('export GNUPGHOME="$RUNNER_TEMP/gnupg"', export["run"])
+        self.assertLess(export["run"].index('mkdir -m 700 "$GNUPGHOME"'), export["run"].index("gpg --batch"))
         self.assertIn("--encrypt", export["run"])
         self.assertTrue(upload["with"]["path"].endswith(".tar.gz.gpg"))
         self.assertEqual(upload["if"], export["if"])
@@ -75,6 +77,10 @@ class PlatformWorkflowTest(unittest.TestCase):
         self.assertTrue(upload["with"]["name"].startswith("images-"))
         self.assertIn("Release tag differs", text)
         gate = workflow["jobs"]["qualify"]
+        source = worker["steps"][0]["with"]["ref"]
+        self.assertIn("refs/tags/{0}", source)
+        self.assertEqual(gate["steps"][1]["with"]["ref"], source)
+        self.assertIn("$(git rev-parse HEAD)", gate["steps"][-1]["run"])
         self.assertEqual(gate["needs"], "assemble")
         self.assertIn("needs.assemble.result", text)
         self.assertIn("scripts/check_release_matrix.py", text)
