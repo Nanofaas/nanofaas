@@ -58,7 +58,7 @@ class PlatformWorkflowTest(unittest.TestCase):
         self.assertNotIn("continue-on-error", text)
         worker = workflow["jobs"]["assemble"]
         matrix = worker["strategy"]["matrix"]
-        self.assertEqual(set(matrix["profile"]), {"default", "jvm", "native"})
+        self.assertEqual(set(matrix["profile"]), {"default", "jvm", "native", "rust"})
         self.assertEqual({row["arch"]: row["runner"] for row in matrix["target"]},
                          {"amd64": "ubuntu-24.04", "arm64": "ubuntu-24.04-arm"})
         self.assertEqual(worker["runs-on"], "${{ matrix.target.runner }}")

@@ -15,7 +15,7 @@ CHART = Path(__file__).resolve().parents[1] / "deploy/helm/nanofaas"
 URL = "https://nanofaas.github.io/charts"
 
 
-def stage_chart(destination: Path, version: str, image: str) -> Path:
+def stage_chart(destination: Path, version: str, image: str, *, chart_root=CHART) -> Path:
     if not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", version):
         raise ValueError("Expected an explicit stable chart version")
     if not re.fullmatch(r"[a-z0-9.-]+(?:/[a-z0-9._-]+)+@sha256:[a-f0-9]{64}", image):
@@ -32,7 +32,7 @@ def stage_chart(destination: Path, version: str, image: str) -> Path:
     destination.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=destination) as tmp:
         stage = Path(tmp)
-        chart = shutil.copytree(CHART, stage / "nanofaas")
+        chart = shutil.copytree(chart_root, stage / "nanofaas")
         metadata = yaml.safe_load((chart / "Chart.yaml").read_text())
         locked = yaml.safe_load((chart / "Chart.lock").read_text())["dependencies"]
         if locked != [{k: d[k] for k in ("name", "version", "repository")} for d in metadata["dependencies"]]:

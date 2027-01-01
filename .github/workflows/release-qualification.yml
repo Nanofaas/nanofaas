@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [default, jvm, native]
+        profile: [default, jvm, native, rust]
         target:
           - {arch: amd64, runner: ubuntu-24.04}
           - {arch: arm64, runner: ubuntu-24.04-arm}
@@ -51,14 +51,15 @@ jobs:
           uv run --no-project --with pyyaml python - <<'PY' >> "$GITHUB_OUTPUT"
           from pathlib import Path
           import os, re, yaml
-          pins = yaml.safe_load(Path("bom.yaml").read_text())["sources"]
-          for role in ("functions", "sdks"):
+          bom = yaml.safe_load(Path("bom.yaml").read_text())
+          pins = bom["sources"]
+          for role in ("functions", "sdks", "rust"):
               rev = pins[role]["rev"]
               if not re.fullmatch("[a-f0-9]{40}", rev):
                   raise SystemExit(f"Invalid {role} pin")
               print(f"{role}={rev}")
           version = pins["java"]["version"]
-          if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+          if version != bom["version"] or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
               raise SystemExit("Expected a release version")
           tag = os.environ["RELEASE_TAG"]
           if tag and tag != f"v{version}":
@@ -84,6 +85,19 @@ jobs:
         if: matrix.profile == 'default'
         with:
           node-version-file: functions/.node-version
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: matrix.profile == 'rust'
+        with:
+          repository: Nanofaas/nanofaas-control-plane-rust
+          ref: ${{ steps.pins.outputs.rust }}
+          path: rust
+          persist-credentials: false
+      - name: Fetch pinned dependencies for offline Rust checks
+        if: matrix.profile == 'rust'
+        working-directory: rust
+        run: |
+          cargo fetch --locked
+          cargo fetch --locked --manifest-path tools/architecture/Cargo.toml
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
           distribution: temurin
@@ -155,10 +169,10 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
         with:
           python-version: '3.12'
-      - name: Check the six reports from this run against the same checkout
+      - name: Check the eight reports from this run against the same checkout
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh run download "$GITHUB_RUN_ID" --pattern 'release-*' --dir "$RUNNER_TEMP/reports"
-          uv run --no-project --with pytest --with pyyaml pytest -q tests/test_bom.py tests/test_release.py
+          uv run --no-project --with pytest --with pyyaml pytest -q tests/test_bom.py tests/test_release.py tests/test_check_release.py tests/test_release_matrix.py
           uv run --no-project --with pyyaml python scripts/check_release_matrix.py "$RUNNER_TEMP/reports" "$(git rev-parse HEAD)"
