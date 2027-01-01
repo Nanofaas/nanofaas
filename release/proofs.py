@@ -20,7 +20,7 @@ def check_key(key):
         raise ValueError("The signing key does not match release/cosign.pub")
 
 
-def check_attestation(raw, subject, predicate):
+def matches_attestation(raw, subject, predicate):
     repo, value = subject.split("@sha256:")
     expected = [{"name": repo, "digest": {"sha256": value}}]
     for line in raw.splitlines():
@@ -30,8 +30,26 @@ def check_attestation(raw, subject, predicate):
             and statement["predicateType"] == "https://cosign.sigstore.dev/attestation/v1"
             and json.loads(statement["predicate"]["Data"]) == predicate
         ):
-            return
-    raise ValueError(f"No matching signed predicate for {subject}")
+            return True
+    return False
+
+
+def check_attestation(raw, subject, predicate):
+    if not matches_attestation(raw, subject, predicate):
+        raise ValueError(f"No matching signed predicate for {subject}")
+
+
+def attest(subject, tag, key, path, predicate):
+    """An identical catalog image can have a valid attestation for a prior release."""
+    verify = ("cosign", "verify-attestation", "--key", PUBLIC_KEY, "--type", "custom", subject)
+    if inspect(tag + ".att") is not None:
+        raw = command(*verify)
+        if matches_attestation(raw, subject, predicate):
+            return raw
+    command("cosign", "attest", "--yes", "--key", key, "--type", "custom", "--predicate", path, subject)
+    raw = command(*verify)
+    check_attestation(raw, subject, predicate)
+    return raw
 
 
 def check_sbom(raw, subject):
@@ -43,6 +61,29 @@ def check_sbom(raw, subject):
         raise ValueError(f"Wrong SBOM subject for {subject}")
 
 
+def verify_signature(subject):
+    _, value = subject.split("@")
+    signature = command("cosign", "verify", "--key", PUBLIC_KEY, subject)
+    if not any(s["critical"]["image"]["docker-manifest-digest"] == value for s in json.loads(signature)):
+        raise ValueError(f"Wrong signature for {subject}")
+    return signature
+
+
+def verified_index(ref):
+    """Resolve the previously published Helm image without writing to GHCR."""
+    raw = inspect(ref)
+    if not raw:
+        raise ValueError(f"Missing control-plane index {ref}")
+    platforms = sorted(
+        (m["platform"]["os"], m["platform"]["architecture"]) for m in json.loads(raw)["manifests"]
+    )
+    if platforms != [("linux", "amd64"), ("linux", "arm64")]:
+        raise ValueError(f"Unexpected control-plane index {ref}")
+    value = digest(raw)
+    verify_signature(pinned(ref, value))
+    return value
+
+
 def prove(subject, arch, directory, key, predicate):
     repo, value = subject.split("@sha256:")
     folder = directory / "proofs" / repo.split("/")[-1] / value
@@ -50,18 +91,11 @@ def prove(subject, arch, directory, key, predicate):
     tag = f"{repo}:sha256-{value}"
     if inspect(tag + ".sig") is None:
         command("cosign", "sign", "--yes", "--key", key, subject)
-    signature = command("cosign", "verify", "--key", PUBLIC_KEY, subject)
-    if not any(
-        s["critical"]["image"]["docker-manifest-digest"] == "sha256:" + value for s in json.loads(signature)
-    ):
-        raise ValueError(f"Wrong signature for {subject}")
+    signature = verify_signature(subject)
     (folder / "signature.json").write_bytes(signature)
 
     path = directory / "predicate.json"
-    if inspect(tag + ".att") is None:
-        command("cosign", "attest", "--yes", "--key", key, "--type", "custom", "--predicate", path, subject)
-    raw = command("cosign", "verify-attestation", "--key", PUBLIC_KEY, "--type", "custom", subject)
-    check_attestation(raw, subject, predicate)
+    raw = attest(subject, tag, key, path, predicate)
     (folder / "attestation.jsonl").write_bytes(raw)
 
     sbom = folder / "image.spdx.json"

@@ -134,7 +134,7 @@ set -- "-Precipe=recipes/release/$flavor.yaml" \
     --tag "$tag" --registry 127.0.0.1:5000/nanofaas
 ```
 
-The tag uses the Java version in the BOM. The profiles select 33 images
+The local qualification tag uses the platform version in the BOM. The profiles select 33 images
 for `default`, 9 for `jvm`, 12 for `native` and 2 for `rust` (server and Rust QR).
 For `rust`, run `cargo fetch --locked` and
 `cargo fetch --locked --manifest-path tools/architecture/Cargo.toml` in the Rust
@@ -151,13 +151,20 @@ revision, selected BOM pins, recipe digest, component and file inventory,
 native settings, and Linux image IDs and architectures. It does not rebuild
 or pull images. Published images require a separate OCI digest check.
 
+Run [Prepare release](.github/workflows/release-prepare.yml) from main to
+calculate the next minor or supply an explicit version. Review the release
+plan and merge the generated changes before tagging. The platform records
+each published image family in `release/images.yaml` starting with the next
+release after 0.25.0. A Java-only release preserves the existing catalog
+version and function tags.
+
 Before image publication, require a successful [release qualification](.github/workflows/release-qualification.yml)
 on the exact platform revision. It runs on `v*` tags or by manual dispatch.
 Eight native jobs check local artifacts and upload their original reports.
 The final job compares their identities and combined inventory. To keep the
 verified images for promotion, set the Actions variable `RELEASE_IMAGE_RECIPIENT`
 to an ASCII-armored GPG public encryption key before tagging. Only runs for
-a release tag with this variable export the images and staged files.
+a release tag with this variable export selected images and staged files.
 To retry an existing tag with a fixed workflow, dispatch the workflow from
 main with `release_tag` set to the tag. Both assembly and verification use
 the tagged source. Leave the input empty to check the selected revision.

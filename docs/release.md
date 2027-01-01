@@ -6,23 +6,61 @@ supply optional QR results through JSON. The platform never imports NanoLab.
 
 ## Prepare the version
 
-Run these commands from a clean platform checkout with Python 3.12 and PyYAML.
-Set `VERSION` to a new stable version without the leading `v`. Use the clean
-Java and Rust checkout paths for `JAVA` and `RUST`. Run each step separately.
+Run [Prepare release](../.github/workflows/release-prepare.yml) on platform
+`main`. Leave `version` blank for the next minor, or supply an exact stable
+version such as `0.25.1` or `1.0.0`. Use the same override across preparation
+runs. The workflow compares Java, Rust and the functions catalog on `main`
+and the adopted SDK pin against the latest reachable stable platform tag.
+Fetch full history and tags for local use. Finish publishing that tag before
+starting the next release.
 
-1. Run `python -m release prepare java "$VERSION" --root "$JAVA"`. Review,
-   test and merge the Java, CLI and OpenAPI changes. Check out the merged
-   Java commit intended for the release.
-2. Run `python -m release prepare rust "$VERSION" --root "$RUST" --java "$JAVA"`.
-   This updates the OpenAPI contract, its test and both Java compatibility pins.
-   Review, test and merge. Check out the merged Rust commit.
-3. Run `python -m release prepare platform "$VERSION" --java "$JAVA" --rust "$RUST"`.
-   Review the two source revisions, platform and Java versions, chart metadata
-   and demo image tags. Rust crate, function, SDK and plugin versions are independent.
+The default run produces a `release-preparation` artifact with a plan and a
+patch for each edited repository. Select `open_prs` to create review branches
+and pull requests. This option needs a repository secret named
+`RELEASE_PREPARE_TOKEN` with contents and pull request write access for the
+affected repositories, plus workflow write access for Rust CI pin changes.
+The default run needs no extra credentials.
 
-Each command edits one working tree and leaves commits, PRs and tags to the
-maintainer. Confirm that the pinned commits are available remotely and CI
-passes before tagging the merged platform commit `vX.Y.Z`.
+| Plan phase | Next step |
+| --- | --- |
+| `unchanged` | No release inputs changed. Keep the existing versions and tags. |
+| `sources` | Merge the source edits and rerun. Rust CLI compatibility updates follow the merged Java SHA when both repositories changed. |
+| `platform` | Review the BOM, Helm chart and `release/images.yaml`. Merge the platform changes and rerun. |
+| `ready` | Verify CI and tag the reviewed platform commit with `v` followed by the plan version. |
+
+The same preparation is available locally with Python 3.12 and PyYAML.
+Start from clean checkouts. Omit a source option to retain an unchanged
+BOM pin. A changed pin requires its checkout. For SDK adoption use the
+[separate SDK procedure](../README.md) first.
+
+```sh
+python -m release prepare --java ../java --rust ../rust \
+  --functions ../functions --sdks ../sdks
+```
+
+Append `--apply` to write the next phase. Append `--version 0.25.1` to override
+the calculated version. The CLI leaves commits, merges and tags to the caller.
+
+## Which images change
+
+Preparation compares the trees at the pinned commit and the candidate
+commit. Documentation, tests, CI and reverted changes alone leave the
+source version and image tags unchanged. A change to one implementation
+in the catalog updates the complete catalog, including the warm-echo service.
+
+| Changed input | Version and publication |
+| --- | --- |
+| Java control plane | Update Java, the chart's `appVersion`, and the JVM and native control-plane images. |
+| Functions catalog | Advance the independent catalog version if needed. Publish every catalog image with the new platform tag and update the Helm demos. |
+| SDK watchdog runtime | Publish the watchdog image when the adopted SDK changes `runtimes/watchdog/`. |
+| Rust control plane | Update the Rust pin and check Java API compatibility. The Rust profile remains qualification-only. |
+| Platform deployment, build or recipe | Advance the platform and chart version. Reuse unchanged images. |
+
+`release/images.yaml` records the last platform version that published
+each image family. The original `v0.25.0` tag predates this file and
+published all three families. For example, after a Java-only `0.26.0`
+release, the default control plane uses `v0.26.0` and the functions and
+watchdog still use `v0.25.0`. The catalog's own package version is separate.
 
 ## Qualify the builds
 
@@ -31,7 +69,9 @@ public key before tagging. [Qualification](../.github/workflows/release-qualific
 runs on tags and can be dispatched from main with an existing `release_tag`.
 Use the same tag for retries. Each worker builds once, checks the local Docker
 IDs, platform and file inventory, and uploads a report. A tag and the public
-key are required to export encrypted images and staged files. **Encrypted
+key are required to export encrypted images and staged files. Only workers
+with new images upload encrypted archives. Each archive contains the selected
+images and that worker's staged files. **Encrypted
 artifacts expire after one day.** A missing export requires a new qualification.
 
 The default, JVM, native and Rust profiles are checked on AMD64 and ARM64.
@@ -39,7 +79,8 @@ The Rust control-plane profile is for qualification. The existing public
 inventory consists of 108 architecture tags, 54 two-platform indexes and
 12 aliases for native indexes. No SDK image or floating `latest` tag is added.
 
-For an offline check, export `bom.yaml`, `deploy/helm/nanofaas` and
+For an offline check, export `release/images.yaml` (after v0.25.0),
+`bom.yaml`, `deploy/helm/nanofaas` and
 `recipes/release` from the exact trusted platform tag into `$INPUTS`.
 Keep the original worker directories under `$REPORTS`.
 
@@ -73,6 +114,10 @@ to obtain only `publication-plan`. To publish, repeat the exact tag in
 `confirm`. Review the plan before approving the environment. The job compares
 the plan checksum, verifies the downloaded GitHub artifacts, decrypts and
 checks the workers again, and promotes image IDs without rebuilding.
+The plan separates new architecture tags, indexes and aliases from `reused`
+references. Reused images receive no push, signature or SBOM. Helm uses the
+verified signed index of the previous control plane when Java is unchanged.
+With no new images, the job skips decryption and signing entirely.
 
 For local operation use an isolated disposable Docker daemon, a trusted
 platform checkout with full history and tags, GitHub CLI access, GPG with
@@ -97,8 +142,8 @@ Index SBOMs describe the AMD64 member. Both architecture SBOMs are also kept.
 ## Finish Helm distribution
 
 Download `publication-evidence` and run `sha256sum -c SHA256SUMS` in it.
-Keep the plan, reports, digests, signed predicate, verification results,
-SBOMs and chart together. Test the staged package on a fresh install and an
+Keep the plan, reports, digests and chart together with any signed predicate,
+verification results and SBOMs for new images. Test the staged package on a fresh install and an
 upgrade following the [Helm guide](helm-releases.md). Add the tested archive
 to the website repository and merge its index with the published history.
 The staged index contains this release alone. Website deployment, GitHub

@@ -65,6 +65,18 @@ def check_manifest(ref, raw, targets, digests):
     return digest(raw)
 
 
+def push(ref, targets, digests):
+    if ref in targets["images"]:
+        command("docker", "image", "tag", targets["images"][ref]["id"], ref)
+        command("docker", "image", "push", ref)
+        return
+    if ref in targets["indexes"]:
+        sources = targets["indexes"][ref].values()
+    else:
+        sources = [targets["aliases"][ref]]
+    command(*IMAGETOOLS, "create", "--tag", ref, *(pinned(s, digests[s]) for s in sources))
+
+
 def publish(targets):
     refs = [*targets["images"], *targets["indexes"], *targets["aliases"]]
     digests = {}
@@ -78,16 +90,7 @@ def publish(targets):
             continue
         raw = inspect(ref)
         if raw is None:
-            if ref in targets["images"]:
-                command("docker", "image", "tag", targets["images"][ref]["id"], ref)
-                command("docker", "image", "push", ref)
-            else:
-                sources = (
-                    targets["indexes"][ref].values()
-                    if ref in targets["indexes"]
-                    else [targets["aliases"][ref]]
-                )
-                command(*IMAGETOOLS, "create", "--tag", ref, *(pinned(s, digests[s]) for s in sources))
+            push(ref, targets, digests)
             raw = inspect(ref)
         if raw is None:
             raise ValueError(f"Missing tag after publication: {ref}")

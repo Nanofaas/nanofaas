@@ -1,10 +1,13 @@
 from pathlib import Path
 import re
+import sys
 
 import yaml
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from release.versions import ImageVersions, validate_chart
 
 
 def read(path):
@@ -23,19 +26,12 @@ def test_pin():
     assert "nanofaasPluginVersion=" + bom["pluginVersion"] in (ROOT / "gradle.properties").read_text().splitlines()
 
 
-def test_helm_versions_match_java_pin():
-    java_version = read("bom.yaml")["sources"]["java"]["version"]
-    chart = read("deploy/helm/nanofaas/Chart.yaml")
-    values = read("deploy/helm/nanofaas/values.yaml")
-
-    assert chart["version"] == java_version
-    assert chart["appVersion"] == java_version
-    assert values["controlPlane"]["image"]["tag"] == ""
-
-    for demo in values["demos"]["functions"]:
-        repository, _, tag = demo["image"].rpartition(":")
-        if repository.startswith("ghcr.io/miciav/nanofaas/"):
-            assert tag == f"v{java_version}", demo["name"]
+def test_helm_versions_match_published_images():
+    bom = read("bom.yaml")
+    images = ImageVersions.read(ROOT, bom["version"])
+    assert images.java == bom["sources"]["java"]["version"]
+    assert read("deploy/helm/nanofaas/values.yaml")["controlPlane"]["image"]["tag"] == ""
+    validate_chart(ROOT, bom["version"], images)
 
 
 def test_all_platform_recipes_use_v3():
