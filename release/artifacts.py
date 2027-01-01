@@ -14,8 +14,16 @@ from zipfile import ZipFile
 from scripts.check_release import verify_release
 from scripts.check_release_matrix import REGISTRY, workers
 
-from .plan import REPOSITORY, plan
-from .versions import CHART, version_number
+from .changes import baseline
+from .plan import REPOSITORY, export_refs, plan
+from .versions import (
+    CHART,
+    FIRST_RELEASE,
+    IMAGE_VERSIONS,
+    ImageVersions,
+    next_version,
+    version_number,
+)
 
 
 def api(endpoint):
@@ -103,11 +111,35 @@ def load_worker(root, revision, arch, flavor, folder, artifact):
         with tarfile.open(images, "r:gz") as archive:
             manifest = archive.extractfile("manifest.json")
             actual = [tag for item in json.load(manifest) for tag in item["RepoTags"]]
-            expected = [row["image"]["reference"] for row in report["components"] if row["image"]]
+            expected = export_refs(root, report)
             if sorted(actual) != sorted(expected):
                 raise ValueError("Docker archive and worker tags disagree")
         subprocess.run(["docker", "image", "load", "--input", images], check=True)
-    verify_release(root, revision, arch, flavor, REGISTRY, report["tag"], output=folder)
+    verify_release(root, revision, arch, flavor, REGISTRY, report["tag"], output=folder, loaded=set(expected))
+
+
+def validate_selection(previous, predicate):
+    """A manually edited tag list cannot republish an unchanged repository."""
+    version = predicate["version"][1:]
+    if version_number(version) <= version_number(previous.version):
+        raise ValueError("Release tag does not advance the previous version")
+    images = ImageVersions(**predicate["imageVersions"])
+    pins = predicate["sources"]
+    old = previous.bom["sources"]
+    changed = set()
+    for role, pin in pins.items():
+        if pin["git"] != old[role]["git"]:
+            raise ValueError(f"Unexpected {role} repository")
+        if pin["rev"] == old[role]["rev"]:
+            if pin != old[role]:
+                raise ValueError(f"Version drift for unchanged {role}")
+        elif role == "sdks" and images.watchdog == version:
+            changed.add("watchdog")
+        elif role in ("java", "functions") and pin["version"] != old[role]["version"]:
+            next_version(old[role]["version"], pin["version"])
+            changed.add(role)
+    if images != previous.images.advance(changed, version):
+        raise ValueError("Image versions disagree with the changed sources")
 
 
 def fetch_plan(work, tag, run_id, qualifications=()):
@@ -126,9 +158,10 @@ def fetch_plan(work, tag, run_id, qualifications=()):
         subprocess.run(["git", "merge-base", "--is-ancestor", commit, "HEAD"], check=True)
     root = work / "inputs"
     archive = work / "inputs.tar"
-    subprocess.run(
-        ["git", "archive", "-o", archive, revision, "bom.yaml", "recipes/release", CHART], check=True
-    )
+    inputs = ["bom.yaml", "recipes/release", CHART]
+    if tag != f"v{FIRST_RELEASE}":
+        inputs.append(IMAGE_VERSIONS)
+    subprocess.run(["git", "archive", "-o", archive, revision, *inputs], check=True)
     with tarfile.open(archive) as source:
         if any(not (m.isfile() or m.isdir()) for m in source):
             raise ValueError("Unexpected platform input type")
@@ -143,6 +176,8 @@ def fetch_plan(work, tag, run_id, qualifications=()):
         (work / name).mkdir()
         download(artifacts[name], work / name, ["distribution.json"])
     result = plan(root, work, revision, tag, qualifications)
+    if tag != f"v{FIRST_RELEASE}":
+        validate_selection(baseline(Path.cwd(), revision + "^"), result["predicate"])
     result["predicate"].update(qualification=run["html_url"], workflowCommit=run["head_sha"])
     return result, artifacts
 
@@ -152,4 +187,5 @@ def load_workers(work, targets, artifacts):
     revision = targets["predicate"]["sourceCommit"]
     for arch, flavor in workers(root):
         name = f"{arch}-{flavor}"
-        load_worker(root, revision, arch, flavor, work / f"release-{name}", artifacts[f"images-{name}"])
+        if name in targets["workers"]:
+            load_worker(root, revision, arch, flavor, work / f"release-{name}", artifacts[f"images-{name}"])

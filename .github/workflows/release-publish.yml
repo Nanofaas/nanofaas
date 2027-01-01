@@ -30,6 +30,7 @@ jobs:
     timeout-minutes: 15
     outputs:
       checksum: ${{ steps.review.outputs.checksum }}
+      images: ${{ steps.review.outputs.images }}
     steps:
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -51,6 +52,9 @@ jobs:
           [[ -z "$CONFIRM" || "$CONFIRM" == "$TAG" ]]
           uv run --no-project --with pyyaml==6.0.3 python -m release promote \
             --tag "$TAG" --run "$RUN" --output "$RUNNER_TEMP/plan"
+          plan="$RUNNER_TEMP/plan/plan.json"
+          echo "images=$(jq '.images | length' "$plan")" >> "$GITHUB_OUTPUT"
+          jq -r '"## Publication", "- Architecture tags: \(.images | length)", "- Indexes: \(.indexes | length)", "- Aliases: \(.aliases | length)", "- Reused: \(.reused | length)"' "$plan" >> "$GITHUB_STEP_SUMMARY"
           echo "checksum=$(sha256sum "$RUNNER_TEMP/plan/plan.json" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -83,9 +87,13 @@ jobs:
           echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
           helm version
           uv run --no-project --with pyyaml==6.0.3 python -m release --help
-      - name: Load credentials on the temporary runner
+      - name: Authenticate to GHCR
         env:
           GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u miciav --password-stdin
+      - name: Load image credentials only for new images
+        if: needs.plan.outputs.images != '0'
+        env:
           DECRYPT_KEY: ${{ secrets.RELEASE_IMAGE_PRIVATE_KEY }}
           SIGNING_KEY: ${{ secrets.COSIGN_KEY }}
         run: |
@@ -96,7 +104,6 @@ jobs:
           echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
           printf '%s\n' "$DECRYPT_KEY" | gpg --batch --import
           printf '%s\n' "$SIGNING_KEY" > "$RUNNER_TEMP/cosign.key"
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u miciav --password-stdin
       - name: Check decrypted artifacts, publish, sign and stage Helm
         env:
           GH_TOKEN: ${{ github.token }}
@@ -104,8 +111,8 @@ jobs:
           RUN: ${{ inputs.qualification_run }}
           CONFIRM: ${{ inputs.confirm }}
           PLAN_SHA256: ${{ needs.plan.outputs.checksum }}
-          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
-          RELEASE_IMAGE_PASSPHRASE: ${{ secrets.RELEASE_IMAGE_PASSPHRASE }}
+          COSIGN_PASSWORD: ${{ needs.plan.outputs.images != '0' && secrets.COSIGN_PASSWORD || '' }}
+          RELEASE_IMAGE_PASSPHRASE: ${{ needs.plan.outputs.images != '0' && secrets.RELEASE_IMAGE_PASSPHRASE || '' }}
           SYFT_CHECK_FOR_APP_UPDATE: 'false'
         run: |
           uv run --offline --no-project --with pyyaml==6.0.3 python -m release promote \

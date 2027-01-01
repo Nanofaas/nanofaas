@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 @pytest.fixture
 def reports(tmp_path):
-    version = yaml.safe_load((ROOT / "bom.yaml").read_text())["sources"]["java"]["version"]
+    version = yaml.safe_load((ROOT / "bom.yaml").read_text())["version"]
     for arch in ("amd64", "arm64"):
         for flavor in ("default", "jvm", "native", "rust"):
             recipe = (ROOT / f"recipes/release/{flavor}.yaml").read_bytes()

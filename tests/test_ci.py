@@ -64,8 +64,10 @@ class PlatformWorkflowTest(unittest.TestCase):
         self.assertEqual(worker["runs-on"], "${{ matrix.target.runner }}")
         self.assertLess(text.index("assembleRecipe"), text.index("scripts/check_release.py"))
         self.assertLess(text.index("scripts/check_release.py"), text.index("upload-artifact@"))
-        export, upload = worker["steps"][-2:]
-        self.assertEqual(export["if"], "(github.ref_type == 'tag' || inputs.release_tag != '') && vars.RELEASE_IMAGE_RECIPIENT != ''")
+        selection, export, upload = worker["steps"][-3:]
+        self.assertIn("export_refs", selection["run"])
+        self.assertEqual(export["if"], "steps.selection.outputs.export == 'true'")
+        self.assertEqual(selection["if"], "(github.ref_type == 'tag' || inputs.release_tag != '') && vars.RELEASE_IMAGE_RECIPIENT != ''")
         self.assertIn('export GNUPGHOME="$RUNNER_TEMP/gnupg"', export["run"])
         self.assertLess(export["run"].index('mkdir -m 700 "$GNUPGHOME"'), export["run"].index("gpg --batch"))
         self.assertIn("--encrypt", export["run"])

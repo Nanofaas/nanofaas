@@ -27,7 +27,7 @@ def image_tag(version, arch, flavor):
 
 
 def verified_reports(root, reports, revision):
-    version = yaml.safe_load((root / "bom.yaml").read_bytes())["sources"]["java"]["version"]
+    version = yaml.safe_load((root / "bom.yaml").read_bytes())["version"]
     registry = REGISTRY
     all_refs = set()
     for arch, flavor in workers(root):

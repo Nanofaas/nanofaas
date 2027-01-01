@@ -58,12 +58,12 @@ jobs:
               if not re.fullmatch("[a-f0-9]{40}", rev):
                   raise SystemExit(f"Invalid {role} pin")
               print(f"{role}={rev}")
-          version = pins["java"]["version"]
-          if version != bom["version"] or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+          version = bom["version"]
+          if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
               raise SystemExit("Expected a release version")
           tag = os.environ["RELEASE_TAG"]
           if tag and tag != f"v{version}":
-              raise SystemExit("Release tag differs from the Java version in bom.yaml")
+              raise SystemExit("Release tag differs from the platform version in bom.yaml")
           print(f"version={version}")
           PY
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -121,8 +121,26 @@ jobs:
           name: release-${{ matrix.target.arch }}-${{ matrix.profile }}
           path: platform/build/recipes-by-architecture/${{ matrix.target.arch }}/release-${{ matrix.profile }}/distribution.json
           if-no-files-found: error
-      - name: Save verified images for promotion
+      - name: Select images for promotion
+        id: selection
         if: (github.ref_type == 'tag' || inputs.release_tag != '') && vars.RELEASE_IMAGE_RECIPIENT != ''
+        run: |
+          report="build/recipes-by-architecture/$ARCH/release-$PROFILE/distribution.json"
+          if [[ -f release/plan.py ]]; then
+            uv run --no-project --with pyyaml==6.0.3 python - "$report" <<'PY' > "$RUNNER_TEMP/refs"
+          import json, sys
+          from pathlib import Path
+          from release.plan import export_refs
+          for ref in export_refs(Path.cwd(), json.loads(Path(sys.argv[1]).read_bytes())):
+              print(ref)
+          PY
+          elif [[ "$PROFILE" != rust ]]; then
+            # The first platform tag predates selective publication.
+            jq -er '.components[].image | select(. != null) | .reference' "$report" > "$RUNNER_TEMP/refs"
+          fi
+          if [[ -s "$RUNNER_TEMP/refs" ]]; then echo "export=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Save verified images for promotion
+        if: steps.selection.outputs.export == 'true'
         env:
           PUBLIC_KEY: ${{ vars.RELEASE_IMAGE_RECIPIENT }}
         run: |
@@ -135,13 +153,12 @@ jobs:
               --recipient-file "$RUNNER_TEMP/recipient.asc" \
               --output "$RUNNER_TEMP/verified/$1.tar.gz.gpg" --encrypt
           }
-          jq -er '.components[].image | select(. != null) | .reference' "$dir/distribution.json" > "$RUNNER_TEMP/refs"
           mapfile -t refs < "$RUNNER_TEMP/refs"
           docker image save "${refs[@]}" | encrypt images
           jq -er '.components[].files[]?.path' "$dir/distribution.json" |
             tar -C "$dir" -cf - --verbatim-files-from -T - | encrypt files
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: (github.ref_type == 'tag' || inputs.release_tag != '') && vars.RELEASE_IMAGE_RECIPIENT != ''
+        if: steps.selection.outputs.export == 'true'
         with:
           name: images-${{ matrix.target.arch }}-${{ matrix.profile }}
           path: ${{ runner.temp }}/verified/*.tar.gz.gpg

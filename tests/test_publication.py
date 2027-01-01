@@ -3,6 +3,7 @@
 import base64
 import io
 import json
+import shutil
 import sys
 import tarfile
 from pathlib import Path
@@ -18,14 +19,35 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from release import __main__ as cli
 from release import artifacts, proofs, registry
-from release.plan import DESTINATION, REPOSITORY, digest, plan
+from release.plan import DESTINATION, REPOSITORY, digest, export_refs, plan
+from release.versions import CHART, IMAGE_VERSIONS
 
 TAG = "v" + yaml.safe_load((ROOT / "bom.yaml").read_bytes())["version"]
 REV = "a" * 40
 
 
+def release_inputs(tmp_path, updated):
+    """Test full and partial publication even when the checkout itself is selective."""
+    root = tmp_path / "inputs"
+    shutil.copytree(ROOT / "recipes/release", root / "recipes/release")
+    shutil.copytree(ROOT / CHART, root / CHART)
+    previous = "0.24.0"
+    versions = {role: TAG[1:] if role in updated else previous for role in ("java", "functions", "watchdog")}
+    (root / "release").mkdir()
+    (root / IMAGE_VERSIONS).write_text(yaml.safe_dump(versions))
+    bom = yaml.safe_load((ROOT / "bom.yaml").read_bytes())
+    bom["sources"]["java"]["version"] = versions["java"]
+    (root / "bom.yaml").write_text(yaml.safe_dump(bom))
+    chart = root / CHART / "Chart.yaml"
+    chart.write_text(yaml.safe_dump(dict(version=TAG[1:], appVersion=versions["java"])))
+    values = root / CHART / "values.yaml"
+    values.write_text(yaml.safe_dump({"demos": {"functions": []}}))
+    return root
+
+
 def test_plan_has_only_the_approved_inventory(reports):
-    targets = plan(ROOT, reports, REV, TAG)
+    root = release_inputs(reports, {"java", "functions", "watchdog"})
+    targets = plan(root, reports, REV, TAG)
     assert len(targets["images"]) == 108
     assert len(targets["indexes"]) == 54
     assert len(targets["aliases"]) == 12
@@ -38,6 +60,80 @@ def test_plan_has_only_the_approved_inventory(reports):
     assert not any(ref.endswith("-rust") for ref in targets["images"])
     with pytest.raises(ValueError, match="versions"):
         plan(ROOT, reports, REV, TAG + "-latest")
+
+
+@pytest.mark.parametrize(
+    ("updated", "count", "workers"),
+    [({"java"}, 7, 4), ({"functions"}, 164, 6), ({"watchdog"}, 3, 2), (set(), 0, 0)],
+)
+def test_selective_promotion_only_loads_pushes_and_signs_changed_images(
+    reports, monkeypatch, updated, count, workers
+):
+    targets = plan(release_inputs(reports, updated), reports, REV, TAG)
+    refs = set(targets["images"]) | set(targets["indexes"]) | set(targets["aliases"])
+    assert len(refs) == count
+    assert len(targets["reused"]) == 174 - count
+    assert len(targets["workers"]) == workers
+    exported = set()
+    for path in reports.glob("release-*/distribution.json"):
+        local = export_refs(reports / "inputs", json.loads(path.read_bytes()))
+        exported.update(ref.replace("127.0.0.1:5000/nanofaas", DESTINATION) for ref in local)
+    assert exported == set(targets["images"])
+    assert all(":v0.24.0" in ref for ref in targets["reused"])
+    assert all(":" + TAG in ref for ref in refs)
+    if "functions" not in updated:
+        assert all("/control-plane:" in ref or "/watchdog:" in ref for ref in refs)
+    else:
+        assert all("/control-plane:" not in ref and "/watchdog:" not in ref for ref in refs)
+        assert any("/java-warm-echo:" in ref for ref in refs)
+
+    loaded, pushed, signed, verified = [], [], [], []
+
+    def verify(ref):
+        verified.append(ref)
+        return digest(b"previous")
+
+    def publish(selected):
+        pushed.extend([*selected["images"], *selected["indexes"], *selected["aliases"]])
+        return {ref: digest(b"published") for ref in pushed}
+
+    monkeypatch.setattr(cli, "verified_index", verify)
+    monkeypatch.setattr(cli, "publish", publish)
+    monkeypatch.setattr(cli, "sign", lambda _, digests, *args: signed.extend(digests))
+    monkeypatch.setattr(cli, "check_key", lambda *_: None)
+    monkeypatch.setattr(cli.shutil, "which", lambda name: name)
+    monkeypatch.setattr(
+        artifacts, "load_worker", lambda _, rev, arch, flavor, *args: loaded.append(f"{arch}-{flavor}")
+    )
+    files = {"images-" + worker: {} for worker in targets["workers"]}
+    key = reports / "test.key" if count else None
+    if key:
+        key.touch()
+    image = cli.publish_images(reports, targets, files, reports, key)
+    assert sorted(loaded) == targets["workers"]
+    assert set(pushed) == set(signed) == refs
+    assert verified == ([] if "java" in updated else [f"{DESTINATION}/control-plane:v0.24.0"])
+    expected = digest(b"published" if "java" in updated else b"previous")
+    assert image == f"{DESTINATION}/control-plane@{expected}"
+
+
+def test_reused_control_plane_requires_signed_multiplatform_index(monkeypatch):
+    raw = json.dumps(
+        {"manifests": [{"platform": {"os": "linux", "architecture": arch}} for arch in ("amd64", "arm64")]}
+    ).encode()
+    calls = []
+
+    def command(*args):
+        calls.append(args)
+        return json.dumps([{"critical": {"image": {"docker-manifest-digest": digest(raw)}}}]).encode()
+
+    monkeypatch.setattr(proofs, "inspect", lambda _: raw)
+    monkeypatch.setattr(proofs, "command", command)
+    assert proofs.verified_index("repo:v0.25.0") == digest(raw)
+    assert calls == [("cosign", "verify", "--key", proofs.PUBLIC_KEY, "repo@" + digest(raw))]
+    monkeypatch.setattr(proofs, "inspect", lambda _: None)
+    with pytest.raises(ValueError, match="Missing"):
+        proofs.verified_index("repo:v0.25.0")
 
 
 def test_qr_must_match_the_worker(reports):
@@ -228,3 +324,31 @@ def test_workflow_is_manual_and_secrets_are_isolated():
     assert live["environment"] == "release" and live["needs"] == "plan"
     assert "inputs.confirm == inputs.tag" in live["if"]
     assert "--confirm" in str(live) and "nanolab" not in str(live).lower()
+
+
+def test_reused_digest_gets_current_attestation_once(monkeypatch, tmp_path):
+    subject = "repo@sha256:" + "a" * 64
+    predicate = {"version": "v0.26.0"}
+
+    def envelope(version):
+        statement = {
+            "subject": [{"name": "repo", "digest": {"sha256": "a" * 64}}],
+            "predicateType": "https://cosign.sigstore.dev/attestation/v1",
+            "predicate": {"Data": json.dumps({"version": version})},
+        }
+        return json.dumps({"payload": base64.b64encode(json.dumps(statement).encode()).decode()})
+
+    calls = []
+    data = [envelope("v0.25.0")]
+
+    def command(*args):
+        calls.append(args[1])
+        if args[1] == "attest":
+            data.append(envelope("v0.26.0"))
+        return "\n".join(data).encode()
+
+    monkeypatch.setattr(proofs, "command", command)
+    monkeypatch.setattr(proofs, "inspect", lambda _: b"existing")
+    for _ in range(2):
+        proofs.attest(subject, "repo:tag", tmp_path / "key", tmp_path / "predicate.json", predicate)
+    assert calls.count("attest") == 1

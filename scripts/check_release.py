@@ -47,7 +47,7 @@ def check_files(output, row, directory):
         raise ValueError(f"Artifact inventory mismatch in {directory}: {sorted(staged ^ seen)}")
 
 
-def verify_release(root, revision, arch, flavor, registry, tag, inspect=inspect_image, *, output=None):
+def verify_release(root, revision, arch, flavor, registry, tag, inspect=inspect_image, *, output=None, loaded=None):
     root = root.resolve()
     pins = yaml.safe_load((root / "bom.yaml").read_bytes())["sources"]
     if flavor == "migration-sample":
@@ -135,9 +135,11 @@ def verify_release(root, revision, arch, flavor, registry, tag, inspect=inspect_
         if (ref in refs or not image or image["status"] != "built" or image["reference"] != ref
                 or not re.fullmatch(r"sha256:[a-f0-9]{64}", image["id"])):
             raise ValueError(f"Invalid image for {ref}")
-        local = inspect(ref)
-        if (local["Id"], local["Os"], local["Architecture"]) != (image["id"], "linux", arch):
-            raise ValueError(f"Image ID or platform mismatch for {ref}")
+        # Qualification inspects every image. Promotion only loads the selected subset.
+        if loaded is None or ref in loaded:
+            local = inspect(ref)
+            if (local["Id"], local["Os"], local["Architecture"]) != (image["id"], "linux", arch):
+                raise ValueError(f"Image ID or platform mismatch for {ref}")
         refs.add(ref)
     if expected:
         raise ValueError(f"Missing components {list(expected)}")
