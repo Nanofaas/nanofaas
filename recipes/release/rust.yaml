@@ -1,0 +1,16 @@
+schemaVersion: 3
+name: release-rust
+registry:
+  repository: 127.0.0.1:5000/nanofaas
+  tag: local-rust
+controlPlane:
+  modules: [async-queue, build-metadata]
+  build: {mode: rust, profile: release}
+  container: {image: control-plane}
+  args:
+    - --listen=0.0.0.0:8080
+    - --management-listen=0.0.0.0:8081
+functions:
+  - name: qr-code
+    sdk: rust
+    container: {image: rust-qr-code}

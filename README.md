@@ -114,9 +114,9 @@ Invoke each function by image ID against the three cases in the pinned
 catalog's `functions/word-stats/tests/correctness.json`. Check the standalone
 watchdog with a test handler. See the [migration criteria](docs/migration.md#static-java-release-profiles).
 
-## Java release profiles
+## Release profiles
 
-The three [v3 profiles](recipes/release) share the platform BOM.
+The four [v3 profiles](recipes/release) share the platform BOM.
 Run Gradle from this checkout on a native Linux Docker worker. Use
 `amd64` and `arm64` workers separately. Validation can check both targets
 on the same machine. Use the same SDK and Node setup as above.
@@ -135,7 +135,10 @@ set -- "-Precipe=recipes/release/$flavor.yaml" \
 ```
 
 The tag uses the Java version in the BOM. The profiles select 33 images
-for `default`, 9 for `jvm` and 12 for `native`. The default group includes
+for `default`, 9 for `jvm`, 12 for `native` and 2 for `rust` (server and Rust QR).
+For `rust`, run `cargo fetch --locked` and
+`cargo fetch --locked --manifest-path tools/architecture/Cargo.toml` in the Rust
+checkout pinned by the BOM before assembly. The default group includes
 one SDK watchdog and a file-only server. Check
 `build/recipes-by-architecture/<arch>/release-<flavor>/distribution.json` for component
 sources and local image IDs. Use a fresh output and unused tags for each
@@ -150,7 +153,7 @@ or pull images. Published images require a separate OCI digest check.
 
 Before image publication, require a successful [release qualification](.github/workflows/release-qualification.yml)
 on the exact platform revision. It runs on `v*` tags or by manual dispatch.
-Six native workers check local artifacts and upload their original reports.
+Eight native jobs check local artifacts and upload their original reports.
 The final job compares their identities and combined inventory. To keep the
 verified images for promotion, set the Actions variable `RELEASE_IMAGE_RECIPIENT`
 to an ASCII-armored GPG public encryption key before tagging. Only runs for
@@ -158,10 +161,9 @@ a release tag with this variable export the images and staged files.
 To retry an existing tag with a fixed workflow, dispatch the workflow from
 main with `release_tag` set to the tag. Both assembly and verification use
 the tagged source. Leave the input empty to check the selected revision.
-Download the encrypted
-`images-<arch>-<flavor>` artifacts within one day and decrypt them locally.
-Compare image IDs and file checksums with the same run's reports before publishing.
-Publishing remains a separate operation with explicit approval.
+Use the manual [publication workflow](.github/workflows/release-publish.yml)
+from main within one day. It defaults to a plan. The [release guide](docs/release.md)
+covers version preparation, promotion, signing, SBOMs and Helm staging.
 
 ## Conformance and deployment
 

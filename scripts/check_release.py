@@ -38,7 +38,7 @@ def check_files(output, row, directory):
             if hashlib.file_digest(stream, "sha256").hexdigest() != entry["sha256"]:
                 raise ValueError(f"Checksum mismatch for {relative}")
         seen.add(relative)
-    executable = "application" if row["mode"] == "native" else "app.jar"
+    executable = {"native": "application", "rust": "nanofaas-control-plane"}.get(row["mode"], "app.jar")
     if directory + executable not in seen:
         raise ValueError(f"Missing {directory}{executable}")
     staged = {path.relative_to(output).as_posix() for path in (output / directory).rglob("*")
@@ -47,7 +47,7 @@ def check_files(output, row, directory):
         raise ValueError(f"Artifact inventory mismatch in {directory}: {sorted(staged ^ seen)}")
 
 
-def verify_release(root, revision, arch, flavor, registry, tag, inspect=inspect_image):
+def verify_release(root, revision, arch, flavor, registry, tag, inspect=inspect_image, *, output=None):
     root = root.resolve()
     pins = yaml.safe_load((root / "bom.yaml").read_bytes())["sources"]
     if flavor == "migration-sample":
@@ -57,7 +57,7 @@ def verify_release(root, revision, arch, flavor, registry, tag, inspect=inspect_
         name = f"release-{flavor}"
         raw = (root / "recipes/release" / f"{flavor}.yaml").read_bytes()
     profile = yaml.safe_load(raw)
-    output = root / "build/recipes-by-architecture" / arch / name
+    output = output or root / "build/recipes-by-architecture" / arch / name
     path = output / "distribution.json"
     if path.resolve() != path:
         raise ValueError(f"Unexpected report path {path}")
@@ -69,7 +69,9 @@ def verify_release(root, revision, arch, flavor, registry, tag, inspect=inspect_
             or sorted(report["modules"]) != sorted(profile["controlPlane"]["modules"])):
         raise ValueError(f"Wrong release identity in {path}")
 
-    expected = {("control-plane", "control-plane", "java"): profile["controlPlane"]}
+    control = profile["controlPlane"]
+    owner = "rust" if control["build"]["mode"] == "rust" else "java"
+    expected = {("control-plane", "control-plane", owner): control}
     for kind in ("function", "service"):
         for item in profile.get(kind + "s", []):
             key = kind, item["name"], item["sdk"]
@@ -95,7 +97,23 @@ def verify_release(root, revision, arch, flavor, registry, tag, inspect=inspect_
 
         directory = None
         if kind == "control-plane":
-            check_pin(row["source"], pins["java"], name)
+            check_pin(row["source"], pins[owner], name)
+            if row.get("variant") != build.get("variant"):
+                raise ValueError("Wrong control-plane variant")
+            if mode == "rust":
+                rust = row["rust"]
+                target = {"arm64": "aarch64", "amd64": "x86_64"}[arch] + "-unknown-linux-gnu"
+                binary = next((f["sha256"] for f in row["files"]
+                               if f["path"] == "control-plane/nanofaas-control-plane"), None)
+                if (rust.get("profile") != build["profile"] or rust.get("target") != target
+                        or rust.get("sourceCommit") != pins[owner]["rev"]
+                        or rust.get("binarySha256") != binary):
+                    raise ValueError("Wrong Rust build metadata")
+            else:
+                # The JVM release recipes select C2, including the migration sample.
+                tier = "c2" if mode == "jvm" else str(build["native"]["optimization"])
+                if row.get("optimization") != tier:
+                    raise ValueError("Wrong control-plane optimization")
             directory = "control-plane/"
         elif "sdkEntry" in item:
             check_pin(row["source"], pins["sdks"], name)
@@ -129,7 +147,7 @@ def verify_release(root, revision, arch, flavor, registry, tag, inspect=inspect_
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("arch", choices=("amd64", "arm64"))
-    parser.add_argument("flavor", choices=("default", "jvm", "native", "migration-sample"))
+    parser.add_argument("flavor", choices=("default", "jvm", "native", "rust", "migration-sample"))
     parser.add_argument("--registry", required=True)
     parser.add_argument("--tag", required=True)
     parser.add_argument("--checkout", type=Path, default=Path.cwd())

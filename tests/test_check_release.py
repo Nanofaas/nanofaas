@@ -16,7 +16,7 @@ import check_release
 def build(tmp_path):
     recipe = {"name": "release-native", "schemaVersion": 3,
               "controlPlane": {"modules": ["sync-queue"], "container": {"image": "control-plane"},
-                               "build": {"mode": "native", "builder": "container",
+                               "build": {"mode": "native", "variant": "native-o3-g1", "builder": "container",
                                          "native": {"gc": "G1", "optimization": "3"}}}}
     profile = tmp_path / "recipes/release/native.yaml"
     profile.parent.mkdir(parents=True)
@@ -32,6 +32,7 @@ def build(tmp_path):
         "kind": "control-plane", "sdk": "java", "name": "control-plane", "mode": "native",
         "source": {"revision": pin["rev"], "origin": pin["git"], "version": "1", "dirty": False},
         "native": {"gc": "G1", "optimization": "3", "builder": "container", "distribution": "oracle"},
+        "variant": "native-o3-g1", "optimization": "3",
         "artifact": "control-plane/", "image": image,
         "files": [{"path": "control-plane/application", "sha256": sha256(b"binary").hexdigest()}],
     }
@@ -98,6 +99,8 @@ def test_rejects_symlink_to_matching_bytes(build, tmp_path):
     lambda r, c, i: r["source"].update(revision="d" * 40),
     lambda r, c, i: r["recipe"].update(sha256="e" * 64),
     lambda r, c, i: r["components"].append(c),
+    lambda r, c, i: c.update(variant="wrong"),
+    lambda r, c, i: c.update(optimization="2"),
     lambda r, c, i: c.update(sdk="java-lite"),
     lambda r, c, i: c["source"].update(dirty=True),
     lambda r, c, i: c["native"].update(builder="host"),
@@ -112,4 +115,37 @@ def test_rejects_mismatched_release(build, change):
     verify, report, component, actual = build
     change(report, component, actual)
     with pytest.raises(ValueError):
+        verify()
+
+
+def test_rust_release_checks_the_pinned_binary(build, tmp_path):
+    _, report, row, actual = build
+    recipe = {"name": "release-rust", "schemaVersion": 3,
+              "controlPlane": {"modules": report["modules"], "container": {"image": "control-plane"},
+                               "build": {"mode": "rust", "profile": "release"}}}
+    raw = yaml.safe_dump(recipe).encode()
+    (tmp_path / "recipes/release/rust.yaml").write_bytes(raw)
+    report["recipe"].update(name=recipe["name"], sha256=sha256(raw).hexdigest())
+    bom = tmp_path / "bom.yaml"
+    bom.write_text(bom.read_text().replace("java", "rust"))
+    row["source"]["origin"] = row["source"]["origin"].replace("java", "rust")
+    row.update(sdk="rust", mode="rust", rust={"profile": "release",
+               "target": "x86_64-unknown-linux-gnu", "sourceCommit": row["source"]["revision"],
+               "binarySha256": row["files"][0]["sha256"]})
+    for key in ("native", "optimization", "variant"):
+        del row[key]
+    parent = tmp_path / "build/recipes-by-architecture/amd64"
+    output = parent / "release-rust"
+    (parent / "release-native").rename(output)
+    row["files"][0]["path"] = "control-plane/nanofaas-control-plane"
+    (output / "control-plane/application").rename(output / row["files"][0]["path"])
+
+    def verify():
+        (output / "distribution.json").write_text(json.dumps(report))
+        return check_release.verify_release(tmp_path, "a" * 40, "amd64", "rust", "local", "v1",
+                                            lambda ref: actual)
+
+    assert verify() == {"local/control-plane:v1"}
+    row["rust"]["binarySha256"] = "f" * 64
+    with pytest.raises(ValueError, match="Rust build"):
         verify()

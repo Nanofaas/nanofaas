@@ -15,16 +15,18 @@ sys.path.insert(0, str(ROOT / "scripts"))
 def reports(tmp_path):
     version = yaml.safe_load((ROOT / "bom.yaml").read_text())["sources"]["java"]["version"]
     for arch in ("amd64", "arm64"):
-        for flavor in ("default", "jvm", "native"):
+        for flavor in ("default", "jvm", "native", "rust"):
             recipe = (ROOT / f"recipes/release/{flavor}.yaml").read_bytes()
             profile = yaml.safe_load(recipe)
             tag = f"v{version}-{arch}" + (f"-{flavor}" if flavor != "default" else "")
             registry = "127.0.0.1:5000/nanofaas"
             rows = []
-            for item in [profile["controlPlane"], *profile["functions"], *profile["services"]]:
+            for item in [profile["controlPlane"], *profile["functions"], *profile.get("services", [])]:
                 image = None
                 if "container" in item:
-                    image = {"reference": f"{registry}/{item['container']['image']}:{tag}"}
+                    reference = f"{registry}/{item['container']['image']}:{tag}"
+                    image = {"reference": reference, "status": "built",
+                             "id": "sha256:" + sha256(reference.encode()).hexdigest()}
                 rows.append({"image": image})
             report = {"schemaVersion": 2, "tag": tag, "registry": registry, "architecture": arch,
                       "source": {"revision": "a" * 40, "dirty": False}, "components": rows,
@@ -36,9 +38,9 @@ def reports(tmp_path):
     return tmp_path
 
 
-def test_six_worker_reports(reports):
+def test_eight_worker_reports(reports):
     from check_release_matrix import verify_matrix
-    assert len(verify_matrix(ROOT, reports, "a" * 40)) == 108
+    assert len(verify_matrix(ROOT, reports, "a" * 40)) == 112
 
 
 @pytest.mark.parametrize("change", ["missing", "sample", "revision", "arch", "duplicate", "tag", "recipe"])

@@ -1,0 +1,118 @@
+name: Publish release images
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        type: string
+        description: Existing platform tag (vX.Y.Z)
+        required: true
+      qualification_run:
+        type: string
+        description: Successful release qualification run ID
+        required: true
+      confirm:
+        type: string
+        description: Leave blank to plan only. Repeat the exact tag to publish.
+        required: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: release-publish
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main' && github.repository == 'Nanofaas/nanofaas'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      checksum: ${{ steps.review.outputs.checksum }}
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - &python
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+        with:
+          python-version: '3.12'
+      - name: Verify the tag, run and worker reports
+        id: review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          RUN: ${{ inputs.qualification_run }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          [[ -z "$CONFIRM" || "$CONFIRM" == "$TAG" ]]
+          uv run --no-project --with pyyaml==6.0.3 python -m release promote \
+            --tag "$TAG" --run "$RUN" --output "$RUNNER_TEMP/plan"
+          echo "checksum=$(sha256sum "$RUNNER_TEMP/plan/plan.json" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: publication-plan
+          path: ${{ runner.temp }}/plan/plan.json
+          if-no-files-found: error
+
+  publish:
+    needs: plan
+    if: inputs.confirm != '' && inputs.confirm == inputs.tag
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    steps:
+      - *checkout
+      - *python
+      - name: Install pinned signing and SBOM tools
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/tools"
+          extract() {
+            local container
+            container=$(docker create "$1")
+            docker cp "$container:$2" "$RUNNER_TEMP/tools/$3"
+            docker container rm "$container"
+            "$RUNNER_TEMP/tools/$3" version
+          }
+          extract gcr.io/projectsigstore/cosign@sha256:f1946d0f30fc8e3777b02f2201e02efdba9fe38f4918162f937052fac98e083f /ko-app/cosign cosign
+          extract anchore/syft@sha256:f94e5d9fce1f2278491a8e3a63bd5f6ddb81fdfdbb8bf7a1637565c1d5344357 /syft syft
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+          helm version
+          uv run --no-project --with pyyaml==6.0.3 python -m release --help
+      - name: Load credentials on the temporary runner
+        env:
+          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
+          DECRYPT_KEY: ${{ secrets.RELEASE_IMAGE_PRIVATE_KEY }}
+          SIGNING_KEY: ${{ secrets.COSIGN_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir "$GNUPGHOME"
+          echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
+          printf '%s\n' "$DECRYPT_KEY" | gpg --batch --import
+          printf '%s\n' "$SIGNING_KEY" > "$RUNNER_TEMP/cosign.key"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u miciav --password-stdin
+      - name: Check decrypted artifacts, publish, sign and stage Helm
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          RUN: ${{ inputs.qualification_run }}
+          CONFIRM: ${{ inputs.confirm }}
+          PLAN_SHA256: ${{ needs.plan.outputs.checksum }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+          RELEASE_IMAGE_PASSPHRASE: ${{ secrets.RELEASE_IMAGE_PASSPHRASE }}
+          SYFT_CHECK_FOR_APP_UPDATE: 'false'
+        run: |
+          uv run --offline --no-project --with pyyaml==6.0.3 python -m release promote \
+            --tag "$TAG" --run "$RUN" --confirm "$CONFIRM" --key "$RUNNER_TEMP/cosign.key" \
+            --plan-sha256 "${PLAN_SHA256:?}" --output "$RUNNER_TEMP/evidence"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: publication-evidence
+          path: ${{ runner.temp }}/evidence/
+          if-no-files-found: error
